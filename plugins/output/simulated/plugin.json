@@ -1,0 +1,18 @@
+{
+  "id": "apollo.output.simulated",
+  "displayName": "Simulated output monitor",
+  "version": "0.1.0",
+  "apiVersion": "1.0.0",
+  "category": "output",
+  "runtime": "builtin",
+  "entrypoint": "apollo.output.simulated",
+  "architectures": ["x86_64"],
+  "dependencies": [],
+  "configurationSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "requiredDevices": [],
+  "capabilities": ["controller.output"]
+}

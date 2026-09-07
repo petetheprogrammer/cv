@@ -1,0 +1,23 @@
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Push-Location $repoRoot
+try {
+    if (!(Get-Command cmake -ErrorAction SilentlyContinue) -or !(Get-Command ninja -ErrorAction SilentlyContinue)) {
+        throw 'Install CMake 3.24+ and Ninja from their official Windows distributions, add to PATH, then retry.'
+    }
+    if (!(Test-Path '.tools/bootstrap/Scripts/python.exe')) {
+        python -m venv .tools/bootstrap
+        if ($LASTEXITCODE -ne 0) { throw 'Python 3.11+ is required to bootstrap the build.' }
+    }
+    & ./.tools/bootstrap/Scripts/python.exe -m pip install -r tools/bootstrap-requirements.txt
+    if ($LASTEXITCODE -ne 0) { throw 'Build-tool installation failed.' }
+    if (!(Test-Path '.deps/Qt/6.10.3/mingw_64/lib/cmake/Qt6/Qt6Config.cmake')) {
+        & ./.tools/bootstrap/Scripts/python.exe -m aqt install-qt windows desktop 6.10.3 win64_mingw --archives qtbase -O .deps/Qt
+        if ($LASTEXITCODE -ne 0) { throw 'Qt archive installation failed.' }
+    }
+    if (!(Test-Path '.deps/Qt/Tools/mingw1310_64/bin/g++.exe')) {
+        & ./.tools/bootstrap/Scripts/python.exe -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O .deps/Qt
+        if ($LASTEXITCODE -ne 0) { throw 'Compiler archive installation failed.' }
+    }
+    Write-Output 'Project-local Qt 6.10.3 and MinGW 13.1 are ready. Run ./tools/build.ps1.'
+} finally { Pop-Location }

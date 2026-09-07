@@ -1,0 +1,18 @@
+{
+  "id": "apollo.input.simulated",
+  "displayName": "Simulated controller",
+  "version": "0.1.0",
+  "apiVersion": "1.0.0",
+  "category": "input",
+  "runtime": "builtin",
+  "entrypoint": "apollo.input.simulated",
+  "architectures": ["x86_64"],
+  "dependencies": [],
+  "configurationSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "requiredDevices": [],
+  "capabilities": ["controller.input"]
+}
