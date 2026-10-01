@@ -1,0 +1,62 @@
+#pragma METAINFO("Apollo GCV Probe", 1, 0, "Apollo")
+
+/*
+ * Original Apollo GCV transport diagnostic, protocol APCV version 1.
+ * Reads the GCV buffer and prints an acknowledgement only. There are no
+ * controller overrides, combos, device configuration or slot operations.
+ * Source preparation does not install or execute this script on a Titan.
+ *
+ * Header (12 bytes):
+ *  0..3: ASCII APCV; 4: version 1; 5: total byte length (16..255)
+ *  6..7: sequence, unsigned big-endian 16-bit
+ *  8..11: sum of bytes 12..length-1, unsigned big-endian 32-bit
+ * 12..N: byte at offset i = (i*37 + sequence*17 + 0x5B) & 0xFF
+ *
+ * Public API: gcv_ready() before gcv_read(); typed multi-byte reads are BE.
+ * Dynamic byte offsets use gcv_read(offset, &variable), not the direct
+ * scalar-return overload, whose offset must be a compile-time expression.
+ */
+
+uint32 apcv_magic;
+uint8 apcv_version;
+uint8 apcv_length;
+uint16 apcv_sequence;
+uint32 apcv_expected_sum;
+uint32 apcv_actual_sum;
+uint8 apcv_offset;
+uint8 apcv_byte;
+uint8 apcv_tail;
+bool apcv_valid;
+
+init {
+    printf("APCV receiver ready");
+}
+
+main {
+    if(gcv_ready()) {
+        gcv_read(0, &apcv_magic);
+        apcv_version = gcv_read(4);
+        apcv_length = gcv_read(5);
+        if(apcv_magic == 0x41504356 && apcv_version == 1 && apcv_length >= 16) {
+            gcv_read(6, &apcv_sequence);
+            gcv_read(8, &apcv_expected_sum);
+            apcv_actual_sum = 0;
+            apcv_valid = TRUE;
+            for(apcv_offset = 12; apcv_offset < apcv_length; apcv_offset++) {
+                gcv_read(apcv_offset, &apcv_byte);
+                apcv_actual_sum += apcv_byte;
+                if(apcv_byte != ((apcv_offset * 37 + apcv_sequence * 17 + 0x5B) & 0xFF)) {
+                    apcv_valid = FALSE;
+                }
+                apcv_tail = apcv_byte;
+            }
+            if(apcv_actual_sum != apcv_expected_sum) {
+                apcv_valid = FALSE;
+            }
+            printf("APCV seq=%u len=%u sum=%u tail=%u ok=%u",
+                apcv_sequence, apcv_length, apcv_actual_sum, apcv_tail, apcv_valid);
+        } else {
+            printf("APCV ignored invalid header");
+        }
+    }
+}

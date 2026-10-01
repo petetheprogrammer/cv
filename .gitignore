@@ -7,3 +7,31 @@
 __pycache__/
 aqtinstall.log
 /.vscode/
+/.research/
+
+# Local backups, installers, model weights, and diagnostic captures
+/backups/
+/*.exe
+/*.msi
+/*.pt
+/*.onnx
+/*.safetensors
+/models/
+/datasets/
+/netx-trace-*/
+/netx-firewall-test-*/
+*.log
+*.pyc
+
+# Personal credentials and Codex account/session data
+/.codex/
+/.ssh/
+/secrets/
+.env
+.env.*
+!.env.example
+!.env.template
+credentials.json
+auth.json
+id_rsa
+id_ed25519

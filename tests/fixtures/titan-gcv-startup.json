@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "source": "User-authorized startup-wire-01.pcap on 2026-09-07; request frame 21, response frame 23.",
+  "captureSha256": "a15725004824c705219e23283ab5f38a851eace87a70f794f0ce71093b4ed4f4",
+  "command": {
+    "description": "Captured zero-length device-information query. Every byte after the four-byte USB header is normalized to zero; Windows HID has an added zero report-ID prefix.",
+    "usbReportHex": "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "windowsHidReportHex": "0001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "capturedResponse": {
+    "headerHex": "01002200",
+    "declaredPayloadLength": 34,
+    "firmwarePrefixHex": "010c0301",
+    "firmwareVersion": "1.12.3.1",
+    "remainingPayloadBytesOmitted": 30,
+    "description": "Only the actual header and firmware prefix are retained. The other 30 declared payload bytes contain device information and are omitted for privacy; this is not a complete or replayable response. Outside-payload USB padding is also omitted."
+  },
+  "nativeVerification": {
+    "report": "direct-identity.json",
+    "reportSha256": "898a35c19f4c080d8ae351f749f486663165090247afef17b57d0b3afb1b339e",
+    "directWindowsHid": true,
+    "controllerOverrides": false,
+    "receiver": "Apollo GCV Probe v1.00",
+    "initializationKinds": [
+      "0x01",
+      "0xf0"
+    ],
+    "queuedPayloads": 14,
+    "sentPayloads": 14,
+    "droppedPayloads": 0,
+    "acknowledgedLengths": [
+      16,
+      59,
+      60,
+      61,
+      119,
+      120,
+      121,
+      179,
+      180,
+      181,
+      239,
+      240,
+      241,
+      255
+    ],
+    "allAcknowledgementsOkay": true,
+    "description": "Read-only identity query before F0 was an observed prerequisite for this successful native sequence. No authentication, enable-command semantics, or APMG controller behavior is inferred."
+  }
+}

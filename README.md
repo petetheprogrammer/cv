@@ -1,33 +1,96 @@
 # Apollo
 
-An original Windows controller laboratory. This first working milestone provides a Qt 6 dockable workspace, independent controller simulation, plugin catalog validation, read-only Windows device discovery, diagnostics, and saved window layouts.
+An original Windows controller workspace. Apollo 0.4 brings direct Titan Two monitoring, computer vision and GPC2 imports into movable panels inside one window. The workspace opens with a large central video display, compact controls on either side, and a small controller monitor below the file browser.
 
-**Physical controller output is unavailable.** Titan Two presence is identified, but a documented Titan Two host protocol has not yet been established. Video capture, external plugin execution, and ACL compilation are future milestones. See [STATUS.md](STATUS.md) for tested behavior and limitations.
+The default bridge reads real controller data **directly from the Titan Two PROG HID interface**. Gtuner, Python, Wireshark and USBPcap are unnecessary for input monitoring. On the attached Titan, direct monitoring received approximately **98 controller states per second**; this is a measured update rate, not an end-to-end latency claim. Optional Green Meter feedback can release a physically held Square through the matching GPC script; **auto-release starts disabled**. Unavailable or expired input displays as dashes. See [STATUS.md](STATUS.md) for verification and limitations.
 
 ## Run
 
-Double-click `dist/Apollo/Apollo.exe` after building the local bundle, or run:
+[Dataset Studio](docs/dataset-studio.md), under **View > Dataset Studio**, imports
+local gameplay recordings, proposes enemy boxes with SAM 3 on the GPU, and lets
+you correct/approve frames before exporting a YOLO dataset. Its separate Python
+environment and local model are already configured on this development machine.
+
+The [aim engine](docs/apollo-aim-engine.md) adds a local CUDA/ONNX detection profile,
+live targeting controls and a separate compiled Titan receiver. Its Overwatch
+dataset/model and device-output validation are still pending; no trained weights
+or simulated detections are bundled. Select `scripts/cv/aim_engine.py` to see its
+controls. A trained model manifest is required to start it.
+
+Open `dist/Apollo/Apollo.exe` after building the local bundle. Connect the Titan Two's **PROG** port to this PC and your controller to the Titan. Close Gtuner, Helios or another application using PROG, then select **Connect Titan**. Apollo owns the HID interface exclusively and reads the monitor stream on a dedicated thread. **Disconnect** stops monitoring and releases the interface. Closing Apollo also disconnects; reopening starts disconnected. No administrator access or capture driver is needed by Apollo.
+
+The current protocol was derived from user-authorized traffic observation on Titan Two firmware **1.12.3.1**, then checked on the real device without Gtuner. The [Titan Two USB input protocol reference](docs/titan-two-usb-reference.md) preserves the connection recipe, exact commands, packet offsets, control map, examples and recovery behavior so another capture is unnecessary for rebuilding the tested reader. Output uses explicit typed profile contracts: Green Meter and the separately gated aim engine. Firmware updates and device configuration are not implemented. Source compilation and internal-slot installation use Apollo's independent toolchain as described below.
+
+The [native GCV reference](docs/titan-two-gcv-usb-reference.md) records the verified direct feedback carrier. Apollo delivered all 14 diagnostic boundary lengths with Gtuner closed and received matching device acknowledgements. That verifies transport; live meter timing and Square-release behavior require their own gameplay check. General script feedback remains local unless it passes an explicitly enabled typed profile route.
+
+## Arrange the workspace
+
+The default arrangement follows the visible Helios layout requested by the user:
+
+- **Files** at the far left, with the compact **Controller** below it.
+- **Python** above **Capture** in the next column.
+- **Video display** in the large center area.
+- **Titan connection** above **Memory slots** on the right.
+- **Output** along the bottom, with Connection, Plugins and Event log tabs.
+
+Use **View** to show or close any panel. **Tools > Computer Vision** reveals Python, Capture and Video display together; **Tools > Titan memory slots** reveals the connection and slot panels. Double-click a `.py` file in Files to select it while vision is stopped. Drag a `.gpc` file onto an empty memory-slot row to use the existing importer. The folder button changes the file browser's root; browsing never executes a script.
+
+Drag a panel's title bar toward an edge to move or split the workspace, or over another panel to stack them as tabs. Drag the separators to resize panels. Panels stay docked inside Apollo; dragging does not create a separate floating plugin window.
+
+Moving a panel or switching tabs keeps its work running. Closing **Python**, including turning it off in **View**, stops its worker and releases capture. Closing Video display or Capture only hides that view. A busy memory-slot panel cannot close until its current task finishes. **Apollo > Reset layout** restores the arrangement above and stops CV; reset is blocked while a slot task is busy.
+
+Panel positions, sizes, tabs, visibility and window geometry are saved on close. Restoring a layout never starts capture, runs a script or connects the Titan automatically. Settings and session logs use `%LOCALAPPDATA%/ApolloProject/Apollo/`; `--settings-dir <directory>` selects a separate location.
+
+## Computer vision
+
+Install Apollo's separate modern Python environment once:
 
 ```powershell
-./tools/run.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/setup-cv.ps1
 ```
 
-Select **Start simulation** to monitor generated controller input and simulated output. **Stop All Output** or **Ctrl+Shift+Space** disables output on the next engine tick while input monitoring continues. **Disconnect simulation** stops the source. Hardware discovery refreshes every five seconds; it does not read controller input reports or write output. Drag panel title bars to dock/float them, use **Panels** to reopen hidden panels, and **Workspace** to save/restore the layout. Closing saves the layout. Output never resumes automatically after restart.
+Select the source in **Capture**, choose or drop an Apollo `.py` script in **Python**, and select **Start vision**. The bundled `scripts/cv/frame_diagnostic.py` shows a clean preview without text overlays in **Video display**. **Stop** releases capture and clears results; closing Python also stops its worker. Starting Apollo does not start capture automatically.
 
-Layouts and local session logs use `%LOCALAPPDATA%/ApolloProject/Apollo/`. `--settings-dir <directory>` selects a separate location. Layout uses Qt's own INI encoding; future profiles/manifests use Apollo JSON schemas.
+The installed environment uses **Python 3.12.10**, NumPy 2.3.5 and OpenCV 4.13.0. The API requires Python 3.11 or newer and is independent of Gtuner. The actual Elgato 4K S feed was checked at **1920 × 1080, approximately 60 processed frames/s**, including desktop Stop/Restart and process cleanup. This is a capture/processing rate, not console reaction latency.
+
+Scripts export `process(frame, context)` and return `apollo_cv.Result`. The input is a read-only NumPy BGR frame; copy it to annotate a preview. See [the Apollo CV API](docs/apollo-cv-api.md) for settings, lifecycle, feedback bytes, deadlines and an example. Selected local scripts execute with your Windows permissions in a separate process; this is not an untrusted-code sandbox.
+
+The UI and direct Titan reader run independently of Python. Previews target 60 fps; the CV panel reports **Preview** FPS from distinct images painted and **Script** FPS from processed results separately. Slower capture or processing reduces the actual rate. Capture and result queues retain only their newest item. Results and previews expire after 250 ms; a stalled worker is stopped. Green Meter feedback has a separate, shorter source deadline and is transmitted only when auto-release is enabled.
+
+Capture publication wakes processing without a polling delay. The bundled diagnostic returns a smaller, unannotated preview while scripts still receive full-resolution input. **Processing** measures the script callback and validation, not total capture latency; hover over the metrics for the boundary. The [profiling reference](docs/apollo-cv-api.md#measuring-processing-cost) explains how to measure each stage using real capture.
+
+### Green Meter and Square release
+
+Select `scripts/cv/green_meter.py` in the CV panel and use the matching `Apollo Green Meter v1.00` GPC script in Titan slot 3. Start vision with Square released, then explicitly enable **Auto-release Square** when the direct connection and matching active receiver are available. Meter detection runs only while physical Square is held; each press starts fresh outline/white-fill tracking, with distance and speed used to predict when the fill reaches the full bar's top. Green does not need to be visible. Releasing Square or losing fresh controller input stops searching while the preview keeps running. Other controls pass through, and the receiver never creates a Square press. After releasing Square, it keeps the output released until you physically let go.
+
+**Timing** accepts **-150 to +250 ms**: negative predicts earlier contact; positive adds delay. Adjust it while vision runs; changes apply to the next shot without restarting capture or disabling auto-release. Stop, panel close, loss of fresh data or disconnect disables auto-release. Missing or expired meter feedback cancels a pending release; it does not undo an already completed release latch. The preview stays free of overlays. See the [vision script](docs/green-meter.md) and [receiver contract](docs/apollo-green-meter.md).
+
+In the earlier green-cap detector benchmark, CPU tracking was faster than the RTX 3070: about **0.21 ms CPU versus 0.49 ms GPU**, including transfers and detector work on offline composed tracking fixtures. These are computation measurements, not live capture-to-console latency. The [CPU/GPU benchmark](docs/gpu-meter-benchmark.md) records the method, complete-script costs and limitations.
+
+## Titan memory slots
+
+Apollo reads and refreshes the slot list **directly over USB**. Connecting the Titan fills the table automatically; **Refresh slots** updates it through the same connection without opening Gtuner or stopping vision. Names, versions, author tooltips and the active-slot marker come from the device. **No script** means no content was reported; it does not confirm that SD storage is available. The [direct slot protocol reference](docs/titan-two-slot-usb-reference.md) preserves the commands, record format, decoder and hardware evidence.
+
+Open **Tools > Titan memory slots** and drop a GPC2 `.gpc` file onto its target slot, or click **Program slot N** for a script in Resources. Apollo stages source/includes, compiles with its own GPC2 subset compiler, inspects the real device and installs the reviewed image directly over USB. A Resources button names the active slot it will replace; other occupied-slot drops require review. Monitoring pauses for exclusive programming access and reconnects afterward, with automatic output disarmed.
+
+The independent compiler supports the four bundled receivers. Unknown language features fail before writing. Installation requires literal METAINFO metadata, unchanged source/package/compiler/image hashes, and a fresh device/slot fingerprint. Internal slots 1–3 on firmware 1.12.3.1 are supported; SD programming and translators are not. Metadata is checked twice after writing; executable readback is unavailable. Replacing an active slot through Resources also reloads it. See [the independent toolchain reference](docs/titan-independent-toolchain.md) and [programming wire reference](docs/titan-two-slot-programming.md).
+
+## Independent Titan runtime
+
+Gtuner is not required for monitoring, feedback, slot reads, activation, or supported GPC compilation/installation. The former `--gtuner-helper` option has been removed. Historical helper code in `tools/gtuner` is development evidence and is not shipped. The compiler uses Apollo's private modern Python runtime and the standard library; the native USB programmer uses Windows HID and Qt.
 
 ## Build and test
 
-Requires Windows 11 x64, Python 3.11 or newer **for build bootstrap**, CMake 3.24+, Ninja, and Git. The first session found Python 3.12.10, CMake 3.29.2 and Ninja 1.12.0 already installed. The eventual plugin worker remains targeted at Python 3.11; bootstrap Python is independent.
+Requires Windows 11 x64, Python 3.11 or newer for build bootstrap and adapter tests, CMake 3.24+, Ninja, and Git. No vendor Python runtime is required.
 
 ```powershell
 ./tools/bootstrap.ps1
 ./tools/build.ps1 -Deploy
 ```
 
-If the local PowerShell policy prevents script execution, invoke these individual repository scripts with `powershell -NoProfile -ExecutionPolicy Bypass -File tools/bootstrap.ps1` and the corresponding `build.ps1 -Deploy` command. No persistent policy change is necessary.
+If PowerShell policy prevents execution, run the individual scripts with `powershell -NoProfile -ExecutionPolicy Bypass -File tools/bootstrap.ps1` and the corresponding `build.ps1 -Deploy` command. No persistent policy change is needed.
 
-Bootstrap downloads an independent **Qt 6.10.3 qtbase** kit and **MinGW-w64 GCC 13.1** into `.deps/Qt` using pinned aqtinstall dependencies in a repository-local virtual environment. No admin installer or Qt account is required. CMake/Ninja remain explicit machine prerequisites: install their official Windows distributions if `Get-Command cmake,ninja` does not find them. No dependency comes from Helios.
+Bootstrap downloads the Qt **6.10.3 qtbase** kit and **MinGW-w64 GCC 13.1** into `.deps/Qt` using pinned aqtinstall dependencies in a repository-local environment. CMake and Ninja remain machine prerequisites. No dependency comes from Helios.
 
 The equivalent build commands are:
 
@@ -37,17 +100,33 @@ cmake --build --preset windows-local
 ctest --preset windows-local
 ```
 
-The preset sets a process-local compiler/Qt search path. `build.ps1 -Deploy` assembles a local runnable directory with `windeployqt`; it does not publish or install anything system-wide. Clean-machine installer validation is Phase 7.
+The preset sets a process-local compiler and Qt search path. `build.ps1 -Deploy` assembles `dist/Apollo` with `windeployqt` and the original helper scripts; it does not install anything system-wide or bundle the vendor helper dependencies. Qt Network supplies `QLocalServer` and `QLocalSocket` for local named pipes; Apollo does not open a TCP listener.
 
-Tests cover transforms, malformed state, bounded queues, producer/consumer behavior, neutral-output recovery, manifest rejection, a deliberately blocked UI, and layout persistence in a fresh process. Desktop tests display an Apollo window briefly and write `build/smoke/results.json`, `restart-results.json`, and `apollo.png`. `build/test-results.xml` holds CTest results.
+Tests cover the retained core processing library, manifest validation, local bridge framing and expiry, adapter behavior, a desktop with no generated input, and window persistence across processes. Test fixtures do not establish hardware success. Desktop tests briefly display a window and write results and a screenshot under `build/smoke`; CTest results are in `build/test-results.xml`. Real-device evidence is recorded separately in [STATUS.md](STATUS.md).
+
+With a Titan and controller connected and the optional local helper installed, the legacy **helper** lifecycle check is:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify-titan-live.ps1
+```
+
+This launches its own Apollo window, verifies real input, disconnects, reconnects, and checks helper cleanup after closing. It generates no controller input or output. Results go to `artifacts/titan-lifecycle/lifecycle-results.json`; this opt-in check is not part of CTest.
 
 ## Repository
 
-- `src/app`: centralized branding, original Qt workspace, UI-only logging/layout.
-- `src/core`: fixed controller-state value types, bounded processing graph, queue and engine thread.
-- `src/devices`: read-only SetupAPI/HID discovery.
-- `src/plugins` and `plugins`: independent manifest validation and built-in simulation descriptors.
-- `tests/unit`, `tools`: runtime/catalog tests, desktop smoke entrypoint, build and hardware probes.
-- `docs`: architecture, reference capability matrix, clean-room evidence, hardware and Titan boundaries, plugin API and ACL direction.
+- `src/app`: original Qt workspace, connection lifecycle, logging, and window settings.
+- `src/titan`: direct HID monitor, verified GCV carrier and typed meter-feedback router, native slot maintenance, and historical pipe tests.
+- `src/cv`, `python/apollo_cv`, `tools/cv`: independent CV host, Python API and worker.
+- `scripts/cv`: original CV examples.
+- `tools/titan`: independent GPC2 subset compiler and source import coordinator.
+- `tools/native-titan-program.cpp`: direct internal-slot programmer.
+- `tools/gtuner`: historical development references, excluded from distribution.
+- `src/core`: controller values and processing engine retained for development tests and benchmarks; the desktop does not link the simulation runtime.
+- `src/devices`: read-only Windows SetupAPI/HID discovery.
+- `src/plugins` and `plugins`: manifest validation and development-only built-in descriptors.
+- `tests/unit`, `tools`: tests, build scripts, and hardware probes.
+- `docs`: architecture, clean-room evidence, hardware integration, and planned extension contracts.
 
-Planned components receive directories when implemented. [ROADMAP.md](ROADMAP.md) tracks all phases and dependencies. [SECURITY.md](SECURITY.md) describes trust boundaries. This repository contains no Helios code, assets, schemas, or runtime dependencies.
+See [architecture](docs/architecture.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
+
+The user-authorized protocol investigation uses separately installed Wireshark and USBPcap. See [USB capture and offline analysis](docs/titan-usb-capture.md). Capture artifacts stay local; Apollo itself does not capture USB traffic.

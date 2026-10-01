@@ -1,0 +1,147 @@
+#ifndef APOLLO_AIM_RECEIVER_GPH_
+#define APOLLO_AIM_RECEIVER_GPH_
+
+const uint8 apai_buttons[] = {PS4_CROSS, PS4_CIRCLE, PS4_SQUARE, PS4_TRIANGLE,
+    PS4_L1, PS4_R1, PS4_SHARE, PS4_OPTIONS, PS4_L3, PS4_R3, PS4_UP, PS4_DOWN,
+    PS4_LEFT, PS4_RIGHT, PS4_PS, PS4_TOUCH, PS4_L2, PS4_R2};
+uint32 apai_session, apai_sequence, apai_revision;
+uint32 apai_lease;
+uint8 apai_button = 16;
+uint8 apai_version = 1;
+int16 apai_x, apai_y;
+bool apai_active;
+int16 apai_recoil_x, apai_recoil_y, apai_rx_recoil_x, apai_rx_recoil_y;
+bool apai_recoil_enabled, apai_recoil_active;
+uint32 apai_rx_magic, apai_rx_session, apai_rx_sequence, apai_rx_revision;
+uint16 apai_rx_length, apai_rx_ttl, apai_rx_reserved, apai_rx_sum, apai_sum;
+int16 apai_rx_x, apai_rx_y;
+uint8 apai_rx_version, apai_rx_flags, apai_rx_button, apai_rx_zero, apai_offset, apai_byte;
+fix32 apai_manual_x, apai_manual_y, apai_manual_level, apai_manual_y_abs, apai_weight;
+fix32 apai_drive_x, apai_drive_y;
+
+void apai_cancel() {
+    apai_active = FALSE;
+    apai_lease = 0;
+    apai_x = 0;
+    apai_y = 0;
+    apai_recoil_active = FALSE;
+    apai_recoil_x = 0;
+    apai_recoil_y = 0;
+}
+
+bool apai_held(uint8 button) {
+    if(button >= 18) return FALSE;
+    if(button >= 16) return get_actual(apai_buttons[button]) >= 10.0;
+    return get_actual(apai_buttons[button]) > 0.0;
+}
+
+bool apai_read() {
+    gcv_read(0, &apai_rx_magic);
+    apai_rx_version = gcv_read(4);
+    apai_rx_flags = gcv_read(5);
+    gcv_read(6, &apai_rx_length);
+    gcv_read(8, &apai_rx_session);
+    gcv_read(12, &apai_rx_sequence);
+    gcv_read(16, &apai_rx_x);
+    gcv_read(18, &apai_rx_y);
+    apai_rx_button = gcv_read(20);
+    apai_rx_zero = gcv_read(21);
+    gcv_read(22, &apai_rx_ttl);
+    gcv_read(24, &apai_rx_revision);
+    gcv_read(28, &apai_rx_reserved);
+    gcv_read(30, &apai_rx_sum);
+    apai_rx_recoil_x = 0;
+    apai_rx_recoil_y = 0;
+    if(apai_rx_version == 2) {
+        apai_rx_recoil_x = gcv_read(28);
+        apai_rx_recoil_y = gcv_read(29);
+        if(apai_rx_recoil_x >= 128) apai_rx_recoil_x -= 256;
+        if(apai_rx_recoil_y >= 128) apai_rx_recoil_y -= 256;
+    }
+    if(apai_rx_magic != 0x41504149 || (apai_rx_version != 1 && apai_rx_version != 2) || apai_rx_flags > 3 ||
+       apai_rx_length != 32 || !apai_rx_session || !apai_rx_sequence || !apai_rx_revision ||
+       apai_rx_button >= 18 || !apai_rx_ttl || apai_rx_ttl > 50 ||
+       apai_rx_x < -10000 || apai_rx_x > 10000 || apai_rx_y < -10000 || apai_rx_y > 10000 ||
+       (!(apai_rx_flags & 1) && (apai_rx_x || apai_rx_y))) return FALSE;
+    if(apai_rx_version == 1 && (apai_rx_flags > 1 || apai_rx_zero || apai_rx_reserved)) return FALSE;
+    if(apai_rx_version == 2 && (apai_rx_zero > 1 ||
+       ((apai_rx_flags & 2) && !apai_rx_zero) ||
+       (!(apai_rx_flags & 2) && (apai_rx_recoil_x || apai_rx_recoil_y)) ||
+       apai_rx_recoil_x < -100 || apai_rx_recoil_x > 100 ||
+       apai_rx_recoil_y < -100 || apai_rx_recoil_y > 100)) return FALSE;
+    apai_sum = 0;
+    for(apai_offset = 0; apai_offset < 30; apai_offset++) {
+        gcv_read(apai_offset, &apai_byte);
+        apai_sum += apai_byte;
+    }
+    return apai_sum == apai_rx_sum;
+}
+
+void apai_receive() {
+    if(!apai_read()) { apai_cancel(); return; }
+    // A new worker or activation button must establish a neutral session with
+    // the physical activation control released. No automatic start mid-hold.
+    if(apai_session != apai_rx_session || apai_button != apai_rx_button ||
+       apai_version != apai_rx_version || apai_recoil_enabled != apai_rx_zero) {
+        apai_cancel();
+        if(apai_rx_flags || apai_held(apai_rx_button) || (apai_rx_zero && apai_held(17))) return;
+        apai_session = apai_rx_session;
+        apai_sequence = 0;
+        apai_revision = 0;
+        apai_button = apai_rx_button;
+        apai_version = apai_rx_version;
+        apai_recoil_enabled = apai_rx_zero;
+    }
+    if(apai_rx_sequence <= apai_sequence || apai_rx_revision < apai_revision) {
+        apai_cancel(); return;
+    }
+    apai_sequence = apai_rx_sequence;
+    apai_revision = apai_rx_revision;
+    apai_active = (apai_rx_flags & 1) && apai_held(apai_button);
+    apai_recoil_active = (apai_rx_flags & 2) && apai_held(17);
+    apai_x = apai_active ? apai_rx_x : 0;
+    apai_y = apai_active ? apai_rx_y : 0;
+    apai_recoil_x = apai_recoil_active ? apai_rx_recoil_x : 0;
+    apai_recoil_y = apai_recoil_active ? apai_rx_recoil_y : 0;
+    if(!apai_active && !apai_recoil_active) { apai_cancel(); return; }
+    apai_lease = apai_rx_ttl;
+}
+
+void apai_tick(uint32 elapsed_ms) {
+    if(elapsed_ms >= apai_lease) apai_cancel();
+    else apai_lease -= elapsed_ms;
+    if(!apai_held(apai_button)) { apai_active = FALSE; apai_x = 0; apai_y = 0; }
+    if(!apai_held(17)) { apai_recoil_active = FALSE; apai_recoil_x = 0; apai_recoil_y = 0; }
+    if(gcv_ready()) apai_receive();
+}
+
+void apai_apply() {
+    if(!apai_active && !apai_recoil_active) return;
+    apai_drive_x = apai_active ? (fix32)apai_x / 100.0 : 0.0;
+    apai_drive_y = apai_active ? (fix32)apai_y / 100.0 : 0.0;
+    if(apai_recoil_active) {
+        apai_drive_x += (fix32)apai_recoil_x;
+        apai_drive_y += (fix32)apai_recoil_y;
+    }
+    apai_manual_x = get_actual(PS4_RX);
+    apai_manual_y = get_actual(PS4_RY);
+    apai_manual_level = apai_manual_x < 0.0 ? -apai_manual_x : apai_manual_x;
+    apai_manual_y_abs = apai_manual_y < 0.0 ? -apai_manual_y : apai_manual_y;
+    if(apai_manual_y_abs > apai_manual_level) apai_manual_level = apai_manual_y_abs;
+    // Full manual control at 40% deflection on either axis. No host round trip.
+    if(apai_manual_level >= 40.0) return;
+    apai_weight = 1.0;
+    if(apai_manual_level > 8.0) {
+        // Deliberate movement away wins immediately, even at a light deflection.
+        // Leave small resting drift alone so it does not switch assistance off.
+        if((apai_manual_x > 8.0 && apai_drive_x < 0.0) || (apai_manual_x < -8.0 && apai_drive_x > 0.0) ||
+           (apai_manual_y > 8.0 && apai_drive_y < 0.0) || (apai_manual_y < -8.0 && apai_drive_y > 0.0)) return;
+        apai_weight = (40.0 - apai_manual_level) / 32.0;
+    }
+    // Preserve physical input and add a fading correction. A centered target
+    // (zero correction) also leaves manual aim intact.
+    set_val(PS4_RX, clamp(apai_manual_x + apai_weight * apai_drive_x, -100.0, 100.0));
+    set_val(PS4_RY, clamp(apai_manual_y + apai_weight * apai_drive_y, -100.0, 100.0));
+}
+
+#endif

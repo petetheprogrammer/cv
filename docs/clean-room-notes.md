@@ -1,5 +1,32 @@
 # Clean-room research record
 
+## 2026-10-01 authorized independent Titan compilation and installation
+
+The user explicitly requested eliminating all Gtuner runtime/compile/install dependencies and authorized temporarily replacing slot 3 with the original Apollo Native Probe, restoring Auto Swing, and a restricted USB capture with administrator approval. This supersedes the older no-slot-write/no-GPC-compiler scope for this interoperability work. The original compiler uses public GPC2 concepts and observed assembly/bytecode from our own sources through the official compiler's public UI. No private vendor executable, DLL, Helios bytecode or protected script was inspected. Apollo's independent writer installed its own probe and restored its own Auto Swing image; other slots were verified unchanged. The old PC-side ACL idea is separate from this newly authorized Titan compiler. See [toolchain evidence and limits](titan-independent-toolchain.md).
+
+## Marketplace and update packaging study - 2026-09-16
+
+The user requested inspecting the installed Helios file organization as a
+workflow reference for an independent marketplace and updater. Read-only filename,
+size and public Windows version metadata identify `Helios.exe` as a launcher,
+`lib/HeliosUpdater.exe` as an updater, and application folders 1.3.0.1 through
+1.3.0.3. Public documentation describes resource access and update checks.
+Private component metadata, executable internals, settings and account data
+were not read. Directory layout does not establish delta transfer or rollback.
+The original Apollo proposal is [marketplace and updates](marketplace-and-updates.md).
+Evidence: `artifacts/distribution-study/observations.json`. This study added design
+documentation only and did not change the running Apollo/Helios installations.
+
+## Updated user authorization: visible workspace layout
+
+On 2026-09-08 the user explicitly requested inspecting Helios and replicating its visible panel arrangement, especially its smaller controller display. This supersedes the earlier restriction on copying the visible layout for this task. The installed Helios 1.3.0.1 window was inspected through normal window controls and a local, window-scoped screenshot. The launched reference instance was then closed. Apollo independently implements the observed files/controller, Python/capture, central-video, right-side Titan and bottom-output arrangement using its existing Qt widgets. No reference source, assets, private binary internals or serialized layout data were incorporated into Apollo. Local screenshots and verification records are under `artifacts/compact-layout`; reference images are not bundled in the product. The older study sections below retain their original scope and date.
+
+## Updated user authorization: Titan USB observation
+
+On 2026-09-07 the user explicitly requested installing Wireshark/USBPcap, capturing their Titan Two's traffic while Gtuner Device Monitor runs, and correlating isolated Cross/right-stick movements with packet bytes. This newer instruction supersedes earlier restrictions on protocol-traffic observation for that specific interoperability investigation. Capture only the verified Titan USB device, retain evidence locally, and distinguish measured fields from hypotheses. This does not authorize private-binary inspection, firmware/slot changes, authentication changes or physical controller-output commands. The historical notes below describe the earlier study boundary; see [native protocol evidence](titan-native-protocol.md) for the completed capture-derived monitor and real-device validation.
+
+The subsequent user request explicitly authorized an independent Apollo CV runtime and drag-and-drop GPC memory-slot imports, with Gtuner acceptable during import. That extends the earlier slot/capture boundary for this implementation. Apollo now runs original scripts on real selected video and has used the official Gtuner UI to install an original receive-only diagnostic into previously empty slot 3. The user's existing slots 1 and 2 were preserved. This uses public compiler/programmer controls, not inspection of a private compiler or bytecode format. See [the importer reference](../tools/gtuner/README-import.md) and [current status](../STATUS.md).
+
 Study date: 2026-09-07. Apollo is an independent Windows application with a temporary, centralized brand. This record establishes engineering boundaries and evidence provenance; it does not claim binary or protocol compatibility.
 
 ## Scope and provenance

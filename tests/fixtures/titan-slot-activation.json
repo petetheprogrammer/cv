@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "firmware": "1.12.3.1",
+  "vendor": "Gtuner IV 1.11.3.1",
+  "observation": "NtWriteFile, 65-byte reports to HID handles verified as VID 2508 PID 0032",
+  "traceSha256": "c63fccd672dacaa577d5cfb23ae479d88cc23f8e320210b03c7aa4be9fe18c33",
+  "reports": [
+    "00a00002000302",
+    "00a00002000303",
+    "00a00002000301"
+  ],
+  "confirmedVendorSlotOrder": [
+    2,
+    3,
+    1
+  ],
+  "padding": "Zero beyond the declared two-byte payload; no unrelated handle data recorded"
+}

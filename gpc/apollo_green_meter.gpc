@@ -1,0 +1,21 @@
+#pragma METAINFO("Apollo Green Meter", 1, 0, "Apollo")
+
+/*
+ * Original Apollo vision-assisted Square release for Titan Two / GPC2.
+ * Apollo's Python detector owns meter tracking and early/late timing.
+ * This script only releases a physically held Square after a fresh,
+ * validated APMG release deadline. Every other controller value passes
+ * through. Without Apollo feedback, all controls pass through normally.
+ *
+ * After release, Square remains released until you let go of the physical
+ * button. Losing CV then cannot create an unintended second button press.
+ * See docs/apollo-green-meter.md for the wire format and recovery rules.
+ */
+#include <ps4.gph>
+#include "include/apollo_meter_receiver.gph"
+
+main {
+    if(apmg_tick(get_actual(PS4_SQUARE) > 0.0, elapsed_time())) {
+        set_val(PS4_SQUARE, 0.0);
+    }
+}

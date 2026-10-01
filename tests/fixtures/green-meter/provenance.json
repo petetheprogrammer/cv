@@ -1,0 +1,62 @@
+[
+  {
+    "fixture": "gray-seam.png",
+    "source": "artifacts\\meter-position\\position-before-01-frames\\frame-00025059.jpg",
+    "source_sha256": "1be0601a8aba078f39b722fe8f3e995540f3e5735036b48575239460082b2211",
+    "crop_xywh": [
+      1540,
+      480,
+      65,
+      200
+    ],
+    "description": "Source-resolution crop of a real diagnostic capture; no resizing or color changes."
+  },
+  {
+    "fixture": "light-gray-court.png",
+    "source": "artifacts\\meter-position\\position-before-01-frames\\frame-00024905.jpg",
+    "source_sha256": "df6fe1810d0fbbc53df00bc16522e522e0b1db105a6dd5250e662c3266810158",
+    "crop_xywh": [
+      618,
+      525,
+      65,
+      205
+    ],
+    "description": "Source-resolution crop of a real diagnostic capture; no resizing or color changes."
+  },
+  {
+    "fixture": "interrupted-outline.png",
+    "source": "artifacts\\meter-position\\position-after-01-frames\\frame-00060377.jpg",
+    "source_sha256": "59c3429afcda8842f449736a6c7a57af7249a361d1e9e0dd4ce7c948113dda55",
+    "crop_xywh": [
+      1308,
+      510,
+      65,
+      205
+    ],
+    "description": "Source-resolution crop of a real diagnostic capture; no resizing or color changes."
+  },
+  {
+    "fixture": "gray-court-contact.png",
+    "source": "artifacts\\meter-position\\position-after-01-frames\\frame-00061122.jpg",
+    "source_sha256": "dcafb3e649f155fc49a650736ad2496f74163edc210bc309ad4b678cdb16c5c0",
+    "crop_xywh": [
+      1535,
+      510,
+      65,
+      205
+    ],
+    "description": "Source-resolution crop of a real diagnostic capture; no resizing or color changes."
+  },
+  {
+    "fixture": "outline-shadow.png",
+    "source": "artifacts\\meter-position\\position-after-01-frames\\frame-00060409.jpg",
+    "source_sha256": "52db944f3d574df76b5627e54ea09e545babd8c8c8f12635a9961d825223adeb",
+    "crop_xywh": [
+      1350,
+      570,
+      65,
+      205
+    ],
+    "description": "Source-resolution crop of a real diagnostic capture; no resizing or color changes."
+  }
+]

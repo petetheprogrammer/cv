@@ -61,6 +61,9 @@ int main() {
             firstDevice = false;
             std::cout << "{\"vendorId\":" << connection->DeviceDescriptor.idVendor
                       << ",\"productId\":" << connection->DeviceDescriptor.idProduct
+                      << ",\"hubIndex\":" << index
+                      << ",\"port\":" << port
+                      << ",\"deviceAddress\":" << connection->DeviceAddress
                       << ",\"usbVersionBcd\":" << connection->DeviceDescriptor.bcdUSB
                       << ",\"deviceClass\":" << static_cast<unsigned>(connection->DeviceDescriptor.bDeviceClass)
                       << ",\"isHub\":" << (connection->DeviceIsHub ? "true" : "false")

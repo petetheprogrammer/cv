@@ -1,0 +1,26 @@
+#pragma METAINFO("Apollo Compiler Probe", 1, 0, "Apollo")
+int32 a=5, b=-3, c;
+uint32 u=11, v=3;
+fix32 x=1.5, y=-2.0, z;
+uint8 small; int16 narrow; bool flag;
+int32 plus(int32 p, int32 q) { int32 t; t=p+q; return t; }
+void clear() {a=0;}
+init { c=12345; }
+main {
+ a=b+c; a=b-c; a=b*c; a=b/c; a=b%c;
+ u=u/v; u=u%v; a=b<<c; a=b>>c; u=u>>v;
+ a=b&c; a=b|c; a=b^c; a=~b; a=-b;
+ flag=a<b; flag=a<=b; flag=a>b; flag=a>=b; flag=a==b; flag=a!=b;
+ flag=u<v; flag=u<=v; flag=u>v; flag=u>=v;
+ flag=a&&b; flag=a||b; flag=!a;
+ z=x+y;z=x-y;z=x*y;z=x/y;z=-x;
+ flag=x<y;flag=x<=y;flag=x>y;flag=x>=y;flag=x==y;flag=x!=y;
+ x=(fix32)a;a=(int32)x;small=(uint8)a;narrow=(int16)u;
+ a++;++a;a--;--a;a+=b;
+ if(a){b=1;}else{b=2;}
+ for(c=0;c<5;c++){if(c==2)continue;if(c==4)break;b+=c;}
+ a=plus(b,c);clear();
+ small=gcv_ready();gcv_read(0,&u);gcv_read(small,&small);small=gcv_read(4);
+ x=get_actual(BUTTON_16); y=get_val(STICK_1_X);set_val(BUTTON_16,x);set_val(STICK_1_X,a);
+ u=elapsed_time();flag=event_active(BUTTON_16);flag=event_release(BUTTON_16);
+}

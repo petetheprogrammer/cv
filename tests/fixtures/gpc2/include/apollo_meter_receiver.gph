@@ -1,0 +1,187 @@
+#ifndef APOLLO_METER_RECEIVER_GPH_
+#define APOLLO_METER_RECEIVER_GPH_
+
+/*
+ * Original Apollo APMG v1 receiver. See docs/apollo-green-meter.md.
+ * This header never writes a controller value. apmg_tick() returns TRUE only
+ * when its caller should keep the physically held shot button released.
+ * All deadlines are relative millisecond counters; no combo or busy wait.
+ */
+#define APMG_MAGIC 0x41504D47
+#define APMG_VERSION 1
+#define APMG_LENGTH 24
+#define APMG_VISIBLE 1
+#define APMG_RELEASE 2
+#define APMG_MAX_DELAY_MS 1000
+#define APMG_MAX_TTL_MS 150
+
+uint32 apmg_session;
+uint32 apmg_sequence;
+uint16 apmg_retired_shot;
+uint16 apmg_active_shot;
+uint32 apmg_lease_ms;
+uint32 apmg_remaining_ms;
+bool apmg_pending;
+bool apmg_latched;
+
+uint32 apmg_rx_magic;
+uint8 apmg_rx_version;
+uint8 apmg_rx_flags;
+uint16 apmg_rx_length;
+uint32 apmg_rx_session;
+uint32 apmg_rx_sequence;
+uint16 apmg_rx_shot;
+uint16 apmg_rx_delay;
+uint16 apmg_rx_ttl;
+uint16 apmg_rx_checksum;
+uint16 apmg_checksum;
+uint8 apmg_offset;
+uint8 apmg_byte;
+
+void apmg_cancel() {
+    if(apmg_active_shot > apmg_retired_shot) {
+        apmg_retired_shot = apmg_active_shot;
+    }
+    apmg_active_shot = 0;
+    apmg_pending = FALSE;
+    apmg_remaining_ms = 0;
+    apmg_lease_ms = 0;
+    // Never clear a completed release here: it would press Square again.
+}
+
+bool apmg_read_valid() {
+    gcv_read(0, &apmg_rx_magic);
+    apmg_rx_version = gcv_read(4);
+    apmg_rx_flags = gcv_read(5);
+    gcv_read(6, &apmg_rx_length);
+    gcv_read(8, &apmg_rx_session);
+    gcv_read(12, &apmg_rx_sequence);
+    gcv_read(16, &apmg_rx_shot);
+    gcv_read(18, &apmg_rx_delay);
+    gcv_read(20, &apmg_rx_ttl);
+    gcv_read(22, &apmg_rx_checksum);
+    if(apmg_rx_magic != APMG_MAGIC || apmg_rx_version != APMG_VERSION ||
+       apmg_rx_length != APMG_LENGTH || apmg_rx_flags > 3 ||
+       !apmg_rx_session || !apmg_rx_sequence ||
+       !apmg_rx_ttl || apmg_rx_ttl > APMG_MAX_TTL_MS ||
+       apmg_rx_delay > APMG_MAX_DELAY_MS) {
+        return FALSE;
+    }
+    // Canonical packet shapes: idle, visible, or visible + release scheduled.
+    if(!(apmg_rx_flags & APMG_VISIBLE)) {
+        if(apmg_rx_flags || apmg_rx_shot || apmg_rx_delay) {
+            return FALSE;
+        }
+    } else if(!apmg_rx_shot ||
+              (!(apmg_rx_flags & APMG_RELEASE) && apmg_rx_delay)) {
+        return FALSE;
+    }
+    apmg_checksum = 0;
+    for(apmg_offset = 0; apmg_offset < 22; apmg_offset++) {
+        // The pointer overload permits a variable offset in GPC2.
+        gcv_read(apmg_offset, &apmg_byte);
+        apmg_checksum += apmg_byte;
+    }
+    return apmg_checksum == apmg_rx_checksum;
+}
+
+void apmg_receive(bool physical_held) {
+    if(!apmg_read_valid()) {
+        apmg_cancel();
+        return;
+    }
+    if(apmg_rx_session != apmg_session) {
+        apmg_cancel();
+        if(physical_held) {
+            return;
+        }
+        apmg_session = apmg_rx_session;
+        apmg_sequence = 0;
+        apmg_retired_shot = 0;
+    }
+    // A duplicate/replay neither refreshes the lease nor keeps a deadline.
+    if(apmg_rx_sequence <= apmg_sequence) {
+        apmg_cancel();
+        return;
+    }
+    apmg_sequence = apmg_rx_sequence;
+
+    if(!(apmg_rx_flags & APMG_VISIBLE)) {
+        apmg_cancel();
+        return;
+    }
+    if(!physical_held) {
+        apmg_cancel();
+        // A meter already visible before a physical hold cannot arm it.
+        if(apmg_rx_shot > apmg_retired_shot) {
+            apmg_retired_shot = apmg_rx_shot;
+        }
+        return;
+    }
+    if(apmg_latched) {
+        return;
+    }
+    if(apmg_rx_shot <= apmg_retired_shot ||
+       (apmg_active_shot && apmg_rx_shot < apmg_active_shot)) {
+        apmg_cancel();
+        return;
+    }
+    if(!(apmg_rx_flags & APMG_RELEASE)) {
+        if(apmg_active_shot != apmg_rx_shot) {
+            apmg_cancel();
+            apmg_active_shot = apmg_rx_shot;
+        }
+        apmg_pending = FALSE;
+        apmg_remaining_ms = 0;
+        apmg_lease_ms = apmg_rx_ttl;
+        return;
+    }
+    // A fresh visible/non-release observation during this hold must precede
+    // a release command. Late packets cannot arm a new physical shot.
+    if(apmg_active_shot != apmg_rx_shot) {
+        apmg_cancel();
+        if(apmg_rx_shot > apmg_retired_shot) {
+            apmg_retired_shot = apmg_rx_shot;
+        }
+        return;
+    }
+    apmg_pending = TRUE;
+    apmg_remaining_ms = apmg_rx_delay;
+    apmg_lease_ms = apmg_rx_ttl;
+}
+
+bool apmg_tick(bool physical_held, uint32 elapsed_ms) {
+    if(!physical_held) {
+        apmg_cancel();
+        apmg_latched = FALSE;
+    } else {
+        // Expiry wins over a release deadline that falls in the same tick.
+        if(apmg_lease_ms) {
+            if(elapsed_ms >= apmg_lease_ms) {
+                apmg_cancel();
+            } else {
+                apmg_lease_ms -= elapsed_ms;
+            }
+        }
+        if(apmg_pending) {
+            if(elapsed_ms >= apmg_remaining_ms) {
+                apmg_remaining_ms = 0;
+            } else {
+                apmg_remaining_ms -= elapsed_ms;
+            }
+        }
+    }
+
+    // Process cancellation or rescheduling before applying a due release.
+    // Fresh packet delays start now, never at the previous main iteration.
+    if(gcv_ready()) {
+        apmg_receive(physical_held);
+    }
+    if(physical_held && apmg_pending && apmg_lease_ms && !apmg_remaining_ms) {
+        apmg_latched = TRUE;
+        apmg_cancel();
+    }
+    return physical_held && apmg_latched;
+}
+
+#endif /* APOLLO_METER_RECEIVER_GPH_ */

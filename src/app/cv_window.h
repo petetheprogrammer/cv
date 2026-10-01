@@ -1,0 +1,153 @@
+#pragma once
+#include "cv/capture_devices.h"
+#include "cv/worker_host.h"
+#include <QWidget>
+#include <QImage>
+#include <QList>
+#include <QTimer>
+#include <future>
+#include <memory>
+
+class QComboBox;
+class QCheckBox;
+class QGroupBox;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QScrollArea;
+class QSettings;
+class QSpinBox;
+class QDialog;
+
+namespace apollo::app {
+class AimControls;
+class FishingControls;
+class SwingControls;
+class CvPreviewDecoder;
+class CvWindow final : public QWidget {
+public:
+    explicit CvWindow(QString dataDirectory, QWidget* parent = nullptr,
+                      std::function<cv::CaptureDevices()> sourceDiscovery = cv::enumerateCaptureDevices);
+    ~CvWindow() override;
+    cv::WorkerHost& workerHost() { return host_; }
+    AimControls& aimControls() { return *aimControls_; }
+    FishingControls& fishingControls() { return *fishingControls_; }
+    SwingControls& swingControls() { return *swingControls_; }
+    bool isAimScript() const;
+    bool isFishingScript() const;
+    bool isSwingScript() const;
+    int meterTimingMs() const;
+    QString meterCalibrationContext() const;
+    void selectScript(const QString& path);
+    QString selectedScriptPath() const;
+    bool selectDetectionModel(const QString& path);
+    bool selectSwingModel(const QString& path);
+    std::function<QString()> visionStartBlockReason;
+    // These remain child widgets for standalone use; the workspace docks them
+    // separately without creating another worker or changing its lifecycle.
+    QWidget* videoPanel() const { return videoPanel_; }
+    QWidget* capturePanel() const { return capturePanel_; }
+    // Closing the dock or the app stops vision; changing tabs or hiding a
+    // covered panel leaves its capture worker running.
+    void stopForClose();
+    bool titanFeedbackEnabled() const;
+    void setTitanFeedbackAvailable(bool available, const QString& reason = {});
+    void setTitanFeedbackStatus(const QString& text);
+    void setControllerInput(const cv::ControllerInput& input);
+    bool hasCurrentControllerPress(const cv::FrameResult& frame) const;
+    std::function<void(bool)> onFeedbackEnabledChanged;
+    // Latest valid result, never a request to write Titan USB. Root must attach
+    // a separately verified output carrier before advertising transmission.
+    std::function<void(const cv::FrameResult&)> onFrame;
+
+protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* object, QEvent* event) override;
+
+private:
+    void refreshSources(bool startAfterDiscovery = false);
+    void pollDiscovery();
+    void startWorker();
+    void startVision();
+    void showScriptSettings(bool selectDefaultTab = false);
+    void changeCaptureMode();
+    void advanceCaptureRestart();
+    void cancelCaptureRestart();
+    void refreshStatus();
+    void updatePreview();
+    void advanceScriptSwitch();
+    bool selectModelForScript(const QString& path, bool swing);
+    void applyScriptSelection(const QString& path);
+    bool isMeterScript() const;
+    void updateFeedbackLabel();
+    void syncMeterBackend();
+    void applyLiveMeterSettings();
+    void applyLiveAimSettings();
+    void applyLiveFishingSettings();
+    void applyLiveSwingSettings();
+    QString findResource(const QString& installed, const QString& source) const;
+    QString findPython() const;
+    cv::WorkerHost host_;
+    QTimer timer_;
+    QTimer previewTimer_;
+    std::unique_ptr<CvPreviewDecoder> previewDecoder_;
+    QTimer meterSettingsTimer_;
+    QTimer aimSettingsTimer_;
+    QTimer captureModeTimer_;
+    std::optional<cv::WorkerConfig> captureRestartConfig_;
+    bool resumeVisionAfterCapture_{};
+    std::function<cv::CaptureDevices()> sourceDiscovery_;
+    std::future<cv::CaptureDevices> discovery_;
+    std::unique_ptr<QSettings> settings_;
+    QComboBox* sources_{};
+    QLineEdit* script_{};
+    QLabel* selectedScript_{};
+    QList<QPushButton*> builtInScripts_;
+    QString pendingScript_;
+    QString pendingModel_;
+    bool resumeVisionAfterScript_{};
+    QPushButton *choose_{}, *refresh_{}, *start_{}, *stop_{};
+    QPushButton *startCapture_{}, *stopCapture_{};
+    QPushButton *settingsStart_{}, *settingsStop_{};
+    QDialog* settingsDialog_{};
+    QLabel* genericSettingsNote_{};
+    QLabel *status_{}, *metrics_{}, *feedback_{}, *runtime_{};
+    QLabel* preview_{};
+    QWidget* previewViewport_{};
+    QWidget* swingOutputBar_{};
+    QLabel* swingOutputStatus_{};
+    QPushButton* swingOutputToggle_{};
+    QComboBox* previewMode_{};
+    QPlainTextEdit *scriptSettings_{}, *diagnostics_{};
+    QGroupBox* advanced_{};
+    QScrollArea* advancedScroll_{};
+    QComboBox *resolution_{}, *fps_{};
+    QWidget* meterControls_{};
+    AimControls* aimControls_{};
+    FishingControls* fishingControls_{};
+    SwingControls* swingControls_{};
+    QScrollArea* aimScroll_{};
+    QWidget *videoPanel_{}, *capturePanel_{};
+    QSpinBox* meterDelay_{};
+    QComboBox* meterBackend_{};
+    QCheckBox* feedbackEnabled_{};
+    QImage previewImage_;
+    quint64 previewCapturedMs_{};
+    quint64 previewRequestedSequence_{};
+    QString requestedDevicePath_;
+    QString requestedDeviceName_;
+    QString localError_;
+    QString feedbackUnavailableReason_;
+    QString feedbackStatus_;
+    int requestedDeviceIndex_{-1};
+    bool startAfterDiscovery_{};
+    bool closing_{};
+    bool feedbackAvailable_{};
+    bool meterSettingsValid_{true};
+    cv::ControllerInput controllerInput_;
+};
+}

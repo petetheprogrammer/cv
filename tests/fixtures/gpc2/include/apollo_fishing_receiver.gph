@@ -1,0 +1,99 @@
+#ifndef APOLLO_FISHING_RECEIVER_GPH_
+#define APOLLO_FISHING_RECEIVER_GPH_
+// APFI v1. Nonblocking, one-shot L2 pulses. No controller writes in this header.
+uint32 apfi_session;
+uint32 apfi_sequence;
+uint16 apfi_action;
+uint32 apfi_lease;
+uint32 apfi_remaining;
+bool apfi_armed;
+uint32 apfi_magic;
+uint32 apfi_rx_session;
+uint32 apfi_rx_sequence;
+uint32 apfi_revision;
+uint16 apfi_length;
+uint16 apfi_rx_action;
+uint16 apfi_pulse;
+uint16 apfi_ttl;
+uint16 apfi_sum;
+uint16 apfi_checksum;
+uint8 apfi_flags;
+uint8 apfi_version;
+uint8 apfi_offset;
+uint8 apfi_byte;
+
+void apfi_cancel() {
+    apfi_lease = 0;
+    apfi_remaining = 0;
+    apfi_armed = FALSE;
+}
+
+bool apfi_read_valid() {
+    gcv_read(0, &apfi_magic);
+    apfi_version = gcv_read(4);
+    apfi_flags = gcv_read(5);
+    gcv_read(6, &apfi_length);
+    gcv_read(8, &apfi_rx_session);
+    gcv_read(12, &apfi_rx_sequence);
+    gcv_read(16, &apfi_rx_action);
+    gcv_read(18, &apfi_pulse);
+    gcv_read(20, &apfi_ttl);
+    gcv_read(22, &apfi_revision);
+    gcv_read(26, &apfi_checksum);
+    if(apfi_magic != 0x41504649 || apfi_version != 1 || apfi_length != 28 ||
+       !apfi_rx_session || !apfi_rx_sequence || !apfi_revision || !apfi_ttl || apfi_ttl > 150) {
+        return FALSE;
+    }
+    if(apfi_flags != 0 && apfi_flags != 1 && apfi_flags != 3) { return FALSE; }
+    if(apfi_flags == 3) {
+        if(!apfi_rx_action || apfi_pulse < 40 || apfi_pulse > 150) { return FALSE; }
+    } else if(apfi_rx_action || apfi_pulse) { return FALSE; }
+    apfi_sum = 0;
+    for(apfi_offset = 0; apfi_offset < 26; apfi_offset++) {
+        gcv_read(apfi_offset, &apfi_byte);
+        apfi_sum += apfi_byte;
+    }
+    return apfi_sum == apfi_checksum;
+}
+
+void apfi_receive(bool physical_held) {
+    if(!apfi_read_valid()) { apfi_cancel(); return; }
+    if(apfi_rx_session != apfi_session) {
+        apfi_cancel();
+        // A new session must first send neutral, while L2 is physically up.
+        if(apfi_flags || physical_held) { return; }
+        apfi_session = apfi_rx_session;
+        apfi_sequence = 0;
+        apfi_action = 0;
+    }
+    if(apfi_rx_sequence <= apfi_sequence) { apfi_cancel(); return; }
+    apfi_sequence = apfi_rx_sequence;
+    if(physical_held) {
+        if(apfi_rx_action > apfi_action) { apfi_action = apfi_rx_action; }
+        apfi_cancel(); return;
+    }
+    if(!apfi_flags) {
+        apfi_cancel();
+        apfi_armed = TRUE;
+        apfi_lease = apfi_ttl;
+        return;
+    }
+    if(!apfi_armed) { return; }
+    apfi_lease = apfi_ttl;
+    if(apfi_flags == 3 && apfi_rx_action > apfi_action) {
+        apfi_action = apfi_rx_action;
+        apfi_remaining = apfi_pulse;
+    }
+}
+
+bool apfi_tick(bool physical_held, uint32 elapsed_ms) {
+    if(physical_held || (apfi_lease && elapsed_ms >= apfi_lease)) { apfi_cancel(); }
+    else {
+        if(apfi_lease) { apfi_lease -= elapsed_ms; }
+        if(elapsed_ms >= apfi_remaining) { apfi_remaining = 0; }
+        else { apfi_remaining -= elapsed_ms; }
+    }
+    if(gcv_ready()) { apfi_receive(physical_held); }
+    return !physical_held && apfi_armed && apfi_lease && apfi_remaining;
+}
+#endif

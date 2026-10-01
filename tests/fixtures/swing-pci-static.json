@@ -1,0 +1,114 @@
+{
+  "description": "Actual Titan PCI-only commands and captured game cursor centers; no swings. Cardinal 35/60 calibrated, 80 and diagonal movements held out.",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "zone_box": [
+    0.4597630238251749,
+    0.5490289709235292,
+    0.08127810870007053,
+    0.19621733247006742
+  ],
+  "settings": {
+    "pci_squared_response": true,
+    "pci_x_range": 85,
+    "pci_y_range": 87,
+    "pci_x_offset": 1,
+    "pci_y_offset": -7,
+    "pci_invert_y": false
+  },
+  "samples": [
+    {
+      "session": "static-20260927-114359",
+      "index": 3,
+      "axes": [
+        -80,
+        0
+      ],
+      "center": [
+        889.1509433962265,
+        706.8113207547169
+      ],
+      "observations": 10
+    },
+    {
+      "session": "static-20260927-114359",
+      "index": 4,
+      "axes": [
+        80,
+        0
+      ],
+      "center": [
+        1030.5,
+        706.9
+      ],
+      "observations": 10
+    },
+    {
+      "session": "static-20260927-114359",
+      "index": 5,
+      "axes": [
+        0,
+        -80
+      ],
+      "center": [
+        959.8222222222222,
+        616.1555555555556
+      ],
+      "observations": 10
+    },
+    {
+      "session": "static-20260927-114359",
+      "index": 6,
+      "axes": [
+        0,
+        80
+      ],
+      "center": [
+        959.84,
+        797.78
+      ],
+      "observations": 10
+    },
+    {
+      "session": "static-20260927-114359",
+      "index": 7,
+      "axes": [
+        35,
+        35
+      ],
+      "center": [
+        978.6590909090909,
+        730.7045454545455
+      ],
+      "observations": 6
+    },
+    {
+      "session": "static-20260927-114359",
+      "index": 9,
+      "axes": [
+        50,
+        50
+      ],
+      "center": [
+        999.5,
+        757.5
+      ],
+      "observations": 5
+    },
+    {
+      "session": "static-20260927-114359",
+      "index": 10,
+      "axes": [
+        -50,
+        -50
+      ],
+      "center": [
+        920.6976744186047,
+        656.046511627907
+      ],
+      "observations": 10
+    }
+  ]
+}

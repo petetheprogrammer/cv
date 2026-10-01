@@ -1,0 +1,662 @@
+#include "app/swing_controls.h"
+#include "app/value_controls.h"
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QSaveFile>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace apollo::app {
+namespace {
+QLabel* label(const QString& text, const char* role = nullptr) {
+    auto* result = new QLabel(text);
+    result->setTextFormat(Qt::PlainText);
+    result->setWordWrap(true);
+    if (role) result->setProperty("role", role);
+    return result;
+}
+double axis(float value) {
+    if (!std::isfinite(value)) return 0;
+    if (std::abs(value) <= .18f) return 0;
+    const double bounded = std::clamp(double(value), -1.0, 1.0);
+    const double magnitude = std::abs(bounded);
+    return magnitude <= .18 ? 0.0 : std::copysign((magnitude - .18) / .82, bounded);
+}
+QJsonArray jsonBox(const std::array<double, 4>& box) {
+    return {box[0], box[1], box[2], box[3]};
+}
+}
+
+SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent), store_(store) {
+    setObjectName("swingControls");
+    pitchBox_ = loadBox("swing/pitchBox", pitchBox_);
+    zoneBox_ = loadBox("swing/zoneBox", zoneBox_);
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    layout->addWidget(label("MLB Auto Swing", "heading"));
+    layout->addWidget(label("First, align the pitching box and strike zone with your camera. Auto Swing needs a ball model and timing calibration before it can swing.", "hint"));
+    auto* modelRow = new QHBoxLayout;
+    model_ = new QLineEdit(store_.value("swing/model").toString());
+    model_->setObjectName("swingModel");
+    model_->setReadOnly(true);
+    model_->setPlaceholderText("Ball detection model (.json) — optional for box setup");
+    model_->setMinimumWidth(0);
+    model_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    model_->setToolTip(model_->text());
+    browse_ = new QPushButton("Choose model…");
+    browse_->setObjectName("swingBrowseModel");
+    modelRow->addWidget(model_, 1);
+    modelRow->addWidget(browse_);
+    layout->addLayout(modelRow);
+    modelValid_ = validateModel(model_->text(), &onnxPath_);
+
+    layout->addWidget(label("Set the tracking areas", "section"));
+    auto* areas = new QHBoxLayout;
+    editPitch_ = new QPushButton("Adjust pitching box");
+    editPitch_->setObjectName("swingEditPitch");
+    editPitch_->setToolTip("Hold R2 and press D-pad Right to adjust the pitching box. Press again to save and finish.");
+    editPitch_->setCheckable(true);
+    editZone_ = new QPushButton("Adjust strike zone");
+    editZone_->setObjectName("swingEditZone");
+    editZone_->setCheckable(true);
+    done_ = new QPushButton("Done");
+    done_->setObjectName("swingEditDone");
+    done_->setProperty("role", "primary");
+    done_->setEnabled(false);
+    areas->addWidget(editPitch_);
+    areas->addWidget(editZone_);
+    areas->addWidget(done_);
+    layout->addLayout(areas);
+    autoZone_ = new QCheckBox("Automatically align strike zone before each pitch");
+    autoZone_->setObjectName("swingAutoZone");
+    autoZone_->setChecked(store_.value("swing/autoZone", false).toBool());
+    autoZone_->setToolTip("Find the game's rectangle near your saved strike-zone area. Confirm it across several frames and hold it during the pitch. The cyan preview box, strike checks and PCI follow the detected zone when hitters change. Waits for the first visible rectangle before automatic output. Turn this off to use your manual box.");
+    layout->addWidget(autoZone_);
+    editHelp_ = label("Choose an area. Move it with the left stick; resize with the right stick. Select Done to save. Editing turns Auto Swing off.", "hint");
+    editHelp_->setObjectName("swingEditHelp");
+    layout->addWidget(editHelp_);
+    boxSummary_ = label({}, "hint");
+    boxSummary_->setObjectName("swingBoxSummary");
+    layout->addWidget(boxSummary_);
+    updateBoxSummary();
+
+    layout->addWidget(label("Saved swing calibration", "section"));
+    layout->addWidget(label("Apollo remembers calibration and timing for each ball model and swing button. A new button starts from the existing timing as an unverified baseline; tune it separately or import a measured calibration.", "hint"));
+    contactBrowse_ = new QPushButton("Import / change calibration...");
+    contactBrowse_->setObjectName("swingContactBrowse");
+    layout->addWidget(contactBrowse_);
+    contactSummary_ = label("No contact reference yet. Record at least three Good/Perfect manual swings and review their contact frames.", "hint");
+    contactSummary_->setObjectName("swingContactSummary");
+    layout->addWidget(contactSummary_);
+
+    auto* form = new QFormLayout;
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    button_ = new ValueComboBox;
+    button_->setObjectName("swingButton");
+    button_->addItem("X / Cross", 1);
+    button_->addItem("Square", 2);
+    button_->addItem("Circle", 3);
+    const int savedButton = std::clamp(store_.value("swing/button", 1).toInt(), 1, 3);
+    button_->setCurrentIndex(button_->findData(savedButton));
+    button_->setToolTip("The PS5 button Apollo will press to swing. Restores this button's saved timing, or uses an existing calibration as an unverified baseline. Changing it turns Auto Swing off; press R2 + D-pad Left to enable again.");
+    form->addRow("Swing button", button_);
+    auto range = [&](const QString& title, const char* objectName, const char* key, int minimum, int maximum,
+                     int initial, int step, const QString& suffix, const QString& help) {
+        auto* field = new QWidget;
+        auto* row = new QHBoxLayout(field);
+        row->setContentsMargins(0, 0, 0, 0);
+        auto* slider = new ValueSlider(Qt::Horizontal);
+        slider->setObjectName(QString::fromLatin1(objectName) + "Slider");
+        slider->setRange(minimum, maximum);
+        slider->setSingleStep(step);
+        auto* spin = new ValueSpinBox;
+        spin->setObjectName(QString::fromLatin1(objectName));
+        spin->setRange(minimum, maximum);
+        spin->setSingleStep(step);
+        spin->setKeyboardTracking(false);
+        spin->setSuffix(suffix);
+        spin->setValue(store_.value(QString::fromLatin1(key), initial).toInt());
+        slider->setValue(spin->value());
+        slider->setToolTip(help);
+        spin->setToolTip(help);
+        row->addWidget(slider, 1);
+        row->addWidget(spin);
+        form->addRow(title, field);
+        connect(slider, &QSlider::valueChanged, spin, &QSpinBox::setValue);
+        connect(spin, &QSpinBox::valueChanged, slider, &QSlider::setValue);
+        return spin;
+    };
+    confidence_ = range("Detection confidence", "swingConfidence", "swing/confidence", 5, 95, 35, 1, " %",
+        "Minimum confidence for a ball detection. Lower settings may see faint balls but can include false detections.");
+    lead_ = range("Button-to-contact lead", "swingLead", "swing/leadMs", 0, 500, 120, 5, " ms",
+        "Calibrated time from pressing the swing button until bat contact. This is a timing measurement, not the game's bat-speed rating.");
+    timing_ = range("Timing adjustment", "swingTiming", "swing/timingMs", -300, 300, 0, 5, " ms",
+        "Negative values swing earlier; positive values swing later. Changes apply live without restarting vision.");
+    pulse_ = range("Button hold", "swingPulse", "swing/pulseMs", 40, 600, 350, 10, " ms",
+        "Hold the swing button long enough to commit to a full swing. Start at 350 ms; short taps can check swing. This changes hold duration, not swing timing.");
+    lateGrace_ = range("Late detection grace", "swingLateGrace", "swing/lateGraceMs", 0, 150, 75, 5, " ms",
+        "Allow a measured strike to swing immediately if detection misses your requested timing by this much. It may swing late. Zero skips every missed deadline; it never swings after estimated contact.");
+    cooldown_ = range("Wait between swings", "swingCooldown", "swing/cooldownMs", 800, 8000, 2500, 100, " ms",
+        "Minimum time between automatic swings. Use enough time to avoid multiple swings on one pitch.");
+    contactTiming_ = range("Calibrated timing adjustment", "swingContactTiming", "swing/contactTimingMs", -100, 100, 0, 1, " ms",
+        "Fine adjustment for contact-size timing only: negative swings earlier, positive later. Starts at zero. The profile already measures the combined button and capture delay; legacy timing and PCI lead/delay are not added again. Late recovery is limited to 17 ms.");
+    layout->addLayout(form);
+    strikesOnly_ = new QCheckBox("Only swing at pitches in the strike zone");
+    strikesOnly_->setObjectName("swingStrikesOnly");
+    strikesOnly_->setChecked(store_.value("swing/strikesOnly", true).toBool());
+    pitchWindow_ = new QCheckBox("Track balls inside the pitching box");
+    pitchWindow_->setObjectName("swingPitchWindow");
+    pitchWindow_->setChecked(store_.value("swing/pitchWindow", true).toBool());
+    layout->addWidget(strikesOnly_);
+    layout->addWidget(pitchWindow_);
+    focusDetection_ = new QCheckBox("Focus detection around pitcher and strike zone");
+    focusDetection_->setObjectName("swingFocusDetection");
+    focusDetection_->setChecked(store_.value("swing/focusDetection", false).toBool());
+    focusDetection_->setToolTip("Enlarge the ball in the model input using one fixed area around both calibrated boxes. The muted outline shows the area being read. Test with your model and camera; turn off if detection gets worse. The pitching box still controls where a new track can start.");
+    layout->addWidget(focusDetection_);
+    layout->addWidget(label("PCI control", "section"));
+    pciEnabled_ = new QCheckBox("Auto PCI (Zone hitting)");
+    pciEnabled_->setObjectName("swingPciEnabled");
+    pciEnabled_->setChecked(store_.value("swing/pciEnabled", false).toBool());
+    layout->addWidget(pciEnabled_);
+    layout->addWidget(label("Use Zone + Buttons in the game, with the PCI anchor centered. PCI moves quickly toward a consistent contact prediction, then makes smaller corrections as the ball breaks. Move your left stick to take over; center it to return control.", "hint"));
+    auto* pciFields = new QWidget;
+    form = new QFormLayout(pciFields);
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    pciX_ = range("Horizontal range", "swingPciX", "swing/pciXRange", 10, 150, 70, 1, " %",
+        "Left-stick deflection at the strike-zone edge. Lower this if the PCI moves farther than the ball; raise it if the PCI falls short. Align the strike-zone box first.");
+    pciY_ = range("Vertical range", "swingPciY", "swing/pciYRange", 10, 150, 70, 1, " %",
+        "Vertical stick deflection at the strike-zone edge. Adjust separately from horizontal range to match your camera and PCI travel.");
+    pciXOffset_ = range("Horizontal correction", "swingPciXOffset", "swing/pciXOffset", -100, 100, 0, 1, " %",
+        "Shift PCI placement left (negative) or right (positive), as a percentage of half the strike-zone width. Correct a consistent position error without moving the zone or changing swing timing. Requires a centered PCI anchor.");
+    pciYOffset_ = range("Vertical correction", "swingPciYOffset", "swing/pciYOffset", -100, 100, 0, 1, " %",
+        "Shift PCI placement up (negative) or down (positive), as a percentage of half the strike-zone height. Correct a consistent height error without changing ball-drop prediction or swing timing. Zero preserves the original mapping.");
+    pciSquaredResponse_ = new QCheckBox("Compensate MLB PCI response curve");
+    pciSquaredResponse_->setObjectName("swingPciSquaredResponse");
+    pciSquaredResponse_->setChecked(store_.value("swing/pciSquaredResponse", false).toBool());
+    pciSquaredResponse_->setToolTip("Compensate the nonlinear radial stick response measured in MLB Zone hitting. Prevents small target movements from falling short. Recalibrate horizontal and vertical range when changing this; existing profiles default to the original linear mapping.");
+    form->addRow(pciSquaredResponse_);
+    pciLead_ = range("PCI contact adjustment", "swingPciLead", "swing/pciLeadMs", 0, 100, 30, 5, " ms",
+        "Extra projection time after the expected bat-contact time (queued swing plus Button-to-contact lead). Higher values aim farther along the measured curve; lower values aim nearer. Sparse or noisy tracks use a short straight-line fallback. This changes PCI positioning, not swing timing; it is a screen-space estimate, not measured 3-D depth.");
+    pciCaptureDelay_ = range("Capture delay for PCI", "swingPciCaptureDelay", "swing/pciCaptureDelayMs", 0, 300, 0, 5, " ms",
+        "Calibrated delay between the game image and its arrival from the capture card. This is separate from Apollo's measured processing age. Adds forecast time for PCI only; it does not change when the swing button is pressed. Zero means no additional capture-delay compensation. A timing offset can suggest a starting estimate but does not measure this delay.");
+    pciSmoothing_ = range("PCI smoothing", "swingPciSmoothing", "swing/pciSmoothingMs", 0, 100, 20, 5, " ms",
+        "Smooth small corrections near the predicted contact point. Large moves automatically use less smoothing once three measured forecasts agree. New measurements keep correcting the target as the pitch breaks. Higher values calm fine movement; zero follows every target immediately.");
+    pciInvertY_ = new QCheckBox("Invert vertical PCI movement");
+    pciInvertY_->setObjectName("swingPciInvertY");
+    pciInvertY_->setChecked(store_.value("swing/pciInvertY", false).toBool());
+    form->addRow(pciInvertY_);
+    layout->addWidget(pciFields);
+    pciFields->setEnabled(pciEnabled_->isChecked());
+    connect(pciEnabled_, &QCheckBox::toggled, pciFields, &QWidget::setEnabled);
+    enable_ = new QCheckBox("Auto Swing");
+    enable_->setObjectName("swingEnabled");
+    enable_->setToolTip("Hold R2 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. Circle stops swing and PCI output; X, Square, and Triangle do not turn it off.");
+    enable_->setEnabled(false);
+    layout->addWidget(enable_);
+    auto* shortcutHelp=label("Hold R2 + D-pad Left: Auto Swing on/off.\nHold R2 + D-pad Right: adjust pitching box / save and finish.\nCircle: stop Auto Swing and PCI.", "hint");
+    shortcutHelp->setObjectName("swingShortcutHelp");
+    layout->addWidget(shortcutHelp);
+    status_ = label("Box setup is available. Choose a ball model, then start vision to enable Auto Swing.");
+    status_->setObjectName("swingStatus");
+    layout->addWidget(status_);
+    store_.remove("swing/enabled"); // Never restore live output from a previous session.
+    restoreContactCalibration();
+    if (!contactProfile_.isEmpty()) {
+        persistContactCalibration();
+        store_.sync();
+    }
+    connect(contactBrowse_, &QPushButton::clicked, this, [this] {
+        const auto path=QFileDialog::getOpenFileName(this,"Load reviewed contact-size calibration",contactProfile_,"Apollo contact calibration (*.json)");
+        if(!path.isEmpty() && !selectContactCalibration(path))
+            contactSummary_->setText(QString("Choose a reviewed %1 calibration for this ball model, with at least three distinct pitches.").arg(button_->currentText()));
+    });
+
+    connect(browse_, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getOpenFileName(this, "Choose MLB ball model", model_->text(), "Apollo model (*.json)");
+        if (!path.isEmpty() && !selectModel(path)) setStatus("Choose an Apollo model with a ball or baseball class and an existing ONNX file.");
+    });
+    connect(editPitch_, &QPushButton::clicked, this, [this] { editBox_ == 1 ? finishEdit() : beginEdit(1); });
+    connect(editZone_, &QPushButton::clicked, this, [this] { editBox_ == 2 ? finishEdit() : beginEdit(2); });
+    connect(done_, &QPushButton::clicked, this, [this] { finishEdit(); });
+    for (auto* spin : {confidence_, lead_, timing_, pulse_, cooldown_, lateGrace_, pciX_, pciY_, pciLead_, pciSmoothing_, pciCaptureDelay_, pciXOffset_, pciYOffset_, contactTiming_})
+        connect(spin, &QSpinBox::valueChanged, this, [this] { changed(); });
+    connect(button_, &QComboBox::currentIndexChanged, this, [this] {
+        // contactKey_ still belongs to the previous selection. Save its fine
+        // adjustment before loading this button's independent profile.
+        persistContactCalibration();
+        disarm();
+        restoreContactCalibration();
+        changed(true);
+        updateAvailability();
+    });
+    connect(strikesOnly_, &QCheckBox::toggled, this, [this] { changed(true); });
+    connect(pitchWindow_, &QCheckBox::toggled, this, [this] { changed(true); });
+    connect(focusDetection_, &QCheckBox::toggled, this, [this] { changed(); });
+    connect(pciEnabled_, &QCheckBox::toggled, this, [this] { changed(); });
+    connect(pciInvertY_, &QCheckBox::toggled, this, [this] { changed(); });
+    connect(pciSquaredResponse_, &QCheckBox::toggled, this, [this] { changed(); });
+    connect(autoZone_, &QCheckBox::toggled, this, [this] { updateBoxSummary(); changed(); });
+    connect(enable_, &QCheckBox::toggled, this, [this](bool on) {
+        if (on && (!available_ || editBox_ != 0 || !validateModel(model_->text()) || !hasContactCalibration())) {
+            const QSignalBlocker block(enable_);
+            enable_->setChecked(false);
+            setStatus(editBox_ ? "Finish box setup before enabling Auto Swing." : !hasContactCalibration() ?
+                QString("Calibration required for %1 and this ball model. Detection and box setup are still available.").arg(button_->currentText()) :
+                "A ball model and an available Titan receiver are required.");
+            return;
+        }
+        advanceRevision();
+        if (onEnabledChanged) onEnabledChanged(on);
+        if (onSettingsChanged) onSettingsChanged();
+    });
+    initializing_=false;
+}
+
+SwingControls::Box SwingControls::loadBox(const QString& key, const Box& fallback) const {
+    const auto values = store_.value(key).toList();
+    if (values.size() != 4) return fallback;
+    Box box{};
+    for (int i = 0; i < 4; ++i) {
+        bool valid{};
+        box[i] = values[i].toDouble(&valid);
+        if (!valid || !std::isfinite(box[i])) return fallback;
+    }
+    box[2] = std::clamp(box[2], .03, 1.0);
+    box[3] = std::clamp(box[3], .03, 1.0);
+    box[0] = std::clamp(box[0], 0.0, 1.0 - box[2]);
+    box[1] = std::clamp(box[1], 0.0, 1.0 - box[3]);
+    return box;
+}
+
+QJsonObject SwingControls::settings() const {
+    return {{"swing_model", model_->text()}, {"swing_confidence", confidence_->value() / 100.0},
+        {"swing_enabled", enabled()}, {"swing_revision", qint64(revision_)}, {"swing_button", button_->currentData().toInt()},
+        {"swing_timing_ms", timing_->value()}, {"swing_lead_ms", lead_->value()}, {"swing_pulse_ms", pulse_->value()},
+        {"swing_cooldown_ms", cooldown_->value()}, {"swing_strikes_only", strikesOnly_->isChecked()},
+        {"swing_pitch_window", pitchWindow_->isChecked()}, {"swing_pitch_box", jsonBox(pitchBox_)},
+        {"swing_zone_box", jsonBox(zoneBox_)}, {"swing_edit_box", editBox_}, {"swing_late_grace_ms", lateGrace_->value()},
+        {"swing_pci_enabled", pciEnabled_->isChecked()}, {"swing_pci_x_range", pciX_->value()},
+        {"swing_pci_y_range", pciY_->value()}, {"swing_pci_lead_ms", pciLead_->value()},
+        {"swing_pci_smoothing_ms", pciSmoothing_->value()}, {"swing_pci_invert_y", pciInvertY_->isChecked()},
+        {"swing_focus_detection", focusDetection_->isChecked()},
+        {"swing_pci_capture_delay_ms", pciCaptureDelay_->value()},
+        {"swing_pci_x_offset", pciXOffset_->value()}, {"swing_pci_y_offset", pciYOffset_->value()},
+        {"swing_pci_squared_response", pciSquaredResponse_->isChecked()},
+        {"swing_auto_zone", autoZone_->isChecked()},
+        {"swing_contact_enabled",hasContactCalibration()}, {"swing_contact_profile",contactProfile_},
+        {"swing_contact_button_baseline",hasContactCalibration() && contactSourceButton_!=contactTargetButton_},
+        {"swing_contact_timing_ms",contactTiming_->value()}};
+}
+bool SwingControls::enabled() const { return available_ && editBox_ == 0 && enable_->isChecked() && hasContactCalibration(); }
+bool SwingControls::outputAvailable() const { return enable_->isEnabled(); }
+void SwingControls::setOutputEnabled(bool enabled) { enable_->setChecked(enabled); }
+
+void SwingControls::toggleFromController(bool r2Held, bool leftHeld, bool fresh) {
+    if (!fresh || !running_) { shortcutReleased_=false; return; }
+    if (!leftHeld) { shortcutReleased_=true; return; }
+    if (!r2Held || !shortcutReleased_) return;
+    // Consume even unavailable/editing presses; holding through recovery must
+    // not re-enable output. R2 release alone does not rearm, avoiding repeats
+    // from analog trigger noise while D-pad Left stays held.
+    shortcutReleased_=false;
+    if (enabled() || outputAvailable()) setOutputEnabled(!enabled());
+}
+
+void SwingControls::togglePitchBoxFromController(bool r2Held, bool rightHeld, bool fresh) {
+    if (!fresh) { pitchShortcutReleased_=false; return; }
+    if (!rightHeld) { pitchShortcutReleased_=true; return; }
+    if (!r2Held || !pitchShortcutReleased_) return;
+    pitchShortcutReleased_=false;
+    // Box setup is available before a model/vision session, just like the
+    // mouse button. The caller requires the selected MLB script and fresh
+    // physical input. Finishing saves the box but never re-arms Auto Swing.
+    if (editBox_==1) finishEdit(); else beginEdit(1);
+}
+QString SwingControls::statusText() const { return status_->text(); }
+void SwingControls::advanceRevision() { if (++revision_ == 0) ++revision_; }
+void SwingControls::disarm() { enable_->setChecked(false); }
+
+void SwingControls::persist() {
+    store_.setValue("swing/model", model_->text());
+    store_.setValue("swing/confidence", confidence_->value());
+    store_.setValue("swing/button", button_->currentData());
+    store_.setValue("swing/timingMs", timing_->value());
+    store_.setValue("swing/leadMs", lead_->value());
+    store_.setValue("swing/pulseMs", pulse_->value());
+    store_.setValue("swing/lateGraceMs", lateGrace_->value());
+    store_.setValue("swing/cooldownMs", cooldown_->value());
+    store_.setValue("swing/strikesOnly", strikesOnly_->isChecked());
+    store_.setValue("swing/pitchWindow", pitchWindow_->isChecked());
+    store_.setValue("swing/focusDetection", focusDetection_->isChecked());
+    store_.setValue("swing/pciEnabled", pciEnabled_->isChecked());
+    store_.setValue("swing/pciXRange", pciX_->value());
+    store_.setValue("swing/pciYRange", pciY_->value());
+    store_.setValue("swing/pciXOffset", pciXOffset_->value());
+    store_.setValue("swing/pciYOffset", pciYOffset_->value());
+    store_.setValue("swing/pciSquaredResponse", pciSquaredResponse_->isChecked());
+    store_.setValue("swing/autoZone", autoZone_->isChecked());
+    persistContactCalibration();
+    store_.setValue("swing/pciLeadMs", pciLead_->value());
+    store_.setValue("swing/pciCaptureDelayMs", pciCaptureDelay_->value());
+    store_.setValue("swing/pciSmoothingMs", pciSmoothing_->value());
+    store_.setValue("swing/pciInvertY", pciInvertY_->isChecked());
+    if (!editBox_) {
+        store_.setValue("swing/pitchBox", jsonBox(pitchBox_).toVariantList());
+        store_.setValue("swing/zoneBox", jsonBox(zoneBox_).toVariantList());
+    }
+    store_.sync();
+}
+
+void SwingControls::changed(bool reset) {
+    if (reset) {
+        const bool wasChecked = enable_->isChecked();
+        disarm();
+        if (!wasChecked) advanceRevision();
+    } else {
+        advanceRevision();
+        if (onLiveSettingsChanged) onLiveSettingsChanged();
+    }
+    persist();
+    if (onSettingsChanged) onSettingsChanged();
+}
+
+bool SwingControls::validateModel(const QString& path, QString* onnx) const {
+    if (onnx) onnx->clear();
+    QFile file(path);
+    if (path.isEmpty() || !file.open(QIODevice::ReadOnly) || file.size() > 65536) return false;
+    const auto manifest = QJsonDocument::fromJson(file.readAll()).object();
+    if (manifest["schema"].toString() != "apollo.aim-model/1") return false;
+    bool hasBall = false;
+    const auto classes = manifest["classes"].toArray();
+    if (classes.isEmpty() || classes.size() > 256) return false;
+    for (const auto& item : classes) {
+        if (!item.isString() || item.toString().trimmed().isEmpty()) return false;
+        const auto name = item.toString().trimmed().toLower();
+        hasBall |= name == "ball" || name == "baseball";
+    }
+    const auto filename = manifest["model"].toString();
+    if (!hasBall || filename.isEmpty() || !filename.endsWith(".onnx", Qt::CaseInsensitive)) return false;
+    const auto model = QFileInfo(filename).isAbsolute() ? filename : QDir(QFileInfo(path).absolutePath()).filePath(filename);
+    if (!QFileInfo(model).isFile()) return false;
+    if (onnx) *onnx = QFileInfo(model).absoluteFilePath();
+    return true;
+}
+
+bool SwingControls::selectModel(const QString& path) {
+    if (!browse_->isEnabled()) return false;
+    QString onnx;
+    if (!validateModel(path, &onnx)) return false;
+    persist(); // Retain this model's calibration before changing selection.
+    model_->setText(QFileInfo(path).absoluteFilePath());
+    model_->setToolTip(model_->text());
+    onnxPath_ = onnx;
+    modelValid_ = true;
+    restoreContactCalibration();
+    changed(true);
+    updateAvailability();
+    return true;
+}
+
+bool SwingControls::selectContactCalibration(const QString& path) {
+    if (!loadContactCalibration(path)) return false;
+    updateContactControls();
+    if (!initializing_) changed(true);
+    updateAvailability();
+    return true;
+}
+
+bool SwingControls::hasContactCalibration() const {
+    return contactTargetButton_==button_->currentData().toInt() &&
+        !contactProfile_.isEmpty() && QFileInfo(contactProfile_).isFile();
+}
+
+QString SwingControls::contactModelKey() const {
+    QFile model(model_->text());
+    if (!modelValid_ || !model.open(QIODevice::ReadOnly) || model.size() > 65536) return {};
+    return "swing/calibrations/" + QString::fromLatin1(
+        QCryptographicHash::hash(model.readAll(), QCryptographicHash::Sha256).toHex());
+}
+
+void SwingControls::persistContactCalibration() {
+    store_.remove("swing/contactEnabled"); // Calibration is required, not a saved on/off preference.
+    store_.setValue("swing/contactProfile", contactProfile_);
+    store_.setValue("swing/contactTimingMs", contactTiming_->value());
+    if (!contactKey_.isEmpty() && !contactProfile_.isEmpty()) {
+        store_.setValue(contactKey_ + "/profile", contactProfile_);
+        store_.setValue(contactKey_ + "/buttonBaseline", contactSourceButton_!=contactTargetButton_);
+        store_.remove(contactKey_ + "/enabled");
+        store_.setValue(contactKey_ + "/timingMs", contactTiming_->value());
+    }
+}
+
+void SwingControls::restoreContactCalibration() {
+    const QSignalBlocker blockTiming(contactTiming_);
+    contactProfile_.clear();
+    contactKey_.clear();
+    contactSourceButton_=contactTargetButton_=0;
+    contactTiming_->setValue(0);
+    contactSummary_->setText(QString("No saved %1 calibration for this ball model. Import a reviewed calibration once; Apollo will remember it.").arg(button_->currentText()));
+    contactSummary_->setToolTip({});
+    const auto modelKey = contactModelKey();
+    if (!modelKey.isEmpty()) {
+        const auto key=modelKey+"/buttons/"+QString::number(button_->currentData().toInt());
+        auto restore=[&](const QString& sourceKey, bool baseline, bool legacy=false) {
+            const auto path=store_.value(sourceKey+(legacy?"/contactProfile":"/profile")).toString();
+            if(path.isEmpty() || !loadContactCalibration(path,baseline))return false;
+            contactTiming_->setValue(store_.value(sourceKey+(legacy?"/contactTimingMs":"/timingMs"),0).toInt());
+            return true;
+        };
+        if(store_.contains(key+"/profile")) {
+            // A damaged remembered profile must not silently become a different
+            // baseline. The user can import a replacement explicitly.
+            if(!restore(key,store_.value(key+"/buttonBaseline",false).toBool()))
+                contactSummary_->setText(QString("Saved %1 calibration unavailable or incompatible with this model. Import a matching calibration to restore it.").arg(button_->currentText()));
+        } else {
+            QStringList sources;
+            for(int button=1;button<=3;++button)sources.append(modelKey+"/buttons/"+QString::number(button));
+            sources.append(modelKey); // Migrate the old model-only registry.
+            sources.append("swing"); // Migrate installations predating the registry.
+            // Prefer measured timing for this button. Only then borrow a
+            // same-model reference, retaining its original measurement metadata.
+            for(bool baseline:{false,true}) {
+                for(const auto& source:sources)
+                    if(restore(source,baseline,source=="swing"))break;
+                if(!contactProfile_.isEmpty())break;
+            }
+        }
+    }
+    // The blocked spin-box signal does not synchronize its slider.
+    findChild<QSlider*>("swingContactTimingSlider")->setValue(contactTiming_->value());
+    updateContactControls();
+}
+
+bool SwingControls::loadContactCalibration(const QString& path, bool allowButtonBaseline) {
+    QFile file(path),model(model_->text());
+    if(!file.open(QIODevice::ReadOnly) || file.size()>256000 || !model.open(QIODevice::ReadOnly))return false;
+    const auto data=file.readAll();
+    const auto doc=QJsonDocument::fromJson(data).object();
+    const auto samples=doc["samples"].toArray();
+    const auto resolution=doc["resolution"].toArray();
+    if(doc["schema"].toString()!="apollo.swing-contact/1" || samples.size()<3 || samples.size()>100 ||
+       doc["button"].toInt()<1 || doc["button"].toInt()>3 || doc["button"].toDouble()!=doc["button"].toInt() ||
+       (!allowButtonBaseline && doc["button"].toInt()!=button_->currentData().toInt()) ||
+       resolution.size()!=2 || !doc["focus_detection"].isBool() || doc["camera"].toString().trimmed().isEmpty() ||
+       doc["model_sha256"].toString()!=QString::fromLatin1(QCryptographicHash::hash(model.readAll(),QCryptographicHash::Sha256).toHex()))return false;
+    QStringList ids; std::vector<double> radii,delays;
+    for(const auto& dimension:resolution)if(dimension.toInt()<240 || dimension.toInt()>7680 || dimension.toDouble()!=dimension.toInt())return false;
+    for(const auto& value:samples) {
+        const auto sample=value.toObject();const auto id=sample["pitch_id"].toString();
+        const double r=sample["radius_px"].toDouble(-1),d=sample["command_to_contact_ms"].toDouble(-1);
+        const double error=sample["radius_uncertainty_px"].toDouble(-1);
+        if(id.isEmpty() || ids.contains(id) || !sample["reviewed"].toBool() || !std::isfinite(r) || r<2 || r>resolution[1].toInt()*.1 ||
+           !std::isfinite(error) || error<0 || error>r*.1 ||
+           !std::isfinite(d) || d<40 || d>1000)return false;
+        ids.append(id);radii.push_back(r);delays.push_back(d);
+    }
+    auto median=[](std::vector<double> values){std::sort(values.begin(),values.end());const auto n=values.size();return (values[(n-1)/2]+values[n/2])/2;};
+    const double radius=median(radii),delay=median(delays);
+    for(double r:radii)if(std::abs(r-radius)>radius*.1)return false;
+    for(double d:delays)if(std::abs(d-delay)>50)return false;
+    if (doc.contains("pci_plane")) {
+        const auto plane=doc["pci_plane"].toObject();
+        const double r=plane["radius_px"].toDouble(-1);
+        if (!plane["reviewed"].toBool() || plane["sample_count"].toInt()<6 || plane["validation_count"].toInt()<3 ||
+            plane["sample_count"].toDouble()!=plane["sample_count"].toInt() ||
+            plane["validation_count"].toDouble()!=plane["validation_count"].toInt() ||
+            !std::isfinite(r) || r<radius*.75 || r>radius*1.5) return false;
+    }
+    // Own a durable copy instead of depending on a download/artifact path.
+    // Content addressing retains earlier references without overwriting them.
+    const auto directory=QDir(QFileInfo(store_.fileName()).absolutePath()).filePath("calibrations/mlb/saved");
+    if (!QDir().mkpath(directory)) return false;
+    const auto savedPath=QDir(directory).filePath(QString::fromLatin1(
+        QCryptographicHash::hash(data,QCryptographicHash::Sha256).toHex())+".json");
+    QFile existing(savedPath);
+    const bool identical=existing.open(QIODevice::ReadOnly) && existing.readAll()==data;
+    existing.close();
+    if (!identical) {
+        QSaveFile saved(savedPath);
+        if (!saved.open(QIODevice::WriteOnly) || saved.write(data)!=data.size() || !saved.commit()) return false;
+    }
+    contactProfile_=savedPath;
+    contactSourceButton_=doc["button"].toInt();
+    contactTargetButton_=button_->currentData().toInt();
+    contactKey_="swing/calibrations/"+doc["model_sha256"].toString()+"/buttons/"+QString::number(contactTargetButton_);
+    const auto sourceName=button_->itemText(button_->findData(contactSourceButton_));
+    const auto provenance=contactSourceButton_==contactTargetButton_
+        ? QString("Measured %1 calibration - restores automatically for this model and button.").arg(sourceName)
+        : QString("%1 timing baseline from %2 - not measured for %1. Tune Calibrated timing adjustment or import a measured %1 calibration. Changes here do not change %2 timing.").arg(button_->currentText(),sourceName);
+    contactSummary_->setText(provenance+QString("\n%1 reviewed source pitches | %2 | %3 x %4\nReference radius %5 px; source button + capture interval %6 ms. Keep this camera and capture mode.")
+        .arg(samples.size()).arg(doc["camera"].toString()).arg(resolution[0].toInt()).arg(resolution[1].toInt())
+        .arg(radius,0,'f',1).arg(delay,0,'f',0));
+    contactSummary_->setToolTip(contactProfile_);
+    return true;
+}
+
+void SwingControls::updateContactControls() {
+    const bool calibrated=hasContactCalibration();
+    for(auto* spin:{timing_,lead_,pciLead_,pciCaptureDelay_}) {
+        spin->setEnabled(false); // Legacy clock controls cannot bypass required calibration.
+        if(auto* slider=findChild<QSlider*>(spin->objectName()+"Slider"))slider->setEnabled(false);
+    }
+    contactTiming_->setEnabled(calibrated);
+    if(auto* slider=findChild<QSlider*>("swingContactTimingSlider"))slider->setEnabled(calibrated);
+}
+
+void SwingControls::setAvailability(bool running, bool available, const QString& reason) {
+    const bool filesPresent = modelValid_ && QFileInfo(model_->text()).isFile() && QFileInfo(onnxPath_).isFile();
+    const bool nextAvailable = running && available && filesPresent && hasContactCalibration();
+    if (running_ == running && transportAvailable_ == available && availabilityReason_ == reason && available_ == nextAvailable) return;
+    running_ = running;
+    transportAvailable_ = available;
+    availabilityReason_ = reason;
+    updateAvailability();
+}
+
+void SwingControls::updateAvailability() {
+    available_ = running_ && transportAvailable_ && modelValid_ && QFileInfo(model_->text()).isFile() && QFileInfo(onnxPath_).isFile() && hasContactCalibration();
+    if (!available_ || editBox_) disarm();
+    enable_->setEnabled(available_ && editBox_ == 0);
+    browse_->setEnabled(!running_ && editBox_ == 0);
+    if (editBox_) setStatus("Box setup active. Auto Swing is off until you finish and enable it again.");
+    else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus("Choose a ball model before enabling Auto Swing. You can set up the boxes now.");
+    else if (!hasContactCalibration()) setStatus(QString("Calibration required for %1 and this ball model. Detection and box setup are still available.").arg(button_->currentText()));
+    else if (!running_) setStatus("Model and calibration ready. Start vision, then enable Auto Swing.");
+    else if (!transportAvailable_) setStatus(availabilityReason_);
+    else if (!enabled()) setStatus("Auto Swing off. Check your boxes and timing, then enable when ready.");
+}
+
+void SwingControls::setStatus(const QString& value) {
+    if (status_->text() != value) status_->setText(value);
+}
+
+void SwingControls::beginEdit(int box) {
+    if (box != 1 && box != 2) return;
+    const bool wasChecked = enable_->isChecked();
+    disarm();
+    if (!wasChecked) advanceRevision();
+    editBox_ = box;
+    editPitch_->setChecked(box == 1);
+    editZone_->setChecked(box == 2);
+    done_->setEnabled(true);
+    editHelp_->setText((box == 1 ? QString("Editing pitching box. ") : QString("Editing strike zone. ")) +
+        "Left stick: move. Right stick: resize (right/down grows, left/up shrinks). " +
+        (box==1 ? "Press R2 + D-pad Right again or Done to save." : "Done saves the boxes."));
+    pendingBoxUpdate_ = false;
+    boxUpdateTimer_.invalidate();
+    updateAvailability();
+    if (onSettingsChanged) onSettingsChanged();
+}
+
+void SwingControls::finishEdit() {
+    if (!editBox_) return;
+    editBox_ = 0;
+    editPitch_->setChecked(false);
+    editZone_->setChecked(false);
+    done_->setEnabled(false);
+    pendingBoxUpdate_ = false;
+    advanceRevision();
+    persist();
+    updateBoxSummary();
+    editHelp_->setText("Boxes saved. Choose an area to adjust it again. Auto Swing stays off until you enable it.");
+    updateAvailability();
+    if (onSettingsChanged) onSettingsChanged();
+}
+
+void SwingControls::updateBoxSummary() {
+    auto describe = [](const Box& box) {
+        return QString("%1%, %2% · %3% × %4%")
+            .arg(qRound(box[0] * 100)).arg(qRound(box[1] * 100)).arg(qRound(box[2] * 100)).arg(qRound(box[3] * 100));
+    };
+    boxSummary_->setText("Pitching box: " + describe(pitchBox_) +
+        (autoZone_->isChecked() ? "\nStrike zone: automatic from game; see the cyan box in Live view. Manual box sets the search area."
+                               : "\nStrike zone: " + describe(zoneBox_)));
+}
+
+void SwingControls::flushBoxUpdate() {
+    if (!pendingBoxUpdate_ || (boxUpdateTimer_.isValid() && boxUpdateTimer_.elapsed() < 50)) return;
+    pendingBoxUpdate_ = false;
+    boxUpdateTimer_.restart();
+    updateBoxSummary();
+    if (onSettingsChanged) onSettingsChanged();
+}
+
+void SwingControls::adjustFromController(float lx, float ly, float rx, float ry, double dtSeconds) {
+    if (!editBox_ || !std::isfinite(dtSeconds) || dtSeconds <= 0) return;
+    const double dt = std::min(dtSeconds, .05);
+    const double moveX = axis(lx), moveY = axis(ly), sizeX = axis(rx), sizeY = axis(ry);
+    if (moveX == 0 && moveY == 0 && sizeX == 0 && sizeY == 0) { flushBoxUpdate(); return; }
+    auto& box = editBox_ == 1 ? pitchBox_ : zoneBox_;
+    const auto before = box;
+    double centerX = box[0] + box[2] / 2 + moveX * .30 * dt;
+    double centerY = box[1] + box[3] / 2 + moveY * .30 * dt;
+    box[2] = std::clamp(box[2] + sizeX * .40 * dt, .03, 1.0);
+    box[3] = std::clamp(box[3] + sizeY * .40 * dt, .03, 1.0);
+    centerX = std::clamp(centerX, box[2] / 2, 1.0 - box[2] / 2);
+    centerY = std::clamp(centerY, box[3] / 2, 1.0 - box[3] / 2);
+    box[0] = centerX - box[2] / 2;
+    box[1] = centerY - box[3] / 2;
+    pendingBoxUpdate_ |= before != box;
+    flushBoxUpdate();
+}
+} // namespace apollo::app

@@ -1,0 +1,182 @@
+#ifndef APOLLO_SWING_RECEIVER_GPH_
+#define APOLLO_SWING_RECEIVER_GPH_
+// APSW v3. No controller writes here. Actions are consumed once per session,
+// including actions received while disarmed. A new neutral session resets IDs.
+uint32 apsw_session;
+uint32 apsw_sequence;
+uint32 apsw_revision;
+uint16 apsw_action;
+uint8 apsw_button;
+uint32 apsw_lease;
+uint32 apsw_wait;
+uint32 apsw_pending;
+uint32 apsw_remaining;
+uint32 apsw_overrun;
+bool apsw_armed;
+bool apsw_new_action;
+uint32 apsw_magic;
+uint32 apsw_rx_session;
+uint32 apsw_rx_sequence;
+uint32 apsw_rx_revision;
+uint16 apsw_length;
+uint16 apsw_rx_action;
+uint16 apsw_pulse;
+uint16 apsw_ttl;
+uint16 apsw_rx_wait;
+uint16 apsw_sum;
+uint16 apsw_checksum;
+uint8 apsw_flags;
+uint8 apsw_version;
+uint8 apsw_rx_button;
+uint8 apsw_reserved;
+uint8 apsw_offset;
+uint8 apsw_byte;
+uint8 apsw_rx_pci;
+uint8 apsw_rx_x;
+uint8 apsw_rx_y;
+uint8 apsw_rx_pci_ttl;
+uint32 apsw_pci_lease;
+int16 apsw_pci_x;
+int16 apsw_pci_y;
+bool apsw_manual_stick;
+
+// Hysteresis: hand control to the player at 20%, return only below 12%.
+bool apsw_pci_override(int16 x, int16 y) {
+    if(x >= 20 || x <= -20 || y >= 20 || y <= -20) { apsw_manual_stick = TRUE; }
+    else if(x < 12 && x > -12 && y < 12 && y > -12) { apsw_manual_stick = FALSE; }
+    return apsw_pci_lease && !apsw_manual_stick;
+}
+
+void apsw_cancel() {
+    apsw_pci_lease = 0;
+    apsw_pci_x = 0;
+    apsw_pci_y = 0;
+    apsw_lease = 0;
+    apsw_wait = 0;
+    apsw_pending = 0;
+    apsw_remaining = 0;
+    apsw_armed = FALSE;
+}
+
+// A loss of measurements must not turn a committed full swing into a tap.
+// Waiting actions still require a lease. A started press runs once to its
+// bounded end; explicit Stop, manual input, bad packets and changes abort it.
+void apsw_suspend() {
+    apsw_pci_lease = 0;
+    apsw_pci_x = 0;
+    apsw_pci_y = 0;
+    apsw_lease = 0;
+    apsw_wait = 0;
+    apsw_pending = 0;
+    apsw_armed = FALSE;
+}
+
+bool apsw_read_valid() {
+    gcv_read(0, &apsw_magic);
+    apsw_version = gcv_read(4);
+    apsw_flags = gcv_read(5);
+    gcv_read(6, &apsw_length);
+    gcv_read(8, &apsw_rx_session);
+    gcv_read(12, &apsw_rx_sequence);
+    gcv_read(16, &apsw_rx_action);
+    gcv_read(18, &apsw_pulse);
+    gcv_read(20, &apsw_ttl);
+    gcv_read(22, &apsw_rx_revision);
+    apsw_rx_button = gcv_read(26);
+    apsw_reserved = gcv_read(27);
+    gcv_read(28, &apsw_rx_wait);
+    apsw_rx_pci = gcv_read(30);
+    apsw_rx_x = gcv_read(31);
+    apsw_rx_y = gcv_read(32);
+    apsw_rx_pci_ttl = gcv_read(33);
+    gcv_read(34, &apsw_checksum);
+    if(apsw_magic != 0x41505357 || apsw_version != 3 || apsw_length != 36 ||
+       !apsw_rx_session || !apsw_rx_sequence || !apsw_rx_revision ||
+       !apsw_ttl || apsw_ttl > 150 || apsw_rx_button < 1 || apsw_rx_button > 3 || apsw_reserved) {
+        return FALSE;
+    }
+    if(apsw_flags != 0 && apsw_flags != 1 && apsw_flags != 3 && apsw_flags != 8) { return FALSE; }
+    if(apsw_rx_pci > 1) { return FALSE; }
+    if(apsw_rx_pci) {
+        if((apsw_flags != 1 && apsw_flags != 3) || apsw_rx_x > 200 || apsw_rx_y > 200 ||
+           !apsw_rx_pci_ttl || apsw_rx_pci_ttl > 75 || apsw_rx_pci_ttl > apsw_ttl) { return FALSE; }
+    } else if(apsw_rx_x || apsw_rx_y || apsw_rx_pci_ttl) { return FALSE; }
+    if(apsw_flags == 3) {
+        if(!apsw_rx_action || apsw_pulse < 40 || apsw_pulse > 600 || apsw_rx_wait > 750) { return FALSE; }
+    } else if(apsw_rx_action || apsw_pulse || apsw_rx_wait) { return FALSE; }
+    apsw_sum = 0;
+    for(apsw_offset = 0; apsw_offset < 34; apsw_offset++) {
+        gcv_read(apsw_offset, &apsw_byte);
+        apsw_sum += apsw_byte;
+    }
+    return apsw_sum == apsw_checksum;
+}
+
+void apsw_receive(bool physical_held) {
+    if(!apsw_read_valid()) { apsw_cancel(); return; }
+    if(apsw_rx_session != apsw_session) {
+        apsw_cancel();
+        if(apsw_flags || physical_held) { return; }
+        apsw_session = apsw_rx_session;
+        apsw_sequence = 0;
+        apsw_action = 0;
+    }
+    if(apsw_rx_sequence <= apsw_sequence) { apsw_cancel(); return; }
+    apsw_sequence = apsw_rx_sequence;
+    apsw_new_action = apsw_rx_action > apsw_action;
+    if(apsw_new_action) { apsw_action = apsw_rx_action; }
+    if(physical_held) { apsw_cancel(); return; }
+    if(apsw_rx_revision != apsw_revision || apsw_rx_button != apsw_button) {
+        apsw_cancel();
+        if(apsw_flags) { return; }
+        apsw_revision = apsw_rx_revision;
+        apsw_button = apsw_rx_button;
+    }
+    if(apsw_flags == 8) { apsw_cancel(); return; }
+    if(!apsw_flags) {
+        apsw_suspend();
+        apsw_armed = TRUE;
+        apsw_lease = apsw_ttl;
+        return;
+    }
+    if(!apsw_armed) { return; }
+    apsw_lease = apsw_ttl;
+    apsw_pci_lease = apsw_rx_pci_ttl;
+    apsw_pci_x = 0;
+    apsw_pci_y = 0;
+    if(apsw_rx_pci) {
+        apsw_pci_x = (int16)apsw_rx_x - 100;
+        apsw_pci_y = (int16)apsw_rx_y - 100;
+    }
+    // Never interrupt or queue a second swing during an existing action.
+    if(apsw_flags == 3 && apsw_new_action && !apsw_pending && !apsw_remaining) {
+        apsw_wait = apsw_rx_wait;
+        if(apsw_wait) { apsw_pending = apsw_pulse; }
+        else { apsw_remaining = apsw_pulse; }
+    }
+}
+
+bool apsw_tick(bool physical_held, uint32 elapsed_ms) {
+    if(elapsed_ms >= apsw_pci_lease) { apsw_pci_lease = 0; apsw_pci_x = 0; apsw_pci_y = 0; }
+    else { apsw_pci_lease -= elapsed_ms; }
+    if(physical_held) { apsw_cancel(); }
+    else {
+        if(elapsed_ms >= apsw_remaining) { apsw_remaining = 0; }
+        else { apsw_remaining -= elapsed_ms; }
+        if(apsw_lease && elapsed_ms >= apsw_lease) { apsw_suspend(); }
+        else if(apsw_lease) { apsw_lease -= elapsed_ms; }
+        if(apsw_pending) {
+            if(elapsed_ms >= apsw_wait) {
+                apsw_overrun = elapsed_ms - apsw_wait;
+                apsw_remaining = apsw_pending;
+                apsw_pending = 0;
+                apsw_wait = 0;
+                if(apsw_overrun >= apsw_remaining) { apsw_remaining = 0; }
+                else { apsw_remaining -= apsw_overrun; }
+            } else { apsw_wait -= elapsed_ms; }
+        }
+    }
+    if(gcv_ready()) { apsw_receive(physical_held); }
+    return !physical_held && apsw_remaining;
+}
+#endif

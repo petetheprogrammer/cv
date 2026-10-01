@@ -1,0 +1,9 @@
+#pragma METAINFO("Apollo Fishing", 1, 0, "Apollo")
+#include <ps4.gph>
+#include "include/apollo_fishing_receiver.gph"
+
+main {
+    if(apfi_tick(get_actual(PS4_L2) > 5.0, elapsed_time())) {
+        set_val(PS4_L2, 100.0);
+    }
+}

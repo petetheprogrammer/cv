@@ -1,54 +1,90 @@
 #pragma once
-#include "core/runtime.h"
-#include "devices/device_discovery.h"
-#include <QMainWindow>
-#include <QElapsedTimer>
+#include "core/controller_state.h"
 #include <QFile>
+#include <QMainWindow>
 #include <QSettings>
-#include <QTableWidget>
-#include <QLabel>
-#include <QPlainTextEdit>
-#include <QProgressBar>
-#include <future>
+#include <array>
+#include <functional>
+#include <memory>
+
+class QMenu;
+class QLabel;
+class QPlainTextEdit;
+class QPushButton;
+class QTableWidget;
+class QTabWidget;
 
 namespace apollo::app {
+class ControllerPreview;
+class WorkspaceDock;
+
 class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QString settingsDirectory = {});
     ~MainWindow() override;
-    void startSimulation();
-    void stopOutput();
-    void disconnectSimulation();
+
+    // Hardware service owns connection and polling. The desktop never starts
+    // a simulated runtime and displays only reports supplied by that service.
+    std::function<void()> onConnectRequested;
+    std::function<void()> onDisconnectRequested;
+    std::function<void()> onRefreshRequested;
+    std::function<void()> onComputerVisionRequested;
+    std::function<void()> onTitanSlotsRequested;
+    std::function<void(const QString&)> onPythonScriptSelected;
+    std::function<bool()> canClose;
+    void setSessionActive(bool active);
+    void setBridgeStatus(const QString& title, const QString& detail, bool connected, bool canConnect);
+    void setDeviceIdentity(const QString& identity);
+    void setControllerState(const core::ControllerState& state, const QString& source = {});
+    void clearControllerState(const QString& reason = {});
+    void setDiagnostics(const QString& detail);
+    void appendEvent(const QString& event, const QString& message);
+
     void saveLayout();
     void restoreLayout();
-    core::Metrics metrics() const { return runtime_.metrics(); }
-    const core::Snapshot& lastSnapshot() const { return snapshot_; }
-    int acceptedPlugins() const { return acceptedPlugins_; }
-    int deviceCount() const { return deviceTable_->rowCount(); }
-    bool devicesReady() const { return devicesReady_; }
     bool layoutRestored() const { return layoutRestored_; }
-    void refreshState();
+    void installPanels(QWidget* computerVision, QWidget* titanSlots,
+                       QWidget* video = nullptr, QWidget* capture = nullptr, QWidget* datasetStudio = nullptr,
+                       QWidget* networkTiming = nullptr, QWidget* resourceLibrary = nullptr);
+    WorkspaceDock* panel(const QString& id) const;
+    int acceptedPlugins() const { return acceptedPlugins_; }
+    bool controllerDataAvailable() const { return controllerDataAvailable_; }
+    bool bridgeConnected() const { return bridgeConnected_; }
+    const core::ControllerState& displayedControllerState() const { return controllerState_; }
+
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    QMenu* createPopupMenu() override;
+
 private:
-    QDockWidget* dock(const QString& name,const QString& id,QWidget* content,Qt::DockWidgetArea area);
     void discoverPlugins();
-    void refreshDevices();
-    void consumeDevices();
-    void log(const QString& event,const QString& message);
-    core::Runtime runtime_;
-    core::Snapshot snapshot_{};
+    void showDetails(int tab = 0);
+    void refreshInputDisplay();
+    void resetLayout();
+    void showPanel(const QString& id);
+    void defaultDockLayout();
+    void sizeDefaultPanels();
     std::unique_ptr<QSettings> settings_;
-    QTableWidget *pluginTable_{}, *deviceTable_{};
-    QPlainTextEdit* logPanel_{};
-    QLabel *status_{}, *performance_{}, *buttons_{}, *sequence_{}, *activity_{};
-    std::array<QProgressBar*,6> axes_{};
-    std::future<std::vector<devices::DeviceInfo>> deviceFuture_;
-    QElapsedTimer elapsed_;
     QFile logFile_;
-    std::uint64_t previousFrames_{};
-    qint64 previousMs_{};
-    bool devicesReady_{}, layoutRestored_{};
+    WorkspaceDock *monitorDock_{}, *cvDock_{}, *slotsDock_{}, *detailsDock_{};
+    WorkspaceDock *filesDock_{}, *bridgeDock_{}, *videoDock_{}, *captureDock_{};
+    WorkspaceDock* datasetDock_{};
+    WorkspaceDock* networkDock_{};
+    WorkspaceDock* resourcesDock_{};
+    QMenu* panelsMenu_{};
+    QByteArray defaultDockState_;
+    bool defaultPanelSizingPending_{true};
+    QTabWidget* detailsTabs_{};
+    QTableWidget* pluginTable_{};
+    QPlainTextEdit *diagnostics_{}, *logPanel_{};
+    QLabel *connectionStatus_{}, *connectionDetail_{}, *deviceIdentity_{}, *inputStatus_{}, *buttons_{}, *footer_{};
+    QPushButton* connectButton_{};
+    ControllerPreview* controllerPreview_{};
+    std::array<QLabel*, 6> axes_{};
+    core::ControllerState controllerState_{};
+    QString inputSource_;
+    bool sessionActive_{}, canConnect_{}, bridgeConnected_{}, controllerDataAvailable_{}, layoutRestored_{};
     int acceptedPlugins_{};
 };
 }

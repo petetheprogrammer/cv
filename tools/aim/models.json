@@ -1,0 +1,202 @@
+{
+  "schema": "apollo.training-models/1",
+  "families": [
+    {
+      "id": "v8",
+      "label": "YOLOv8",
+      "description": "Established detection models.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "Nano",
+          "weights": "yolov8n.pt"
+        },
+        {
+          "size": "s",
+          "label": "Small",
+          "weights": "yolov8s.pt"
+        },
+        {
+          "size": "m",
+          "label": "Medium",
+          "weights": "yolov8m.pt"
+        },
+        {
+          "size": "l",
+          "label": "Large",
+          "weights": "yolov8l.pt"
+        },
+        {
+          "size": "x",
+          "label": "Extra large",
+          "weights": "yolov8x.pt"
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "label": "YOLO11",
+      "description": "General-purpose detection models.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "Nano",
+          "weights": "yolo11n.pt"
+        },
+        {
+          "size": "s",
+          "label": "Small",
+          "weights": "yolo11s.pt"
+        },
+        {
+          "size": "m",
+          "label": "Medium",
+          "weights": "yolo11m.pt"
+        },
+        {
+          "size": "l",
+          "label": "Large",
+          "weights": "yolo11l.pt"
+        },
+        {
+          "size": "x",
+          "label": "Extra large",
+          "weights": "yolo11x.pt"
+        }
+      ]
+    },
+    {
+      "id": "12",
+      "label": "YOLO12",
+      "description": "Attention-based research models. Training and inference can use more memory.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "Nano",
+          "weights": "yolo12n.pt"
+        },
+        {
+          "size": "s",
+          "label": "Small",
+          "weights": "yolo12s.pt"
+        },
+        {
+          "size": "m",
+          "label": "Medium",
+          "weights": "yolo12m.pt"
+        },
+        {
+          "size": "l",
+          "label": "Large",
+          "weights": "yolo12l.pt"
+        },
+        {
+          "size": "x",
+          "label": "Extra large",
+          "weights": "yolo12x.pt"
+        }
+      ]
+    },
+    {
+      "id": "v9",
+      "label": "YOLOv9",
+      "description": "Detection models with Tiny, Small, Medium, C and E variants.",
+      "variants": [
+        {
+          "size": "t",
+          "label": "Tiny",
+          "weights": "yolov9t.pt"
+        },
+        {
+          "size": "s",
+          "label": "Small",
+          "weights": "yolov9s.pt"
+        },
+        {
+          "size": "m",
+          "label": "Medium",
+          "weights": "yolov9m.pt"
+        },
+        {
+          "size": "c",
+          "label": "C",
+          "weights": "yolov9c.pt"
+        },
+        {
+          "size": "e",
+          "label": "E",
+          "weights": "yolov9e.pt"
+        }
+      ]
+    },
+    {
+      "id": "v10",
+      "label": "YOLOv10",
+      "description": "End-to-end detection models with NMS-free output.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "Nano",
+          "weights": "yolov10n.pt"
+        },
+        {
+          "size": "s",
+          "label": "Small",
+          "weights": "yolov10s.pt"
+        },
+        {
+          "size": "m",
+          "label": "Medium",
+          "weights": "yolov10m.pt"
+        },
+        {
+          "size": "b",
+          "label": "Balanced",
+          "weights": "yolov10b.pt"
+        },
+        {
+          "size": "l",
+          "label": "Large",
+          "weights": "yolov10l.pt"
+        },
+        {
+          "size": "x",
+          "label": "Extra large",
+          "weights": "yolov10x.pt"
+        }
+      ]
+    },
+    {
+      "id": "v5u",
+      "label": "YOLOv5u",
+      "description": "Ultralytics anchor-free YOLOv5u models; original YOLOv5 checkpoints use a different format.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "Nano",
+          "weights": "yolov5nu.pt"
+        },
+        {
+          "size": "s",
+          "label": "Small",
+          "weights": "yolov5su.pt"
+        },
+        {
+          "size": "m",
+          "label": "Medium",
+          "weights": "yolov5mu.pt"
+        },
+        {
+          "size": "l",
+          "label": "Large",
+          "weights": "yolov5lu.pt"
+        },
+        {
+          "size": "x",
+          "label": "Extra large",
+          "weights": "yolov5xu.pt"
+        }
+      ]
+    }
+  ]
+}

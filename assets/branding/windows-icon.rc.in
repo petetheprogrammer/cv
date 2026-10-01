@@ -1,0 +1,2 @@
+// First icon resource is the Windows application/Explorer icon.
+1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/assets/branding/apollo.ico"

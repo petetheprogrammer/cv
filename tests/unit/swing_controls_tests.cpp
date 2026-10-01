@@ -1,0 +1,478 @@
+#include "app/swing_controls.h"
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QLabel>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QPushButton>
+#include <QSettings>
+#include <QSlider>
+#include <QSpinBox>
+#include <QTemporaryDir>
+#include <QWheelEvent>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+
+namespace {
+void check(bool value, const char* message) {
+    if (!value) { std::cerr << message << '\n'; std::exit(1); }
+}
+void write(const QString& path, const QByteArray& contents) {
+    QFile file(path);
+    check(file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size(), "write fixture");
+}
+QJsonArray box(const apollo::app::SwingControls& controls, const char* key) {
+    return controls.settings()[QString::fromLatin1(key)].toArray();
+}
+void bounded(const QJsonArray& values) {
+    check(values.size() == 4, "box has four coordinates");
+    const double x = values[0].toDouble(), y = values[1].toDouble(), w = values[2].toDouble(), h = values[3].toDouble();
+    check(std::isfinite(x) && std::isfinite(y) && std::isfinite(w) && std::isfinite(h), "box coordinates finite");
+    check(x >= 0 && y >= 0 && w >= .03 && h >= .03 && w <= 1 && h <= 1 && x + w <= 1.00000001 && y + h <= 1.00000001,
+        "normalized box remains inside image with minimum size");
+}
+}
+
+int main(int argc, char** argv) {
+    QApplication app(argc, argv);
+    QTemporaryDir temporary;
+    check(temporary.isValid(), "temporary workspace available");
+    QSettings store(temporary.path() + "/cv.ini", QSettings::IniFormat);
+    store.setValue("swing/enabled", true);
+    apollo::app::SwingControls controls(store);
+    auto* enabled = controls.findChild<QCheckBox*>("swingEnabled");
+    auto* pitch = controls.findChild<QPushButton*>("swingEditPitch");
+    auto* zone = controls.findChild<QPushButton*>("swingEditZone");
+    auto* done = controls.findChild<QPushButton*>("swingEditDone");
+    auto* button = controls.findChild<QComboBox*>("swingButton");
+    const auto defaults = controls.settings();
+    check(!controls.enabled() && !enabled->isEnabled() && !store.contains("swing/enabled"), "starts disarmed even if old state was enabled");
+    controls.setOutputEnabled(true);
+    check(!controls.enabled() && !controls.outputAvailable(), "Live-view enable uses the model and transport guards");
+    check(defaults["swing_model"].toString().isEmpty() && defaults["swing_confidence"].toDouble() == .35 &&
+        defaults["swing_button"].toInt() == 1 && defaults["swing_timing_ms"].toInt() == 0 &&
+        defaults["swing_lead_ms"].toInt() == 120 && defaults["swing_pulse_ms"].toInt() == 350 && defaults["swing_late_grace_ms"].toInt() == 75 &&
+        defaults["swing_cooldown_ms"].toInt() == 2500 && defaults["swing_strikes_only"].toBool() &&
+        defaults["swing_pitch_window"].toBool(), "worker contract defaults");
+    check(box(controls, "swing_pitch_box") == QJsonArray{.35, .15, .30, .40} &&
+        box(controls, "swing_zone_box") == QJsonArray{.40, .52, .20, .32}, "default calibration boxes");
+    controls.setAvailability(true, true, {});
+    enabled->setChecked(true);
+    check(!controls.enabled() && !enabled->isChecked(), "model-less calibration cannot enable swing output");
+    pitch->click();
+    check(controls.editBox() == 1 && done->isEnabled(), "pitch calibration allowed without model");
+    const auto before = box(controls, "swing_pitch_box");
+    controls.adjustFromController(.18f, -.18f, .1f, 0, .05);
+    check(box(controls, "swing_pitch_box") == before, "controller deadzone ignores drift");
+    controls.adjustFromController(1, 0, 0, 0, 10.0);
+    const auto shifted = box(controls, "swing_pitch_box");
+    check(shifted[0].toDouble() > before[0].toDouble() && shifted[0].toDouble() - before[0].toDouble() <= .015001,
+        "large frame gap is bounded instead of jumping box");
+    controls.adjustFromController(0, 0, 1, 1, .05);
+    check(box(controls, "swing_pitch_box")[2].toDouble() > shifted[2].toDouble() &&
+        box(controls, "swing_pitch_box")[3].toDouble() > shifted[3].toDouble(), "right stick resizes independently");
+    const auto valid = box(controls, "swing_pitch_box");
+    controls.adjustFromController(1, 1, 1, 1, std::numeric_limits<double>::infinity());
+    controls.adjustFromController(1, 1, 1, 1, -1);
+    controls.adjustFromController(std::numeric_limits<float>::quiet_NaN(), 0, 0, 0, .05);
+    check(box(controls, "swing_pitch_box") == valid, "nonfinite axes and invalid intervals ignored");
+    int updates = 0;
+    controls.onSettingsChanged = [&] { ++updates; };
+    QElapsedTimer elapsed;
+    elapsed.start();
+    for (int index = 0; index < 400; ++index) controls.adjustFromController(1, 1, -1, -1, .05);
+    bounded(box(controls, "swing_pitch_box"));
+    check(updates <= elapsed.elapsed() / 50 + 2, "controller config notifications are limited to twenty per second");
+    check(!store.contains("swing/pitchBox"), "moving boxes does not write settings repeatedly");
+    done->click();
+    const auto savedBox = box(controls, "swing_pitch_box");
+    check(controls.editBox() == 0 && !controls.enabled() && store.value("swing/pitchBox").toList() == savedBox.toVariantList(),
+        "Done persists normalized box and leaves output off");
+    controls.adjustFromController(-1, -1, 1, 1, .05);
+    check(box(controls, "swing_pitch_box") == savedBox, "sticks do not edit outside calibration mode");
+
+    const auto model = temporary.path() + "/ball.json";
+    write(temporary.path() + "/ball.onnx", "model fixture, never executed");
+    write(model, R"({"schema":"apollo.aim-model/1","model":"ball.onnx","classes":["baseball","batter"]})");
+    check(!controls.selectModel(model), "model cannot switch while worker running");
+    controls.setAvailability(false, false, {});
+    check(controls.selectModel(model), "Apollo baseball model accepted");
+    const auto invalid = temporary.path() + "/invalid.json";
+    write(invalid, R"({"schema":"apollo.aim-model/1","model":"ball.onnx","classes":["enemy"]})");
+    check(!controls.selectModel(invalid), "unrelated detector rejected");
+    write(invalid, R"({"schema":"apollo.aim-model/1","model":"missing.onnx","classes":["ball"]})");
+    check(!controls.selectModel(invalid), "missing ONNX rejected");
+    write(invalid, R"({"schema":"other","model":"ball.onnx","classes":["ball"]})");
+    check(!controls.selectModel(invalid), "invalid manifest schema rejected");
+    controls.setAvailability(true, true, {});
+    controls.setOutputEnabled(true);
+    check(!controls.enabled() && !controls.outputAvailable() && controls.statusText().contains("Calibration required"),
+        "a ready model and Titan cannot arm Auto Swing without calibration");
+    check(!controls.findChild<QCheckBox*>("swingContactEnabled"),"required calibration has no on/off control");
+    {
+        QFile manifest(model);check(manifest.open(QIODevice::ReadOnly),"read initial fixture binding");
+        const auto hash=QString::fromLatin1(QCryptographicHash::hash(manifest.readAll(),QCryptographicHash::Sha256).toHex());
+        QJsonArray references;
+        for(int i=0;i<3;++i)references.append(QJsonObject{{"pitch_id",QString::number(i)},{"reviewed",true},
+            {"radius_px",12.0},{"radius_uncertainty_px",.3},{"command_to_contact_ms",215}});
+        QJsonObject calibration{{"schema","apollo.swing-contact/1"},{"model_sha256",hash},{"camera","Retro"},
+            {"resolution",QJsonArray{1920,1080}},{"focus_detection",false},{"button",1},{"samples",references}};
+        const auto path=temporary.path()+"/initial-contact.json";
+        write(path,QJsonDocument(calibration).toJson());
+        check(controls.selectContactCalibration(path) && controls.outputAvailable() && !controls.enabled(),
+            "adding required calibration makes output available without arming it");
+    }
+    {
+        // A new swing button may start with the existing measured clock, but
+        // source provenance and per-button adjustments must remain independent.
+        QSettings buttonStore(temporary.path()+"/button-profiles.ini",QSettings::IniFormat);
+        buttonStore.setValue("swing/model",model);
+        buttonStore.setValue("swing/contactProfile",temporary.path()+"/initial-contact.json");
+        buttonStore.setValue("swing/contactTimingMs",14);
+        apollo::app::SwingControls profiles(buttonStore);
+        profiles.setAvailability(true,true,{});
+        auto* selection=profiles.findChild<QComboBox*>("swingButton");
+        auto* adjustment=profiles.findChild<QSpinBox*>("swingContactTiming");
+        const auto crossProfile=profiles.settings()["swing_contact_profile"].toString();
+        profiles.setOutputEnabled(true);
+        selection->setCurrentIndex(selection->findData(2));
+        check(!profiles.enabled() && profiles.outputAvailable() &&
+            profiles.settings()["swing_contact_enabled"].toBool() &&
+            profiles.settings()["swing_contact_button_baseline"].toBool() &&
+            profiles.settings()["swing_contact_profile"].toString()==crossProfile && adjustment->value()==14,
+            "Square borrows existing timing explicitly and requires re-enabling after button change");
+        check(profiles.findChild<QLabel*>("swingContactSummary")->text().contains("not measured for Square"),
+            "UI distinguishes borrowed Square timing from reviewed Square measurements");
+        profiles.setOutputEnabled(true);check(profiles.enabled(),"Square baseline is usable");
+        adjustment->setValue(-8);
+        selection->setCurrentIndex(selection->findData(1));
+        check(adjustment->value()==14 && !profiles.settings()["swing_contact_button_baseline"].toBool() && !profiles.enabled(),
+            "returning to X restores its measured calibration and original adjustment");
+        selection->setCurrentIndex(selection->findData(2));
+        check(adjustment->value()==-8 && profiles.findChild<QSlider*>("swingContactTimingSlider")->value()==-8,
+            "Square restores its own fine adjustment and slider");
+        apollo::app::SwingControls restarted(buttonStore);
+        check(restarted.settings()["swing_button"].toInt()==2 &&
+            restarted.settings()["swing_contact_timing_ms"].toInt()==-8 &&
+            restarted.settings()["swing_contact_button_baseline"].toBool() && !restarted.enabled(),
+            "restart restores Square baseline provenance and tuning without enabling output");
+        QFile measuredSource(crossProfile);check(measuredSource.open(QIODevice::ReadOnly),"read source calibration");
+        auto measured=QJsonDocument::fromJson(measuredSource.readAll()).object();
+        check(measured["button"].toInt()==1,"borrowing never changes the actual calibration measurement");
+        measured["button"]=2;
+        const auto squareFixture=temporary.path()+"/square-measured-fixture.json";
+        write(squareFixture,QJsonDocument(measured).toJson());
+        check(profiles.selectContactCalibration(squareFixture) && !profiles.settings()["swing_contact_button_baseline"].toBool(),
+            "importing measured Square data replaces only the Square baseline");
+        selection->setCurrentIndex(selection->findData(1));
+        check(profiles.settings()["swing_contact_profile"].toString()==crossProfile && adjustment->value()==14,
+            "Square import cannot overwrite X calibration or timing");
+    }
+    {
+        QSettings shortcutStore(temporary.path()+"/shortcut.ini",QSettings::IniFormat);
+        shortcutStore.setValue("swing/model",model);
+        shortcutStore.setValue("swing/contactProfile",temporary.path()+"/initial-contact.json");
+        shortcutStore.setValue("swing/contactTimingMs",14);
+        shortcutStore.setValue("swing/pciEnabled",true);
+        apollo::app::SwingControls shortcut(shortcutStore);
+        shortcut.setAvailability(true,true,{});
+        int transitions=0;shortcut.onEnabledChanged=[&](bool){++transitions;};
+        shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"already held startup chord cannot arm output");
+        shortcut.toggleFromController(true,false,true);
+        const auto revision=shortcut.revision();
+        shortcut.toggleFromController(true,true,true);
+        check(shortcut.enabled() && transitions==1 && shortcut.revision()!=revision,
+            "fresh R2 plus D-pad Left uses the ordinary enable callback and revision");
+        for(int i=0;i<100;++i)shortcut.toggleFromController(true,true,true);
+        shortcut.toggleFromController(false,true,true);
+        shortcut.toggleFromController(true,true,true);
+        check(shortcut.enabled() && transitions==1,"holding the chord or R2 jitter cannot repeatedly toggle");
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled() && transitions==2,"keeping R2 held and tapping D-pad Left again stops output");
+        shortcut.toggleFromController(false,false,true);shortcut.toggleFromController(false,true,true);
+        check(!shortcut.enabled(),"D-pad Left alone cannot toggle");
+        shortcut.toggleFromController(true,true,true);
+        check(shortcut.enabled(),"either button order works after a fresh D-pad release");
+        shortcut.disarm();shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"a stop during a held shortcut cannot automatically re-enable");
+        shortcut.toggleFromController(false,false,false);
+        shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"input freshness recovery while held requires a new D-pad press");
+        shortcut.setAvailability(true,false,"Receiver unavailable");
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        shortcut.setAvailability(true,true,{});shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"an unavailable receiver consumes the press instead of queuing an enable");
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        check(shortcut.enabled(),"release and repress works after receiver recovery");
+        shortcut.findChild<QPushButton*>("swingEditPitch")->click();
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"shortcut cannot bypass box editing");
+        shortcut.findChild<QPushButton*>("swingEditDone")->click();shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"finishing editing with a held shortcut does not rearm");
+        shortcut.setAvailability(false,false,{});
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        shortcut.setAvailability(true,true,{});shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"changing script or restarting vision requires a new press");
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        check(shortcut.enabled() && shortcut.settings()["swing_contact_timing_ms"].toInt()==14 &&
+            shortcut.settings()["swing_pci_enabled"].toBool(),"shortcut resumes existing timing and PCI settings unchanged");
+        const auto zoneBefore=box(shortcut,"swing_zone_box");
+        shortcut.togglePitchBoxFromController(true,true,true);
+        check(shortcut.editBox()==0 && shortcut.enabled(),"pitch adjustment ignores an already held startup chord");
+        shortcut.togglePitchBoxFromController(true,false,true);
+        const auto stopsBefore=transitions;
+        shortcut.togglePitchBoxFromController(true,true,true);
+        check(shortcut.editBox()==1 && !shortcut.enabled() && transitions==stopsBefore+1 &&
+            shortcut.findChild<QPushButton*>("swingEditPitch")->isChecked(),
+            "R2 plus Right enters the existing pitching editor and cancels automatic output");
+        const auto pitchBefore=box(shortcut,"swing_pitch_box");
+        shortcut.adjustFromController(.8f,-.6f,.4f,.7f,.05);
+        const auto editedPitch=box(shortcut,"swing_pitch_box");
+        check(editedPitch!=pitchBefore && box(shortcut,"swing_zone_box")==zoneBefore,
+            "shortcut editor moves/resizes the pitching box without changing the strike zone");
+        for(int i=0;i<100;++i)shortcut.togglePitchBoxFromController(true,true,true);
+        shortcut.togglePitchBoxFromController(false,true,true);shortcut.togglePitchBoxFromController(true,true,true);
+        check(shortcut.editBox()==1,"held Right and trigger jitter cannot repeatedly finish/reopen the editor");
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"Left shortcut cannot enable Auto Swing while Right shortcut is editing");
+        shortcut.togglePitchBoxFromController(true,false,true);shortcut.togglePitchBoxFromController(true,true,true);
+        check(shortcut.editBox()==0 && !shortcut.enabled() &&
+            shortcutStore.value("swing/pitchBox").toList()==editedPitch.toVariantList() &&
+            box(shortcut,"swing_zone_box")==zoneBefore && shortcut.settings()["swing_contact_timing_ms"].toInt()==14,
+            "second Right press saves exactly like Done, retaining timing and leaving output off");
+        shortcut.toggleFromController(true,true,true);
+        check(!shortcut.enabled(),"an Auto Swing press consumed during editing cannot rearm after finishing");
+        shortcut.toggleFromController(true,false,true);shortcut.toggleFromController(true,true,true);
+        check(shortcut.enabled(),"Left shortcut resumes Auto Swing after Right saves the pitching box");
+        shortcut.findChild<QPushButton*>("swingEditZone")->click();
+        shortcut.togglePitchBoxFromController(true,false,true);shortcut.togglePitchBoxFromController(true,true,true);
+        check(shortcut.editBox()==1,"Right shortcut selects the pitching box when the strike-zone editor is active");
+        shortcut.togglePitchBoxFromController(false,false,false);shortcut.togglePitchBoxFromController(true,true,true);
+        check(shortcut.editBox()==1,"reconnecting with Right held cannot finish or move the editor");
+        shortcut.togglePitchBoxFromController(false,false,true);shortcut.togglePitchBoxFromController(false,true,true);
+        check(shortcut.editBox()==1,"D-pad Right alone cannot toggle the editor");
+        shortcut.togglePitchBoxFromController(true,true,true);
+        check(shortcut.editBox()==0,"pressing R2 after a fresh Right press also completes the shortcut");
+        shortcut.disarm();
+    }
+    {
+        QSettings setupStore(temporary.path()+"/shortcut-setup.ini",QSettings::IniFormat);
+        apollo::app::SwingControls setup(setupStore);
+        setup.togglePitchBoxFromController(true,false,true);setup.togglePitchBoxFromController(true,true,true);
+        check(setup.editBox()==1 && !setup.enabled(),"pitching-box shortcut is available for setup before loading a model");
+        setup.togglePitchBoxFromController(true,false,true);setup.togglePitchBoxFromController(true,true,true);
+        check(setup.editBox()==0 && setupStore.contains("swing/pitchBox"),"model-free shortcut setup saves normally");
+    }
+    const auto offRevision = controls.revision();
+    bool cancelled = false;
+    controls.onEnabledChanged = [&](bool on) { if (!on) cancelled = true; };
+    controls.setOutputEnabled(true);
+    check(controls.enabled() && controls.revision() != offRevision, "enable fresh revision only with ready model and receiver");
+    controls.setStatus("Stopped by a manual button");
+    check(controls.statusText()=="Stopped by a manual button", "Live-view status retains the stop reason");
+    const auto liveRevision = controls.revision();
+    QStringList liveOrder;
+    controls.onLiveSettingsChanged = [&] {
+        check(controls.enabled() && enabled->isChecked() && controls.revision() != liveRevision,
+            "live cancellation observes new revision while user stays enabled");
+        liveOrder.append("cancel");
+    };
+    controls.onSettingsChanged = [&] { liveOrder.append("settings"); };
+    controls.findChild<QSpinBox*>("swingTiming")->setValue(-175);
+    controls.findChild<QSpinBox*>("swingLead")->setValue(145);
+    check(controls.enabled() && controls.revision() != liveRevision && controls.settings()["swing_timing_ms"].toInt() == -175 &&
+        store.value("swing/timingMs").toInt() == -175, "timing and calibrated lead update live with new revision without disarming");
+    check(liveOrder == QStringList{"cancel", "settings", "cancel", "settings"}, "pending swing cancelled before each live settings publication");
+    controls.onLiveSettingsChanged = {};
+    auto* autoZone=controls.findChild<QCheckBox*>("swingAutoZone");
+    check(autoZone && !autoZone->isChecked(), "automatic strike zone is explicit in existing profiles");
+    const auto manualZone=controls.settings().value("swing_zone_box");
+    autoZone->setChecked(true);
+    check(controls.enabled() && controls.settings()["swing_auto_zone"].toBool() && store.value("swing/autoZone").toBool() &&
+        controls.settings().value("swing_zone_box")==manualZone, "automatic mode persists live and preserves the manual search/fallback box");
+    autoZone->setChecked(false);
+    check(controls.enabled() && !controls.settings()["swing_auto_zone"].toBool(), "manual mode can return without restarting vision");
+    auto* focusDetection = controls.findChild<QCheckBox*>("swingFocusDetection");
+    check(focusDetection && !focusDetection->isChecked(), "focused detection is opt-in for each camera/model");
+    focusDetection->setChecked(true);
+    check(controls.enabled() && controls.settings()["swing_focus_detection"].toBool() &&
+        store.value("swing/focusDetection").toBool(), "focused view changes apply live without disabling Auto Swing");
+    auto* pciEnabled = controls.findChild<QCheckBox*>("swingPciEnabled");
+    auto* pciX = controls.findChild<QSpinBox*>("swingPciX");
+    check(pciEnabled && pciX && !pciEnabled->isChecked() && !pciX->isEnabled(), "PCI opt-in defaults off");
+    pciEnabled->setChecked(true);
+    pciX->setValue(85);
+    auto* pciCaptureDelay=controls.findChild<QSpinBox*>("swingPciCaptureDelay");
+    check(pciCaptureDelay && pciCaptureDelay->value()==0, "unknown capture delay defaults to zero");
+    pciCaptureDelay->setValue(160);
+    check(controls.enabled() && controls.settings()["swing_pci_capture_delay_ms"].toInt()==160 &&
+        store.value("swing/pciCaptureDelayMs").toInt()==160 && controls.settings()["swing_timing_ms"].toInt()==-175,
+        "PCI capture compensation applies live independently of swing timing");
+    check(controls.enabled() && pciX->isEnabled() && controls.settings()["swing_pci_enabled"].toBool() &&
+        controls.settings()["swing_pci_x_range"].toInt()==85 && store.value("swing/pciXRange").toInt()==85,
+        "PCI tuning applies live and persists without disabling Auto Swing");
+    auto* pciYOffset=controls.findChild<QSpinBox*>("swingPciYOffset");
+    auto* pciXOffset=controls.findChild<QSpinBox*>("swingPciXOffset");
+    check(pciYOffset && pciXOffset && pciYOffset->value()==0 && pciXOffset->value()==0,
+        "PCI neutral calibration defaults preserve the old mapping");
+    const auto calibratedZone=controls.settings().value("swing_zone_box");
+    pciYOffset->setValue(65);
+    pciXOffset->setValue(-4);
+    check(controls.enabled() && controls.settings()["swing_pci_y_offset"].toInt()==65 &&
+        controls.settings()["swing_pci_x_offset"].toInt()==-4 && store.value("swing/pciYOffset").toInt()==65 &&
+        store.value("swing/pciXOffset").toInt()==-4 && controls.settings()["swing_zone_box"]==calibratedZone &&
+        controls.settings()["swing_timing_ms"].toInt()==-175,
+        "PCI position correction persists live independently of zone and swing timing");
+    auto* pciCurve=controls.findChild<QCheckBox*>("swingPciSquaredResponse");
+    check(pciCurve && !pciCurve->isChecked(), "existing profiles keep linear PCI until calibrated");
+    pciCurve->setChecked(true);
+    check(controls.enabled() && controls.settings()["swing_pci_squared_response"].toBool() &&
+        store.value("swing/pciSquaredResponse").toBool(), "calibrated radial response applies and persists live");
+    pciEnabled->setChecked(false);
+    check(!pciX->isEnabled() && controls.enabled(), "disabling PCI leaves timing-only Auto Swing enabled");
+    button->setCurrentIndex(button->findData(2));
+    check(!controls.enabled() && cancelled && controls.revision() != liveRevision && controls.settings()["swing_button"].toInt() == 2,
+        "changing swing button cancels output and resets revision");
+    enabled->setChecked(true);
+    cancelled = false;
+    zone->click();
+    check(controls.editBox() == 2 && !controls.enabled() && cancelled && !enabled->isEnabled(), "box editing cancels active output immediately");
+    enabled->setChecked(true);
+    check(!controls.enabled() && !enabled->isChecked(), "programmatic enable cannot bypass calibration interlock");
+    for (int index = 0; index < 200; ++index) controls.adjustFromController(-1, -1, 1, 1, .05);
+    bounded(box(controls, "swing_zone_box"));
+    check(box(controls, "swing_zone_box")[2].toDouble() == 1.0, "growing box stops at frame boundary");
+    done->click();
+    check(!controls.enabled(), "finishing calibration does not auto-enable");
+    enabled->setChecked(true);
+    controls.setAvailability(true, false, "Titan disconnected");
+    check(!controls.enabled(), "disconnect disarms immediately");
+    controls.setAvailability(true, true, {});
+    check(!controls.enabled(), "reconnect does not rearm");
+
+    auto* timing = controls.findChild<QSpinBox*>("swingTiming");
+    auto* slider = controls.findChild<QSlider*>("swingTimingSlider");
+    timing->setValue(9999);
+    check(timing->value() == 300 && slider->value() == 300, "timing spin and slider share bounds");
+    slider->setValue(-9999);
+    check(timing->value() == -300 && slider->value() == -300, "slider updates spin within negative bound");
+    QWheelEvent wheel(QPointF(2, 2), QPointF(2, 2), QPoint{}, QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(timing, &wheel);
+    QApplication::sendEvent(slider, &wheel);
+    check(timing->value() == -300 && slider->value() == -300, "scroll wheel cannot change calibration timing values");
+    apollo::app::SwingControls restored(store);
+    check(box(restored, "swing_pitch_box") == box(controls, "swing_pitch_box") &&
+        box(restored, "swing_zone_box") == box(controls, "swing_zone_box") && !restored.enabled() && restored.editBox() == 0,
+        "saved boxes restore independently of arming and editor session");
+    QFile manifest(model);check(manifest.open(QIODevice::ReadOnly),"read fixture binding");
+    const auto hash=QString::fromLatin1(QCryptographicHash::hash(manifest.readAll(),QCryptographicHash::Sha256).toHex());
+    QJsonArray references;
+    for(int i=0;i<3;++i) references.append(QJsonObject{{"pitch_id",QString::number(i)},{"reviewed",true},
+        {"radius_px",12.0},{"radius_uncertainty_px",.3},{"command_to_contact_ms",215}});
+    QJsonObject calibration{{"schema","apollo.swing-contact/1"},{"model_sha256",hash},{"camera","Retro"},
+        {"resolution",QJsonArray{1920,1080}},{"focus_detection",true},{"button",2},{"samples",references}};
+    const auto contactPath=temporary.path()+"/contact.json";
+    write(contactPath,QJsonDocument(calibration).toJson());
+    check(controls.selectContactCalibration(contactPath),"reviewed matching calibration loads");
+    const auto ownedContact=controls.settings()["swing_contact_profile"].toString();
+    check(ownedContact!=contactPath && QFileInfo(ownedContact).isFile(),"calibration is retained inside Apollo, independent of its import path");
+    auto* contactTiming=controls.findChild<QSpinBox*>("swingContactTiming");
+    check(!controls.enabled() && !timing->isEnabled() && !slider->isEnabled() && contactTiming->isEnabled() &&
+        contactTiming->value()==0 && timing->value()==-300,"new clock disarms and does not inherit legacy adjustment");
+    controls.setOutputEnabled(true);contactTiming->setValue(-8);
+    check(controls.enabled() && controls.settings()["swing_contact_timing_ms"].toInt()==-8 &&
+        store.value("swing/contactProfile").toString()==ownedContact,"calibrated adjustment updates live and persists");
+    apollo::app::SwingControls contactRestored(store);
+    check(contactRestored.settings()["swing_contact_enabled"].toBool() && !store.contains("swing/contactEnabled") &&
+        !contactRestored.enabled(),"calibration restores automatically without an optional preference or arming output");
+    check(!timing->isEnabled() && timing->value()==-300 && contactTiming->isEnabled(),"required calibration keeps legacy tuning inactive");
+    calibration["model_sha256"]="wrong";write(contactPath,QJsonDocument(calibration).toJson());
+    check(!controls.selectContactCalibration(contactPath),"calibration for a different detector is rejected");
+    check(QFile::remove(contactPath),"original imported calibration can be removed");
+    check(contactRestored.selectModel(model) && contactRestored.settings()["swing_contact_profile"].toString()==ownedContact &&
+        contactRestored.settings()["swing_contact_enabled"].toBool(),"reselecting model always restores calibration");
+    check(contactRestored.selectModel(model) && contactRestored.settings()["swing_contact_enabled"].toBool() &&
+        contactRestored.settings()["swing_contact_timing_ms"].toInt()==-8 && !contactRestored.enabled(),
+        "equipping the same model retains calibration and timing without arming output");
+
+    const auto otherModel=temporary.path()+"/second.json";
+    write(otherModel,R"({"schema":"apollo.aim-model/1","model":"ball.onnx","classes":["baseball"]})");
+    check(contactRestored.selectModel(otherModel) && !contactRestored.settings()["swing_contact_enabled"].toBool() &&
+        contactRestored.settings()["swing_contact_profile"].toString().isEmpty(),"a new detector cannot inherit the previous detector's reference");
+    contactRestored.setAvailability(true,true,{});
+    contactRestored.setOutputEnabled(true);
+    check(!contactRestored.enabled() && !contactRestored.outputAvailable(),"switching to an uncalibrated model cannot fall back to uncalibrated swings");
+    contactRestored.setAvailability(false,false,{});
+    QFile otherManifest(otherModel);check(otherManifest.open(QIODevice::ReadOnly),"read second model");
+    calibration["model_sha256"]=QString::fromLatin1(QCryptographicHash::hash(otherManifest.readAll(),QCryptographicHash::Sha256).toHex());
+    calibration["camera"]="Second calibration";
+    write(contactPath,QJsonDocument(calibration).toJson());
+    check(contactRestored.selectContactCalibration(contactPath) && contactRestored.settings()["swing_contact_enabled"].toBool(),
+        "importing a reviewed calibration enables it in one step");
+    contactRestored.findChild<QSpinBox*>("swingContactTiming")->setValue(14);
+    const auto otherContact=contactRestored.settings()["swing_contact_profile"].toString();
+    check(otherContact!=ownedContact && contactRestored.selectModel(model) &&
+        contactRestored.settings()["swing_contact_profile"].toString()==ownedContact &&
+        contactRestored.settings()["swing_contact_timing_ms"].toInt()==-8 &&
+        contactRestored.findChild<QSlider*>("swingContactTimingSlider")->value()==-8,
+        "returning to an earlier model restores its own calibration and adjustment");
+    check(contactRestored.selectModel(otherModel) && contactRestored.settings()["swing_contact_profile"].toString()==otherContact &&
+        contactRestored.settings()["swing_contact_timing_ms"].toInt()==14,"multiple detector/calibration pairings remain independent");
+    check(QFile::remove(contactPath),"second imported source removed");
+    store.sync();
+    QSettings reopenedStore(store.fileName(),QSettings::IniFormat);
+    reopenedStore.setValue("swing/calibrations/"+calibration["model_sha256"].toString()+"/enabled",false);
+    apollo::app::SwingControls automaticRestart(reopenedStore);
+    check(automaticRestart.settings()["swing_contact_enabled"].toBool() &&
+        automaticRestart.settings()["swing_contact_profile"].toString()==otherContact &&
+        automaticRestart.settings()["swing_contact_timing_ms"].toInt()==14 && !automaticRestart.enabled(),
+        "restart always restores owned calibration, ignoring the removed off preference, without arming output");
+    calibration["model_sha256"]="wrong";
+    write(otherContact,QJsonDocument(calibration).toJson());
+    apollo::app::SwingControls invalidSaved(reopenedStore);
+    check(!invalidSaved.settings()["swing_contact_enabled"].toBool() &&
+        invalidSaved.settings()["swing_contact_profile"].toString().isEmpty() &&
+        invalidSaved.findChild<QLabel*>("swingContactSummary")->text().contains("unavailable"),
+        "automatic restoration validates saved files instead of accepting mismatched data");
+
+    QSettings legacyStore(temporary.path()+"/legacy.ini",QSettings::IniFormat);
+    legacyStore.setValue("swing/model",model);
+    legacyStore.setValue("swing/button",2);
+    legacyStore.setValue("swing/contactProfile",ownedContact);
+    legacyStore.setValue("swing/contactEnabled",false);
+    legacyStore.setValue("swing/contactTimingMs",14);
+    apollo::app::SwingControls migrated(legacyStore);
+    check(migrated.settings()["swing_contact_enabled"].toBool() &&
+        migrated.settings()["swing_contact_timing_ms"].toInt()==14 &&
+        legacyStore.contains("swing/calibrations/"+hash+"/buttons/2/profile") && !migrated.enabled(),
+        "existing installations migrate reference and timing even when the removed checkbox was off");
+    controls.disarm();
+    check(QFile::remove(temporary.path() + "/ball.onnx"), "remove ONNX fixture");
+    enabled->setChecked(true);
+    check(!controls.enabled(), "missing model file cannot be armed");
+
+    QSettings badStore(temporary.path() + "/bounds.ini", QSettings::IniFormat);
+    badStore.setValue("swing/pitchBox", QVariantList{-.5, 4.0, .001, 3.0});
+    badStore.setValue("swing/zoneBox", QVariantList{"invalid", .5, .2, .2});
+    badStore.setValue("swing/timingMs", 9999);
+    badStore.setValue("swing/leadMs", -9999);
+    badStore.setValue("swing/pulseMs", 9999);
+    badStore.setValue("swing/cooldownMs", -9999);
+    badStore.setValue("swing/button", 99);
+    apollo::app::SwingControls boundedControls(badStore);
+    bounded(box(boundedControls, "swing_pitch_box"));
+    check(box(boundedControls, "swing_zone_box") == QJsonArray{.40, .52, .20, .32}, "malformed persisted box uses safe default");
+    const auto bounds = boundedControls.settings();
+    check(bounds["swing_timing_ms"].toInt() == 300 && bounds["swing_lead_ms"].toInt() == 0 &&
+        bounds["swing_pulse_ms"].toInt() == 600 && bounds["swing_cooldown_ms"].toInt() == 800 && bounds["swing_button"].toInt() == 3,
+        "persisted numeric settings are bounded by contract");
+    std::cout << "Swing controls checks passed\n";
+}

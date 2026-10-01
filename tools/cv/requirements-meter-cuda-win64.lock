@@ -1,0 +1,7 @@
+# Optional CUDA meter backend. Official PyPI Windows x64 CPython 3.11-3.13 wheels.
+# Base NumPy/OpenCV come from setup-cv.ps1. CUDA versions match setup-aim.ps1.
+cupy-cuda12x==14.2.0 --hash=sha256:eceffbf02a5833c8ba1c94615da07c374284db76a60f8c8b217b0d9d2667162a --hash=sha256:c9571d3b5f2e65758137e210f7fb3c3b34767f0af6b6ca04035a244b6141ee12 --hash=sha256:dcea9f2b1887ac631a9275a61577e09d1eea26bf5f95491501c3b7528cebc592
+cuda-pathfinder==1.8.1 --hash=sha256:ae0137ff9e56ea97499bcbf54f5f2778ec25f3266715ac86da192a795af982a8
+nvidia-cuda-nvrtc-cu12==12.9.86 --hash=sha256:72972ebdcf504d69462d3bcd67e7b81edd25d0fb85a2c46d3ea3517666636349
+nvidia-cuda-runtime-cu12==12.9.79 --hash=sha256:8e018af8fa02363876860388bd10ccb89eb9ab8fb0aa749aaf58430a9f7c4891
+nvidia-nvjitlink-cu12==12.9.86 --hash=sha256:cc6fcec260ca843c10e34c936921a1c426b351753587fdd638e8cff7b16bb9db

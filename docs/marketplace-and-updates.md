@@ -1,0 +1,240 @@
+# Apollo marketplace and application updates
+
+Design prepared September 16, 2026. This is a proposed implementation, not an
+installed updater, running server, or public marketplace.
+
+Confirmed user choices: host on a second Windows PC; only the owner publishes
+initially, with additional creators possible later. The desired workflow is to
+publish once and let customers discover, install, and update inside Apollo.
+
+## What was verified in Helios
+
+Read-only directory and Windows version-resource inspection found:
+
+```text
+Desktop/
+  Helios.exe                         "Helios Launcher", 406,808 bytes
+  lib/HeliosUpdater.exe               "Helios Updater", 790,296 bytes
+  versions/
+    1.3.0.1/
+    1.3.0.2/
+    1.3.0.3/
+      lib/HeliosApp.exe               application version 1.3.0.3
+      plugins/
+      sdk/
+```
+
+This establishes separate launcher/updater files and versioned application
+directories. It does not establish how the launcher selects a release, whether
+updates transfer individual files or binary patches, or whether failed launches
+automatically roll back. `lib/helios-components.bin` exists; its private format
+and contents were not examined. No reference code, libraries, assets, settings,
+or private schemas are inputs to Apollo's implementation. The local evidence is
+`artifacts/distribution-study/observations.json`.
+
+Helios documents automatic checks after startup and a manual update action.
+Its resource catalog supports public/restricted visibility, account access
+grants, versioned content, and compiled controller-resource delivery. These are
+workflow references, not evidence of its private updater implementation.
+Sources: [installation](https://www.inputsense.com/products/helios/docs/installation/)
+and [online resources](https://www.inputsense.com/products/helios/docs/plugins/utility/online-resources/).
+
+## Proposed user experience
+
+Apollo gets one **Resources** window with **Browse**, **Installed**, and
+**Updates** tabs. Search and type filters distinguish CV scripts, models, GPC
+scripts, and presets. Each resource shows its author, description, version,
+compatibility, download size, and release notes. Its main action is **Install**,
+**Update**, or **Open** as appropriate; restricted items explain required access.
+
+Installation stages and verifies a package, then registers its location.
+Running a script remains an explicit action. A model's Open action selects it
+in the compatible vision profile. A GPC resource uses Apollo's existing slot
+import flow and replacement safeguards; installing an item never silently
+overwrites or activates a Titan slot. Direct installation of compiled GBC
+packages needs its own supported importer; the current GPC/Gtuner path must not
+be represented as that feature.
+
+**Check for updates** reports the available application version and release
+notes. Download runs in the background with pause/cancel behavior as supported
+by the selected updater. **Restart to update** is offered when ready. Applying
+an app/runtime/resource update waits for dependent vision workers and hardware
+programming to stop. Training and annotation jobs block application restart
+until finished or explicitly stopped. Updates never auto-enable Titan output.
+
+## Three independent distribution units
+
+| Unit | Contents | Update behavior |
+| --- | --- | --- |
+| Application | Qt desktop, bridge, worker host, bundled API, notices | Versioned app release; restart to apply |
+| Runtimes | Pinned Python and CV/CUDA, annotation, training dependencies | Install only required environments; preserve compatible previous versions |
+| Resources | Individual scripts, models, presets, descriptions | Independently versioned packages; activate when their consumer is idle |
+
+A UI change should not require downloading CUDA wheels or trained models.
+User datasets, recordings, model training outputs, settings and edited scripts
+live outside replaceable application files.
+
+Suggested persistent storage (paths are Apollo design choices):
+
+```text
+%LOCALAPPDATA%/ApolloProject/Apollo/     existing settings/logs; preserve
+%LOCALAPPDATA%/ApolloProject/Content/
+  resources/<resource-id>/<version>/
+  runtimes/<environment-id>/<version>/
+  cache/downloads/
+  receipts/                           installed hashes, versions, provenance
+<user-selected project folders>/      datasets, recordings, trained models
+```
+
+The updater framework owns its application installation layout. Do not force
+Helios's directory names onto that framework. Keep a stable internal product ID
+independent of the displayed brand, so a later rename can preserve updates and
+settings. Treat shipped resource versions as immutable; **Make editable copy**
+creates user-owned content that an update cannot overwrite.
+
+## Application updater recommendation
+
+Evaluate **Velopack** first. Its documented C/C++ interface supports staged
+download and apply-after-exit, and its packaging tool produces an installer and
+update artifacts. Test the pinned SDK with Apollo's actual MinGW/Qt build before
+adopting it. Its build-time packaging tool requires the .NET SDK; that does not
+make Apollo a .NET application. See the
+[C/C++ integration reference](https://docs.velopack.io/getting-started/cpp).
+
+Velopack can produce binary delta packages when a previous release is available,
+and choose between deltas and a full package. Preserve earlier release artifacts
+in the publishing pipeline. Its documented delta limit is 2 GB per individual
+file, another reason to keep large models outside the app package. Exact savings
+depend on the changed files; measure two real Apollo builds before claiming a
+download size. See [delta updates](https://docs.velopack.io/packaging/deltas).
+
+Production update requirements, to verify in the integration rather than assume:
+
+- Authenticate release metadata and artifacts with pinned trust, expiration and
+  monotonically increasing release metadata. Plain hashes in a replaceable JSON
+  file are not publisher authentication. Prefer a maintained implementation of
+  [The Update Framework](https://theupdateframework.io/) for this trust layer;
+  compatibility with the chosen updater is an implementation task.
+- Sign the Windows executables and installer. Keep release signing authority
+  separate from the public download server and from license-signing authority.
+  A web-server compromise must not be sufficient to sign an Apollo release.
+- Download to staging, validate final bytes, and keep the current installation
+  usable if a download is interrupted, disk space runs out, or validation fails.
+- Test recovery from failed installation and failed startup. Do not claim the
+  framework supplies application health rollback without implementing/testing it.
+- Support beta and stable channels. Publish a new authorized release to recover
+  from a bad version; do not disable downgrade protection to enable recovery.
+- Preserve/back up settings before migrations. Recovery must also account for
+  data written by the newer app, not just restore an executable.
+
+These controls protect distribution. They do not make local scripts/models
+impossible to extract or replace commercial licensing.
+
+## Windows server responsibilities
+
+The second PC hosts a catalog/account API, owner dashboard, database, and file
+storage. Run the backend as a Windows service with a dedicated service account
+and automatic restart. Keep publisher/admin access separate from customer
+download access. A GPU is unnecessary for this hosting role; customers continue
+running inference and Titan communication on their own PCs.
+
+For an initial small deployment, local file storage can serve immutable package
+objects. Hide that behind a storage interface so large downloads can later move
+to object storage/CDN without changing resource IDs or installed file locations.
+Home upload bandwidth, power and server availability determine capacity. Back
+up both the database and referenced package objects to another machine/location
+and prove a restore before depending on the service.
+
+Use a domain and HTTPS. A named Cloudflare Tunnel is one candidate for exposing
+the API without inbound router port forwarding, including when public addressing
+is inconvenient; it supports a Windows service. This still exposes an application
+that needs authentication and authorization. Assess current delivery limits and
+terms before using it for large binary/model downloads; object storage is a
+separate option. Sources: [public application tunnels](https://developers.cloudflare.com/tunnel/)
+and [Windows service setup](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/as-a-service/windows/).
+
+The server is not part of the frame-processing loop. Marketplace failures must
+not stall capture, inference or USB. A separately defined licensing lease/offline
+grace policy governs paid access during outages; simply reaching the marketplace
+must not be a per-frame requirement.
+
+## Accounts, catalog, and publishing
+
+Proposed records are accounts, publisher roles, resources, immutable resource
+versions, artifact hashes/sizes, entitlements, installations, release channels,
+and audit events. The owner's account is the only initial publisher. Creator
+support can later add ownership/moderation without replacing package identities.
+Paid checkout is a later integration; initial access grants can be owner-managed.
+
+Desktop sign-in should use a system-browser flow with PKCE through a maintained
+authentication implementation. No reusable server/admin secret belongs inside
+Apollo. This follows [OAuth for native apps](https://www.rfc-editor.org/rfc/rfc8252).
+The API must enforce access when issuing downloads; hiding a button is not access
+control. Private downloads use short-lived authorization and must not be exposed
+as unrestricted static paths. Expiring download permission does not revoke bytes
+already downloaded; runtime licensing is a distinct feature.
+
+An original resource manifest records:
+
+- Stable resource ID, display name, resource version, type, publisher, description.
+- Supported Apollo/API versions, OS/architecture, entrypoint, runtime and resource
+  dependency versions, required devices, and declared capabilities.
+- Artifact digest, size, authenticated signing identity, and release notes.
+
+The current `src/plugins/catalog.h` manifest describes local discovery; it is not
+yet a marketplace format or proof that native plugin execution is supported.
+Reuse useful compatibility concepts while defining an independent package schema.
+
+Owner workflow:
+
+1. Choose a prepared script/model/preset or a built Apollo release.
+2. Enter version, description and release notes; select public or restricted access.
+3. Upload to a draft. Validate declared contents, compatibility, size and hashes.
+4. Test the draft through the beta channel on a separate Windows installation.
+5. Publish/promote the exact tested artifacts. Publish metadata last so clients
+   cannot see a release whose files are still uploading.
+6. Users see **Install** or **Update**. Track failures and retire a bad listing or
+   issue a corrected release without overwriting already published artifact bytes.
+
+Uploads and installation must not execute packages as a validation step. Reject
+archive traversal, absolute/UNC paths, links/reparse points, Windows path aliases,
+case-insensitive duplicate paths, and excessive expanded size. Download/install
+alone does not run a Python script or DLL. Apollo's existing Python worker is a
+separate process, not a sandbox; creator submissions require a review/trust policy.
+Protected ENNX compatibility is not implied: Apollo would define its own resource
+format and licensing if protected model distribution is added.
+
+## Gaps found in today's Apollo build
+
+1. `tools/build.ps1 -Deploy` makes a local runnable bundle, not an installer or
+   release feed. It intentionally skips Qt's TLS plugin directory; HTTPS support
+   must be packaged and tested before adding an online catalog.
+2. CV looks for `python-runtime/Scripts/python.exe`, then falls back to the
+   development `.deps/ApolloPython` tree. That runtime is absent from the inspected
+   distribution. Annotation and training similarly depend on local environments.
+   Install tested runtime packages or construct environments at their final path;
+   copying this development virtualenv is not a portability solution.
+3. Saved script/model paths can point into `dist/Apollo` or the development tree.
+   Migrate bundled content to stable resource IDs/locations and preserve explicit
+   user paths. Resolve old saved selections on first launch after migration.
+4. The release input needs an explicit allowlist. The current distribution contains
+   a local network timing CSV; developer logs, captures, datasets, account settings,
+   secrets and unrelated files must not be uploaded merely because they are there.
+5. Account UI, resource API/client, publishing dashboard, release authentication,
+   installer/update integration, and server deployment are not implemented yet.
+
+## Build order and acceptance
+
+| Milestone | Deliverable | Acceptance evidence |
+| --- | --- | --- |
+| 1. Install/update foundation | Clean release staging, portable runtime resolution, HTTPS dependencies, pinned updater integration | Two builds install/update on a clean Windows account without the source tree; settings survive; tampered/interrupted updates leave the old app usable |
+| 2. Owner catalog | Server + dashboard + Resources window; public/restricted resources | Owner publishes one real resource; a second PC installs it; unauthorized account cannot download restricted content; nothing executes on install |
+| 3. Resource updates | Dependencies, installed receipts, compatibility checks, editable copies | Updating one CV script leaves datasets/models/user edits intact; no running worker or Titan slot is silently replaced |
+| 4. Public operation | Domain/HTTPS, service recovery, signing, access management, backups | Real remote download; server restart and backup restore tested; outage behavior and licensing grace verified |
+| 5. Later expansion | Additional creators, moderation, optional billing | Separate ownership roles and reviewed uploads; payment/access lifecycle tested before charging |
+
+Before remote deployment we still need the server's Windows edition, an authorized
+way to operate that PC, available storage/upload bandwidth, and a domain choice.
+Those do not block preparing the local installer and update foundation. No domain,
+hosting service, paid certificate, or subscription has been purchased; no public
+listener, router rule, upload, or marketplace deployment was created by this study.

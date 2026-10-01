@@ -1,0 +1,10 @@
+#pragma METAINFO("Apollo Type Probe", 1, 0, "Apollo")
+int i;uint32 u;int32 wide;uint32 uwide;int8 si;uint8 ui;int16 sh;uint16 uh;bool b;fix32 f;
+main {
+ si=(int8)wide;ui=(uint8)wide;sh=(int16)wide;uh=(uint16)wide;
+ si=(int8)uwide;ui=(uint8)uwide;sh=(int16)uwide;uh=(uint16)uwide;
+ wide=si;wide=sh;wide=ui;wide=uh;uwide=(uint32)wide;
+ b=(bool)wide;f=(fix32)ui;f=(fix32)uwide;
+ wide=(int32)f;ui=(uint8)f;si=(int8)f;uh=(uint16)f;sh=(int16)f;
+ i=(int)get_val(BUTTON_1);set_val(BUTTON_1,i);
+}

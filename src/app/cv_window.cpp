@@ -1,0 +1,965 @@
+#include "cv_window.h"
+#include "aim_controls.h"
+#include "fishing_controls.h"
+#include "swing_controls.h"
+#include "value_controls.h"
+
+#include <QCloseEvent>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QDialog>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QPainter>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMimeData>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QSignalBlocker>
+#include <QScrollArea>
+#include <QScreen>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QUrl>
+#include <QVBoxLayout>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+namespace apollo::app {
+// JPEG decoding must not occupy the UI's frame budget. One pending JPEG and
+// one decoded image are replaceable; neither side drains a queue of old work.
+class CvPreviewDecoder final {
+public:
+    struct Decoded { QImage image; quint64 capturedMs{}; };
+    CvPreviewDecoder() : thread_([this] { run(); }) {}
+    ~CvPreviewDecoder() {
+        { const std::lock_guard lock(mutex_); stopping_=true; }
+        wake_.notify_one(); thread_.join();
+    }
+    void submit(QByteArray jpeg, quint64 capturedMs) {
+        { const std::lock_guard lock(mutex_); pending_=Encoded{std::move(jpeg),capturedMs}; }
+        wake_.notify_one();
+    }
+    std::optional<Decoded> take() {
+        const std::lock_guard lock(mutex_);
+        auto result=std::move(decoded_); decoded_.reset(); return result;
+    }
+    void reset() {
+        const std::lock_guard lock(mutex_);
+        ++generation_; pending_.reset(); decoded_.reset();
+    }
+private:
+    struct Encoded { QByteArray jpeg; quint64 capturedMs{}; };
+    void run() {
+        std::unique_lock lock(mutex_);
+        while (true) {
+            wake_.wait(lock,[this] { return stopping_ || pending_.has_value(); });
+            if (stopping_) return;
+            auto input=std::move(*pending_); pending_.reset(); const auto generation=generation_;
+            lock.unlock();
+            QImage image;
+            if (cv::WorkerHost::monotonicMs()<input.capturedMs+cv::WorkerHost::maximumFrameAgeMs)
+                image=QImage::fromData(input.jpeg,"JPEG");
+            lock.lock();
+            if (!stopping_ && generation==generation_ && !image.isNull() &&
+                cv::WorkerHost::monotonicMs()<input.capturedMs+cv::WorkerHost::maximumFrameAgeMs)
+                decoded_=Decoded{std::move(image),input.capturedMs};
+        }
+    }
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::optional<Encoded> pending_;
+    std::optional<Decoded> decoded_;
+    quint64 generation_{};
+    bool stopping_{};
+    std::thread thread_;
+};
+
+namespace {
+bool scriptDrop(const QMimeData* mime, QString& path) {
+    const auto urls = mime->urls();
+    if (urls.size() != 1 || !urls.front().isLocalFile()) return false;
+    path = urls.front().toLocalFile();
+    return QFileInfo(path).isFile() && QFileInfo(path).suffix().compare("py", Qt::CaseInsensitive) == 0;
+}
+}
+
+CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::CaptureDevices()> sourceDiscovery)
+    : QWidget(parent), host_(this), sourceDiscovery_(std::move(sourceDiscovery)) {
+    setWindowTitle("Computer vision");
+    setObjectName("cvWindow");
+    setAttribute(Qt::WA_DeleteOnClose, false);
+    setAcceptDrops(true);
+    setMinimumSize(225, 240);
+    QDir().mkpath(dataDirectory);
+    settings_ = std::make_unique<QSettings>(QDir(dataDirectory).filePath("cv.ini"), QSettings::IniFormat);
+    const QString panelStyle = R"(
+        QWidget { color: #e1e4ea; font-family: 'Segoe UI'; font-size: 12px; }
+        QLabel { background: transparent; border: none; }
+        QWidget#cvPreviewViewport, QWidget#cvVideoPanel { background: #161b24; }
+        QLabel#cvPreview { background: #161b24; border: none; color: #9097a2; }
+        QLabel#cvMetrics, QLabel#cvFeedback, QLabel#cvRuntime { color: #a3aab5; font-size: 11px; }
+        QLineEdit, QComboBox, QPlainTextEdit, QSpinBox { background: #222a36; border: 1px solid #384555; border-radius: 5px; padding: 5px; }
+        QComboBox QAbstractItemView { background: #222a36; selection-background-color: #3d4f6b; }
+        QPushButton { background: #293342; padding: 6px 9px; border: 1px solid #3b485c; border-radius: 5px; }
+        QPushButton:hover { background: #35445a; border-color: #607694; }
+        QPushButton[scriptCard="true"] { text-align: left; padding: 9px 12px; background: #222a36; border: 1px solid #3b4451; font-weight: 600; }
+        QPushButton[scriptCard="true"]:hover { background: #343d4b; border-color: #607694; }
+        QPushButton[scriptCard="true"]:checked { background: #263d59; border-color: #89b4ff; color: #e3efff; }
+        QPushButton:disabled { color: #727781; }
+        QPushButton#cvStart { background: #435875; color: #eef3fa; font-weight: 600; }
+        QPushButton#cvStart:disabled { background: #30333a; color: #939ba8; }
+        QGroupBox { border: 1px solid #484b52; border-radius: 3px; margin-top: 8px; padding-top: 8px; }
+        QGroupBox::title { subcontrol-origin: margin; left: 8px; }
+        QLabel[role="hint"] { color: #a3aab5; font-size: 11px; }
+        QDialog, QTabWidget::pane { background: #161b24; }
+        QTabWidget::pane { border: 1px solid #3c4048; border-radius: 4px; }
+        QTabBar::tab { background: #2b2e34; padding: 9px 16px; border: none; }
+        QTabBar::tab:selected { background: #3d4f6b; }
+        QSlider::groove:horizontal { height: 4px; background: #454b55; border-radius: 2px; }
+        QSlider::sub-page:horizontal { background: #9fbfff; border-radius: 2px; }
+        QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #c2d5ff; border-radius: 8px; }
+        QToolButton { color: #bfd2f3; border: none; padding: 5px 0; }
+    )";
+    setStyleSheet(panelStyle);
+    auto* layout = new QVBoxLayout(this); layout->setContentsMargins(10, 10, 10, 10); layout->setSpacing(8);
+    layout->addWidget(new QLabel("Choose a script"));
+    const QList<QPair<QString,QString>> builtIns{
+        {"Aim Engine","aim_engine.py"}, {"Auto Green","green_meter.py"}, {"Auto Fishing","minecraft_fishing.py"},
+        {"Auto Swing","mlb_auto_swing.py"}};
+    for(const auto& [title,file]:builtIns) {
+        auto* button=new QPushButton(title); button->setObjectName("cvScript_"+QFileInfo(file).baseName());
+        button->setProperty("scriptCard",true); button->setProperty("scriptFile",file);
+        button->setCheckable(true); button->setMinimumHeight(38);
+        button->setToolTip("Equip "+title+". Capture stays live; Titan output stays off until you enable it.");
+        builtInScripts_.append(button); layout->addWidget(button);
+        connect(button,&QPushButton::clicked,this,[this,file] {
+            const auto path=findResource("scripts/cv/"+file,"scripts/cv/"+file);
+            if(path.isEmpty()) { localError_="This script is not installed. Reinstall the Apollo script bundle."; refreshStatus(); return; }
+            selectScript(path); refreshStatus();
+        });
+    }
+    script_ = new QLineEdit; script_->setObjectName("cvScriptPath"); script_->setPlaceholderText("Choose or drop a .py script"); script_->setReadOnly(true);
+    script_->setParent(this); script_->hide();
+    choose_ = new QPushButton("Custom script..."); choose_->setObjectName("cvChooseScript");
+    choose_->setToolTip("Choose your own Python script, or drop a .py file onto this panel."); layout->addWidget(choose_);
+    selectedScript_=new QLabel; selectedScript_->setObjectName("cvSelectedScript"); selectedScript_->setWordWrap(true);
+    selectedScript_->setProperty("role","hint"); layout->addWidget(selectedScript_);
+    auto* controls = new QHBoxLayout;
+    start_ = new QPushButton("Start vision"); start_->setObjectName("cvStart");
+    stop_ = new QPushButton("Stop vision"); stop_->setObjectName("cvStop"); stop_->setEnabled(false);
+    controls->addWidget(start_, 1); controls->addWidget(stop_); layout->addLayout(controls);
+    auto* settingsButton=new QPushButton("Script settings"); settingsButton->setObjectName("cvSettingsToggle"); layout->addWidget(settingsButton);
+    settingsDialog_=new QDialog(this); settingsDialog_->setObjectName("cvScriptSettingsWindow");
+    settingsDialog_->setWindowTitle("Python script settings"); settingsDialog_->setModal(false);
+    settingsDialog_->setStyleSheet(panelStyle); settingsDialog_->setMinimumSize(440,400);
+    const auto available=settingsDialog_->screen()->availableGeometry().size();
+    settingsDialog_->resize(qMin(680,available.width()-60),qMin(780,available.height()-80));
+    auto* dialogLayout=new QVBoxLayout(settingsDialog_); dialogLayout->setContentsMargins(16,16,16,16); dialogLayout->setSpacing(12);
+    auto* intro=new QLabel("Adjust your script while watching the live preview."); intro->setWordWrap(true); dialogLayout->addWidget(intro);
+    auto* tabs=new QTabWidget; tabs->setObjectName("cvSettingsTabs"); dialogLayout->addWidget(tabs,1);
+    auto* tuningContent=new QWidget; auto* tuningLayout=new QVBoxLayout(tuningContent); tuningLayout->setContentsMargins(14,14,14,14); tuningLayout->setSpacing(14);
+    meterControls_ = new QWidget; meterControls_->setObjectName("cvMeterControls");
+    auto* meterLayout = new QVBoxLayout(meterControls_); meterLayout->setContentsMargins(0, 0, 0, 0); meterLayout->setSpacing(8);
+    auto* processingRow = new QHBoxLayout;
+    meterBackend_ = new ValueComboBox; meterBackend_->setObjectName("cvMeterBackend");
+    meterBackend_->setAccessibleName("Meter processing");
+    meterBackend_->addItem("Auto (recommended)", "auto");
+    meterBackend_->addItem("CPU", "cpu"); meterBackend_->addItem("CUDA", "cuda");
+    meterBackend_->setPlaceholderText("Choose processing");
+    processingRow->addWidget(new QLabel("Processing")); processingRow->addStretch(); processingRow->addWidget(meterBackend_);
+    meterLayout->addLayout(processingRow);
+    auto* processingHint = new QLabel("CUDA can speed up full-frame search; small tracking regions may stay on CPU. Stop vision to change processing. See the Script log in Advanced for the backend in use.");
+    processingHint->setWordWrap(true); processingHint->setProperty("role", "hint"); meterLayout->addWidget(processingHint);
+    auto* timingRow = new QHBoxLayout;
+    meterDelay_ = new ValueSpinBox; meterDelay_->setObjectName("cvMeterDelay");
+    meterDelay_->setRange(-350, 250); meterDelay_->setSuffix(" ms"); meterDelay_->setKeyboardTracking(false);
+    meterDelay_->setValue(settings_->value("meterDelayMs", 0).toInt()); meterDelay_->setMaximumWidth(115);
+    meterDelay_->setAccessibleName("Shot release timing offset");
+    meterDelay_->setToolTip("Negative earlier; positive later. Changes apply to the next shot.");
+    timingRow->addWidget(new QLabel("Timing")); timingRow->addStretch(); timingRow->addWidget(meterDelay_); meterLayout->addLayout(timingRow);
+    auto* meterSlider=new ValueSlider(Qt::Horizontal); meterSlider->setObjectName("cvMeterDelaySlider");
+    meterSlider->setRange(meterDelay_->minimum(),meterDelay_->maximum()); meterSlider->setValue(meterDelay_->value());
+    meterSlider->setAccessibleName("Shot release timing offset"); meterLayout->addWidget(meterSlider);
+    connect(meterSlider,&QSlider::valueChanged,meterDelay_,&QSpinBox::setValue);
+    connect(meterDelay_,&QSpinBox::valueChanged,meterSlider,&QSlider::setValue);
+    auto* meterHint=new QLabel("Negative releases earlier; positive releases later. Changes apply to the next shot.");
+    meterHint->setWordWrap(true); meterHint->setProperty("role","hint"); meterLayout->addWidget(meterHint);
+    feedbackEnabled_ = new QCheckBox("Auto-release Square"); feedbackEnabled_->setObjectName("cvTitanFeedbackEnabled");
+    feedbackEnabled_->setChecked(false); feedbackEnabled_->setEnabled(false);
+    meterLayout->addWidget(feedbackEnabled_); tuningLayout->addWidget(meterControls_);
+    aimControls_=new AimControls(*settings_);
+    tuningLayout->addWidget(aimControls_);
+    fishingControls_=new FishingControls(*settings_);
+    tuningLayout->addWidget(fishingControls_);
+    fishingControls_->onSettingsChanged=[this]{applyLiveFishingSettings();};
+    swingControls_=new SwingControls(*settings_);
+    tuningLayout->addWidget(swingControls_);
+    swingControls_->onSettingsChanged=[this]{applyLiveSwingSettings(); updatePreview();};
+    genericSettingsNote_=new QLabel("This script has no custom tuning controls. Use the Advanced tab for its JSON settings.");
+    genericSettingsNote_->setWordWrap(true); tuningLayout->addWidget(genericSettingsNote_); tuningLayout->addStretch();
+    aimScroll_=new QScrollArea; aimScroll_->setObjectName("aimSettingsArea");
+    aimScroll_->setWidget(tuningContent); aimScroll_->setWidgetResizable(true); aimScroll_->setFrameShape(QFrame::NoFrame);
+    aimScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); tabs->addTab(aimScroll_,"Controls");
+    aimSettingsTimer_.setSingleShot(true); aimSettingsTimer_.setInterval(60);
+    connect(&aimSettingsTimer_,&QTimer::timeout,this,&CvWindow::applyLiveAimSettings);
+    aimControls_->onSettingsChanged=[this] {
+        if(!isAimScript() || !host_.status().visionRunning || host_.status().visionPending || host_.state()!=cv::WorkerState::Running || closing_) return;
+        aimSettingsTimer_.start();
+    };
+    status_ = new QLabel; status_->setObjectName("cvStatus"); status_->setWordWrap(true); layout->addWidget(status_);
+    feedback_ = new QLabel; feedback_->setObjectName("cvFeedback"); feedback_->setWordWrap(true); layout->addWidget(feedback_);
+    advanced_ = new QGroupBox("Raw script settings");
+    advancedScroll_ = new QScrollArea; advancedScroll_->setObjectName("cvSettingsArea");
+    advancedScroll_->setWidget(advanced_); advancedScroll_->setWidgetResizable(true); advancedScroll_->setFrameShape(QFrame::NoFrame);
+    advancedScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); tabs->addTab(advancedScroll_,"Advanced");
+    auto* settingsLayout = new QVBoxLayout(advanced_);
+    runtime_ = new QLabel("Python 3.11+ | Apollo API"); runtime_->setObjectName("cvRuntime"); runtime_->setWordWrap(true); settingsLayout->addWidget(runtime_);
+    auto* rawHint=new QLabel("JSON settings apply when vision starts. Stop vision before editing them."); rawHint->setWordWrap(true); settingsLayout->addWidget(rawHint);
+    scriptSettings_ = new QPlainTextEdit; scriptSettings_->setObjectName("cvScriptSettings"); scriptSettings_->setPlaceholderText("Script settings as a JSON object, for example {}.");
+    scriptSettings_->setPlainText(settings_->value("scriptSettings", "{}").toString()); scriptSettings_->setMinimumHeight(160); settingsLayout->addWidget(scriptSettings_);
+    auto* note = new QLabel("Only start local scripts you trust. Scripts can access your files and network."); note->setWordWrap(true); settingsLayout->addWidget(note);
+    auto* examples = new QPushButton("Open examples"); settingsLayout->addWidget(examples);
+    settingsLayout->addWidget(new QLabel("Script log"));
+    diagnostics_ = new QPlainTextEdit; diagnostics_->setObjectName("cvDiagnostics"); diagnostics_->setReadOnly(true); diagnostics_->setMinimumHeight(120); diagnostics_->document()->setMaximumBlockCount(40); settingsLayout->addWidget(diagnostics_);
+    auto* liveHint=new QLabel("Tuning applies automatically. Stop vision to change the model or raw settings."); liveHint->setWordWrap(true); liveHint->setProperty("role","hint"); dialogLayout->addWidget(liveHint);
+    auto* dialogButtons=new QHBoxLayout;
+    settingsStart_=new QPushButton("Start vision"); settingsStart_->setObjectName("cvSettingsStart");
+    settingsStop_=new QPushButton("Stop vision"); settingsStop_->setObjectName("cvSettingsStop");
+    auto* done=new QPushButton("Done"); done->setObjectName("cvSettingsDone");
+    for (auto* button:{settingsStart_,settingsStop_,done}) button->setAutoDefault(false);
+    dialogButtons->addWidget(settingsStart_); dialogButtons->addWidget(settingsStop_); dialogButtons->addStretch(); dialogButtons->addWidget(done); dialogLayout->addLayout(dialogButtons);
+    connect(settingsStart_,&QPushButton::clicked,start_,&QPushButton::click);
+    connect(settingsStop_,&QPushButton::clicked,stop_,&QPushButton::click);
+    connect(done,&QPushButton::clicked,settingsDialog_,&QDialog::close);
+    connect(settingsDialog_,&QDialog::finished,this,[this] { settings_->setValue("scriptSettingsGeometry",settingsDialog_->saveGeometry()); });
+    settingsDialog_->restoreGeometry(settings_->value("scriptSettingsGeometry").toByteArray());
+    connect(settingsButton,&QPushButton::clicked,this,[this] {
+        showScriptSettings();
+    });
+    for (auto* button:settingsDialog_->findChildren<QPushButton*>()) button->setAutoDefault(false);
+    layout->addStretch(1);
+
+    capturePanel_ = new QWidget(this); capturePanel_->setObjectName("cvCapturePanel"); capturePanel_->setMinimumWidth(225); capturePanel_->setStyleSheet(panelStyle);
+    auto* captureLayout = new QVBoxLayout(capturePanel_); captureLayout->setContentsMargins(10, 10, 10, 10); captureLayout->setSpacing(8);
+    auto* sourceHeading=new QHBoxLayout; sourceHeading->addWidget(new QLabel("Capture source")); sourceHeading->addStretch();
+    refresh_ = new QPushButton("Refresh"); refresh_->setObjectName("cvRefreshSources"); refresh_->setToolTip("Find capture sources");
+    sourceHeading->addWidget(refresh_); captureLayout->addLayout(sourceHeading);
+    sources_ = new ValueComboBox; sources_->setObjectName("cvCaptureSource"); sources_->setMinimumContentsLength(8); sources_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon); sources_->setAccessibleName("Capture source");
+    captureLayout->addWidget(sources_);
+    auto* modeRow=new QHBoxLayout; auto* resolutionColumn=new QVBoxLayout; auto* fpsColumn=new QVBoxLayout;
+    resolutionColumn->addWidget(new QLabel("Resolution")); fpsColumn->addWidget(new QLabel("Frame rate"));
+    resolution_ = new ValueComboBox; resolution_->setObjectName("cvResolution");
+    resolution_->addItem("1080p",QSize(1920,1080));
+    resolution_->addItem("720p",QSize(1280,720));
+    resolution_->addItem("480p",QSize(640,480));
+    const QSize savedSize(settings_->value("width",1920).toInt(),settings_->value("height",1080).toInt());
+    const auto savedResolution=resolution_->findData(savedSize);
+    resolution_->setCurrentIndex(savedResolution>=0?savedResolution:0);
+    resolution_->setAccessibleName("Capture resolution"); resolution_->setMinimumHeight(30);
+    resolution_->setToolTip("Lower resolutions reduce frame size and detail. 480p uses a 4:3 frame. Changing this briefly reopens capture automatically.");
+    resolutionColumn->addWidget(resolution_);
+    fps_ = new ValueComboBox; fps_->setObjectName("cvFps"); fps_->setMinimumHeight(30);
+    for(const int rate:{15,30,60,120}) fps_->addItem(QString("%1 FPS").arg(rate),rate);
+    const auto savedFps=fps_->findData(settings_->value("fps",60).toInt());
+    fps_->setCurrentIndex(savedFps>=0?savedFps:fps_->findData(60));
+    fps_->setToolTip("Requested capture and preview rate. Available rates depend on the card and source. Changing this briefly reopens capture automatically.");
+    fpsColumn->addWidget(fps_); modeRow->addLayout(resolutionColumn,1); modeRow->addLayout(fpsColumn,1); captureLayout->addLayout(modeRow);
+    fps_->setAccessibleName("Capture frame rate");
+    captureModeTimer_.setSingleShot(true); captureModeTimer_.setInterval(300);
+    connect(resolution_,&QComboBox::currentIndexChanged,this,&CvWindow::changeCaptureMode);
+    connect(fps_,&QComboBox::currentIndexChanged,this,&CvWindow::changeCaptureMode);
+    connect(&captureModeTimer_,&QTimer::timeout,this,&CvWindow::advanceCaptureRestart);
+    startCapture_ = new QPushButton("Start capture"); startCapture_->setObjectName("cvStartCapture");
+    stopCapture_ = new QPushButton("Stop capture"); stopCapture_->setObjectName("cvStopCapture");
+    auto* captureButtons=new QHBoxLayout; captureButtons->addWidget(startCapture_,1); captureButtons->addWidget(stopCapture_); captureLayout->addLayout(captureButtons);
+    captureLayout->addStretch(1);
+    layout->addWidget(capturePanel_);
+
+    videoPanel_ = new QWidget(this); videoPanel_->setObjectName("cvVideoPanel"); videoPanel_->setMinimumSize(280, 185); videoPanel_->setStyleSheet(panelStyle);
+    auto* videoLayout = new QVBoxLayout(videoPanel_); videoLayout->setContentsMargins(0, 0, 0, 0); videoLayout->setSpacing(4);
+    swingOutputBar_ = new QWidget; swingOutputBar_->setObjectName("cvSwingOutputBar");
+    auto* swingOutputLayout = new QHBoxLayout(swingOutputBar_); swingOutputLayout->setContentsMargins(8,4,8,4);
+    swingOutputStatus_ = new QLabel; swingOutputStatus_->setObjectName("cvSwingOutputStatus");
+    swingOutputStatus_->setTextFormat(Qt::PlainText); swingOutputStatus_->setWordWrap(true);
+    swingOutputToggle_ = new QPushButton; swingOutputToggle_->setObjectName("cvSwingOutputToggle");
+    swingOutputToggle_->setToolTip("Enable or stop automatic swing and PCI output. Controller shortcut: hold R2 and press D-pad Left; release D-pad Left before toggling again. Ball detection continues.");
+    swingOutputLayout->addWidget(swingOutputStatus_,1); swingOutputLayout->addWidget(swingOutputToggle_);
+    videoLayout->addWidget(swingOutputBar_);
+    connect(swingOutputToggle_, &QPushButton::clicked, this, [this] {
+        swingControls_->setOutputEnabled(!swingControls_->enabled());
+        refreshStatus();
+    });
+    previewViewport_=new QWidget; previewViewport_->setObjectName("cvPreviewViewport");
+    previewViewport_->setMinimumSize(240,135); previewViewport_->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+    previewViewport_->installEventFilter(this); videoLayout->addWidget(previewViewport_,1);
+    preview_ = new QLabel("Choose a source and click Start capture.",previewViewport_); preview_->setObjectName("cvPreview"); preview_->setAlignment(Qt::AlignCenter);
+    preview_->setMinimumSize(1,1); preview_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored); preview_->setWordWrap(true);
+    auto* previewToolbar=new QHBoxLayout; previewToolbar->setContentsMargins(8,2,8,5);
+    metrics_ = new QLabel; metrics_->setObjectName("cvMetrics"); metrics_->setWordWrap(true); previewToolbar->addWidget(metrics_,1);
+    previewMode_=new ValueComboBox; previewMode_->setObjectName("cvPreviewMode"); previewMode_->setAccessibleName("Preview sizing");
+    previewMode_->addItem("Fit",false); previewMode_->addItem("Fill",true);
+    previewMode_->setCurrentIndex(settings_->value("previewFill",false).toBool()?1:0);
+    previewMode_->setToolTip("Fit shows the entire frame. Fill crops only the displayed edges; detection still uses the complete capture frame.");
+    previewToolbar->addWidget(previewMode_); videoLayout->addLayout(previewToolbar);
+    connect(previewMode_,&QComboBox::currentIndexChanged,this,[this] {
+        settings_->setValue("previewFill",previewMode_->currentData().toBool()); settings_->sync(); updatePreview();
+    });
+    metrics_->setToolTip("FPS target is the requested capture setting, not a measured display rate. Processing measures the Python callback and result validation. It excludes capture, preview encoding and display. Result age starts when the capture driver returns a frame; it is not HDMI or console latency.");
+    layout->addWidget(videoPanel_, 1);
+    script_->setText(settings_->value("scriptPath").toString());
+    script_->setToolTip(script_->text());
+    requestedDevicePath_ = settings_->value("devicePath").toString(); requestedDeviceName_ = settings_->value("deviceName").toString();
+    requestedDeviceIndex_ = settings_->value("deviceIndex", -1).toInt();
+    connect(choose_, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getOpenFileName(this, "Choose Apollo Python script", script_->text(), "Apollo Python scripts (*.py)");
+        if (!path.isEmpty()) selectScript(path);
+    });
+    connect(refresh_, &QPushButton::clicked, this, [this] { refreshSources(); });
+    connect(startCapture_, &QPushButton::clicked, this, [this] { refreshSources(true); });
+    connect(stopCapture_, &QPushButton::clicked, this, [this] {
+        pendingScript_.clear(); pendingModel_.clear(); resumeVisionAfterScript_=false; cancelCaptureRestart(); startAfterDiscovery_ = false;
+        aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); host_.stop(); refreshStatus();
+    });
+    connect(start_, &QPushButton::clicked, this, [this] {
+        showScriptSettings(true);
+        startVision();
+    });
+    connect(stop_, &QPushButton::clicked, this, [this] {
+        resumeVisionAfterCapture_=false;
+        pendingScript_.clear(); pendingModel_.clear(); resumeVisionAfterScript_=false;
+        aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); host_.setVision({});
+    });
+    meterSettingsTimer_.setSingleShot(true); meterSettingsTimer_.setInterval(100);
+    connect(&meterSettingsTimer_, &QTimer::timeout, this, &CvWindow::applyLiveMeterSettings);
+    connect(meterDelay_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int value) {
+        settings_->setValue("meterDelayMs", value); settings_->sync();
+        if (host_.status().visionRunning && !host_.status().visionPending && host_.state()==cv::WorkerState::Running && isMeterScript()) meterSettingsTimer_.start();
+    });
+    connect(scriptSettings_, &QPlainTextEdit::textChanged, this, [this] { syncMeterBackend(); refreshStatus(); });
+    connect(meterBackend_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        const auto status=host_.status();
+        if (index<0 || !isMeterScript() || !meterBackend_->isEnabled() || status.visionRunning || status.visionPending) {
+            syncMeterBackend(); return;
+        }
+        const auto text=scriptSettings_->toPlainText().trimmed();
+        QJsonParseError error;
+        const auto document=QJsonDocument::fromJson((text.isEmpty()?QString("{}"):text).toUtf8(),&error);
+        if (error.error!=QJsonParseError::NoError || !document.isObject()) { syncMeterBackend(); return; }
+        // Raw settings are the single source of truth; preserve every other key.
+        auto value=document.object(); value.insert("meter_backend",meterBackend_->currentData().toString());
+        const auto updated=QString::fromUtf8(QJsonDocument(value).toJson(QJsonDocument::Indented)).trimmed();
+        scriptSettings_->setPlainText(updated);
+        settings_->setValue("scriptSettings",updated); settings_->sync();
+    });
+    connect(script_, &QLineEdit::textChanged, this, [this] {
+        script_->setToolTip(script_->text());
+        feedbackEnabled_->setChecked(false); feedbackStatus_.clear(); refreshStatus();
+    });
+    connect(feedbackEnabled_, &QCheckBox::toggled, this, [this](bool enabled) {
+        if (enabled && !titanFeedbackEnabled()) {
+            // Disabled/programmatic toggles cannot bypass the live/native gates.
+            const QSignalBlocker blocker(feedbackEnabled_);
+            feedbackEnabled_->setChecked(false);
+            updateFeedbackLabel();
+            return;
+        }
+        feedbackStatus_.clear();
+        if (onFeedbackEnabledChanged) onFeedbackEnabledChanged(enabled);
+        updateFeedbackLabel();
+    });
+    connect(examples, &QPushButton::clicked, this, [this] {
+        const auto path = findResource("scripts/cv", "scripts/cv");
+        if (!path.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    });
+    previewDecoder_=std::make_unique<CvPreviewDecoder>();
+    host_.onStatusChanged = [this] {
+        if(host_.state()==cv::WorkerState::Fault) cancelCaptureRestart();
+        if (host_.state()!=cv::WorkerState::Running) {
+            previewDecoder_->reset(); previewRequestedSequence_=0;
+        }
+        advanceScriptSwitch(); refreshStatus();
+    };
+    host_.onFrame = [this](const cv::FrameResult& frame) {
+        // Feedback must not wait for JPEG decoding or display scaling.
+        if (onFrame && !captureRestartConfig_ && pendingScript_.isEmpty()) onFrame(frame);
+        if (host_.state()!=cv::WorkerState::Running || closing_) return;
+        if(resumeVisionAfterCapture_ && !captureRestartConfig_) {
+            resumeVisionAfterCapture_=false;
+            startVision();
+        }
+        if (!frame.previewJpeg.isEmpty() && frame.previewSequence != previewRequestedSequence_) {
+            previewRequestedSequence_=frame.previewSequence;
+            previewDecoder_->submit(frame.previewJpeg,frame.previewCapturedMs);
+        }
+    };
+    previewTimer_.setTimerType(Qt::PreciseTimer); previewTimer_.setInterval(4);
+    connect(&previewTimer_,&QTimer::timeout,this,[this] {
+        auto decoded=previewDecoder_->take();
+        if (!decoded || closing_ || !host_.status().fresh ||
+            cv::WorkerHost::monotonicMs()>=decoded->capturedMs+cv::WorkerHost::maximumFrameAgeMs) return;
+        previewImage_=std::move(decoded->image); previewCapturedMs_=decoded->capturedMs;
+        updatePreview();
+    });
+    previewTimer_.start();
+    timer_.setInterval(100);
+    connect(&timer_, &QTimer::timeout, this, [this] { pollDiscovery(); advanceCaptureRestart(); advanceScriptSwitch(); refreshStatus(); }); timer_.start();
+    syncMeterBackend(); refreshStatus(); refreshSources();
+}
+
+CvWindow::~CvWindow() {
+    host_.onFrame = {}; host_.onStatusChanged = {};
+    previewTimer_.stop(); previewDecoder_.reset();
+}
+
+bool CvWindow::eventFilter(QObject* object, QEvent* event) {
+    if (object == previewViewport_ && event->type() == QEvent::Resize) updatePreview();
+    return QWidget::eventFilter(object, event);
+}
+
+QString CvWindow::findResource(const QString& installed, const QString& source) const {
+    const auto deployed = QDir(QCoreApplication::applicationDirPath()).filePath(installed);
+    if (QFileInfo::exists(deployed)) return QFileInfo(deployed).absoluteFilePath();
+    QDir directory(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 5; ++i) {
+        const auto path = directory.filePath(source);
+        if (QFileInfo::exists(path)) return QFileInfo(path).absoluteFilePath();
+        if (!directory.cdUp()) break;
+    }
+    return {};
+}
+
+QString CvWindow::findPython() const {
+    return findResource("python-runtime/Scripts/python.exe", ".deps/ApolloPython/Scripts/python.exe");
+}
+
+QString CvWindow::selectedScriptPath() const { return script_->text(); }
+
+void CvWindow::selectScript(const QString& path) {
+    const QFileInfo info(path);
+    if (!info.isFile() || info.suffix().compare("py", Qt::CaseInsensitive) != 0) return;
+    if(pendingScript_.isEmpty() && info.absoluteFilePath()==QFileInfo(script_->text()).absoluteFilePath()) return;
+    closing_=false;
+    pendingModel_.clear(); resumeVisionAfterScript_=false;
+    pendingScript_=info.absoluteFilePath(); resumeVisionAfterCapture_=false;
+    meterSettingsTimer_.stop(); aimSettingsTimer_.stop();
+    aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false);
+    advanceScriptSwitch(); refreshStatus();
+}
+
+void CvWindow::advanceScriptSwitch() {
+    if(pendingScript_.isEmpty() || closing_) return;
+    const auto status=host_.status();
+    if(status.state==cv::WorkerState::Fault) {
+        // A failed worker must not trap model/script selection. Clear the
+        // failed session and finish the queued selection after it exits;
+        // a fault never automatically restarts capture or controller output.
+        resumeVisionAfterScript_=false;
+        host_.stop();
+        return;
+    }
+    if(status.state==cv::WorkerState::Starting || status.state==cv::WorkerState::Stopping || status.visionPending) return;
+    if(status.state==cv::WorkerState::Running && status.visionRunning) {
+        if(!host_.setVision({})) {
+            pendingScript_.clear(); pendingModel_.clear(); resumeVisionAfterScript_=false;
+            localError_="Could not stop the current script. Stop vision and try again.";
+        }
+        return;
+    }
+    // A library model change reloads vision after the worker unloads the old
+    // script. Normal script selection still waits for Start vision.
+    const auto path=std::exchange(pendingScript_,{});
+    const auto model=std::exchange(pendingModel_,{});
+    const bool resume=std::exchange(resumeVisionAfterScript_,false);
+    applyScriptSelection(path);
+    if(!model.isEmpty()) {
+        if(QFileInfo(script_->text()).absoluteFilePath()!=QFileInfo(path).absoluteFilePath())return;
+        // The host has acknowledged unloading. The controller refresh timer
+        // may still have the controls marked running until its next tick.
+        if(isSwingScript())swingControls_->setAvailability(false,false,{});
+        else if(isAimScript())aimControls_->setAvailability(false,false,{});
+        const bool selected=isSwingScript()?swingControls_->selectModel(model):isAimScript()&&aimControls_->selectModel(model);
+        if(!selected) {localError_="Could not select the new model. Capture is still available; check its export and try again.";return;}
+        settings_->sync();
+        if(resume&&host_.state()==cv::WorkerState::Running)startVision();
+    }
+}
+
+void CvWindow::applyScriptSelection(const QString& path) {
+    const QFileInfo info(path);
+    if(!info.isFile()) { localError_="The selected script is no longer available."; return; }
+    localError_.clear();
+    script_->setText(info.absoluteFilePath()); settings_->setValue("scriptPath", info.absoluteFilePath());
+    settings_->sync();
+    settingsDialog_->setWindowTitle("Python settings - "+info.fileName());
+    settingsDialog_->findChild<QTabWidget*>("cvSettingsTabs")->setCurrentWidget(isAimScript() || isMeterScript() || isFishingScript() || isSwingScript() ? aimScroll_ : advancedScroll_);
+    refreshStatus();
+}
+
+void CvWindow::refreshSources(bool startAfterDiscovery) {
+    if (discovery_.valid() || host_.state() == cv::WorkerState::Running || host_.state() == cv::WorkerState::Starting || host_.state() == cv::WorkerState::Stopping) return;
+    closing_ = false;
+    if (sources_->currentIndex() >= 0 && sources_->currentData(Qt::UserRole).toInt() >= 0) {
+        requestedDevicePath_ = sources_->currentData(Qt::UserRole + 1).toString();
+        requestedDeviceName_ = sources_->currentData(Qt::UserRole + 2).toString();
+        requestedDeviceIndex_ = sources_->currentData(Qt::UserRole).toInt();
+    }
+    startAfterDiscovery_ = startAfterDiscovery;
+    localError_.clear();
+    discovery_ = std::async(std::launch::async, sourceDiscovery_);
+    refreshStatus();
+}
+
+void CvWindow::pollDiscovery() {
+    if (!discovery_.valid() || discovery_.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) return;
+    const auto result = discovery_.get();
+    sources_->clear(); int selected = -1;
+    for (const auto& device : result.devices) {
+        const auto row = sources_->count();
+        sources_->addItem(QString("%1 (%2)").arg(device.name).arg(device.index), device.index);
+        sources_->setItemData(row, device.devicePath, Qt::UserRole + 1);
+        sources_->setItemData(row, device.name, Qt::UserRole + 2);
+        if ((!requestedDevicePath_.isEmpty() && device.devicePath == requestedDevicePath_) ||
+            (requestedDevicePath_.isEmpty() && device.index == requestedDeviceIndex_ && device.name == requestedDeviceName_)) selected = row;
+    }
+    if (selected >= 0) sources_->setCurrentIndex(selected);
+    if (sources_->count() == 0) sources_->addItem(result.error.isEmpty() ? "No capture sources found" : result.error, -1);
+    if (startAfterDiscovery_ && !closing_) {
+        startAfterDiscovery_ = false;
+        if (selected < 0) { cancelCaptureRestart(); localError_ = "The selected source changed or was disconnected. Choose a source again."; return; }
+        startWorker();
+    }
+}
+
+void CvWindow::startWorker() {
+    meterSettingsTimer_.stop();
+    aimSettingsTimer_.stop();
+    aimControls_->disarm();
+    fishingControls_->disarm();
+    swingControls_->disarm();
+    feedbackEnabled_->setChecked(false); feedbackStatus_.clear();
+    cv::WorkerConfig config;
+    config.pythonExecutable = findPython(); config.workerPath = findResource("cv/worker.py", "tools/cv/worker.py");
+    config.apiPath = findResource("python", "python");
+    if(captureRestartConfig_) {
+        // Retain the same runtime/API; reload vision only after fresh capture.
+        config=std::move(*captureRestartConfig_); captureRestartConfig_.reset();
+        config.scriptPath.clear(); config.settings={};
+    }
+    config.deviceIndex = sources_->currentData().toInt();
+    const auto size=resolution_->currentData().toSize();
+    config.width = size.width(); config.height = size.height(); config.fps = fps_->currentData().toInt();
+    settings_->setValue("width", config.width); settings_->setValue("height", config.height); settings_->setValue("fps", config.fps);
+    settings_->setValue("deviceIndex", config.deviceIndex); settings_->setValue("devicePath", sources_->currentData(Qt::UserRole + 1));
+    settings_->setValue("deviceName", sources_->currentData(Qt::UserRole + 2)); settings_->sync();
+    previewImage_ = {}; previewCapturedMs_ = 0; preview_->clear(); preview_->setText("Opening the live capture source...");
+    if(!host_.start(config)) cancelCaptureRestart();
+    refreshStatus();
+}
+
+bool CvWindow::selectDetectionModel(const QString& path) {
+    return selectModelForScript(path,false);
+}
+
+bool CvWindow::selectSwingModel(const QString& path) {
+    return selectModelForScript(path,true);
+}
+
+bool CvWindow::selectModelForScript(const QString& path,bool swing) {
+    const auto status=host_.status();
+    if(status.visionPending||!pendingScript_.isEmpty()||captureRestartConfig_||resumeVisionAfterCapture_||
+       status.state==cv::WorkerState::Starting||status.state==cv::WorkerState::Stopping)return false;
+    const auto resource=swing?QString("scripts/cv/mlb_auto_swing.py"):QString("scripts/cv/aim_engine.py");
+    const auto script=findResource(resource,resource);
+    if(script.isEmpty() || (swing?(!swingControls_->acceptsModel(path)||swingControls_->editBox()!=0):!aimControls_->acceptsModel(path)))return false;
+    if(status.visionRunning&&visionStartBlockReason&&!visionStartBlockReason().isEmpty())return false;
+    // Validate first so an incompatible model cannot interrupt a working feed.
+    closing_=false;pendingScript_=script;pendingModel_=QFileInfo(path).absoluteFilePath();resumeVisionAfterScript_=status.visionRunning;
+    meterSettingsTimer_.stop();aimSettingsTimer_.stop();localError_.clear();
+    aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();feedbackEnabled_->setChecked(false);
+    advanceScriptSwitch();refreshStatus();return true;
+}
+
+void CvWindow::cancelCaptureRestart() {
+    captureModeTimer_.stop(); captureRestartConfig_.reset(); resumeVisionAfterCapture_=false;
+    startAfterDiscovery_=false;
+}
+
+void CvWindow::changeCaptureMode() {
+    if(closing_) return;
+    const auto size=resolution_->currentData().toSize();
+    settings_->setValue("width",size.width()); settings_->setValue("height",size.height());
+    settings_->setValue("fps",fps_->currentData().toInt()); settings_->sync();
+    const auto state=host_.state();
+    if(!captureRestartConfig_ && state!=cv::WorkerState::Running && state!=cv::WorkerState::Starting) return;
+    if(!captureRestartConfig_) {
+        captureRestartConfig_=host_.configuration();
+        resumeVisionAfterCapture_=resumeVisionAfterCapture_ || !captureRestartConfig_->scriptPath.isEmpty();
+    }
+    aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false);
+    localError_.clear(); captureModeTimer_.start(); refreshStatus();
+}
+
+void CvWindow::advanceCaptureRestart() {
+    if(closing_ || !captureRestartConfig_ || captureModeTimer_.isActive() || discovery_.valid()) return;
+    const auto state=host_.state();
+    if(state==cv::WorkerState::Running || state==cv::WorkerState::Starting) host_.stop();
+    else if(state==cv::WorkerState::Stopped) refreshSources(true);
+    else if(state==cv::WorkerState::Fault) cancelCaptureRestart();
+}
+
+void CvWindow::showScriptSettings(bool selectDefaultTab) {
+    settingsDialog_->setWindowTitle("Python settings - "+QFileInfo(script_->text()).fileName());
+    if(selectDefaultTab) settingsDialog_->findChild<QTabWidget*>("cvSettingsTabs")->setCurrentWidget(
+        isAimScript() || isMeterScript() || isFishingScript() || isSwingScript() ? aimScroll_ : advancedScroll_);
+    if(settingsDialog_->isMinimized()) settingsDialog_->showNormal();
+    else settingsDialog_->show();
+    settingsDialog_->raise(); settingsDialog_->activateWindow();
+}
+
+void CvWindow::startVision() {
+    if(!pendingScript_.isEmpty()) return;
+    if(visionStartBlockReason){const auto reason=visionStartBlockReason();if(!reason.isEmpty()){localError_=reason;refreshStatus();return;}}
+    aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); localError_.clear();
+    QJsonParseError error;
+    const auto text=scriptSettings_->toPlainText().trimmed();
+    const auto document=QJsonDocument::fromJson((text.isEmpty()?QString("{}"):text).toUtf8(),&error);
+    if(error.error!=QJsonParseError::NoError || !document.isObject()) {
+        settingsDialog_->findChild<QTabWidget*>("cvSettingsTabs")->setCurrentWidget(advancedScroll_);
+        showScriptSettings();
+        localError_="Script settings must be a JSON object: "+error.errorString();
+        refreshStatus(); return;
+    }
+    auto settings=document.object();
+    if(isMeterScript()) settings.insert("delay_ms",meterDelay_->value());
+    if(isAimScript()) {
+        const auto aim=aimControls_->settings();
+        for(auto i=aim.begin();i!=aim.end();++i) settings.insert(i.key(),i.value());
+    }
+    if(isFishingScript()) {
+        const auto fishing=fishingControls_->settings();
+        for(auto i=fishing.begin();i!=fishing.end();++i) settings.insert(i.key(),i.value());
+    }
+    if(isSwingScript()) {
+        const auto swing=swingControls_->settings();
+        for(auto i=swing.begin();i!=swing.end();++i) settings.insert(i.key(),i.value());
+    }
+    settings_->setValue("scriptPath",script_->text()); settings_->setValue("scriptSettings",text); settings_->sync();
+    if(!host_.setVision(script_->text(),settings)) localError_="Could not start vision. Check the script and capture source.";
+    refreshStatus();
+}
+
+int CvWindow::meterTimingMs() const {return meterDelay_->value();}
+QString CvWindow::meterCalibrationContext() const {
+    if(!isMeterScript())return {};
+    const QFileInfo scriptInfo(script_->text());
+    // Calibration belongs to this script revision, capture source/mode and raw
+    // detector settings. Timing itself is the measured dependent variable.
+    return QString::fromUtf8(QJsonDocument(QJsonObject{{"script",scriptInfo.absoluteFilePath()},
+        {"modified",scriptInfo.lastModified().toMSecsSinceEpoch()},
+        {"source",sources_->currentData(Qt::UserRole+1).toString()},{"source_name",sources_->currentText()},
+        {"resolution",QString("%1p (%2 x %3)").arg(resolution_->currentData().toSize().height())
+            .arg(resolution_->currentData().toSize().width()).arg(resolution_->currentData().toSize().height())},{"fps",fps_->currentText()},
+        {"settings",scriptSettings_->toPlainText()},{"backend",meterBackend_->currentText()}}).toJson(QJsonDocument::Compact));
+}
+void CvWindow::applyLiveMeterSettings() {
+    if (host_.state()!=cv::WorkerState::Running || !host_.status().visionRunning || host_.status().visionPending || !isMeterScript() || closing_) return;
+    QJsonParseError error;
+    const auto text=scriptSettings_->toPlainText().trimmed();
+    const auto document=QJsonDocument::fromJson((text.isEmpty()?QString("{}"):text).toUtf8(),&error);
+    if (error.error!=QJsonParseError::NoError || !document.isObject()) {
+        localError_="Script settings must be a JSON object: "+error.errorString(); refreshStatus(); return;
+    }
+    auto settings=document.object(); settings.insert("delay_ms",meterDelay_->value()); localError_.clear();
+    if (!host_.updateSettings(settings)) localError_=host_.status().settingsError;
+    refreshStatus();
+}
+
+void CvWindow::applyLiveAimSettings() {
+    const auto status=host_.status();
+    if (!isAimScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || closing_) return;
+    auto value=QJsonDocument::fromJson(scriptSettings_->toPlainText().toUtf8()).object();
+    const auto aim=aimControls_->settings();
+    for(auto i=aim.begin();i!=aim.end();++i) value.insert(i.key(),i.value());
+    if(!host_.updateSettings(value)) aimControls_->setStatus(host_.status().settingsError);
+}
+
+void CvWindow::applyLiveFishingSettings() {
+    const auto status=host_.status();
+    if(!isFishingScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || closing_)return;
+    auto value=QJsonDocument::fromJson(scriptSettings_->toPlainText().toUtf8()).object();
+    const auto fishing=fishingControls_->settings();
+    for(auto i=fishing.begin();i!=fishing.end();++i)value.insert(i.key(),i.value());
+    if(!host_.updateSettings(value)) {
+        fishingControls_->disarm();
+        fishingControls_->setStatus(host_.status().settingsError);
+    }
+}
+
+void CvWindow::applyLiveSwingSettings() {
+    const auto status=host_.status();
+    if(!isSwingScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || closing_)return;
+    auto value=QJsonDocument::fromJson(scriptSettings_->toPlainText().toUtf8()).object();
+    const auto swing=swingControls_->settings();
+    for(auto i=swing.begin();i!=swing.end();++i)value.insert(i.key(),i.value());
+    if(!host_.updateSettings(value)) {
+        swingControls_->disarm();
+        swingControls_->setStatus(host_.status().settingsError);
+    }
+}
+
+void CvWindow::syncMeterBackend() {
+    const auto text=scriptSettings_->toPlainText().trimmed();
+    QJsonParseError error;
+    const auto document=QJsonDocument::fromJson((text.isEmpty()?QString("{}"):text).toUtf8(),&error);
+    meterSettingsValid_=error.error==QJsonParseError::NoError && document.isObject();
+    const auto value=meterSettingsValid_ ? document.object().value("meter_backend").toString(
+        document.object().contains("meter_backend") ? QString{} : QString("auto")) : QString{};
+    const QSignalBlocker blocker(meterBackend_);
+    meterBackend_->setCurrentIndex(meterBackend_->findData(value));
+    meterBackend_->setToolTip(meterSettingsValid_ ? "Stop vision to change processing. Auto chooses the backend for your PC."
+        : "Correct the JSON in Advanced before changing processing.");
+}
+
+void CvWindow::refreshStatus() {
+    const auto status = host_.status();
+    const bool changingMode=captureRestartConfig_.has_value() || resumeVisionAfterCapture_;
+    const bool changingScript=!pendingScript_.isEmpty();
+    const auto selectedFile=QFileInfo(changingScript?pendingScript_:script_->text()).fileName();
+    bool builtInSelected=false;
+    for(auto* button:builtInScripts_) {
+        const bool selected=selectedFile.compare(button->property("scriptFile").toString(),Qt::CaseInsensitive)==0;
+        button->setChecked(selected); button->setEnabled(!closing_);
+        builtInSelected|=selected;
+    }
+    selectedScript_->setVisible(!builtInSelected);
+    selectedScript_->setText(selectedFile.isEmpty()?"Select a script above.":selectedFile);
+    selectedScript_->setToolTip(script_->text());
+    aimControls_->setVisible(isAimScript());
+    fishingControls_->setVisible(isFishingScript());
+    swingControls_->setVisible(isSwingScript());
+    genericSettingsNote_->setVisible(!isAimScript() && !isMeterScript() && !isFishingScript() && !isSwingScript());
+    if(changingMode || changingScript || !isSwingScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || !status.fresh || closing_) swingControls_->disarm();
+    if(changingMode || changingScript || !isFishingScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || !status.fresh || closing_) {
+        if(fishingControls_->enabled())fishingControls_->disarm("Fishing stopped: capture or vision session is unavailable. Enable again after recovery.");
+        else fishingControls_->disarm();
+    }
+    if(changingMode || changingScript || !isAimScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || !status.fresh || closing_) aimControls_->disarm();
+    swingOutputBar_->setVisible(isSwingScript());
+    swingOutputToggle_->setText(swingControls_->enabled()?"Stop Auto Swing":"Enable Auto Swing");
+    swingOutputToggle_->setEnabled(swingControls_->enabled() || swingControls_->outputAvailable());
+    swingOutputStatus_->setText((swingControls_->enabled()?QString("Auto Swing ON | "):QString("Auto Swing OFF | ")) + swingControls_->statusText());
+    const bool active = status.state == cv::WorkerState::Starting || status.state == cv::WorkerState::Running || status.state == cv::WorkerState::Stopping;
+    const bool discovering = discovery_.valid();
+    const bool meterScript = isMeterScript();
+    meterControls_->setVisible(meterScript);
+    meterBackend_->setEnabled(meterSettingsValid_ && !changingMode && !closing_ && !discovering && !status.visionRunning &&
+        !status.visionPending && status.state!=cv::WorkerState::Starting && status.state!=cv::WorkerState::Stopping);
+    meterDelay_->setEnabled(!discovering && status.state!=cv::WorkerState::Starting && status.state!=cv::WorkerState::Stopping);
+    if (status.state!=cv::WorkerState::Running) meterSettingsTimer_.stop();
+    if (status.state!=cv::WorkerState::Running || !status.visionRunning || status.visionPending) aimSettingsTimer_.stop();
+    const bool canTransmit = !changingMode && !changingScript && status.visionRunning && !status.visionPending && meterScript && feedbackAvailable_ && status.state == cv::WorkerState::Running && status.fresh && !closing_;
+    if (!canTransmit && feedbackEnabled_->isChecked()) feedbackEnabled_->setChecked(false);
+    feedbackEnabled_->setEnabled(canTransmit);
+    feedbackEnabled_->setToolTip(!feedbackAvailable_ && !feedbackUnavailableReason_.isEmpty()
+        ? feedbackUnavailableReason_ : !status.fresh ? "Start vision and wait for live frames to enable auto-release."
+        : "Release a held Square using the detected meter. Turns off when vision or the Titan connection stops.");
+    sources_->setEnabled(!changingMode && !active && !discovering); refresh_->setEnabled(!changingMode && !active && !discovering); choose_->setEnabled(!closing_);
+    const bool modeEditable=!closing_ && !discovering && (status.state!=cv::WorkerState::Stopping || captureRestartConfig_);
+    resolution_->setEnabled(modeEditable); fps_->setEnabled(modeEditable); scriptSettings_->setEnabled(!changingMode && !status.visionRunning && !status.visionPending);
+    startCapture_->setEnabled(!changingMode && !active && !discovering && sources_->currentIndex()>=0 && sources_->currentData().toInt()>=0);
+    stopCapture_->setEnabled(changingMode || startAfterDiscovery_ || (active && status.state!=cv::WorkerState::Stopping));
+    startCapture_->setText(status.state==cv::WorkerState::Starting?"Starting capture...":"Start capture");
+    start_->setEnabled(!changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && QFileInfo(script_->text()).isFile());
+    start_->setText(status.visionPending?"Updating vision...":"Start vision");
+    start_->setToolTip(active?"Run the selected Python script on the capture feed.":"Start capture first.");
+    stop_->setEnabled(resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && status.visionRunning && !status.visionPending));
+    settingsStart_->setEnabled(start_->isEnabled()); settingsStart_->setText(start_->text());
+    settingsStop_->setEnabled(stop_->isEnabled());
+    status_->setText(changingScript?"Equipping script...": changingMode ? "Changing capture mode..." : discovering ? "Finding capture sources..." : !localError_.isEmpty() ? localError_ :
+        !status.visionError.isEmpty() ? "Capture continues. Vision: "+status.visionError : status.detail);
+    const auto frame = host_.latest();
+    QString metricsText;
+    if (captureRestartConfig_) metricsText="Applying capture mode...";
+    else if (frame.sequence) {
+        if (!status.visionRunning) metricsText=QString("%1 x %2  |  %3 FPS target")
+            .arg(frame.width).arg(frame.height).arg(fps_->currentData().toInt());
+        else metricsText=QString("%1 x %2  |  %3 FPS target  |  Script %4 fps  |  Processing %5 ms  |  Result age %6 ms")
+            .arg(frame.width).arg(frame.height).arg(fps_->currentData().toInt())
+            .arg(status.resultHz, 0, 'f', 1).arg(frame.processingMs, 0, 'f', 1)
+            .arg(cv::WorkerHost::monotonicMs() >= frame.capturedMs ? cv::WorkerHost::monotonicMs() - frame.capturedMs : 0);
+    } else {
+        metricsText=status.state==cv::WorkerState::Running ? "Waiting for a fresh capture frame..."
+            : status.state==cv::WorkerState::Starting ? "Opening capture..." : "Capture is stopped.";
+    }
+    if(metrics_->text()!=metricsText) metrics_->setText(metricsText);
+    updateFeedbackLabel();
+    if (!previewImage_.isNull() && (!frame.sequence || cv::WorkerHost::monotonicMs() >= previewCapturedMs_ + cv::WorkerHost::maximumFrameAgeMs)) {
+        previewImage_ = {}; previewCapturedMs_ = 0; preview_->clear(); preview_->setText("No live preview."); updatePreview();
+    }
+    runtime_->setText(status.pythonVersion.isEmpty() ? "Python 3.11+ | Apollo API" : QString("Python %1 | OpenCV %2 | Apollo API").arg(status.pythonVersion, status.opencvVersion));
+    const auto diagnostic = status.standardError;
+    if (diagnostics_->toPlainText() != diagnostic) diagnostics_->setPlainText(diagnostic);
+}
+
+bool CvWindow::isMeterScript() const {
+    return QFileInfo(script_->text()).fileName().compare("green_meter.py", Qt::CaseInsensitive) == 0;
+}
+bool CvWindow::isAimScript() const {
+    return QFileInfo(script_->text()).fileName().compare("aim_engine.py",Qt::CaseInsensitive)==0;
+}
+
+bool CvWindow::isFishingScript() const {
+    return QFileInfo(script_->text()).fileName().compare("minecraft_fishing.py",Qt::CaseInsensitive)==0;
+}
+
+bool CvWindow::isSwingScript() const {
+    return QFileInfo(script_->text()).fileName().compare("mlb_auto_swing.py",Qt::CaseInsensitive)==0;
+}
+
+bool CvWindow::titanFeedbackEnabled() const {
+    const auto status = host_.status();
+    return pendingScript_.isEmpty() && feedbackEnabled_ && feedbackEnabled_->isChecked() && isMeterScript() && feedbackAvailable_ &&
+        status.visionRunning && !status.visionPending && status.state == cv::WorkerState::Running && status.fresh && !closing_;
+}
+
+void CvWindow::setTitanFeedbackAvailable(bool available, const QString& reason) {
+    if (feedbackAvailable_ == available && feedbackUnavailableReason_ == reason) return;
+    feedbackAvailable_ = available; feedbackUnavailableReason_ = reason;
+    if (!available) feedbackStatus_.clear();
+    refreshStatus();
+}
+
+void CvWindow::setTitanFeedbackStatus(const QString& text) {
+    if (feedbackStatus_ == text) return;
+    feedbackStatus_ = text;
+    updateFeedbackLabel();
+}
+
+void CvWindow::setControllerInput(const cv::ControllerInput& input) {
+    controllerInput_=input;
+    // Host retains at most one pending input update. Calling this from the
+    // existing UI refresh never waits for Python or opens a controller device.
+    (void)host_.updateControllerInput(input);
+}
+
+bool CvWindow::hasCurrentControllerPress(const cv::FrameResult& frame) const {
+    if (!frame.controller || !frame.controller->connected || !frame.controller->fresh || !frame.controller->squareHeld ||
+        !controllerInput_.connected || !controllerInput_.squareHeld || !controllerInput_.pressGeneration || !controllerInput_.pressNs) return false;
+    const auto now=cv::WorkerHost::monotonicNs();
+    const auto fresh=[now](quint64 timestamp) {
+        return now && timestamp && (timestamp<=now || timestamp-now<=1'000'000) &&
+            (timestamp>now || now-timestamp<cv::WorkerHost::maximumControllerAgeNs);
+    };
+    return fresh(controllerInput_.receivedNs) && fresh(frame.controller->receivedNs) &&
+        frame.controller->pressGeneration==controllerInput_.pressGeneration &&
+        frame.controller->pressNs==controllerInput_.pressNs && frame.capturedNs>=controllerInput_.pressNs;
+}
+
+void CvWindow::updateFeedbackLabel() {
+    QString text;
+    if(isAimScript() || isFishingScript() || isSwingScript()) {
+        feedback_->hide(); return;
+    }
+    feedback_->show();
+    if (isMeterScript()) {
+        if (!feedbackAvailable_ && !feedbackUnavailableReason_.isEmpty()) text = feedbackUnavailableReason_;
+        else if (!feedbackStatus_.isEmpty()) text = feedbackStatus_;
+        else if (titanFeedbackEnabled()) text = "Auto-release enabled. Waiting for the meter.";
+        else text = "Auto-release is off.";
+    } else {
+        const auto frame = host_.latest();
+        text = frame.sequence ? QString("Titan feedback: %1 bytes available locally; not transmitted.").arg(frame.feedback.size())
+            : "Choose a script to begin.";
+    }
+    if (feedback_->text() != text) feedback_->setText(text);
+}
+
+void CvWindow::updatePreview() {
+    if(!previewViewport_ || !preview_ || !previewMode_) return;
+    const auto bounds=previewViewport_->rect();
+    const bool fill=previewMode_->currentData().toBool();
+    const auto frameSize=previewImage_.isNull()?resolution_->currentData().toSize():previewImage_.size();
+    const auto fitted=fill?bounds.size():frameSize.scaled(bounds.size(),Qt::KeepAspectRatio);
+    const QRect geometry(QPoint(bounds.x()+(bounds.width()-fitted.width())/2,
+        bounds.y()+(bounds.height()-fitted.height())/2),fitted);
+    if(preview_->geometry()!=geometry) preview_->setGeometry(geometry);
+    if (previewImage_.isNull()) return;
+    const auto ratio = preview_->devicePixelRatioF();
+    const auto target=preview_->size()*ratio;
+    if(target.isEmpty()) return;
+    // Calibration also works with capture alone and no trained model. Draw in
+    // source coordinates before Fit/Fill so overlays follow the actual video.
+    QImage source=previewImage_;
+    if(isSwingScript() && !host_.status().visionRunning) {
+        source=previewImage_.copy();
+        QPainter painter(&source);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const auto swing=swingControls_->settings();
+        const int editing=swing.value("swing_edit_box").toInt();
+        auto box=[&](const QString& key,const QColor& color,const QString& title,int mode) {
+            const auto values=swing.value(key).toArray();
+            if(values.size()!=4)return;
+            const QRectF rect(values[0].toDouble()*source.width(),values[1].toDouble()*source.height(),
+                values[2].toDouble()*source.width(),values[3].toDouble()*source.height());
+            painter.setPen(QPen(color,editing==mode?4:2));
+            painter.drawRect(rect);
+            painter.drawText(rect.topLeft()+QPointF(4,-8),title+(editing==mode?" - adjusting":""));
+            if(mode==2) {
+                painter.setPen(QPen(color,2,Qt::DashLine));
+                painter.drawLine(rect.left(),rect.center().y(),rect.right(),rect.center().y());
+            }
+        };
+        if(swing.value("swing_pitch_window").toBool())box("swing_pitch_box",QColor(255,200,65),"Pitch acquisition",1);
+        box("swing_zone_box",QColor(70,220,235),"Strike zone",2);
+        painter.end();
+    }
+    // Fit geometry is already aspect-correct. A second aspect fit after device
+    // pixel rounding can shrink it again and leave thin padding at some sizes.
+    auto image = QPixmap::fromImage(source).scaled(target,
+        fill?Qt::KeepAspectRatioByExpanding:Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if(fill) image=image.copy((image.width()-target.width())/2,(image.height()-target.height())/2,target.width(),target.height());
+    image.setDevicePixelRatio(ratio);
+    preview_->setPixmap(image);
+}
+
+void CvWindow::dragEnterEvent(QDragEnterEvent* event) {
+    QString path;
+    if (!closing_ && scriptDrop(event->mimeData(), path)) event->acceptProposedAction();
+}
+void CvWindow::dropEvent(QDropEvent* event) {
+    QString path;
+    if (scriptDrop(event->mimeData(), path)) { selectScript(path); event->acceptProposedAction(); }
+}
+void CvWindow::stopForClose() {
+    pendingScript_.clear();
+    pendingModel_.clear();resumeVisionAfterScript_=false;
+    cancelCaptureRestart();
+    aimControls_->disarm();
+    fishingControls_->disarm();
+    swingControls_->disarm();
+    meterSettingsTimer_.stop();
+    aimSettingsTimer_.stop();
+    settings_->setValue("scriptSettingsGeometry",settingsDialog_->saveGeometry());
+    settingsDialog_->hide();
+    closing_ = true; startAfterDiscovery_ = false; feedbackEnabled_->setChecked(false); feedbackStatus_.clear(); host_.stop();
+}
+void CvWindow::closeEvent(QCloseEvent* event) { stopForClose(); QWidget::closeEvent(event); }
+void CvWindow::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); updatePreview(); }
+}

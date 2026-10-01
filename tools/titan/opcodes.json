@@ -1,0 +1,378 @@
+{
+  "JMP": {
+    "code": 16,
+    "widths": [
+      2
+    ]
+  },
+  "AMEM": {
+    "code": 2,
+    "widths": [
+      2
+    ]
+  },
+  "LCB": {
+    "code": 32,
+    "widths": [
+      1
+    ]
+  },
+  "STB": {
+    "code": 50,
+    "widths": [
+      2
+    ]
+  },
+  "MAIN": {
+    "code": 1,
+    "widths": []
+  },
+  "ELPTM": {
+    "code": 239,
+    "widths": []
+  },
+  "STDR": {
+    "code": 58,
+    "widths": [
+      1
+    ]
+  },
+  "CALL": {
+    "code": 29,
+    "widths": [
+      2,
+      1
+    ]
+  },
+  "DONE": {
+    "code": 0,
+    "widths": []
+  },
+  "STD": {
+    "code": 52,
+    "widths": [
+      2
+    ]
+  },
+  "STW": {
+    "code": 51,
+    "widths": [
+      2
+    ]
+  },
+  "RET": {
+    "code": 30,
+    "widths": []
+  },
+  "LDB": {
+    "code": 37,
+    "widths": [
+      2
+    ]
+  },
+  "GE": {
+    "code": 96,
+    "widths": []
+  },
+  "BRZ": {
+    "code": 19,
+    "widths": [
+      2
+    ]
+  },
+  "VRET": {
+    "code": 31,
+    "widths": []
+  },
+  "LCW!": {
+    "code": 35,
+    "widths": [
+      2
+    ]
+  },
+  "ADD": {
+    "code": 91,
+    "widths": []
+  },
+  "LDBI": {
+    "code": 42,
+    "widths": []
+  },
+  "GVALA": {
+    "code": 163,
+    "widths": []
+  },
+  "LCD": {
+    "code": 36,
+    "widths": [
+      4
+    ]
+  },
+  "GE!": {
+    "code": 97,
+    "widths": []
+  },
+  "GT!": {
+    "code": 101,
+    "widths": []
+  },
+  "CVRD": {
+    "code": 219,
+    "widths": []
+  },
+  "CVR": {
+    "code": 216,
+    "widths": [
+      1
+    ]
+  },
+  "CVRW": {
+    "code": 218,
+    "widths": []
+  },
+  "EQ": {
+    "code": 105,
+    "widths": []
+  },
+  "LDW!": {
+    "code": 40,
+    "widths": [
+      2
+    ]
+  },
+  "LCW": {
+    "code": 34,
+    "widths": [
+      2
+    ]
+  },
+  "SUB": {
+    "code": 90,
+    "widths": []
+  },
+  "LDD": {
+    "code": 41,
+    "widths": [
+      2
+    ]
+  },
+  "NE": {
+    "code": 104,
+    "widths": []
+  },
+  "JMPNZ": {
+    "code": 18,
+    "widths": [
+      2
+    ]
+  },
+  "JMPZ": {
+    "code": 17,
+    "widths": [
+      2
+    ]
+  },
+  "AND": {
+    "code": 109,
+    "widths": []
+  },
+  "OR": {
+    "code": 111,
+    "widths": []
+  },
+  "GT": {
+    "code": 100,
+    "widths": []
+  },
+  "LDW": {
+    "code": 39,
+    "widths": [
+      2
+    ]
+  },
+  "NEG": {
+    "code": 80,
+    "widths": []
+  },
+  "LT!": {
+    "code": 103,
+    "widths": []
+  },
+  "ANDB": {
+    "code": 106,
+    "widths": []
+  },
+  "LCB!": {
+    "code": 33,
+    "widths": [
+      1
+    ]
+  },
+  "LT": {
+    "code": 102,
+    "widths": []
+  },
+  "CVRB": {
+    "code": 217,
+    "widths": []
+  },
+  "INCB": {
+    "code": 64,
+    "widths": [
+      1,
+      2
+    ]
+  },
+  "POP": {
+    "code": 5,
+    "widths": []
+  },
+  "STBR": {
+    "code": 56,
+    "widths": [
+      1
+    ]
+  },
+  "LE": {
+    "code": 98,
+    "widths": []
+  },
+  "CVRDY": {
+    "code": 215,
+    "widths": []
+  },
+  "ITOF": {
+    "code": 83,
+    "widths": []
+  },
+  "DIVF": {
+    "code": 87,
+    "widths": []
+  },
+  "INV": {
+    "code": 82,
+    "widths": []
+  },
+  "MULF": {
+    "code": 89,
+    "widths": []
+  },
+  "CLAMP": {
+    "code": 119,
+    "widths": []
+  },
+  "SVAL": {
+    "code": 160,
+    "widths": []
+  },
+  "FTOI": {
+    "code": 84,
+    "widths": []
+  },
+  "STWR": {
+    "code": 57,
+    "widths": [
+      1
+    ]
+  },
+  "SVALI": {
+    "code": 161,
+    "widths": []
+  },
+  "LE!": {
+    "code": 99,
+    "widths": []
+  },
+  "MUL": {
+    "code": 88,
+    "widths": []
+  },
+  "DIV!": {
+    "code": 78,
+    "widths": []
+  },
+  "MOD!": {
+    "code": 79,
+    "widths": []
+  },
+  "DIV": {
+    "code": 86,
+    "widths": []
+  },
+  "MOD": {
+    "code": 85,
+    "widths": []
+  },
+  "SL": {
+    "code": 93,
+    "widths": []
+  },
+  "SR!": {
+    "code": 77,
+    "widths": []
+  },
+  "SR": {
+    "code": 92,
+    "widths": []
+  },
+  "ORB": {
+    "code": 108,
+    "widths": []
+  },
+  "XORB": {
+    "code": 107,
+    "widths": []
+  },
+  "COMP": {
+    "code": 81,
+    "widths": []
+  },
+  "ITOB": {
+    "code": 75,
+    "widths": []
+  },
+  "UTOW": {
+    "code": 74,
+    "widths": []
+  },
+  "INCD": {
+    "code": 66,
+    "widths": [
+      1,
+      2
+    ]
+  },
+  "DECD": {
+    "code": 70,
+    "widths": [
+      1,
+      2
+    ]
+  },
+  "GVAL": {
+    "code": 162,
+    "widths": []
+  },
+  "EVACT": {
+    "code": 169,
+    "widths": []
+  },
+  "EVRES": {
+    "code": 170,
+    "widths": []
+  },
+  "ITOW": {
+    "code": 76,
+    "widths": []
+  },
+  "UTOB": {
+    "code": 73,
+    "widths": []
+  },
+  "LDB!": {
+    "code": 38,
+    "widths": [
+      2
+    ]
+  }
+}

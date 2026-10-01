@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "firmware": "1.12.3.1",
+  "source": "User-authorized Titan Two USB captures from 2026-09-07; directory query 0x03.",
+  "sanitization": "Only declared directory bytes retained. Out-of-payload padding is zeroed; it is not protocol data. No device serial or USB path retained.",
+  "absenceMeaning": "00/00 reports no slot content. It does not distinguish an empty SD slot from missing SD storage.",
+  "requestUsbHex": "03000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "cases": [
+    {
+      "name": "one-installed",
+      "capture": "artifacts/titan-usb/gtuner-controls-01.pcap",
+      "captureSha256": "e5a2a27729e85cc7865862e893b5a8ef0600c4b8f99d2c34856ca0b62b294ba5",
+      "frames": [
+        37
+      ],
+      "payloadHex": "010100683b9de34372656174697665204750430001006a616a00020000030000040000050000060000070000080000090000",
+      "usbReportsHex": [
+        "03003200010100683b9de34372656174697665204750430001006a616a0002000003000004000005000006000007000008000009000000000000000000000000"
+      ],
+      "expectedTitles": [
+        "Creative GPC"
+      ]
+    },
+    {
+      "name": "three-installed",
+      "capture": "artifacts/titan-gcv-native/startup-wire-01.pcap",
+      "captureSha256": "a15725004824c705219e23283ab5f38a851eace87a70f794f0ce71093b4ed4f4",
+      "frames": [
+        47,
+        49
+      ],
+      "payloadHex": "010100683b9de34372656174697665204750430001006a616a000201006a9f2aa241706f6c6c6f20496d706f72742050726f626500010041706f6c6c6f000301006a9f2eb441706f6c6c6f204743562050726f626500010041706f6c6c6f00040000050000060000070000080000090000",
+      "usbReportsHex": [
+        "03007100010100683b9de34372656174697665204750430001006a616a000201006a9f2aa241706f6c6c6f20496d706f72742050726f626500010041706f6c6c",
+        "030071016f000301006a9f2eb441706f6c6c6f204743562050726f626500010041706f6c6c6f0004000005000006000007000008000009000000000000000000"
+      ],
+      "expectedTitles": [
+        "Creative GPC",
+        "Apollo Import Probe",
+        "Apollo GCV Probe"
+      ]
+    }
+  ]
+}

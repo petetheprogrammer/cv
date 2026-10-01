@@ -1,0 +1,13 @@
+#pragma METAINFO("Apollo Aim Engine", 1, 4, "Apollo")
+
+// Original Apollo receiver. No firing or slot selection. APAI owns only a
+// bounded target assistance during a physical hold and optional X/Y recoil
+// compensation during physical R2. Never generates a firing button press.
+// Manual right-stick movement takes priority; see apai_apply().
+#include <ps4.gph>
+#include "include/apollo_aim_receiver.gph"
+
+main {
+    apai_tick(elapsed_time());
+    apai_apply();
+}

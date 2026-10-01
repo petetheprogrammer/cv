@@ -1,0 +1,105 @@
+{
+  "schema": "apollo.gpc2-observations/1",
+  "observed": "2026-10-01",
+  "reference_version": "1.11.3.1",
+  "method": "Original Apollo sources compiled through public Build Bytecode and Assembly UI, device disconnected. No vendor executable inspection. Assembly files are public compiler listings for our own programs.",
+  "artifacts": [
+    {
+      "path": "core.gps",
+      "sha256": "41b490809fbad07c9a86a4f1fac204bc1b93604b957294eeca8372001e0018d2"
+    },
+    {
+      "path": "core.gbc",
+      "sha256": "161f4445a64b3400c0dbab6ea5c6485377b64847b28c10b47ffec51fd807c421"
+    },
+    {
+      "path": "apollo_fishing.gps",
+      "sha256": "085da769099da1a8b112e038533e15176bb905e3f1869a65481d128b1faa3e5b"
+    },
+    {
+      "path": "apollo_fishing.gbc",
+      "sha256": "b51ee6144b2f809607da8175e7d89d82915332df1e800b946fa490ca9fa426a0"
+    },
+    {
+      "path": "apollo_auto_swing.gps",
+      "sha256": "893bbd1879a6297d5ec6cf3e64a37c4d89a5c06566937f1a43e454670a565cb6"
+    },
+    {
+      "path": "apollo_auto_swing.gbc",
+      "sha256": "20bc45bf459de45c001b1db684a744e220da4ac6071bd09b3c7bb47a0d167b67"
+    },
+    {
+      "path": "apollo_aim_engine.gps",
+      "sha256": "022fd0819784c519f695aaee94c8259aa4a8b7f04ecb3eadab57f354eff677e3"
+    },
+    {
+      "path": "apollo_aim_engine.gbc",
+      "sha256": "036a4197d09d7ba735a4c7b8c05be5bac08270540dfb7c9e71f7abace93d1002"
+    },
+    {
+      "path": "apollo_green_meter.gps",
+      "sha256": "f9f540d56cc83bcaa49607b20fa16612caff5404c1e23d5794b210070d3d84d8"
+    },
+    {
+      "path": "apollo_green_meter.gbc",
+      "sha256": "7a6ed29f3b8f9e23a6b7644b389fca29c478b237565f2446f083759c5de3d585"
+    },
+    {
+      "path": "types.gpc",
+      "sha256": "4c58a126e7195b940d09e05f6e99c659d9d64e54c7b0d7bafe8418b34f07b569"
+    },
+    {
+      "path": "types.gps",
+      "sha256": "b3f4aa65d41c7f0b9103e801d9d7b7791816a4278f02c3846e9523d41c16c4ae"
+    },
+    {
+      "path": "types.gbc",
+      "sha256": "3a7c2a9ae7e2a08d1c6fae6c9e81599a93ff42eba05038191a252689823c3f27"
+    },
+    {
+      "path": "apollo_aim_engine.gpc",
+      "sha256": "1f7c35896faa141e4bc60f4643649a3cc5bef3bdc86c407a95a783e56e69eb09"
+    },
+    {
+      "path": "apollo_auto_swing.gpc",
+      "sha256": "79df985d3d6aefa3b2ba59364d24a41a47a3df01de7a9f0d13553e06b1af6ed9"
+    },
+    {
+      "path": "apollo_fishing.gpc",
+      "sha256": "748357752118ac5328ba565b78ca2efd67afa552a066788acdd3579e46013361"
+    },
+    {
+      "path": "apollo_green_meter.gpc",
+      "sha256": "706f318541410e22798cd32e54d51c6c39973ff0bb603dc6b91e6931888ff188"
+    },
+    {
+      "path": "core.gpc",
+      "sha256": "20177e6639421c2ac4af57a5c4e77616be60cc0f76ccabf11e53dd6db04cd222"
+    },
+    {
+      "path": "include/apollo_aim_receiver.gph",
+      "sha256": "2c18f08a9c2924f5914d5166534ecdbf886a1c53b3549a8b2f412911c079818b"
+    },
+    {
+      "path": "include/apollo_fishing_receiver.gph",
+      "sha256": "4fc12be18ac30d0de9c514e044fd3ec8c797631c29b004a507fe4c146ac89201"
+    },
+    {
+      "path": "include/apollo_meter_receiver.gph",
+      "sha256": "1dac832f546a93b95d0bc0e0a7d11dd3c907b011ad57145b6b2d1477c81dfca2"
+    },
+    {
+      "path": "include/apollo_swing_receiver.gph",
+      "sha256": "fc8ae442a3ce8424a7b177bc8d30e0aa43e91207732c61a6cf12ff7bf3bd6dfa"
+    },
+    {
+      "path": "native_probe.gbc",
+      "sha256": "9a45747968db95796624835147ac1d00792376f911250b7ea1d3392ff152c0af"
+    }
+  ],
+  "limitations": [
+    "Opcode observations do not prove full GPC2 compatibility.",
+    "Only the probe and Auto Swing were installed with the independent compiler during hardware acceptance; post-install verification is metadata, not bytecode readback."
+  ],
+  "native_probe": "native_probe.gbc is the Apollo-generated deterministic stamp-zero probe, successfully installed on 2026-10-01; other .gbc golden files are official-compiler reference outputs."
+}

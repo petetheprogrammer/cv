@@ -1,10 +1,50 @@
 # Third-party dependencies
 
-Apollo's original source is separate from its third-party runtime dependencies. No project-wide publication license has been selected on the user's behalf. This milestone is a local development bundle, not a released installer.
+Dataset Studio uses a separate local SAM 3 runtime (PyTorch, Transformers,
+Hugging Face Hub, OpenCV and dependencies), pinned in
+`tools/annotation/requirements-win64.lock`. `tools/annotation/sam3_conversion.py`
+contains Apache-2.0 conversion mappings/functions from Hugging Face Transformers
+commit `22278df3198c4219f033f2a4b0931da3e5c21af4`; copyright headers are retained.
+The user selected the public `1038lab/sam3` mirror's original safetensors weights;
+the mirror retains Meta's SAM license. Model files remain in `.deps/models/sam3`,
+with `SOURCE_README.md` and `apollo-download.json`, outside the desktop bundle.
+The tokenizer comes from `openai/clip-vit-base-patch32` at the pinned revision
+recorded in that receipt. See `docs/dataset-studio.md` for sources and hashes.
 
-- **Qt 6.10.3 qtbase**, dynamically linked Core/Gui/Widgets and Qt platform/style/image plugins, obtained from the public Qt archive through aqtinstall. Source and component licensing are available in the [Qt Base repository, v6.10.3](https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.10.3). The SDK's `sbom` directory contains upstream component/license inventory, including bundled third-party code. Review all applicable license obligations before distributing a release; retain replaceable Qt DLLs and the corresponding source/relink arrangements.
+The optional aim runtime adds ONNX Runtime GPU 1.23.2, ONNX 1.19.1, NVIDIA CUDA 12
+and cuDNN 9 wheels and their Python dependencies to the separate Apollo virtual
+environment. Exact versions and official PyPI wheel hashes are retained in
+`tools/aim/requirements-win64.lock`. Upstream licenses/notices remain in the
+installed packages; these binaries are not copied into the desktop bundle.
+[ONNX Runtime](https://github.com/microsoft/onnxruntime),
+[ONNX](https://github.com/onnx/onnx),
+[NVIDIA cuDNN](https://docs.nvidia.com/deeplearning/cudnn/installation/latest/windows.html).
+
+The optional training utility calls separately installed Ultralytics/PyTorch.
+Neither a trained Overwatch model nor the Roboflow dataset is bundled. The user's
+local Overwatch version 2 export declares CC BY 4.0; its original README and
+Roboflow attribution remain in `artifacts/datasets/overwatch-v2`.
+Source: https://universe.roboflow.com/overwatch-qxknc/overwatch-vcenc/dataset/2.
+Ultralytics publishes
+AGPL/Enterprise terms covering its software and trained models; the ONNX file
+format does not change those terms. Model acquisition/training and distribution
+must retain their own provenance. [Ultralytics terms](https://www.ultralytics.com/license).
+
+Apollo 0.4's original source is separate from its third-party runtime dependencies. No project-wide publication license has been selected on the user's behalf. This is a local development bundle, not a released installer.
+
+- **Qt 6.10.3 qtbase**, dynamically linked Core/Gui/Widgets/**Network** and Qt platform/style/image plugins, obtained from the public Qt archive through aqtinstall. Network supplies the local named-pipe classes. Source and component licensing are available in the [Qt Base repository, v6.10.3](https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.10.3). The SDK's `sbom` directory contains upstream component/license inventory, including bundled third-party code. Review applicable license obligations before distributing a release; retain replaceable Qt DLLs and the corresponding source/relink arrangements.
 - **MinGW-w64 GCC 13.1 runtime**, obtained from Qt's public tools archive. Runtime/component notices are included in `.deps/Qt/Tools/mingw1310_64/licenses`. GCC runtime terms include the [GCC Runtime Library Exception](https://www.gnu.org/licenses/gcc-exception-3.1.html); component licenses differ.
 - **aqtinstall 3.3.0 and Python packages**, development/bootstrap tools only; pinned in `tools/bootstrap-requirements.txt`. Project documentation: [aqtinstall](https://aqtinstall.readthedocs.io/en/stable/).
-- **Windows system libraries**, including SetupAPI, HID and the Windows UI/runtime, provided by Windows.
+- **Windows system libraries**, including SetupAPI, HID, named pipes, Windows UI Automation, and the Windows UI/runtime, provided by Windows. Windows PowerShell hosts Apollo's original helper supervisor.
+- **Wireshark 4.6.8 and USBPcap 1.5.4.0**, separately installed development tools for the user's authorized Titan USB investigation. They are not Apollo runtime dependencies and are not included in the application bundle. Original distributions and licensing: [Wireshark](https://www.wireshark.org/), [USBPcap](https://github.com/desowin/usbpcap). The original offline analyzer reads USBPcap's published capture-file format.
 
-OpenCV and Python plugin runtimes are not bundled yet. Helios and Gtuner binaries are never used as Apollo dependencies. The local build script retains the Qt SBOM and compiler licenses with the bundle; complete release notices and source delivery are part of Phase 7.
+The **Apollo CV environment** is separate from all Gtuner compatibility dependencies. `tools/setup-cv.ps1` creates `.deps/ApolloPython` from a local Python 3.11+ interpreter (tested 3.12.10) and verifies pinned wheel hashes before installing NumPy **2.3.5** and opencv-python **4.13.0.92** (OpenCV 4.13.0). The interpreter and environment are not copied into `dist/Apollo`. Package/component notices remain in the environment's `Lib/site-packages/*dist-info` and `cv2` directories. Python's base installation retains its own license. Primary release metadata: [NumPy 2.3.5](https://pypi.org/project/numpy/2.3.5/), [opencv-python 4.13.0.92](https://pypi.org/project/opencv-python/4.13.0.92/). No Torch, ONNX Runtime or model weights are installed automatically.
+
+The **optional Gtuner fallback** requires the following separate local dependencies; the default direct HID connection requires none of them. They remain under `.deps/GtunerIV` and `.deps/GtunerPython38`; deployment copies Apollo's original adapter/supervisor scripts into `dist/Apollo/bridge`, not these vendor/runtime directories. The GPC import feature also uses Gtuner, through a dedicated local `.deps/GtunerImport` copy, without using its Python runtime. No Gtuner DLL is linked or loaded into Apollo.
+
+- **Gtuner IV 1.11**, executable file version 1.11.3.1, from the [official Titan Two downloads](https://www.consoletuner.com/titan-two-downloads/). Gtuner and its Gpython process execute the original Apollo adapter through the vendor's supported Python host. The vendor package contains its own dependencies and public input-reference headers; Apollo uses their published control identifiers. This local installation does not establish rights to repackage or redistribute the vendor software.
+- **CPython 3.8.10, Windows x64**, the compatibility interpreter used by Gtuner. Upstream package and release information: [Python 3.8.10](https://www.python.org/downloads/release/python-3810/). Its license and bundled-component notices are retained at `.deps/GtunerPython38/LICENSE.txt`.
+- **NumPy 1.19.5**, used by the Gtuner compatibility environment. Upstream source/license: [NumPy v1.19.5](https://github.com/numpy/numpy/tree/v1.19.5). Local notices are retained under `.deps/GtunerPython38/Lib/site-packages/numpy-1.19.5.dist-info/` and `numpy/LICENSE.txt`; bundled binary components have additional notices.
+- **opencv-python 4.2.0.34 / OpenCV 4.2**, used by Gtuner's GCV host even though Apollo selects null video input. Package release: [opencv-python 4.2.0.34](https://pypi.org/project/opencv-python/4.2.0.34/). The installed wheel's packaging license is MIT; its OpenCV and bundled third-party notices are retained in `cv2/LICENSE.txt` and `cv2/LICENSE-3RD-PARTY.txt` under that same site-packages directory. Component terms are not interchangeable.
+
+Gtuner's older compatibility Python/OpenCV stack is separate from Apollo's modern Python CV runtime. Helios binaries and assets are not dependencies. Apollo's adapter and local JSON framing are original project code. Its native Titan input protocol implementation derives from authorized USB observations. The local build script retains the Qt SBOM and compiler licenses with the desktop bundle; complete release notices, vendor distribution permissions, and source delivery remain release work.
