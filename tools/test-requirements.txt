@@ -44,6 +44,6 @@ sympy==1.14.0
 torch==2.7.1+cpu
 torchvision==0.22.1+cpu
 typing_extensions==4.16.0
-ultralytics==8.3.221
+ultralytics==8.4.165
 ultralytics-thop==2.2.2
 urllib3==2.8.0
