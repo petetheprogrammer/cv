@@ -23,6 +23,12 @@ aqtinstall.log
 *.log
 *.pyc
 
+# ASP.NET backend build outputs and local server state
+server/**/bin/
+server/**/obj/
+server/**/TestResults/
+server/**/*.user
+
 # Personal credentials and Codex account/session data
 /.codex/
 /.ssh/
