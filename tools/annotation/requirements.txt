@@ -1,5 +1,5 @@
 # Separate from Apollo inference and YOLO training environments.
-torch==2.7.1+cu128
+torch==2.14.0
 torchvision==0.22.1+cu128
 transformers==5.17.0
 opencv-python==4.13.0.92
