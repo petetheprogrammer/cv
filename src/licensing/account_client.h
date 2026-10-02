@@ -1,6 +1,7 @@
 #pragma once
 #include "device_key.h"
 #include "lease.h"
+#include "protected_package.h"
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QOAuth2AuthorizationCodeFlow>
@@ -17,14 +18,15 @@ public:
     ~AccountClient() override;
     void signIn(); void signOut(); void activate(bool transfer=false);
     void ticket(const QString& subject,const QString& message);
-    void revokeSharing(); void collectProfile(bool ticketRefresh=false);
-    QString blockReason(const QString& script) const;
+    void revokeSharing(); void acceptSharing(); void collectProfile(bool ticketRefresh=false);
+    void selectPackage(const QString& path);
+    void startPackage();
     QString status() const{return status_;}
     QString deviceId() const{return keyReady_?keyId_:QString("Not initialized");}
     QString serverUrl() const;
     QString scriptVersion() const;
     bool executionAllowed() const;
-    bool isPaidScript(const QString& script) const{return paid(script);}
+    bool protectedExecutionRunning() const{return false;} // Native engine not shipped.
     std::function<void()> changed;
     std::function<void()> authorizationLost;
     std::function<QJsonObject()> profileContext;
@@ -33,13 +35,13 @@ private:
     void post(const QString& path,const QJsonObject& value,Done done);
     void signedPost(const QString& purpose,const QString& path,const QJsonObject& value,Done done);
     void registerDevice();void renew();void tick();void setStatus(const QString& value);
-    void uploadProfile();void sendTicket();
-    bool paid(const QString& script) const;
+    void uploadProfile();void sendTicket();void stopSharing();
     std::shared_ptr<DeviceKey> key_=std::make_shared<DeviceKey>();
     bool keyReady_{},renewing_{},sharing_{},uploading_{},wasValid_{};
     bool scannedThisSession_{};
     QString device_,status_{"Sign in to activate paid scripts."},subject_,message_;
     QString keyId_,protection_;
+    QString packagePath_,packageHash_;
     QByteArray publicSpki_;
     quint64 epoch_{};
     quint64 collectorEpoch_{};
@@ -53,5 +55,6 @@ private:
     QSettings settings_;
     QProcess collector_;
     Lease lease_;
+    QByteArray leaseToken_;
 };
 }

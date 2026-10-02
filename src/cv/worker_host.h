@@ -13,6 +13,7 @@
 namespace apollo::cv {
 
 enum class WorkerState { Stopped, Starting, Running, Stopping, Fault };
+enum class ExecutionKind { CustomPython, ProtectedPackage };
 
 struct WorkerConfig {
     QString pythonExecutable;
@@ -24,6 +25,7 @@ struct WorkerConfig {
     int width{1920};
     int height{1080};
     int fps{60};
+    ExecutionKind executionKind{ExecutionKind::CustomPython};
 };
 
 // Physical input supplied by the native Titan monitor. Times use QPC, never
@@ -95,7 +97,7 @@ public:
     bool updateSettings(const QJsonObject& settings);
     bool setPitchCapture(const QJsonObject& settings);
     // Empty path stops vision while keeping the existing capture device open.
-    bool setVision(const QString& scriptPath, const QJsonObject& settings = {});
+    bool setVision(const QString& scriptPath, const QJsonObject& settings = {}, ExecutionKind kind = ExecutionKind::CustomPython);
     // Keeps only the newest pending state under pipe backpressure. It has an
     // independent sequence and never resets the worker or settings revisions.
     bool updateControllerInput(const ControllerInput& input);

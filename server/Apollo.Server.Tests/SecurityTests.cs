@@ -83,7 +83,7 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Equal(authorize, ReturnUrl(registerHtml));
         var fields = new Dictionary<string, string>
         {
-            ["email"] = c.Email, ["password"] = "weak", ["acceptDiagnostics"] = "true", ["returnUrl"] = ReturnUrl(registerHtml)
+            ["email"] = c.Email, ["password"] = "weak", ["acceptDiagnostics"] = "true", ["returnUrl"] = ReturnUrl(registerHtml), ["policyVersion"] = ProfilePolicy.Version
         };
         var invalid = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
         Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
@@ -124,7 +124,7 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Contains("name=\"returnUrl\" value=\"/support\"", await c.Browser.GetStringAsync(page));
         var registered = await TestServer.Form(c.Browser, "/account/register", new()
         {
-            ["email"] = c.Email, ["password"] = Customer.Password, ["acceptDiagnostics"] = "true", ["returnUrl"] = returnUrl
+            ["email"] = c.Email, ["password"] = Customer.Password, ["acceptDiagnostics"] = "true", ["returnUrl"] = returnUrl, ["policyVersion"] = ProfilePolicy.Version
         }, page);
         Assert.Equal(HttpStatusCode.Redirect, registered.StatusCode);
         var location = new Uri(c.Browser.BaseAddress!, registered.Headers.Location!);
@@ -210,6 +210,7 @@ public sealed class SecurityTests : IAsyncLifetime
         var contractPath = Environment.GetEnvironmentVariable("APOLLO_TEST_CONTRACT_PATH");
         if (!string.IsNullOrEmpty(contractPath))
         {
+            Assert.True(Path.IsPathFullyQualified(contractPath), "Contract evidence needs an absolute workspace path.");
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(contractPath))!);
             await File.WriteAllTextAsync(contractPath, JsonSerializer.Serialize(new
             {
@@ -278,16 +279,53 @@ public sealed class SecurityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Owner_revocation_stops_renewal_and_sharing_deletion_does_not_stop_valid_licensing()
+    public async Task Withdrawal_blocks_new_access_until_explicit_current_acceptance_and_owner_revocation_still_applies()
     {
         using var c = await New(); await c.Activate(); await Grant(c);
+        var issued = await Lease(c); Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        var original = await issued.Content.ReadFromJsonAsync<JsonElement>();
+        // PostgreSQL stores microseconds; compare its exact persisted before/after
+        // value, not the response's 100-nanosecond CLR clock representation.
+        DateTimeOffset expiry = default; string? tokenDigest = null;
+        await server.WithDb(async db => { var lease = await db.RunLeases.SingleAsync(); expiry = lease.ExpiresAt; tokenDigest = lease.TokenDigest; });
+        Assert.Equal(original.GetProperty("expiresAt").GetDateTimeOffset().ToUnixTimeSeconds(), expiry.ToUnixTimeSeconds());
         Assert.Equal(HttpStatusCode.OK, (await c.Send("delete-reports", "/api/support/delete-reports", new { })).StatusCode);
+        var rejected = await Lease(c); Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+        Assert.Equal("profile_acceptance_required", (await rejected.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Send("activate", "/api/devices/activate", new DeviceAction(c.DeviceId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Send("transfer", "/api/devices/transfer", new DeviceAction(c.DeviceId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Send("profile", "/api/support/profiles", Profile(c))).StatusCode);
+        await c.Register(); // An existing identity remains usable for support/reacceptance.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Lease(c)).StatusCode);
+        await server.WithDb(async db => { Assert.Null((await db.Accounts.SingleAsync(x => x.Id == c.AccountId)).DiagnosticsAcceptedAt); var lease = await db.RunLeases.SingleAsync(); Assert.Equal(expiry, lease.ExpiresAt); Assert.Equal(tokenDigest, lease.TokenDigest); });
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Send("accept-sharing", "/api/support/accept-sharing", new AcceptProfile("apollo-profile/1"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Lease(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.Send("accept-sharing", "/api/support/accept-sharing", new AcceptProfile(ProfilePolicy.Version))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Lease(c)).StatusCode);
         using var owner = await New(true);
         var result = await TestServer.Form(owner.Browser, "/owner/revoke", new() { ["email"] = c.Email }, "/owner");
         Assert.Equal(HttpStatusCode.Redirect, result.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Lease(c)).StatusCode);
-        await c.Register(); // Revoking optional future sharing must not strand an existing identity.
+        await c.Register();
+    }
+
+    [Fact]
+    public async Task Old_policy_upload_failures_and_unknown_fields_are_distinct_from_current_acceptance()
+    {
+        using var c = await New(); await c.Activate(); await Grant(c);
+        // Successful profile delivery is not a licensing prerequisite. Unknown fields
+        // and rate-limited/rejected uploads must not mutate acceptance.
+        Assert.Equal(HttpStatusCode.OK, (await Lease(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Send("profile", "/api/support/profiles", new { unknown = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Lease(c)).StatusCode);
+        var unknown = Profile(c) with { Gpu = "unknown", GpuDriver = "unknown", RamBytes = null, TitanFirmware = "unknown" };
+        Assert.Equal(HttpStatusCode.OK, (await c.Send("profile", "/api/support/profiles", unknown)).StatusCode);
+        await server.WithDb(async db => { (await db.Accounts.SingleAsync(x => x.Id == c.AccountId)).DiagnosticsPolicyVersion = "apollo-profile/1"; await db.SaveChangesAsync(); });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Lease(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Send("activate", "/api/devices/activate", new DeviceAction(c.DeviceId))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await TestServer.Form(c.Browser, "/support/sharing", new() { ["enabled"] = "true" }, "/support")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await TestServer.Form(c.Browser, "/support/sharing", new() { ["enabled"] = "true", ["policyVersion"] = ProfilePolicy.Version }, "/support")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Lease(c)).StatusCode);
     }
 
     [Fact]

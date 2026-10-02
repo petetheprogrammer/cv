@@ -31,6 +31,21 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn('message(FATAL_ERROR "APOLLO_DEVELOPMENT is forbidden outside Debug builds")', source)
         self.assertEqual(source.count('$<$<CONFIG:Debug>:APOLLO_DEVELOPMENT=1>'), 2)
 
+    def test_contract_evidence_uses_absolute_workspace_and_is_required(self):
+        source = (ROOT / '.github/workflows/verify.yml').read_text()
+        data = yaml.load(source, Loader=yaml.BaseLoader)
+        self.assertEqual(data['jobs']['backend']['env']['APOLLO_TEST_CONTRACT_PATH'],
+                         '${{ github.workspace }}/artifacts/verification/backend/lease-contract.json')
+        self.assertIn('test -s "$APOLLO_TEST_CONTRACT_PATH"', source)
+        self.assertIn('Test-Path -LiteralPath artifacts/backend-contract/lease-contract.json -PathType Leaf', source)
+        self.assertIn('./build/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json', source)
+        upload = next(s for s in data['jobs']['backend']['steps'] if s.get('name') == 'Upload backend evidence')
+        self.assertEqual(upload['with']['name'], 'backend-tests-${{ github.sha }}')
+        self.assertEqual(upload['with']['if-no-files-found'], 'error')
+        download = next(s for s in data['jobs']['windows']['steps'] if s.get('uses', '').startswith('actions/download-artifact@'))
+        self.assertEqual(download['with']['name'], upload['with']['name'])
+        self.assertEqual(download['with']['path'], 'artifacts/backend-contract')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -223,6 +223,7 @@ WorkerHost::~WorkerHost() {
 }
 
 bool WorkerHost::start(const WorkerConfig& config) {
+    if(config.executionKind!=ExecutionKind::CustomPython){fail("Commercial packages require the protected native executor; Python fallback is forbidden.");return false;}
     if (!config.scriptPath.isEmpty() && authorizeScript) {
         const auto reason=authorizeScript(config.scriptPath);if(!reason.isEmpty()){fail(reason);return false;}
     }
@@ -272,7 +273,8 @@ bool WorkerHost::start(const WorkerConfig& config) {
     return true;
 }
 
-bool WorkerHost::setVision(const QString& scriptPath, const QJsonObject& settings) {
+bool WorkerHost::setVision(const QString& scriptPath, const QJsonObject& settings, ExecutionKind kind) {
+    if(kind!=ExecutionKind::CustomPython){status_.visionError="Commercial packages require the protected native executor; Python fallback is forbidden.";if(onStatusChanged)onStatusChanged();return false;}
     if (!scriptPath.isEmpty() && authorizeScript) {
         const auto reason=authorizeScript(scriptPath);if(!reason.isEmpty()){status_.visionError=reason;if(onStatusChanged)onStatusChanged();return false;}
     }

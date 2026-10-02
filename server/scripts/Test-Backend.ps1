@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (!$Results) { $Results = Join-Path $repo 'artifacts\backend-tests' }
+$Results = [IO.Path]::GetFullPath($Results)
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('apollo-tests-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 $data = Join-Path $testRoot 'data'

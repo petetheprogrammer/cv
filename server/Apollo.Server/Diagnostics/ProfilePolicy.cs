@@ -15,7 +15,12 @@ public sealed record DiagnosticEvent(string Code, string Component, DateTimeOffs
 
 public static partial class ProfilePolicy
 {
-    public const string Version = "apollo-profile/1";
+    public const string Version = "apollo-profile/2";
+    public static bool Accepted(Data.Account account) => account.DiagnosticsAcceptedAt is not null && account.DiagnosticsPolicyVersion == Version;
+    public static void RequireAcceptance(Data.Account account)
+    {
+        if (!Accepted(account)) throw new ApiFault(403, "profile_acceptance_required");
+    }
     private static readonly HashSet<string> Components = ["capture", "vision", "model", "script", "titan", "account", "updater", "support"];
     [GeneratedRegex(@"(?i)(bearer\s+\S+|(?:password|token|secret|api[_-]?key)\s*[:=]\s*[^\s;,]+|gh[pousr]_[a-z0-9]+|sk_(?:live|test)_[a-z0-9]+|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})")]
     private static partial Regex Secrets();

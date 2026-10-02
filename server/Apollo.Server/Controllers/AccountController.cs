@@ -39,9 +39,9 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
     public IActionResult Register(string? returnUrl = null) => View("Register", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
 
     [HttpPost("/account/register"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> RegisterPost(string email, string password, bool acceptDiagnostics, string? returnUrl = null)
+    public async Task<IActionResult> RegisterPost(string email, string password, bool acceptDiagnostics, string? returnUrl = null, string? policyVersion = null)
     {
-        if (!acceptDiagnostics || string.IsNullOrWhiteSpace(email) || email.Length > 320 || password?.Length > 1024)
+        if (!acceptDiagnostics || policyVersion != Diagnostics.ProfilePolicy.Version || string.IsNullOrWhiteSpace(email) || email.Length > 320 || password?.Length > 1024)
             return BadRequest("A valid email, password and technical-profile acceptance are required.");
         await using var tx = await db.Database.BeginTransactionAsync();
         var user = new AuthUser { Id = Guid.NewGuid(), UserName = email, Email = email };

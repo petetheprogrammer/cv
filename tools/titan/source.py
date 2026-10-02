@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 from assembler import CompileError
+from path_security import unredirected
 
 
 TYPES = {"bool": (1, False), "uint8": (1, False), "int8": (1, True),
@@ -67,7 +68,7 @@ def lex(text: str, name: str) -> list[Token]:
 
 class SourceReader:
     def __init__(self, root: Path):
-        self.root = root.resolve(strict=True)
+        self.root = unredirected(root)
         self.macros = dict(CONSTANTS)
         self.files: dict[str, bytes] = {}
         self.metadata = None
@@ -76,9 +77,8 @@ class SourceReader:
     def read(self, path: Path) -> list[Token]:
         if len(self.active_files) >= 32:
             raise CompileError("Include nesting exceeds 32 files")
-        original = path.absolute()
-        path = original.resolve(strict=True)
-        if path != original or not path.is_relative_to(self.root) or not path.is_file():
+        path = unredirected(path, file=True)
+        if not path.is_relative_to(self.root):
             raise CompileError("Includes must be regular files inside the source directory")
         if path in self.active_files:
             raise CompileError("Recursive include: " + str(path))

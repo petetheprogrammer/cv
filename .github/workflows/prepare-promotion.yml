@@ -43,6 +43,8 @@ jobs:
           run-id: ${{ inputs.verification_run }}
           path: promotion
       - name: Verify archives and prepare owner handoff
+        env:
+          REQUESTED_SHA: ${{ inputs.commit }}
         shell: pwsh
         run: |
           $sidecars = @(Get-ChildItem promotion -Recurse -Filter *.sha256)
@@ -53,4 +55,8 @@ jobs:
             $archive=Join-Path $file.DirectoryName $fields[1]
             if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $fields[0]) { throw 'Checksum mismatch.' }
           }
+          $manifests = @(Get-ChildItem promotion -Recurse -Filter "Apollo-$env:REQUESTED_SHA.json")
+          if ($manifests.Count -ne 1) { throw 'Expected one tested desktop release-readiness manifest.' }
+          $manifest = Get-Content -Raw -LiteralPath $manifests[0].FullName | ConvertFrom-Json
+          if ($manifest.commit -ne $env:REQUESTED_SHA -or $manifest.customerReleaseReady -ne $true -or $manifest.commercialEngineAvailable -ne $true) { throw 'Customer promotion blocked: protected commercial engine/release readiness is unfinished.' }
           'Artifacts verified. No production host was contacted. Owner must complete manual acceptance, backup/restore verification and deployment per docs/backend-operations.md.' >> $env:GITHUB_STEP_SUMMARY

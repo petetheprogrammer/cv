@@ -1,4 +1,5 @@
 #include "account_client.h"
+#include "access_policy.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -16,9 +17,9 @@ namespace apollo::licensing {
 namespace {
 qint64 mono(){return static_cast<qint64>(cv::WorkerHost::monotonicMs());}
 qint64 utc(){return QDateTime::currentSecsSinceEpoch();}
-const QString digest=QStringLiteral(APOLLO_PAID_SHA256);
 const QString issuer=QStringLiteral(APOLLO_AUTH_ISSUER);
 const QByteArray authority=QByteArray::fromBase64(QByteArray(APOLLO_LEASE_SPKI));
+const QByteArray publisher=QByteArray::fromBase64(QByteArray(APOLLO_PACKAGE_SPKI));
 }
 AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(parent),oauth_(&network_),callback_(QHostAddress::LocalHost,0),
     settings_(directory+"/account.ini",QSettings::IniFormat) {
@@ -77,13 +78,9 @@ AccountClient::~AccountClient(){
     collector_.disconnect(this);collector_.kill();collector_.waitForFinished(1000);
 }
 QString AccountClient::serverUrl() const{return issuer;}
-QString AccountClient::scriptVersion() const{return digest;}
+QString AccountClient::scriptVersion() const{return packageHash_.isEmpty()?QString("unknown"):packageHash_;}
 bool AccountClient::executionAllowed() const{
-#ifdef APOLLO_DEVELOPMENT
-    return true;
-#else
-    return lease_.valid(digest,utc(),mono());
-#endif
+    return lease_.valid(packageHash_,utc(),mono());
 }
 void AccountClient::setStatus(const QString& value){status_=value;if(changed)changed();}
 void AccountClient::signIn(){
@@ -101,7 +98,7 @@ void AccountClient::signIn(){
     watcher->setFuture(QtConcurrent::run([key]{return key->open("Apollo.DeviceIdentity.v1");}));
 }
 void AccountClient::signOut(){
-    ++epoch_;callback_.close();loginTimeout_.stop();oauth_.setToken({});oauth_.setRefreshToken({});lease_.clear();device_.clear();sharing_=false;
+    ++epoch_;callback_.close();loginTimeout_.stop();oauth_.setToken({});oauth_.setRefreshToken({});lease_.clear();leaseToken_.clear();device_.clear();sharing_=false;
     for(auto reply:network_.findChildren<QNetworkReply*>())reply->abort();
     subject_.clear();message_.clear();pendingProfile_={};renewing_=uploading_=false;wasValid_=false;
     scannedThisSession_=false;collector_.kill();
@@ -126,6 +123,7 @@ void AccountClient::signedPost(const QString& purpose,const QString& path,const 
     const auto payload=QJsonDocument(value).toJson(QJsonDocument::Compact);
     post("api/devices/challenge",{{"purpose",purpose},{"payloadDigest",QString::fromLatin1(QCryptographicHash::hash(payload,QCryptographicHash::Sha256).toHex())}},
         [this,payload,path,purpose,done=std::move(done)](int status,const QJsonObject& challenge){
+        if(purpose=="profile" && !sharing_){done(403,{});return;}
         if(status!=200){done(status,challenge);return;}
         const auto generation=epoch_;const auto key=key_;const auto message=challenge["message"].toString().toUtf8();
         if(message.size()>2048){done(400,{});return;}
@@ -135,8 +133,9 @@ void AccountClient::signedPost(const QString& purpose,const QString& path,const 
         if(fields.size()!=8 || fields[0]!="apollo-proof-v1" || fields[1]!=challenge["id"].toString().toUtf8() ||
            fields[3]!=purpose.toUtf8() || fields[5]!=keyId_.toUtf8() || fields[6]!=payloadHash || fields[7]!=tokenHash){done(400,{});return;}
         auto watcher=new QFutureWatcher<QByteArray>(this);
-        connect(watcher,&QFutureWatcher<QByteArray>::finished,this,[this,watcher,generation,payload,path,challenge,done]{
+        connect(watcher,&QFutureWatcher<QByteArray>::finished,this,[this,watcher,generation,payload,path,purpose,challenge,done]{
             const auto signature=watcher->result();watcher->deleteLater();if(generation!=epoch_)return;
+            if(purpose=="profile" && !sharing_){done(403,{});return;}
             if(signature.size()!=64){done(400,{});return;}
             post(path,{{"challengeId",challenge["id"]},{"signature",QString::fromLatin1(signature.toBase64())},{"payload",QString::fromUtf8(payload)}},done);
         });watcher->setFuture(QtConcurrent::run([key,message]{return key->sign(message);}));
@@ -146,7 +145,7 @@ void AccountClient::registerDevice(){
     signedPost("register","api/devices/register",{{"publicKeySpki",QString::fromLatin1(publicSpki_.toBase64())},{"displayName","Apollo Windows PC"},{"protection",protection_}},
         [this](int status,const QJsonObject& reply){
         if(status!=200){setStatus("Device registration failed: "+reply["error"].toString("network_unavailable"));return;}
-        device_=reply["id"].toString();sharing_=reply["sharingEnabled"].toBool();
+        device_=reply["id"].toString();sharing_=reply["sharingEnabled"].toBool() && reply["policyVersion"]==technicalProfilePolicy && !settings_.value("sharingWithdrawn/"+keyId_,false).toBool();
         setStatus("Signed in. Device ID: "+keyId_+" ("+protection_+", not attested). Activate this PC to request script access.");
         collectProfile();
     });
@@ -159,35 +158,39 @@ void AccountClient::activate(bool transfer){
     });
 }
 void AccountClient::renew(){
-    if(device_.isEmpty() || renewing_)return;renewing_=true;renewAt_=mono()+60000;
-    signedPost("lease","api/leases",{{"deviceId",device_},{"product","auto-swing"},{"packageSha256",digest}},[this](int status,const QJsonObject& reply){
+    if(device_.isEmpty() || packageHash_.isEmpty() || renewing_ || settings_.value("sharingWithdrawn/"+keyId_,false).toBool())return;renewing_=true;renewAt_=mono()+60000;
+    const auto requestedPackage=packageHash_;
+    signedPost("lease","api/leases",{{"deviceId",device_},{"product","auto-swing"},{"packageSha256",requestedPackage}},[this,requestedPackage](int status,const QJsonObject& reply){
         renewing_=false;
-        if(status==200 && lease_.accept(reply["token"].toString().toUtf8(),authority,issuer,device_,keyId_,digest,utc(),mono())){
+        if(settings_.value("sharingWithdrawn/"+keyId_,false).toBool())return;
+        if(requestedPackage!=packageHash_)return;
+        if(status==200 && lease_.accept(reply["token"].toString().toUtf8(),authority,issuer,device_,keyId_,packageHash_,utc(),mono())){
+            leaseToken_=reply["token"].toString().toUtf8();
             renewAt_=mono()+qBound(10,reply["renewAfterSeconds"].toInt(60),300)*1000;
-            wasValid_=true;setStatus("Auto Swing access active until "+QDateTime::fromSecsSinceEpoch(lease_.expiry()).toString(Qt::ISODate)+". Device ID: "+keyId_);
-        }else if(status==401 || status==403){lease_.clear();if(authorizationLost)authorizationLost();setStatus("Access unavailable: "+reply["error"].toString("sign_in_required"));}
+            wasValid_=true;setStatus("Package lease valid until "+QDateTime::fromSecsSinceEpoch(lease_.expiry()).toString(Qt::ISODate)+". Commercial execution remains blocked: native engine not shipped. Device ID: "+keyId_);
+        }else if(acceptanceRequired(status,reply["error"].toString())){
+            stopSharing();setStatus("Technical-profile acceptance is required for new paid access. Any existing lease expires at its original deadline. Read and explicitly accept the current policy to resume.");
+        }else if(invalidatesLease(status,reply["error"].toString())){lease_.clear();leaseToken_.clear();if(authorizationLost)authorizationLost();setStatus("Access unavailable: "+reply["error"].toString("sign_in_required"));}
         else setStatus("Renewal unavailable. An existing valid lease remains usable until its expiry. "+reply["error"].toString());
     });
 }
-bool AccountClient::paid(const QString& script) const {
-    if(script.isEmpty())return false;
-    if(QFileInfo(script).fileName().compare("mlb_auto_swing.py",Qt::CaseInsensitive)==0)return true;
-    QFile file(script);if(!file.open(QIODevice::ReadOnly) || file.size()>4*1024*1024)return false;
-    return QString::fromLatin1(QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256).toHex())==digest;
+void AccountClient::selectPackage(const QString& path){
+    // Explicit commercial selection. Renaming cannot change the signed product
+    // or route this native payload to the unrestricted custom Python runner.
+    lease_.clear();leaseToken_.clear();wasValid_=false;if(authorizationLost)authorizationLost();packagePath_.clear();packageHash_.clear();
+    const auto checked=ProtectedPackage::inspect(path,publisher,"auto-swing");
+    if(!checked.package){setStatus("Commercial package rejected: "+checked.error);return;}
+    packagePath_=path;packageHash_=checked.package->sha256();renewAt_=0;
+    setStatus("Verified product "+checked.package->product()+", package "+checked.package->id()+" "+checked.package->version()+". Native engine unavailable; commercial execution is blocked.");
 }
-QString AccountClient::blockReason(const QString& script) const {
-#ifdef APOLLO_DEVELOPMENT
-    return {};
-#else
-    if(!paid(script))return {};
-    QFile file(script);
-    if(!file.open(QIODevice::ReadOnly) || file.size()>4*1024*1024 || QString::fromLatin1(QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256).toHex())!=digest)
-        return "Paid script differs from this tested build. Install the matching published version.";
-    return lease_.valid(digest,utc(),mono())?QString{}:QString("Auto Swing requires active access. Open Account / Support, sign in and activate this PC.");
-#endif
+void AccountClient::startPackage(){
+    // There is deliberately no Python fallback, including in owner Debug builds.
+    ProtectedExecution boundary({publisher,authority,issuer,device_,keyId_});
+    const auto error=boundary.start(packagePath_,leaseToken_,utc(),mono());
+    setStatus("Commercial execution blocked: "+error+". No process, capture or controller output was started.");
 }
 void AccountClient::tick(){
-    const bool valid=lease_.valid(digest,utc(),mono());
+    const bool valid=lease_.valid(packageHash_,utc(),mono());
     if(wasValid_ && !valid){wasValid_=false;if(authorizationLost)authorizationLost();setStatus("Script access expired. Paid execution and scheduled output have stopped.");}
     if(!device_.isEmpty() && mono()>=renewAt_)renew();
     if(sharing_ && !uploading_ && mono()>=profileRetryAt_){if(!pendingProfile_.isEmpty())uploadProfile();else collectProfile();}
@@ -229,7 +232,21 @@ void AccountClient::sendTicket(){
     if(subject_.isEmpty())return;const QJsonObject value{{"subject",subject_},{"message",message_}};subject_.clear();message_.clear();
     signedPost("ticket","api/support/tickets",value,[this](int status,const QJsonObject& reply){setStatus(status==200?"Support ticket created: "+reply["id"].toString()+". Latest available profile attached; its collection time is shown in the portal.":"Ticket not sent. Retry when connected.");});
 }
+void AccountClient::stopSharing(){
+    sharing_=false;pendingProfile_={};collector_.kill();
+    settings_.setValue("sharingWithdrawn/"+keyId_,true);
+}
 void AccountClient::revokeSharing(){
-    signedPost("revoke-sharing","api/support/revoke-sharing",{},[this](int status,const QJsonObject&){if(status==200){sharing_=false;pendingProfile_={};setStatus("Future diagnostic sharing revoked and stored reports deleted. Existing valid access is unchanged.");}else setStatus("Could not confirm deletion. Retry or use the support portal.");});
+    // Respect the local withdrawal immediately, even if the server is offline.
+    // Persist the intent across sign-in/restart; never silently re-enable it.
+    stopSharing();
+    signedPost("revoke-sharing","api/support/revoke-sharing",{},[this](int status,const QJsonObject&){if(status==200){sharing_=false;pendingProfile_={};setStatus("Acceptance withdrawn and uploaded reports deleted. New paid access is blocked until explicit acceptance. Existing leases expire at their original deadline.");}else setStatus("Sharing stopped locally, but server deletion was not confirmed. Retry or use the support portal.");});
+}
+void AccountClient::acceptSharing(){
+    signedPost("accept-sharing","api/support/accept-sharing",{{"policyVersion",technicalProfilePolicy}},[this](int status,const QJsonObject&){
+        if(status!=200){setStatus("Acceptance was not confirmed. Sharing remains stopped; retry when connected.");return;}
+        settings_.setValue("sharingWithdrawn/"+keyId_,false);sharing_=true;scannedThisSession_=false;
+        setStatus("Current technical-profile policy explicitly accepted. Activate this PC to request paid access.");collectProfile();renewAt_=0;
+    });
 }
 }

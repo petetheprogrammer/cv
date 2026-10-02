@@ -1,5 +1,83 @@
 # Backend, licensing and support verification
 
+## Review corrections after dd49e35 (October 2, 2026)
+
+Started from clean main at dd49e35d01b246c90a8e534905a0abac464cd423;
+fetch confirmed origin/main had no newer fix. No applicable ancestor/nested
+AGENTS.md was found. Work is on fix/licensing-policy-paths-contract, not a
+production deployment. No physical Titan/controller/capture operation was run.
+
+Fresh pre-edit local baseline: 55 CTest targets passed; Python 689 passed,
+0 failed, 3 optional-fixture skips; backend 27 passed and disposable three-row
+backup/restore passed. Evidence is in artifacts/review-baseline. The historical
+[main CI run 37026687625](https://github.com/petetheprogrammer/cv/actions/runs/37026687625)
+had Python 682 passed, 7 failed, 3 skipped: six compiler/import failures and one
+model-history path assertion. Its backend passed, but its uploaded evidence lacked
+lease-contract.json. These are real CI failures, not successful checks.
+
+Current local verification: **56/56 CTest**, **700 Python passed / 0 failed / 3
+skipped** (703 total), **28 backend passed / 0 failed / 0 skipped**, and **3/3
+real ASP.NET-to-desktop lease contract checks**. The CTest licensing executable
+includes 43 assertions, with real signed native-package fixtures and software CNG
+keys. Native engine execution is unavailable by design, NOT a passed engine test.
+
+Commands from the repo root (prepend the same local tools/Qt/MinGW paths described
+below; set QT_QPA_PLATFORM=windows, APOLLO_TEST_NO_HARDWARE=1, CUDA_VISIBLE_DEVICES=''):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1 -Deploy
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/review/python
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/review/backend
+./build/licensing_tests.exe --contract artifacts/review/backend/lease-contract.json
+./.deps/ApolloPython/Scripts/python.exe -m pytest tests/unit/path_security_tests.py tests/unit/gpc2_compiler_tests.py tests/unit/model_data_tests.py tests/unit/commercial_boundary_tests.py tests/unit/ci_policy_tests.py -q -p no:cacheprovider --junitxml=artifacts/review-focused.xml
+# From server/:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+# After committing the verified source; substitute its actual 40-character SHA:
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-verified.ps1 -Commit TESTED_COMMIT
+```
+
+Reports: build/test-results.xml, artifacts/review-build-deploy.log,
+artifacts/review/python/summary.json and per-file XML/text,
+artifacts/review/backend/backend.trx and lease-contract.json,
+artifacts/review-backend.log, artifacts/review-focused.xml. Final archives and
+checksums are under artifacts/release, named for the tested commit. The dedicated
+fix PR's GitHub Actions run is required before merging; local results alone are
+not remote CI evidence. The completion report links the inspected PR/run.
+
+Regression details:
+
+- Real GetShortPathNameW aliases compile the same bytes and preserve model/dataset
+  identity. Component-by-component lstat rejects actual junctions, symlink/reparse
+  metadata and traversal before alias resolution. In-source redirects are denied,
+  as are redirected programmer paths. The model-history test now requires both
+  the canonical expected path AND samefile identity, not literal alias spelling.
+  See Microsoft's [file attributes](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileattributesw).
+- Missing publisher/signature, edited manifest/payload, wrong product, copied
+  devices, expiry, direct/native invocation and live protected switching fail
+  closed. Renamed packages retain their signed identity. Customer placeholders
+  have no commercial implementation to recover by editing/renaming; ordinary
+  custom Python still runs. The actual release CMake configuration is tested to
+  reject development bypasses. Native signing/encryption does not make historical
+  editable source copies uncopyable; see commercial-package-boundary.md.
+- Policy apollo-profile/2 is required for activation and lease renewal. Tests
+  cover withdrawal/deletion, old/missing policy, explicit reacceptance, unchanged
+  issued expiry, no-upload/failed-upload/unknown-field cases, and owner revocation.
+  Existing outage/clock rollback/controller cancellation checks remain enabled.
+  A new test initially compared a 100-nanosecond CLR timestamp with PostgreSQL's
+  microsecond storage. It now compares the exact stored expiry/token digest before
+  and after withdrawal; the equality assertion is retained, not relaxed.
+- Contract output uses an absolute workspace path, is required before upload and
+  after extraction, and is checked by the real Windows CNG verifier. Test fixture
+  keys/databases are disposable. No hand-authored substitute token is used.
+
+Commercial Auto Swing engine/ABI, protected device-possession integration and
+native output boundary are unfinished and blocked, as are customer promotion
+flags. TPM/hardware/manual browser/public-deployment/recovery limitations below
+remain applicable. Old generated bundles are retained in artifacts/previous-*
+and are not included in the new customer artifact.
+
+## Original milestone evidence (historical dd49e35)
+
 Baseline started October 2, 2026 on the second Windows PC.
 Commit: `43f8f99faa1af00c9d41fdc38924769e24221170`.
 `git status --short --branch`: `## main...origin/main` (clean).
