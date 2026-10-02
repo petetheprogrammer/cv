@@ -101,7 +101,7 @@ jobs:
         run: ./server/scripts/Test-BackupRestore.ps1 -Container '${{ job.services.postgres.id }}'
       - name: Publish versioned server
         run: |
-          dotnet publish server/Apollo.Server -c Release -r win-x64 --self-contained true -o artifacts/server-${GITHUB_SHA} -p:SourceRevisionId=${GITHUB_SHA} -p:DebugType=None
+          dotnet publish server/Apollo.Server -c Release -r win-x64 --self-contained true -o artifacts/server-${GITHUB_SHA} -p:RestoreLockedMode=true -p:SourceRevisionId=${GITHUB_SHA} -p:DebugType=None
           cd artifacts
           zip -qr server-${GITHUB_SHA}.zip server-${GITHUB_SHA}
           sha256sum server-${GITHUB_SHA}.zip > server-${GITHUB_SHA}.sha256

@@ -15,7 +15,7 @@ if (-not (Test-Path -LiteralPath $dotnet)) {
 }
 
 & $dotnet publish $project --configuration Release --runtime win-x64 --self-contained true `
-    --output $OutputPath -p:PublishSingleFile=true -p:DebugType=None
+    --output $OutputPath -p:RestoreLockedMode=true -p:DebugType=None
 if ($LASTEXITCODE -ne 0) {
     throw "Publishing Apollo Server failed with exit code $LASTEXITCODE"
 }

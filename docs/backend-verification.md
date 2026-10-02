@@ -84,6 +84,20 @@ PowerShell argument bug. These were implementation/test-harness failures, not
 baseline regressions. Assertions were retained; refresh reuse is explicitly
 configured to zero leeway.
 
+A later full run exposed an existing timing-test flake in
+`test_latest_wait_times_out_without_a_value`: Python 3.12's coarse Windows
+monotonic clock and floating-point deadline subtraction can ask Condition.wait
+for slightly more than 0.01 seconds after a wakeup. The baseline worker source
+was unchanged. The test now advances the condition's clock deterministically
+past the deadline, retaining its real wait and all assertions. No capture-worker
+behavior was changed for this test. The failed run is preserved as
+artifacts/pre-final-timing-failure.log; the final run is reported separately.
+
+Publishing now declares the Windows runtime in the project lockfile and uses
+locked restore. A publish followed by a locked test restore was verified not to
+change that lockfile. Single-file publishing is not enabled; the versioned server
+artifact contains the complete self-contained Windows publish directory.
+
 Additional checks:
 
 - Test-Backend invokes Test-BackupRestore: pg_dump/pg_restore into two freshly
