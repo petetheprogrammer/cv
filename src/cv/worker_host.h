@@ -106,6 +106,9 @@ public:
     FrameResult latest() const;
     std::function<void()> onStatusChanged;
     std::function<void(const FrameResult&)> onFrame;
+    // GUI-thread authorization snapshot. Must not perform network IO.
+    std::function<QString(const QString&)> authorizeScript;
+    std::function<void(const QString&)> onScriptChanged;
 
     // 3 MiB JPEG expands to 4 MiB base64; retain room for frame metadata.
     static constexpr qsizetype maximumPreviewBytes = 3 * 1024 * 1024;

@@ -1,10 +1,11 @@
 [CmdletBinding()]
 param(
-    [string]$OutputPath = 'D:\ApolloServer\app\staging'
+    [Parameter(Mandatory = $true)][string]$OutputPath
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if (Test-Path -LiteralPath $OutputPath) { throw 'Publish to a new versioned directory. Never overwrite a running deployment.' }
 
 $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
 $project = Join-Path (Split-Path -Parent $PSScriptRoot) 'Apollo.Server\Apollo.Server.csproj'

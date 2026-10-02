@@ -10,8 +10,12 @@ publish once and let customers discover, install, and update inside Apollo.
 Implementation update, October 2, 2026: the second PC now has the local server
 foundation described in [`server/README.md`](../server/README.md). Its ASP.NET
 Core host and PostgreSQL database are bound to loopback and verified locally.
-Marketplace/account APIs, authentication, public HTTPS, automatic Windows
-services and off-machine backups remain future work.
+The next staging milestone now implements account/PKCE, owner-granted Auto Swing
+leases, device transfer, diagnostic reports and support tickets. See
+[operations](backend-operations.md) and [verification](backend-verification.md).
+Marketplace delivery/updating, billing, public HTTPS, automatic Windows services
+and off-machine backups remain future work; the commercial-launch design below
+is not a claim that these parts are deployed.
 
 ## What was verified in Helios
 

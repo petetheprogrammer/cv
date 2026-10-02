@@ -1,0 +1,11 @@
+@model List<Apollo.Server.Data.DiagnosticReport>
+@{ var tickets = (List<Apollo.Server.Data.SupportTicket>)ViewData["Tickets"]!; }
+<h1>Owner support dashboard</h1><p>Profile access is audited. Each row shows a collected version for comparison; results are limited to 100.</p>
+<form method="get"><label>GPU <input name="gpu"></label><label>Driver <input name="driver"></label><label>Windows build <input name="windowsBuild"></label><label>Apollo version <input name="apolloVersion"></label><label>Script <input name="script"></label><button>Filter reports</button></form>
+<table><thead><tr><th>Customer/device</th><th>Collected</th><th>GPU / driver</th><th>Windows / Apollo / script</th></tr></thead><tbody>
+@foreach(var p in Model){<tr><td>@p.AccountId<br>@p.DeviceId</td><td>@p.CollectedAt.ToString("u")</td><td>@p.Gpu<br>@p.Driver</td><td>@p.WindowsBuild<br>@p.ApolloVersion<br>@p.Script</td></tr>}
+</tbody></table>
+<h2>Tickets</h2><ul>@foreach(var t in tickets){<li><a href="/support/tickets/@t.Id">@t.Subject</a> · @t.AccountId · @t.CreatedAt.ToString("u")</li>}</ul>
+<h2>Grant Auto Swing test access</h2><p>Use the SHA-256 of the reviewed script/package bytes. This grants test access and records an immutable beta version; it does not upload a package.</p>
+<form action="/owner/revoke" method="post">@Html.AntiForgeryToken()<label>Revoke Auto Swing grants for email <input name="email" type="email" required></label><button>Revoke future leases</button><p>Offline leases expire within 15 minutes. Daily diagnostics are not the revocation mechanism.</p></form>
+<form action="/owner/grants" method="post">@Html.AntiForgeryToken()<label>Customer email <input name="email" type="email" required></label><label>Days <input type="number" name="days" min="1" max="31" value="7" required></label><label>Version <input name="version" maxlength="50" required></label><label>Package SHA-256 <input name="packageSha256" pattern="[a-f0-9]{64}" required></label><button>Grant test access</button></form>

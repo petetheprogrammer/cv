@@ -41,6 +41,8 @@ public:
     QString meterCalibrationContext() const;
     void selectScript(const QString& path);
     QString selectedScriptPath() const;
+    QString supportCaptureName() const{return requestedDeviceName_;}
+    QString supportPython() const{return findPython();}
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
     std::function<QString()> visionStartBlockReason;
@@ -51,6 +53,7 @@ public:
     // Closing the dock or the app stops vision; changing tabs or hiding a
     // covered panel leaves its capture worker running.
     void stopForClose();
+    void stopForAuthorizationLoss();
     bool titanFeedbackEnabled() const;
     void setTitanFeedbackAvailable(bool available, const QString& reason = {});
     void setTitanFeedbackStatus(const QString& text);

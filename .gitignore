@@ -3,6 +3,7 @@
 /build/
 /dist/
 /artifacts/
+/Ultralytics/
 *.user
 __pycache__/
 aqtinstall.log
@@ -28,6 +29,11 @@ server/**/bin/
 server/**/obj/
 server/**/TestResults/
 server/**/*.user
+*.pfx
+*.pem
+*.key
+appsettings.Local.json
+apollo-staging.json
 
 # Personal credentials and Codex account/session data
 /.codex/

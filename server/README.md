@@ -1,78 +1,71 @@
-# Apollo backend setup
+# Apollo backend
 
-This directory is the local infrastructure foundation for the commercial-script
-plan. It supplies a Windows-service-capable ASP.NET Core host, a PostgreSQL schema,
-loopback-only health endpoints, local setup scripts, and self-contained publishing.
+ASP.NET Core 10 / PostgreSQL, retaining the C++/Qt and Python desktop. This is an
+owner-granted licensing/support **staging milestone**, not a public paid launch.
 
-It does **not** yet expose account, publishing, download, device-transfer, lease,
-or billing routes. Those routes require an authentication provider, domain/HTTPS
-front end, signing keys, and authorization policies. Keeping them absent is safer
-than exposing placeholder endpoints.
+Implemented: ASP.NET Identity + OpenIddict browser/PKCE sign-in, device-key proof
+of possession, one active PC, self-service transfer, signed expiring Auto Swing
+leases, owner test grants/revocation, consented technical profiles, customer
+tickets, owner-only support dashboard, deletion/retention, regression CI and
+manual promotion preparation. Migrations preserve the original tables.
 
-## Local layout
+Not implemented: billing/Stripe webhooks, private package delivery, signed
+marketplace/updater, compiled protection of paid Python logic, verified email /
+password recovery / owner MFA, public domain/TLS deployment, automatic Windows
+service setup, off-machine backups or remote support/control. Those remain
+release blockers; do not expose this staging service to customers yet.
 
-The prepared second-PC layout is:
+## Start here
 
-```text
-%LOCALAPPDATA%\Microsoft\dotnet\                 .NET 10 SDK
-%LOCALAPPDATA%\ApolloServer\PostgreSQL\17.11\  PostgreSQL binaries
-D:\ApolloServer\PostgreSQL\data\               database cluster
-D:\ApolloServer\packages\                      immutable package objects
-D:\ApolloServer\backups\                       local backup staging only
-D:\ApolloServer\secrets\                       current-user DPAPI secrets
-D:\ApolloServer\logs\                          local server logs
-```
+- [Setup, test-account walkthrough, CI, deployment and recovery](../docs/backend-operations.md)
+- [Exact diagnostic data and retention policy](../docs/technical-profile-policy.md)
+- [Baseline, commands and verification results](../docs/backend-verification.md)
 
-PostgreSQL and Kestrel listen on `127.0.0.1` only. No firewall rule or public
-listener is created. The database uses SCRAM authentication and separate
-`postgres` and `apollo_backend` credentials. Plaintext credentials are neither
-written to the repository nor printed by the setup scripts.
-
-## Initialize and run
-
-From this directory in PowerShell:
+Run tests from the repository root, without production connection settings:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Initialize-LocalServer.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-LocalServer.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1
 ```
 
-Then check:
+This creates a uniquely named local PostgreSQL cluster on an ephemeral port,
+creates/drops disposable databases, and stops that cluster when finished. It
+never uses the existing port-5432 cluster or port-5078 server.
+
+New isolated staging, with a separate port/database/state directory:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:5078/health/live
-Invoke-RestMethod http://127.0.0.1:5078/health/ready
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/New-Staging.ps1 -Root D:\ApolloLicensingStaging
 ```
 
-Create a self-contained Windows build with:
+The directory must not already exist. Configuration/private keys inherit an ACL
+limited to the current Windows account and SYSTEM. PostgreSQL binds only
+127.0.0.1:15432; configured HTTPS is localhost:7443. Nothing trusts the generated
+certificate automatically, changes firewall rules, or installs a service.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Publish-Server.ps1
-```
+The older Initialize-LocalServer, Start-LocalServer and published-server scripts
+describe the original port-5078 foundation. They do not supply the new signing
+keys/HTTPS/Identity initialization. Do not overwrite the old running deployment.
+Publish to a new versioned directory with Publish-Server.ps1 -OutputPath and use
+explicit protected configuration, as described in the operations guide.
 
-Run that published build in the background for local testing with:
+## Key configuration
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Start-PublishedServer.ps1 -Background
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Stop-PublishedServer.ps1
-```
+APOLLO_SERVER_CONFIG points to an absolute protected JSON file. Environment
+variables can override it. Required settings: ConnectionStrings:Apollo,
+Storage:ArtifactRoot, Security:Issuer (HTTPS with trailing slash), distinct
+signing/encryption PFX files and a P-256 Security:LeaseKeyPath. Cookie-protection
+keys are persisted beside the encryption certificate and encrypted with that
+certificate. Never regenerate these keys on each startup.
 
-The background launcher records and validates the exact published process ID
-before the stop script acts. It does not configure restart-on-boot; that belongs
-to the later dedicated Windows-service deployment.
+Run Apollo.Server.exe --initialize deliberately to apply migrations and upsert
+the public native client/product. Optional Bootstrap__OwnerEmail and
+Bootstrap__OwnerPassword provision an owner; remove them afterward. Normal
+startup does not migrate or create an administrator. EF design-time migrations
+require APOLLO_MIGRATION_CONNECTION; its default deliberately points at an
+unusable local port rather than a customer database.
 
-## Before public or unattended operation
-
-Do not point a tunnel or router at port 5078 yet. The remaining deployment work is:
-
-1. Choose the authentication provider and native-app PKCE flow.
-2. Choose the domain and TLS/tunnel arrangement.
-3. Create dedicated Windows service identities and re-protect production secrets
-   for those identities; the local DPAPI files are intentionally current-user-only.
-4. Register PostgreSQL and the self-contained backend as automatic Windows services.
-5. Configure off-machine encrypted backups for both PostgreSQL and package objects,
-   then prove a restore.
-6. Keep release-signing and license-signing private keys off the public web host.
-
-The current `D:\ApolloServer\backups` directory is only staging space and is not an
-off-machine backup.
+/health/live checks process liveness; /health/ready checks storage presence,
+database connectivity and pending migrations. Support endpoints enforce account
+ownership; dashboard/grants require the database Owner role. OAuth access tokens
+alone cannot register/activate/transfer/lease/upload: those mutations additionally
+require a payload- and token-bound, single-use P-256 challenge signature.

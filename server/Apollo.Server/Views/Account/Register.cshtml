@@ -1,0 +1,10 @@
+<h1>Create your Apollo account</h1>
+<p role="alert">@ViewData["Error"]</p>
+<form action="/account/register" method="post">
+@Html.AntiForgeryToken()
+<label>Email <input type="email" name="email" required maxlength="320" autocomplete="username"></label>
+<label>Password <input type="password" name="password" required minlength="12" maxlength="1024" autocomplete="new-password"></label>
+<p>Activation requires a technical compatibility profile: Windows/build/architecture; CPU, RAM, GPU and driver; relevant runtime versions; Apollo, script and model identifiers; capture device/configuration/driver; available Titan firmware/status; sanitized Apollo error codes and bounded diagnostic events; and relevant Apollo file paths. Unavailable values are recorded as unknown.</p>
+<p>Your account also records your device public-key ID and the IP observed by the service. It does not collect recordings, screenshots, file contents or unrelated files. Profiles refresh at activation, after relevant startup changes, daily and with support tickets. Attachments expire after 30 days by default; you can delete them or revoke future sharing in Support. Revocation pauses future profile uploads and does not cancel a valid lease. Remote control and system changes require a separate customer-approved session.</p>
+<label><input type="checkbox" name="acceptDiagnostics" value="true" required> I accept technical-profile policy apollo-profile/1.</label>
+<button>Create account</button></form>

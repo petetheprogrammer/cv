@@ -137,8 +137,10 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $projectRoot 'Apollo.Server\Apollo.Server.csproj'
 $databasePassword = Unprotect-ApolloSecret $appSecretPath
 $oldConnectionString = $env:ConnectionStrings__Apollo
+$oldMigrationConnection = $env:APOLLO_MIGRATION_CONNECTION
 try {
     $env:ConnectionStrings__Apollo = "Host=127.0.0.1;Port=$DatabasePort;Database=apollo;Username=apollo_backend;Password=$databasePassword;SSL Mode=Disable"
+    $env:APOLLO_MIGRATION_CONNECTION = $env:ConnectionStrings__Apollo
     Push-Location $projectRoot
     try {
         & $dotnet tool restore
@@ -154,6 +156,7 @@ try {
     }
 } finally {
     $env:ConnectionStrings__Apollo = $oldConnectionString
+    $env:APOLLO_MIGRATION_CONNECTION = $oldMigrationConnection
     $databasePassword = $null
 }
 

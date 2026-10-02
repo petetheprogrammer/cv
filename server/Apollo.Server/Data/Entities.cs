@@ -30,6 +30,8 @@ public enum ReleaseChannel
 
 public sealed class Account
 {
+    public DateTimeOffset? DiagnosticsAcceptedAt { get; set; }
+    public string? DiagnosticsPolicyVersion { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public required string Subject { get; set; }
     public string? Email { get; set; }
@@ -93,6 +95,8 @@ public sealed class Entitlement
 
 public sealed class DeviceRegistration
 {
+    public string Protection { get; set; } = "unknown";
+    public string? LastIp { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AccountId { get; set; }
     public Account Account { get; set; } = null!;
@@ -106,6 +110,7 @@ public sealed class DeviceRegistration
 
 public sealed class DeviceAssignment
 {
+    public DateTimeOffset ExecutableAfter { get; set; }
     public Guid AccountId { get; set; }
     public Account Account { get; set; } = null!;
     public Guid DeviceRegistrationId { get; set; }
@@ -116,6 +121,7 @@ public sealed class DeviceAssignment
 
 public sealed class RunLease
 {
+    public string PackageSha256 { get; set; } = string.Empty;
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AccountId { get; set; }
     public Account Account { get; set; } = null!;

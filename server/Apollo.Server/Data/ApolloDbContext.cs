@@ -1,9 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 
 namespace Apollo.Server.Data;
 
-public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) : DbContext(options)
+public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) : IdentityDbContext<AuthUser, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<DeviceChallenge> DeviceChallenges => Set<DeviceChallenge>();
+    public DbSet<DiagnosticReport> DiagnosticReports => Set<DiagnosticReport>();
+    public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<BillingPrice> BillingPrices => Set<BillingPrice>();
@@ -18,6 +23,22 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.UseOpenIddict();
+        modelBuilder.Entity<DeviceChallenge>().HasIndex(x => x.ExpiresAt);
+        modelBuilder.Entity<DiagnosticReport>(entity =>
+        {
+            entity.HasIndex(x => new { x.AccountId, x.CollectedAt });
+            entity.HasIndex(x => x.DeleteAfter);
+            entity.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.ProfileJson).HasColumnType("jsonb");
+        });
+        modelBuilder.Entity<SupportTicket>(entity =>
+        {
+            entity.HasIndex(x => new { x.AccountId, x.CreatedAt });
+            entity.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<DiagnosticReport>().WithMany().HasForeignKey(x => x.ReportId).OnDelete(DeleteBehavior.SetNull);
+        });
         modelBuilder.Entity<Account>(entity =>
         {
             entity.HasIndex(value => value.Subject).IsUnique();

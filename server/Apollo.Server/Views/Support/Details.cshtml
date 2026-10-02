@@ -1,0 +1,5 @@
+@model Apollo.Server.Data.SupportTicket
+@{ var report = ViewData["Report"] as Apollo.Server.Data.DiagnosticReport; }
+<h1>@Model.Subject</h1><p>@Model.Message</p><p>Ticket @Model.Id · @Model.CreatedAt.ToString("u")</p>
+@if(report is not null){<h2>Technical profile</h2><p>Collected @report.CollectedAt.ToString("u") · Deletes @report.DeleteAfter.ToString("u") · Device @report.DeviceId · IP @report.ObservedIp</p><pre>@report.ProfileJson</pre>}
+else{<p>No diagnostic attachment is available. It may have expired, been deleted, or sharing was disabled.</p>}

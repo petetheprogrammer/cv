@@ -9,6 +9,7 @@
 #include "titan_slots_window.h"
 #include "workspace_dock.h"
 #include "branding.h"
+#include "licensing/account_client.h"
 #include "devices/device_discovery.h"
 #include "titan/bridge.h"
 #include "titan/native_bridge.h"
@@ -21,6 +22,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QFile>
 #include <QJsonArray>
@@ -28,6 +30,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QDialog>
+#include <QDesktopServices>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QVBoxLayout>
 #include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -79,6 +89,48 @@ int main(int argc,char** argv) {
     apollo::app::DatasetStudio datasetStudio(dataDirectory,&window);
     apollo::app::NetworkTimingPanel networkTiming(dataDirectory,&window);
     apollo::app::ResourceLibrary resources(&window);
+    apollo::licensing::AccountClient account(dataDirectory);
+    QDialog accountDialog(&window);accountDialog.setWindowTitle("Apollo Account / Support");accountDialog.resize(620,500);
+    auto accountLayout=new QVBoxLayout(&accountDialog);
+    auto accountStatus=new QLabel(&accountDialog);accountStatus->setWordWrap(true);accountStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto deviceId=new QLabel(&accountDialog);deviceId->setWordWrap(true);deviceId->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    accountLayout->addWidget(accountStatus);accountLayout->addWidget(deviceId);
+#ifdef APOLLO_DEVELOPMENT
+    accountLayout->addWidget(new QLabel("OWNER DEVELOPMENT BUILD: paid-script gate bypassed. Not for customer distribution.",&accountDialog));
+#endif
+    const auto accountButton=[&](const QString& label,auto action){auto b=new QPushButton(label,&accountDialog);accountLayout->addWidget(b);QObject::connect(b,&QPushButton::clicked,&accountDialog,action);};
+    accountButton("Sign in / create account in browser",[&]{account.signIn();});
+    accountButton("Activate this PC",[&]{account.activate();});
+    accountButton("Transfer access to this PC",[&]{
+        if(QMessageBox::question(&accountDialog,"Transfer device","Stop renewals on the previous PC and move access here? Existing offline leases must expire first (up to 15 minutes); transfers normally have a 24-hour cooldown.")==QMessageBox::Yes)account.activate(true);
+    });
+    accountButton("Open support portal",[&]{if(account.serverUrl().startsWith("https://"))QDesktopServices::openUrl(QUrl(account.serverUrl()+"support"));});
+    auto ticketSubject=new QLineEdit(&accountDialog);ticketSubject->setPlaceholderText("Ticket subject (no passwords or tokens)");ticketSubject->setMaxLength(160);
+    auto ticketMessage=new QPlainTextEdit(&accountDialog);ticketMessage->setPlaceholderText("Describe the issue. Latest technical profile will be refreshed and attached; no recordings are collected.");
+    accountLayout->addWidget(ticketSubject);accountLayout->addWidget(ticketMessage);
+    accountButton("Submit support ticket",[&]{account.ticket(ticketSubject->text(),ticketMessage->toPlainText());});
+    accountButton("Revoke diagnostics sharing and delete uploaded reports",[&]{
+        if(QMessageBox::question(&accountDialog,"Delete diagnostics","Delete your uploaded diagnostic reports and stop future sharing? Ticket text and security records remain; valid licensing access is unchanged.")==QMessageBox::Yes)account.revokeSharing();
+    });
+    accountButton("Sign out",[&]{account.signOut();});
+    account.changed=[&]{accountStatus->setText(account.status());deviceId->setText("Device ID / HWID: "+account.deviceId());};account.changed();
+    QObject::connect(window.menuBar()->addAction("Account / Support"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
+    bool paidSession=false;
+    cvWindow.workerHost().authorizeScript=[&](const QString& path){
+        return account.blockReason(path);
+    };
+    cvWindow.workerHost().onScriptChanged=[&](const QString& path){paidSession=account.isPaidScript(path);};
+    account.profileContext=[&]{
+        const auto config=cvWindow.workerHost().configuration();const auto status=cvWindow.workerHost().status();
+        const auto model=config.settings["swing_model"].toString(config.settings["aim_model"].toString(cvWindow.swingControls().settings()["swing_model"].toString()));
+        return QJsonObject{{"apolloVersion",APOLLO_VERSION},{"scriptId",cvWindow.isSwingScript()?"auto-swing":"unknown"},
+            {"scriptVersion",cvWindow.isSwingScript()?account.scriptVersion():"unknown"},{"_qtVersion",QString(qVersion())},{"_pythonExecutable",cvWindow.supportPython()},
+            {"_modelPath",model},{"_captureName",cvWindow.supportCaptureName()},
+            {"captureConfiguration",config.deviceIndex<0?QString("unknown"):QString("%1x%2@%3").arg(config.width).arg(config.height).arg(config.fps)},
+            {"titanConnection",nativeBridge.status().hasControllerData?"connected":"disconnected"},
+            {"paths",QJsonArray{config.scriptPath,model}},
+            {"events",status.state==apollo::cv::WorkerState::Fault?QJsonArray{QJsonObject{{"code","WORKER_FAULT"},{"component","vision"},{"at",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}}}:QJsonArray{}}};
+    };
     networkTiming.meterContext=[&]() -> std::optional<apollo::app::MeterTimingContext> {
         const auto context=cvWindow.meterCalibrationContext();
         if(context.isEmpty())return {};
@@ -243,6 +295,17 @@ int main(int argc,char** argv) {
         cvWindow.setTitanFeedbackStatus(enabled?"Auto-release armed. Hold Square while the meter is visible.":QString{});
         window.appendEvent("titan.meter_output",enabled?"Vision-assisted Square release enabled.":"Vision-assisted Square release disabled.");
     };
+    account.authorizationLost=[&]{
+        if(!paidSession)return;
+        const auto neutral=swingRouter.stop();
+        paidSession=false;cvWindow.stopForAuthorizationLoss();
+        // Disarming controls can clear the queue several times. Submit the saved
+        // cancellation LAST so no later disarm removes it from the queue.
+        nativeBridge.clearFeedback();
+        if(neutral && lastSwingReceiver && nativeBridge.status().hasControllerData)
+            (void)nativeBridge.submitFeedback(*neutral,apollo::titan::NativeBridge::monotonicNs()+10'000'000ULL,lastSwingReceiver);
+        window.appendEvent("account.access_ended","Paid execution stopped; pending controller commands cancelled.");
+    };
     slotsWindow.onActivateSlot=[&](int slot) {
         if(deviceMaintenance || slotsWindow.busy()) return false;
         cvWindow.aimControls().disarm();
@@ -266,6 +329,8 @@ int main(int argc,char** argv) {
     }
     const auto swingTraceStart=nativeBridge.monotonicNs();
     cvWindow.onFrame=[&](const apollo::cv::FrameResult& frame) {
+        // In-memory signature-verified lease snapshot only; no networking or disk access here.
+        if(paidSession && !account.executionAllowed()){account.authorizationLost();return;}
         datasetStudio.offerPitchFrame(frame);
         if(cvWindow.isSwingScript()) {
             if(swingTrace.isOpen()) {
