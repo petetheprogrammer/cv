@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
 using Apollo.Server.Data;
 using Apollo.Server.Diagnostics;
 using Apollo.Server.Security;
@@ -55,6 +57,85 @@ public sealed class SecurityTests : IAsyncLifetime
         var result = await TestServer.Form(browser, "/account/register", new() { ["email"] = "no-consent@example.test", ["password"] = Customer.Password });
         Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
         await server.WithDb(async db => Assert.False(await db.Accounts.AnyAsync()));
+    }
+
+    [Fact]
+    public async Task First_time_registration_preserves_native_PKCE_sign_in_and_validation_errors()
+    {
+        using var c = new Customer(server);
+        var verifier = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        var challenge = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)));
+        var authorize = QueryHelpers.AddQueryString("/connect/authorize", new Dictionary<string, string?>
+        {
+            ["client_id"] = "apollo-desktop", ["response_type"] = "code", ["scope"] = "openid apollo offline_access",
+            ["state"] = "new-account-state", ["redirect_uri"] = "http://127.0.0.1:52891/callback",
+            ["code_challenge_method"] = "S256", ["code_challenge"] = challenge,
+            ["device_key"] = DeviceProof.KeyId(c.Key.ExportSubjectPublicKeyInfo())
+        });
+        var start = await c.Browser.GetAsync(authorize);
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        var loginHtml = await c.Browser.GetStringAsync(start.Headers.Location);
+        var registerLink = Regex.Match(loginHtml, "href=\"([^\"]*account/register[^\"]*)\"");
+        Assert.True(registerLink.Success, "Native login must link to account creation.");
+        var registerUrl = WebUtility.HtmlDecode(registerLink.Groups[1].Value);
+        var registerHtml = await c.Browser.GetStringAsync(registerUrl);
+        static string ReturnUrl(string html) => WebUtility.HtmlDecode(Regex.Match(html, "name=\"returnUrl\" value=\"([^\"]*)\"").Groups[1].Value);
+        Assert.Equal(authorize, ReturnUrl(registerHtml));
+        var fields = new Dictionary<string, string>
+        {
+            ["email"] = c.Email, ["password"] = "weak", ["acceptDiagnostics"] = "true", ["returnUrl"] = ReturnUrl(registerHtml)
+        };
+        var invalid = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
+        Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
+        Assert.Equal(authorize, ReturnUrl(await invalid.Content.ReadAsStringAsync()));
+        fields["password"] = Customer.Password;
+        var registered = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
+        Assert.Equal(HttpStatusCode.Redirect, registered.StatusCode);
+        var loginUrl = registered.Headers.Location!.ToString();
+        var finalLoginHtml = await c.Browser.GetStringAsync(loginUrl);
+        Assert.Equal(authorize, ReturnUrl(finalLoginHtml));
+        var loggedIn = await TestServer.Form(c.Browser, "/account/login", new()
+        {
+            ["email"] = c.Email, ["password"] = Customer.Password, ["returnUrl"] = ReturnUrl(finalLoginHtml)
+        }, loginUrl);
+        Assert.Equal(HttpStatusCode.Redirect, loggedIn.StatusCode);
+        var callback = await c.Browser.GetAsync(loggedIn.Headers.Location);
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        Assert.Equal("127.0.0.1", callback.Headers.Location!.Host);
+        var query = QueryHelpers.ParseQuery(callback.Headers.Location.Query);
+        Assert.Equal("new-account-state", query["state"].ToString());
+        var tokens = await c.Api.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = "apollo-desktop", ["grant_type"] = "authorization_code", ["code"] = query["code"].ToString(),
+            ["code_verifier"] = verifier, ["redirect_uri"] = "http://127.0.0.1:52891/callback"
+        }));
+        Assert.Equal(HttpStatusCode.OK, tokens.StatusCode);
+        Assert.False(string.IsNullOrEmpty((await tokens.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()));
+    }
+
+    [Theory]
+    [InlineData("https://attacker.example/")]
+    [InlineData("//attacker.example/")]
+    [InlineData("/\\attacker.example/")]
+    public async Task Registration_and_login_reject_external_return_urls(string returnUrl)
+    {
+        using var c = new Customer(server);
+        var page = QueryHelpers.AddQueryString("/account/register", "returnUrl", returnUrl);
+        Assert.Contains("name=\"returnUrl\" value=\"/support\"", await c.Browser.GetStringAsync(page));
+        var registered = await TestServer.Form(c.Browser, "/account/register", new()
+        {
+            ["email"] = c.Email, ["password"] = Customer.Password, ["acceptDiagnostics"] = "true", ["returnUrl"] = returnUrl
+        }, page);
+        Assert.Equal(HttpStatusCode.Redirect, registered.StatusCode);
+        var location = new Uri(c.Browser.BaseAddress!, registered.Headers.Location!);
+        Assert.Equal("localhost", location.Host);
+        Assert.Equal("/support", QueryHelpers.ParseQuery(location.Query)["returnUrl"].ToString());
+        var login = await TestServer.Form(c.Browser, "/account/login", new()
+        {
+            ["email"] = c.Email, ["password"] = Customer.Password, ["returnUrl"] = returnUrl
+        });
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal("/support", login.Headers.Location!.ToString());
     }
 
     [Fact]

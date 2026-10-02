@@ -65,8 +65,8 @@ dotnet ef migrations has-pending-model-changes --project Apollo.Server --configu
 ```
 
 Recorded successful results: **55/55 CTest targets**, **689 Python passed / 0
-failed / 3 skipped** (692 total), **23 backend passed / 0 failed / 0 skipped**,
-and **3/3 cross-language contract checks**. Backend includes 13 integration tests
+failed / 3 skipped** (692 total), **27 backend passed / 0 failed / 0 skipped**,
+and **3/3 cross-language contract checks**. Backend includes 17 integration tests
 and 10 profile-policy cases. No pending EF model changes. .NET builds have zero
 warnings. Qt reports optional Vulkan headers unavailable; this is not a tested
 Vulkan/CUDA backend and did not fail the existing build.
@@ -83,6 +83,10 @@ test-host configuration order, refresh-token replay grace, and a backup-command
 PowerShell argument bug. These were implementation/test-harness failures, not
 baseline regressions. Assertions were retained; refresh reuse is explicitly
 configured to zero leeway.
+
+First-time account creation now preserves the pending native PKCE return URL
+through registration and validation errors. An end-to-end browser/token test and
+three external-return-URL rejection cases cover this path.
 
 A later full run exposed an existing timing-test flake in
 `test_latest_wait_times_out_without_a_value`: Python 3.12's coarse Windows

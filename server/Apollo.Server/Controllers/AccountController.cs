@@ -36,10 +36,10 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
     }
 
     [HttpGet("/account/register")]
-    public IActionResult Register() => View();
+    public IActionResult Register(string? returnUrl = null) => View("Register", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
 
     [HttpPost("/account/register"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> RegisterPost(string email, string password, bool acceptDiagnostics)
+    public async Task<IActionResult> RegisterPost(string email, string password, bool acceptDiagnostics, string? returnUrl = null)
     {
         if (!acceptDiagnostics || string.IsNullOrWhiteSpace(email) || email.Length > 320 || password?.Length > 1024)
             return BadRequest("A valid email, password and technical-profile acceptance are required.");
@@ -49,13 +49,13 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
         if (!result.Succeeded)
         {
             ViewData["Error"] = "Could not create this account. Use a unique email and a password of at least 12 characters with upper/lowercase letters, a digit and a symbol.";
-            return View("Register");
+            return View("Register", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
         }
         db.Accounts.Add(new Account { Id = user.Id, Subject = user.Id.ToString(), Email = email,
             DiagnosticsAcceptedAt = time.GetUtcNow(), DiagnosticsPolicyVersion = Diagnostics.ProfilePolicy.Version });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        return Redirect("/account/login");
+        return RedirectToAction(nameof(Login), new { returnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support" });
     }
 
     [HttpPost("/account/logout"), ValidateAntiForgeryToken]

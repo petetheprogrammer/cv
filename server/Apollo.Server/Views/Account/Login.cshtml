@@ -7,4 +7,4 @@
 <label>Email <input type="email" name="email" autocomplete="username" required maxlength="320"></label>
 <label>Password <input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>
 <button>Sign in</button>
-</form><p><a href="/account/register">Create an account</a></p>
+</form><p><a href="@Url.Action("Register", "Account", new { returnUrl = Model })">Create an account</a></p>
