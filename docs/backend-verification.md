@@ -44,6 +44,29 @@ checksums are under artifacts/release, named for the tested commit. The dedicate
 fix PR's GitHub Actions run is required before merging; local results alone are
 not remote CI evidence. The completion report links the inspected PR/run.
 
+The first fix-PR run (37036943996) passed Python 700/0/3 and backend 28/0/0,
+but CTest reported 53 passed, 2 failed (native maximized layout and desktop
+smoke), and 1 dependent restart not run. The captured layout and exact smoke
+geometry require a sufficiently large native Windows display. CI now provisions
+and verifies 1920x1080 on the disposable hosted runner before running the same
+unmodified UI assertions, and uploads smoke JSON/screenshots on failure. The
+helper refuses changes outside GitHub-hosted runners; local `-CheckOnly` only
+queries the display. No local customer display configuration is changed. See
+Microsoft's [dynamic display-mode API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-changedisplaysettingsw).
+After that CI-only change, full local CTest (56/56), Python (700/0/3), backend
+(28/0/0), backup/restore and the real lease contract (3/3) passed again. Commands:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/prepare-ci-display.ps1 -CheckOnly
+ctest --preset windows-local --output-junit ../artifacts/review/ctest-after-ci-display.xml --output-on-failure
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/review/python-after-ci-display
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/review/backend-after-ci-display
+./build/licensing_tests.exe --contract artifacts/review/backend-after-ci-display/lease-contract.json
+```
+
+Both the PowerShell wrapper and native helper also rejected non-CI change
+requests as intended. The complete logs are artifacts/review-*-after-ci-display.log.
+
 Regression details:
 
 - Real GetShortPathNameW aliases compile the same bytes and preserve model/dataset

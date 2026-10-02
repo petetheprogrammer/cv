@@ -29,6 +29,9 @@ jobs:
       - name: Install pinned test/build tools and Qt
         shell: pwsh
         run: ./tools/prepare-ci-windows.ps1
+      - name: Prepare native test display (hosted runner only)
+        shell: pwsh
+        run: ./tools/prepare-ci-display.ps1
       - name: Python regression suite
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python
@@ -60,6 +63,8 @@ jobs:
             artifacts/verification/**/*.xml
             artifacts/verification/**/summary.json
             build/test-results.xml
+            build/smoke/*.json
+            build/smoke/*.png
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
