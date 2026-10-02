@@ -29,6 +29,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         source = (ROOT / 'CMakeLists.txt').read_text()
         self.assertIn('APOLLO_DEVELOPMENT AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug"', source)
         self.assertIn('message(FATAL_ERROR "APOLLO_DEVELOPMENT is forbidden outside Debug builds")', source)
+        self.assertEqual(source.count('$<$<CONFIG:Debug>:APOLLO_DEVELOPMENT=1>'), 2)
 
 
 if __name__ == '__main__':
