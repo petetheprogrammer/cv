@@ -1,0 +1,10 @@
+@model string
+<h1>Sign in to Apollo</h1>
+<p role="alert">@ViewData["Error"]</p>
+<form action="/account/login" method="post">
+@Html.AntiForgeryToken()
+<input type="hidden" name="returnUrl" value="@Model">
+<label>Email <input type="email" name="email" autocomplete="username" required maxlength="320"></label>
+<label>Password <input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>
+<button>Sign in</button>
+</form><p><a href="@Url.Action("Register", "Account", new { returnUrl = Model })">Create an account</a></p>

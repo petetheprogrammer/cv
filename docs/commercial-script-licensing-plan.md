@@ -3,6 +3,16 @@
 Planning record: September 28, 2026. Nothing in this document is implemented or
 deployed by this planning task. It extends [marketplace and updates](marketplace-and-updates.md).
 
+Implementation update, October 2, 2026: [`server/`](../server/README.md) now
+contains a loopback-only ASP.NET Core foundation, PostgreSQL schema/migration,
+local setup scripts and self-contained Windows publishing. The next staging
+milestone implements account/PKCE, device keys/transfer, owner-granted Auto Swing
+leases and support diagnostics/tickets. See [operations](backend-operations.md)
+and [verification](backend-verification.md) for current behavior and evidence.
+Catalog publishing/download, billing, hardened paid packages and a public
+deployment remain unimplemented; the proposals below must not be read as shipped
+features. No production promotion or Windows-service registration has been made.
+
 ## Confirmed choices and proposed defaults
 
 - Monthly subscription for each script.

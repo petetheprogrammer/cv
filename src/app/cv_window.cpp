@@ -947,6 +947,14 @@ void CvWindow::dropEvent(QDropEvent* event) {
     QString path;
     if (scriptDrop(event->mimeData(), path)) { selectScript(path); event->acceptProposedAction(); }
 }
+void CvWindow::stopForAuthorizationLoss() {
+    pendingScript_.clear();pendingModel_.clear();resumeVisionAfterScript_=false;cancelCaptureRestart();
+    aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();
+    feedbackEnabled_->setChecked(false);meterSettingsTimer_.stop();aimSettingsTimer_.stop();
+    // Stop the job even when its command pipe is full or a vision switch is pending.
+    host_.stop();localError_="Paid script access ended. Sign in or renew access, then restart capture.";
+    refreshStatus();
+}
 void CvWindow::stopForClose() {
     pendingScript_.clear();
     pendingModel_.clear();resumeVisionAfterScript_=false;

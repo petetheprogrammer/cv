@@ -475,7 +475,13 @@ class WorkerTests(unittest.TestCase):
 
     def test_latest_wait_times_out_without_a_value(self):
         latest = worker.Latest()
-        with patch.object(latest._available, "wait", wraps=latest._available.wait) as wait:
+        # Python 3.12's Windows monotonic clock can stay unchanged after a
+        # short wait. Condition.wait_for then recomputes a remaining float
+        # slightly above 0.01, making this assertion depend on clock ticks.
+        # Advance its clock deterministically past the deadline; retain the
+        # real condition wait and every timeout assertion.
+        with patch.object(threading, "_time", side_effect=[100000.0, 100000.02]), \
+                patch.object(latest._available, "wait", wraps=latest._available.wait) as wait:
             self.assertIsNone(latest.take(timeout=0.01))
         self.assertGreaterEqual(wait.call_count, 1)
         self.assertTrue(all(0 < call.args[0] <= 0.01 for call in wait.call_args_list))

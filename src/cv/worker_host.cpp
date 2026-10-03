@@ -223,6 +223,9 @@ WorkerHost::~WorkerHost() {
 }
 
 bool WorkerHost::start(const WorkerConfig& config) {
+    if (!config.scriptPath.isEmpty() && authorizeScript) {
+        const auto reason=authorizeScript(config.scriptPath);if(!reason.isEmpty()){fail(reason);return false;}
+    }
     if (process_.state() != QProcess::NotRunning || status_.state == WorkerState::Starting || status_.state == WorkerState::Stopping) return false;
     if (!QFileInfo(config.pythonExecutable).isFile() || !QFileInfo(config.workerPath).isFile() || !QFileInfo(config.apiPath).isDir()) {
         fail("Apollo Python is not installed. Run tools/setup-cv.ps1 from the Apollo folder."); return false;
@@ -239,6 +242,7 @@ bool WorkerHost::start(const WorkerConfig& config) {
     }
     config_ = config;
     config_.scriptPath = config.scriptPath.isEmpty() ? QString{} : QFileInfo(config.scriptPath).absoluteFilePath();
+    if(onScriptChanged)onScriptChanged(config_.scriptPath);
     const QJsonObject startCommand{{"version", 1}, {"command", "start"}, {"deviceIndex", config_.deviceIndex},
         {"scriptPath", config_.scriptPath}, {"settings", config_.settings},
         {"width", config_.width}, {"height", config_.height}, {"fps", config_.fps}};
@@ -269,6 +273,9 @@ bool WorkerHost::start(const WorkerConfig& config) {
 }
 
 bool WorkerHost::setVision(const QString& scriptPath, const QJsonObject& settings) {
+    if (!scriptPath.isEmpty() && authorizeScript) {
+        const auto reason=authorizeScript(scriptPath);if(!reason.isEmpty()){status_.visionError=reason;if(onStatusChanged)onStatusChanged();return false;}
+    }
     if (state()!=WorkerState::Running || status_.visionPending || status_.visionRevision>=2147483647U) return false;
     if (!scriptPath.isEmpty() && (!QFileInfo(scriptPath).isFile() || QFileInfo(scriptPath).suffix().compare("py",Qt::CaseInsensitive)!=0)) return false;
     const auto path=scriptPath.isEmpty()?QString{}:QFileInfo(scriptPath).absoluteFilePath();
@@ -281,6 +288,7 @@ bool WorkerHost::setVision(const QString& scriptPath, const QJsonObject& setting
     status_.visionRevision=revision; status_.visionPending=true; status_.visionRunning=false;
     status_.visionError.clear(); latest_.feedback.clear(); visionRequestedMs_=monotonicMs();
     config_.settings=settings; config_.scriptPath=path;
+    if(onScriptChanged)onScriptChanged(path);
     if(onStatusChanged) onStatusChanged();
     return true;
 }

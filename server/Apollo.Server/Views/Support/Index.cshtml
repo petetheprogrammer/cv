@@ -1,0 +1,11 @@
+@model List<Apollo.Server.Data.SupportTicket>
+<h1>Your support tickets</h1>
+<h2>Your registered devices</h2>
+<ul>@foreach(var device in (List<Apollo.Server.Data.DeviceRegistration>)ViewData["Devices"]!){<li>@device.DisplayName — Device ID / HWID: <code>@device.KeyThumbprint</code> (@device.Protection, not attested)</li>}</ul>
+<p>Technical-profile sharing: @(Equals(ViewData["Sharing"], true) ? "enabled" : "revoked"). <a href="/account/register">Read the data disclosure</a>.</p>
+<form action="/support/sharing" method="post">@Html.AntiForgeryToken()<input type="hidden" name="enabled" value="false"><button>Revoke sharing and delete uploaded reports</button></form>
+<form action="/support/sharing" method="post">@Html.AntiForgeryToken()<label><input type="checkbox" name="enabled" value="true" required>I accept technical-profile policy apollo-profile/1 again.</label><button>Enable sharing</button></form>
+<p>The latest unexpired technical profile is attached automatically. Submit from Apollo to refresh it first; the collection time is shown on the ticket.</p>
+<form action="/support/tickets" method="post">@Html.AntiForgeryToken()<label>Subject <input name="subject" required maxlength="160"></label><label>Describe the problem<textarea name="message" required maxlength="4000"></textarea></label><button>Submit ticket</button></form>
+<ul>@foreach(var ticket in Model){<li><a href="/support/tickets/@ticket.Id">@ticket.Subject</a> · @ticket.CreatedAt.ToString("u")</li>}</ul>
+<form action="/account/logout" method="post">@Html.AntiForgeryToken()<button>Sign out</button></form>

@@ -801,6 +801,10 @@ int main(int argc,char** argv) {
         check(waitFor([&]{return outputStatus->text().contains("OFF") && outputStatus->text().contains("Stopped by X / Cross");}),
             "Live view exposes the stop reason outside the settings window");
         check(!outputToggle->isEnabled(),"Live-view enable cannot bypass a missing model");
+        window.stopForAuthorizationLoss();
+        check(!window.swingControls().enabled() && !window.titanFeedbackEnabled(),"Authorization loss immediately disarms output");
+        check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Authorization loss stops the worker even without a model or network");
+        check(host.latest().feedback.isEmpty(),"Authorization loss discards pending worker feedback");
         window.stopForClose();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Swing fixture closes cleanly");
     }
     std::cout<<"PASS: "<<checks<<" CV window timing and feedback-order checks (no hardware).\n";

@@ -7,6 +7,16 @@ Confirmed user choices: host on a second Windows PC; only the owner publishes
 initially, with additional creators possible later. The desired workflow is to
 publish once and let customers discover, install, and update inside Apollo.
 
+Implementation update, October 2, 2026: the second PC now has the local server
+foundation described in [`server/README.md`](../server/README.md). Its ASP.NET
+Core host and PostgreSQL database are bound to loopback and verified locally.
+The next staging milestone now implements account/PKCE, owner-granted Auto Swing
+leases, device transfer, diagnostic reports and support tickets. See
+[operations](backend-operations.md) and [verification](backend-verification.md).
+Marketplace delivery/updating, billing, public HTTPS, automatic Windows services
+and off-machine backups remain future work; the commercial-launch design below
+is not a claim that these parts are deployed.
+
 ## What was verified in Helios
 
 Read-only directory and Windows version-resource inspection found:
@@ -221,7 +231,9 @@ format and licensing if protected model distribution is added.
    a local network timing CSV; developer logs, captures, datasets, account settings,
    secrets and unrelated files must not be uploaded merely because they are there.
 5. Account UI, resource API/client, publishing dashboard, release authentication,
-   installer/update integration, and server deployment are not implemented yet.
+   installer/update integration, public deployment and automatic service hosting
+   are not implemented yet. The local server/database foundation exists, but it
+   intentionally exposes only health/status endpoints.
 
 ## Build order and acceptance
 
