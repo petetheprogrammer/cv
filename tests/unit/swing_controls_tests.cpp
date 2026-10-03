@@ -14,6 +14,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QWheelEvent>
 #include <cmath>
 #include <cstdlib>
@@ -47,6 +48,22 @@ int main(int argc, char** argv) {
     QSettings store(temporary.path() + "/cv.ini", QSettings::IniFormat);
     store.setValue("swing/enabled", true);
     apollo::app::SwingControls controls(store);
+    auto* setup = controls.findChild<QWidget*>("swingSetup");
+    auto* advanced = controls.findChild<QWidget*>("swingAdvanced");
+    auto* setupToggle = controls.findChild<QToolButton*>("swingSetupToggle");
+    auto* advancedToggle = controls.findChild<QToolButton*>("swingAdvancedToggle");
+    check(setup && advanced && setupToggle && advancedToggle && setup->isHidden() && advanced->isHidden(),
+        "setup and advanced tuning start collapsed");
+    for (const auto* name : {"swingEnabled", "swingButton", "swingContactTiming", "swingPciEnabled", "swingPciMode"})
+        check(controls.findChild<QWidget*>(name)->isVisibleTo(&controls), "everyday controls stay visible on the simple screen");
+    const auto originalSettings = controls.settings();
+    setupToggle->click(); advancedToggle->click();
+    check(controls.findChild<QWidget*>("swingConfidence")->isVisibleTo(&controls) &&
+          controls.findChild<QWidget*>("swingPciYOffset")->isVisibleTo(&controls), "expanded sections expose detection and PCI tuning");
+    for (const auto* name : {"swingTiming", "swingLead", "swingPciLead", "swingPciCaptureDelay"})
+        check(!controls.findChild<QWidget*>(name)->isVisibleTo(&controls), "obsolete clock controls remain hidden even in advanced tuning");
+    setupToggle->click(); advancedToggle->click();
+    check(controls.settings() == originalSettings, "opening and closing sections preserves every setting and its revision");
     auto* enabled = controls.findChild<QCheckBox*>("swingEnabled");
     auto* pitch = controls.findChild<QPushButton*>("swingEditPitch");
     auto* zone = controls.findChild<QPushButton*>("swingEditZone");
@@ -68,6 +85,7 @@ int main(int argc, char** argv) {
     check(!controls.enabled() && !enabled->isChecked(), "model-less calibration cannot enable swing output");
     pitch->click();
     check(controls.editBox() == 1 && done->isEnabled(), "pitch calibration allowed without model");
+    check(setupToggle->isChecked() && done->isVisibleTo(&controls), "box editing reveals setup and its Done action");
     const auto before = box(controls, "swing_pitch_box");
     controls.adjustFromController(.18f, -.18f, .1f, 0, .05);
     check(box(controls, "swing_pitch_box") == before, "controller deadzone ignores drift");

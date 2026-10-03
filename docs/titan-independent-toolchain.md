@@ -7,6 +7,12 @@ for an explicit subset of GPC2, not a complete replacement for every GPC2 librar
 
 ## Desktop workflow
 
+Since 2026-10-03, **Start vision** equips the selected built-in script's matching
+receiver in slot 3 automatically. It installs only when the reported title or
+version differs, then confirms the running receiver before starting vision.
+See [startup, cancellation and physical verification](script-startup.md).
+The explicit Resources/drag-and-drop workflows below remain available.
+
 In Resources, select a script and click **Program slot N**. The button names
 the currently active Titan slot and replaces the displayed program. Dropping
 a `.gpc` onto a numbered memory slot also works; an occupied slot requires a

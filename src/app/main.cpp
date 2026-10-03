@@ -7,6 +7,7 @@
 #include "network_timing_panel.h"
 #include "resource_library.h"
 #include "titan_slots_window.h"
+#include "titan_script_start.h"
 #include "workspace_dock.h"
 #include "branding.h"
 #include "licensing/account_client.h"
@@ -539,6 +540,28 @@ int main(int argc,char** argv) {
         window.appendEvent("titan.import_finished","The Titan import task released PROG.");
         if(resumeAfterMaintenance){resumeAfterMaintenance=false;connect();}
     };
+    std::vector<apollo::app::ScriptReceiver> receivers;
+    for(const auto& resource:apollo::app::builtinResources()) {
+        const auto version=resource.receiverVersion.split('.');
+        receivers.push_back({resource.pythonPath(),resource.gpcPath(),resource.receiverTitle,
+            version.value(0).toInt(),version.value(1).toInt()});
+    }
+    apollo::app::TitanScriptStart scriptStart(std::move(receivers),{
+        [&] {return apollo::app::TitanScriptStart::Snapshot{nativeBridge.slotStatus(),nativeBridge.activeScript(),
+            sourceStatus().receiverActive,deviceMaintenance||slotsWindow.busy(),
+            slotsWindow.startupProgramResult(),slotsWindow.programmingDetail()};},
+        connect,
+        [&] {slotsWindow.onReadSlots();},
+        [&] {slotsWindow.cancelStartupProgram();},
+        [&](int slot) {return slotsWindow.onActivateSlot(slot);},
+        [&](const QString& path,const QString& title) {
+            slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());
+            return slotsWindow.programStartupSource(path,title);
+        }});
+    cvWindow.prepareVisionStart=[&](const QString& path) {
+        return scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
+    };
+    cvWindow.onCancelVisionStart=[&]{scriptStart.cancel();};
     QObject::connect(&connectionTimeout,&QTimer::timeout,&window,[&]{
         const auto status=sourceStatus();
         if(status.hasControllerData) return;
@@ -710,5 +733,7 @@ int main(int argc,char** argv) {
             {"controllerDataAvailable",window.controllerDataAvailable()},{"receiverActive",sourceStatus().receiverActive}});
         window.close(); app.exit(passed?0:1);
     });
-    const int result=app.exec(); disconnect(); return result;
+    const int result=app.exec(); scriptStart.cancel();
+    cvWindow.prepareVisionStart={}; cvWindow.onCancelVisionStart={};
+    disconnect(); return result;
 }

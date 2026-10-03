@@ -231,16 +231,16 @@ std::vector<BuiltinResource> builtinResources(const QString& contentRoot) {
     return {
         {"aim", "Aim Engine", "1.04",
          "Detect and track targets with your model. Tune aim assistance and optional R2 recoil resistance in script settings.",
-         "AI", root, "aim_engine.py", "apollo_aim_engine.gpc", {"include/apollo_aim_receiver.gph"}},
+         "AI", root, "aim_engine.py", "apollo_aim_engine.gpc", {"include/apollo_aim_receiver.gph"}, "Apollo Aim Engine"},
         {"green-meter", "Auto Green", "1.00",
          "Track the shooting meter and adjust Square release timing for your shots.",
-         "GM", root, "green_meter.py", "apollo_green_meter.gpc", {"include/apollo_meter_receiver.gph"}},
+         "GM", root, "green_meter.py", "apollo_green_meter.gpc", {"include/apollo_meter_receiver.gph"}, "Apollo Green Meter"},
         {"fishing", "Auto Fishing", "1.00",
          "Track the Minecraft bobber, detect a bite, and cast and reel through Titan Two.",
-         "AF", root, "minecraft_fishing.py", "apollo_fishing.gpc", {"include/apollo_fishing_receiver.gph"}},
+         "AF", root, "minecraft_fishing.py", "apollo_fishing.gpc", {"include/apollo_fishing_receiver.gph"}, "Apollo Fishing"},
         {"auto-swing", "Auto Swing", "1.04",
          "Track the baseball, time swings, and optionally move the PCI in Zone hitting with manual stick override.",
-         "AS", root, "mlb_auto_swing.py", "apollo_auto_swing.gpc", {"include/apollo_swing_receiver.gph"}}
+         "AS", root, "mlb_auto_swing.py", "apollo_auto_swing.gpc", {"include/apollo_swing_receiver.gph"}, "Apollo Auto Swing"}
     };
 }
 

@@ -49,6 +49,7 @@ if(WIN32)
   target_link_libraries(apollo_network PRIVATE iphlpapi ws2_32)
 endif()
 qt_add_executable(Apollo WIN32 src/app/main.cpp src/app/main_window.cpp src/app/workspace_dock.cpp src/app/cv_window.cpp src/app/aim_controls.cpp src/app/fishing_controls.cpp src/app/swing_controls.cpp src/app/titan_slots_window.cpp src/app/dataset_studio.cpp src/app/pitch_studio.cpp src/app/training_panel.cpp src/app/network_timing_panel.cpp src/app/resource_library.cpp src/app/model_library.cpp)
+target_sources(Apollo PRIVATE src/app/titan_script_start.cpp)
 qt_add_resources(Apollo app_branding
   PREFIX "/branding"
   BASE "assets/branding"
@@ -118,6 +119,10 @@ if(BUILD_TESTING)
   target_include_directories(swing_controls_tests PRIVATE src)
   target_link_libraries(swing_controls_tests PRIVATE Qt6::Widgets)
   add_test(NAME swing_controls COMMAND swing_controls_tests)
+  add_executable(titan_script_start_tests tests/unit/titan_script_start_tests.cpp src/app/titan_script_start.cpp)
+  target_include_directories(titan_script_start_tests PRIVATE src)
+  target_link_libraries(titan_script_start_tests PRIVATE apollo_titan Qt6::Core)
+  add_test(NAME titan_script_start COMMAND titan_script_start_tests)
   add_executable(fishing_receiver_tests tests/unit/fishing_receiver_tests.cpp)
   target_link_libraries(fishing_receiver_tests PRIVATE apollo_titan)
   add_test(NAME fishing_receiver COMMAND fishing_receiver_tests)

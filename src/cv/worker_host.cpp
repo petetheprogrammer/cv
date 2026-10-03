@@ -209,9 +209,16 @@ WorkerHost::WorkerHost(QObject* parent) : QObject(parent) {
     });
     connect(&freshness_, &QTimer::timeout, this, [this] {
         if (status_.state != WorkerState::Running) return;
+        const auto now=monotonicMs();
+        const bool delayed=lastFreshnessCheckMs_ && now>lastFreshnessCheckMs_+250;
+        lastFreshnessCheckMs_=now;
+        // Releasing a Windows USB handle can delay the GUI thread. Let queued
+        // pipe reads drain for one timer interval before declaring the worker
+        // dead. Result/feedback freshness still expires normally at 250 ms.
+        if(delayed)return;
         const auto baseline = std::max(latest_.capturedMs, liveSinceMs_);
-        if (status_.visionPending && monotonicMs() < visionRequestedMs_ + 60000) return;
-        if (monotonicMs() > baseline + staleAfterMs)
+        if (status_.visionPending && now < visionRequestedMs_ + 60000) return;
+        if (now > baseline + staleAfterMs)
             fail("No fresh vision result for one second. The script was stopped; start again after checking the source.");
     });
 }
@@ -253,7 +260,7 @@ bool WorkerHost::start(const WorkerConfig& config) {
     status_ = {}; latest_ = {}; incoming_.clear(); standardError_.clear();
     pendingController_.reset(); sentController_.reset(); controllerGeneration_=controllerReceivedNs_=0;
     resultRate_.reset();
-    lastSequence_ = lastCapturedNs_ = liveSinceMs_ = 0; pendingFrame_ = false;
+    lastSequence_ = lastCapturedNs_ = liveSinceMs_ = lastFreshnessCheckMs_ = 0; pendingFrame_ = false;
     job_ = std::make_unique<ProcessJob>();
     if (!job_->prepare(process_)) { fail("Could not create the bounded Python process job."); return false; }
     auto environment = QProcessEnvironment::systemEnvironment();
@@ -503,7 +510,7 @@ bool WorkerHost::acceptMessage(const QByteArray& message) {
             fail("Apollo CV requires Python 3.11 or newer within Python 3."); return false;
         }
         status_.visionRunning=!config_.scriptPath.isEmpty();
-        deadline_.stop(); liveSinceMs_ = monotonicMs(); freshness_.start();
+        deadline_.stop(); lastFreshnessCheckMs_ = liveSinceMs_ = monotonicMs(); freshness_.start();
         setState(WorkerState::Running, "Capture is open. Waiting for the first vision result...");
         return true;
     }

@@ -377,13 +377,30 @@ void TitanSlotsWindow::programActiveSource(const QString& path,int slot,const QS
     if(entry.number!=slot||title!=expectedTitle){status_->setText("The active slot changed. Check the updated program button and try again.");return;}
     beginImport(path,slot,true,true,expectedTitle);
 }
-void TitanSlotsWindow::beginImport(const QString& path,int slot,bool automatic,bool activeRequest,const QString& expectedTitle) {
+bool TitanSlotsWindow::programStartupSource(const QString& path,const QString& expectedTitle) {
+    if(busy() || !sourceFile(path) || !nativeStatus_.connected || nativeReadPending_ ||
+       nativeStatus_.activationPending || !nativeStatus_.directory)return false;
+    const auto& entry=(*nativeStatus_.directory)[2];
+    const auto title=entry.hasScript?QString("%1 v%2.%3").arg(QString::fromStdString(entry.title)).arg(entry.majorVersion).arg(entry.minorVersion,2,10,QChar('0')):QString{};
+    if(entry.number!=3 || title!=expectedTitle)return false;
+    startupProgramResult_.reset(); startupCancelled_=false;
+    beginImport(path,3,true,true,expectedTitle,true);
+    return true;
+}
+void TitanSlotsWindow::cancelStartupProgram() {
+    if(fixedProgramRequest_)startupCancelled_=true;
+    // Never terminate an in-flight flash write. Cancellation prevents subsequent
+    // stages and automatic activation; its current writer retains the USB lease.
+}
+QString TitanSlotsWindow::programmingDetail() const { return status_->text(); }
+void TitanSlotsWindow::beginImport(const QString& path,int slot,bool automatic,bool activeRequest,const QString& expectedTitle,bool fixedSlot) {
     reloadSlot_=0;
     if(busy()||slot<1||slot>9)return;
     if(!sourceFile(path)){status_->setText("Choose one local .gpc source file, up to 1 MiB. Bytecode and input translators have separate formats.");return;}
     sourcePath_=QFileInfo(path).absoluteFilePath();preparedSource_.clear();sourceHash_.clear();packageHash_.clear();bytecodeHash_.clear();compilerHash_.clear();compiled_=false;
     autoInstallDrop_=automatic;replacementApproval_={};
     activeProgramSlot_=activeRequest?slot:0;activeProgramTitle_=expectedTitle;activeProgramInvalidated_=false;
+    fixedProgramRequest_=fixedSlot;
     targetSlot_=slot;table_->selectRow(slot-1);sourceLabel_->setText(sourcePath_);diagnostics_->clear();run("Prepare");
     updateActions();
 }
@@ -452,7 +469,7 @@ void TitanSlotsWindow::setActiveSlot(int number) {
         reloadSlot_=0;
         status_->setText("Script installed. Automatic activation cancelled because you selected another slot.");
     }
-    if(activeProgramSlot_&&!deviceSuspended_&&number!=activeProgramSlot_)activeProgramInvalidated_=true;
+    if(activeProgramSlot_&&!fixedProgramRequest_&&!deviceSuspended_&&number!=activeProgramSlot_)activeProgramInvalidated_=true;
     activeSlot_=number;
     for(int row=0;row<9;++row) {
         for(int column=0;column<3;++column) {
@@ -476,7 +493,10 @@ void TitanSlotsWindow::program() {
 }
 void TitanSlotsWindow::run(const QString& action) {
     if(process_.state()!=QProcess::NotRunning||completionPending_)return;
-    if(activeProgramSlot_ && (activeProgramInvalidated_ || (!deviceSuspended_ && activeSlot_!=activeProgramSlot_) || targetSlot_!=activeProgramSlot_)) {
+    if(fixedProgramRequest_ && startupCancelled_) {
+        autoInstallDrop_=false;releaseTitan();status_->setText("Script startup cancelled before programming slot 3.");updateActions();return;
+    }
+    if(activeProgramSlot_ && (activeProgramInvalidated_ || (!fixedProgramRequest_ && !deviceSuspended_ && activeSlot_!=activeProgramSlot_) || targetSlot_!=activeProgramSlot_)) {
         autoInstallDrop_=false;releaseTitan();status_->setText("The active Titan slot changed during preparation. Nothing was programmed; click the updated program button to try again.");updateActions();return;
     }
     if(action=="ProgramSlot"&&!canProgramSelectedSlot()&&!replacementApproved()){
@@ -585,10 +605,10 @@ void TitanSlotsWindow::finishCompletion() {
                 if(title.isEmpty()||title==activeProgramTitle_) {
                     autoInstallDrop_=false;releaseTitan();status_->setText(title.isEmpty()?"A literal METAINFO name and version is required to verify this script.":"This slot already reports the same script and version. Nothing was changed; edited scripts need a new METAINFO version to verify replacement.");updateActions();return;
                 }
-                // Clicking the explicitly labelled active-slot program button
-                // authorizes replacement of the exact displayed program.
+                // The active-slot action or Start vision's fixed slot-3 request
+                // authorizes this replacement after its old contents are checked.
                 replacementApproval_=replacementToken();
-                status_->setText(QString("Programming the requested active slot %1...").arg(targetSlot_));run("ProgramSlot");return;
+                status_->setText(QString("Programming the requested slot %1...").arg(targetSlot_));run("ProgramSlot");return;
             }
         }
         if(canProgramSelectedSlot()) {
@@ -607,7 +627,10 @@ void TitanSlotsWindow::finishCompletion() {
     } else {
         const auto installed=selectedSlot();
         const auto title=preparedTitle();
-        const bool reload=action_=="ProgramSlot" && verification=="reported-title-after-install" &&
+        const bool verified=action_=="ProgramSlot" && verification=="reported-title-after-install" &&
+            !title.isEmpty() && installed.value("status").toString()=="occupied" && installed.value("title").toString()==title;
+        if(fixedProgramRequest_)startupProgramResult_=verified && !startupCancelled_;
+        const bool reload=!fixedProgramRequest_ && action_=="ProgramSlot" && verification=="reported-title-after-install" &&
             targetSlot_==activeSlot_ && !activeProgramInvalidated_ && !title.isEmpty() &&
             installed.value("status").toString()=="occupied" && installed.value("title").toString()==title;
         if(reload) {
@@ -621,6 +644,8 @@ void TitanSlotsWindow::finishCompletion() {
     updateActions();
 }
 void TitanSlotsWindow::releaseTitan() {
+    if(fixedProgramRequest_ && !startupProgramResult_.has_value())startupProgramResult_=false;
+    fixedProgramRequest_=false;
     replacementApproval_={};
     activeProgramSlot_=0;activeProgramTitle_.clear();activeProgramInvalidated_=false;
     // Called only after all programmer processes for the finished stage exited.

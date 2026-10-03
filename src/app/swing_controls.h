@@ -12,6 +12,7 @@ class QSpinBox;
 class QComboBox;
 class QCheckBox;
 class QLabel;
+class QToolButton;
 
 namespace apollo::app {
 class SwingControls final : public QWidget {
@@ -74,6 +75,8 @@ private:
     QSpinBox* contactTiming_{};
     QPushButton* contactBrowse_{};
     QLabel* contactSummary_{};
+    QLabel* timingSummary_{};
+    QToolButton* setupToggle_{};
     QString contactProfile_, contactKey_;
     int contactSourceButton_{}, contactTargetButton_{};
     QLabel *status_{}, *boxSummary_{}, *editHelp_{};

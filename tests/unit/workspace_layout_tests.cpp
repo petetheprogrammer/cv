@@ -59,8 +59,19 @@ void defaultsAndMovement(const QString& directory) {
     }
     check(window.panel("missingPanel") == nullptr, "Unknown panel IDs do not resolve to unrelated widgets");
     for (const auto* id : {"filesDock", "titanMonitorDock", "detailsDock"})
-        check(window.panel(id)->isHidden() && !window.panel(id)->panelAction()->isChecked(),
-              "Files, controller and output stay available without taking default video space");
+        check(!window.panel(id)->isHidden() && window.panel(id)->panelAction()->isChecked(),
+              "Files and output are visible; controller is available as a central tab");
+    const auto files = window.panel("filesDock")->geometry();
+    const auto scripts = window.panel("computerVisionDock")->geometry();
+    const auto video = window.panel("videoDisplayDock")->geometry();
+    const auto titan = window.panel("titanBridgeDock")->geometry();
+    const auto output = window.panel("detailsDock")->geometry();
+    check(files.right() < scripts.left() && scripts.right() < video.left() && video.right() < titan.left(),
+          "The default columns are Files, Scripts/Capture, video and Titan in that order");
+    check(output.left() == scripts.left() && output.right() == titan.right() && output.top() > video.bottom() && files.bottom() == output.bottom(),
+          "Shallow output spans the working columns while Files occupies the full height");
+    check(output.height() < window.height()/4 && window.tabifiedDockWidgets(window.panel("videoDisplayDock")).contains(window.panel("titanMonitorDock")),
+          "The log stays shallow and the controller does not take a permanent side column");
     check(window.panel("videoDisplayDock")->width() > window.panel("computerVisionDock")->width() &&
           window.panel("videoDisplayDock")->width() > window.panel("titanBridgeDock")->width(),
           "Video has more horizontal space than either control column");
@@ -166,7 +177,7 @@ void guardedReset(const QString& directory) {
     check(!cv->isHidden() && !slotsPanel->isHidden() && cvClosed == 1 && slotsClosed == 1,
           "An accepted reset stops active work once and restores the visible workspace");
     for (const auto* id : {"filesDock", "titanMonitorDock", "detailsDock"})
-        check(window.panel(id)->isHidden(), "Reset restores the uncluttered default workspace");
+        check(!window.panel(id)->isHidden(), "Reset restores the visible files, output and controller tab");
     check(cv->panelAction()->isChecked() && slotsPanel->panelAction()->isChecked(),
           "Reset updates the Panels menu to match the restored visible tools");
 }
@@ -196,7 +207,7 @@ void persistence(const QString& directory) {
         savedGeometry = window.saveGeometry();
         window.saveLayout();
         QSettings stored(directory + "/workspace.ini", QSettings::IniFormat);
-        check(stored.value("schemaVersion").toInt() == 5 &&
+        check(stored.value("schemaVersion").toInt() == 6 &&
               stored.value("geometry").toByteArray() == savedGeometry,
               "The workspace saves its schema and actual window geometry");
         check(!stored.value("layout").toByteArray().isEmpty(), "Dock placement is saved along with geometry");
@@ -241,10 +252,10 @@ void legacyAndFloatingState(const QString& directory) {
         cv->setFloating(true);
         events();
         check(cv->isFloating(), "The migration fixture contains a genuinely floating panel");
-        floatingLayout = source.saveState(5);
+        floatingLayout = source.saveState(6);
         legacyLayout = source.saveState(4);
     }
-    for (const int schema : {2, 3, 4}) {
+    for (const int schema : {2, 3, 4, 5}) {
         const auto legacyDirectory = directory + QString("/legacy-%1").arg(schema);
         QSettings legacy(legacyDirectory + "/workspace.ini", QSettings::IniFormat);
         legacy.setValue("schemaVersion", schema);
@@ -257,12 +268,12 @@ void legacyAndFloatingState(const QString& directory) {
         for (const auto* id : {"computerVisionDock", "captureDock", "videoDisplayDock", "titanBridgeDock", "titanSlotsDock"})
             check(!migrated.panel(id)->isHidden(), "Legacy migration exposes the new primary workspace panels");
         for (const auto* id : {"filesDock", "titanMonitorDock", "detailsDock"})
-            check(migrated.panel(id)->isHidden(), "Legacy migration uses the uncluttered default dock layout");
+            check(!migrated.panel(id)->isHidden(), "Legacy migration uses the new files, output and controller tab layout");
         check(!migrated.panel("computerVisionDock")->isFloating(),
               "Legacy migration ignores obsolete floating dock state");
         migrated.saveLayout();
         QSettings stored(legacyDirectory + "/workspace.ini", QSettings::IniFormat);
-        check(stored.value("schemaVersion").toInt() == 5 &&
+        check(stored.value("schemaVersion").toInt() == 6 &&
               stored.value("schemaBeforeRefresh").toInt() == schema &&
               stored.value("layoutBeforeRefresh").toByteArray() == legacyLayout &&
               stored.value("geometryBeforeRefresh").toByteArray() == geometry,
@@ -270,7 +281,7 @@ void legacyAndFloatingState(const QString& directory) {
     }
     {
         QSettings settings(directory + "/floating/workspace.ini", QSettings::IniFormat);
-        settings.setValue("schemaVersion", 5);
+        settings.setValue("schemaVersion", 6);
         settings.setValue("geometry", geometry);
         settings.setValue("layout", floatingLayout);
         settings.sync();
@@ -317,7 +328,8 @@ void resourcePanel(const QString& directory) {
     auto* capture = window.panel("captureDock");
     auto* openResources = window.findChild<QAction*>("openResourceLibrary");
     auto* openLive = window.findChild<QAction*>("openLiveWorkspace");
-    check(resources && resources->isHidden(), "Resources are available without covering the initial live workspace");
+    check(resources && !resources->isHidden() && window.panel("videoDisplayDock")->visibleRegion().isEmpty() == false,
+          "Resources are available as a tab without covering the initial live workspace");
     check(openResources && openLive, "Resources and Live have discoverable navigation actions");
     int closed{};
     cv->onClosed = [&] { ++closed; };
@@ -397,7 +409,7 @@ void maximizedMigrationProportions(const QString& directory, const QString& fixt
     check(scripts->width() < window.width()/3 && bridge->width() < window.width()/3 &&
           video->width() > scripts->width() && video->width() > bridge->width(),
           "A maximized schema-4 migration keeps side controls compact and video largest");
-    window.resizeDocks({scripts, video, bridge}, {430, window.width()-760, 318}, Qt::Horizontal);
+    window.resizeDocks({window.panel("filesDock"), scripts, video, bridge}, {200, 430, window.width()-963, 318}, Qt::Horizontal);
     settle();
     check(scripts->width() >= 400, "The native workspace permits a wider custom script column");
     window.findChild<QAction*>("resetWorkspaceLayout")->trigger();
@@ -405,7 +417,7 @@ void maximizedMigrationProportions(const QString& directory, const QString& fixt
     check(window.isMaximized() && scripts->width() < 320 && bridge->width() < 320 &&
           video->width() > window.width()/2,
           "Reset reapplies compact defaults after native maximization has settled");
-    window.resizeDocks({scripts, video, bridge}, {430, window.width()-760, 318}, Qt::Horizontal);
+    window.resizeDocks({window.panel("filesDock"), scripts, video, bridge}, {200, 430, window.width()-963, 318}, Qt::Horizontal);
     settle();
     const int savedScriptsWidth = scripts->width();
     const int savedTitanWidth = bridge->width();
@@ -418,7 +430,7 @@ void maximizedMigrationProportions(const QString& directory, const QString& fixt
     check(restored.isMaximized() &&
           std::abs(restored.panel("computerVisionDock")->width()-savedScriptsWidth) <= 2 &&
           std::abs(restored.panel("titanBridgeDock")->width()-savedTitanWidth) <= 2,
-          "A native schema-5 restart preserves customized column widths instead of applying defaults");
+          "A native schema-6 restart preserves customized column widths instead of applying defaults");
     restored.close();
 }
 }

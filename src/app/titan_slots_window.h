@@ -32,6 +32,12 @@ public:
     [[nodiscard]] bool requestClose();
     void importSource(const QString& path,int slot,bool autoInstallDrop=false);
     void programActiveSource(const QString& path,int slot,const QString& expectedTitle);
+    // Start vision explicitly authorizes replacing internal slot 3. The fresh
+    // importer inspection still binds replacement to the observed old contents.
+    bool programStartupSource(const QString& path,const QString& expectedTitle);
+    void cancelStartupProgram();
+    std::optional<bool> startupProgramResult() const { return startupProgramResult_; }
+    QString programmingDetail() const;
 protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
@@ -44,7 +50,7 @@ private:
     struct ProgrammerProcess;
     void refreshSlots();
     void program();
-    void beginImport(const QString& path,int slot,bool automatic,bool activeRequest,const QString& expectedTitle);
+    void beginImport(const QString& path,int slot,bool automatic,bool activeRequest,const QString& expectedTitle,bool fixedSlot=false);
     void run(const QString& action);
     void complete(int code);
     void finishCompletion();
@@ -83,6 +89,8 @@ private:
     int activeProgramSlot_{};
     QString activeProgramTitle_;
     bool activeProgramInvalidated_{};
+    bool fixedProgramRequest_{}, startupCancelled_{};
+    std::optional<bool> startupProgramResult_;
     int reloadSlot_{};
     QString reloadTitle_;
     std::uint64_t reloadAfterReceivedNs_{};

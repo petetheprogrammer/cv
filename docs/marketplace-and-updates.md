@@ -1,6 +1,6 @@
 # Apollo marketplace and application updates
 
-Design prepared September 16, 2026. This is a proposed implementation, not an
+Design prepared September 16, 2026; reviewed October 3, 2026. This is a proposed implementation, not an
 installed updater, running server, or public marketplace.
 
 Confirmed user choices: host on a second Windows PC; only the owner publishes
@@ -16,6 +16,42 @@ leases, device transfer, diagnostic reports and support tickets. See
 Marketplace delivery/updating, billing, public HTTPS, automatic Windows services
 and off-machine backups remain future work; the commercial-launch design below
 is not a claim that these parts are deployed.
+
+## Requested launcher workflow — October 3, 2026
+
+The owner wants a stable launcher/shortcut and a small update screen, with a
+version number, one or two plain-language release-note bullets, download
+progress, **Update and restart**, and **Later**. Users should not browse GitHub,
+download ZIPs manually, or move application files themselves. If no update is
+available, launch the installed app normally; if the update service is offline,
+keep the installed version usable subject to the separate licensing policy.
+
+Implementation is feasible but is not just a download button. Use the maintained
+updater below for packaging and replacement, with Apollo's own Qt presentation
+and shutdown coordination. First prove two versioned builds on a clean Windows
+account. Full app-package downloads are sufficient for the first version; delta
+downloads are an optimization after the full-update path is reliable. Large
+models, user projects and GPU runtimes should not be downloaded for a UI change.
+
+The proposed release workflow is:
+
+1. Change code, update its reference and `CHANGELOG.md`, run relevant local
+   checks, then commit/push the working branch and open/update its pull request.
+2. Let `.github/workflows/verify.yml` build/test the desktop and backend and
+   produce allowlisted artifacts. A source push does not publish an update.
+3. After review, merge to main and use the successful main-commit artifacts in
+   the existing owner-promotion gate. Add updater packaging and release signing
+   here; never package the personal development installation.
+4. Publish immutable artifacts to a beta feed, with one or two curated bullets
+   derived from the changelog. Test download, clean shutdown, install/restart,
+   settings migration and failure recovery before promoting those exact bytes.
+5. Publish the signed stable release metadata last. Clients can then offer the
+   update. The public web host holds downloads and signed metadata, not the
+   release-signing private keys. Existing customer-release blockers still apply.
+
+Per the owner's request, documentation and GitHub pushes are now persistent
+repository guidance in [AGENTS.md](../AGENTS.md). App update UI, a launcher/feed,
+signing and updater integration are future work; this revision documents them.
 
 ## What was verified in Helios
 
@@ -61,9 +97,11 @@ Installation stages and verifies a package, then registers its location.
 Running a script remains an explicit action. A model's Open action selects it
 in the compatible vision profile. A GPC resource uses Apollo's existing slot
 import flow and replacement safeguards; installing an item never silently
-overwrites or activates a Titan slot. Direct installation of compiled GBC
-packages needs its own supported importer; the current GPC/Gtuner path must not
-be represented as that feature.
+overwrites or activates a Titan slot. **Start vision** is a separate explicit
+action that now equips bundled receivers in slot 3; see [script startup](script-startup.md).
+Direct installation of downloaded compiled GBC packages still needs a supported
+import policy. The current [independent GPC source compiler/programmer](titan-independent-toolchain.md)
+must not be represented as a general marketplace bytecode installer.
 
 **Check for updates** reports the available application version and release
 notes. Download runs in the background with pause/cancel behavior as supported
@@ -110,6 +148,13 @@ update artifacts. Test the pinned SDK with Apollo's actual MinGW/Qt build before
 adopting it. Its build-time packaging tool requires the .NET SDK; that does not
 make Apollo a .NET application. See the
 [C/C++ integration reference](https://docs.velopack.io/getting-started/cpp).
+
+The C/C++ documentation was checked again on October 3. It provides separate
+check/download/apply-after-exit operations; Apollo must close through its normal
+worker/job/programmer guards instead of calling `exit(0)` from an update button.
+Initialize the updater before normal app startup as its SDK requires. Pin the
+library and matching packaging-tool version together. Qt/MinGW compatibility,
+signature trust and application recovery still need actual integration tests.
 
 Velopack can produce binary delta packages when a previous release is available,
 and choose between deltas and a full package. Preserve earlier release artifacts
@@ -214,26 +259,29 @@ separate process, not a sandbox; creator submissions require a review/trust poli
 Protected ENNX compatibility is not implied: Apollo would define its own resource
 format and licensing if protected model distribution is added.
 
-## Gaps found in today's Apollo build
+## Current implementation and remaining gaps — October 3
 
-1. `tools/build.ps1 -Deploy` makes a local runnable bundle, not an installer or
-   release feed. It intentionally skips Qt's TLS plugin directory; HTTPS support
-   must be packaged and tested before adding an online catalog.
-2. CV looks for `python-runtime/Scripts/python.exe`, then falls back to the
-   development `.deps/ApolloPython` tree. That runtime is absent from the inspected
-   distribution. Annotation and training similarly depend on local environments.
-   Install tested runtime packages or construct environments at their final path;
-   copying this development virtualenv is not a portability solution.
-3. Saved script/model paths can point into `dist/Apollo` or the development tree.
-   Migrate bundled content to stable resource IDs/locations and preserve explicit
-   user paths. Resolve old saved selections on first launch after migration.
-4. The release input needs an explicit allowlist. The current distribution contains
-   a local network timing CSV; developer logs, captures, datasets, account settings,
-   secrets and unrelated files must not be uploaded merely because they are there.
-5. Account UI, resource API/client, publishing dashboard, release authentication,
-   installer/update integration, public deployment and automatic service hosting
-   are not implemented yet. The local server/database foundation exists, but it
-   intentionally exposes only health/status endpoints.
+1. `tools/build.ps1 -Deploy` creates a runnable bundle, and
+   `tools/package-verified.ps1` creates a commit-addressed staging ZIP, checksum
+   and readiness manifest. Neither creates an updater installer or release feed.
+   Deployment now includes Qt TLS plugins; clean-machine HTTPS remains an
+   acceptance check rather than something to bypass.
+2. CV still resolves a private Python runtime with a development-tree fallback.
+   Annotation/training have their own environments. Portable, pinned runtime
+   installation and clean-machine verification remain required; copying a
+   development virtualenv is not a deployment solution.
+3. Saved script/model paths can point inside `dist/Apollo` or the development
+   tree. Migrate bundled selections to stable resource IDs/locations, preserve
+   custom paths and migrate existing settings. Slot-3 startup's canonical path
+   pairing must resolve the newly installed bundled resource after an update.
+4. Release allowlists and sensitive-file rejection are now enforced. Preserve
+   them when adding updater packaging. The owner development Auto Swing source
+   is excluded from customer bundles; customer execution/promotion is explicitly
+   blocked until the protected commercial engine is implemented.
+5. The repository now implements account/PKCE, licensing, device transfer and
+   support staging. Marketplace delivery, update UI/feed, release authentication,
+   public production deployment and automatic service hosting remain unfinished.
+   See [the backend's implemented/missing scope](../server/README.md).
 
 ## Build order and acceptance
 

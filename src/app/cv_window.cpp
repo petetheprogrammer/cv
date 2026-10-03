@@ -18,6 +18,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -92,6 +93,15 @@ private:
 };
 
 namespace {
+QString scriptControlsTitle(const QString& path) {
+    const auto file = QFileInfo(path).fileName().toLower();
+    const QString name = file == "aim_engine.py" ? "Aim Engine" :
+        file == "green_meter.py" ? "Auto Green" :
+        file == "minecraft_fishing.py" ? "Auto Fishing" :
+        file == "mlb_auto_swing.py" ? "Auto Swing" : QFileInfo(path).completeBaseName();
+    return name.isEmpty() ? QString("Script controls") : name + " - Controls";
+}
+
 bool scriptDrop(const QMimeData* mime, QString& path) {
     const auto urls = mime->urls();
     if (urls.size() != 1 || !urls.front().isLocalFile()) return false;
@@ -112,30 +122,30 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     const QString panelStyle = R"(
         QWidget { color: #e1e4ea; font-family: 'Segoe UI'; font-size: 12px; }
         QLabel { background: transparent; border: none; }
-        QWidget#cvPreviewViewport, QWidget#cvVideoPanel { background: #161b24; }
-        QLabel#cvPreview { background: #161b24; border: none; color: #9097a2; }
+        QWidget#cvPreviewViewport, QWidget#cvVideoPanel { background: #202124; }
+        QLabel#cvPreview { background: #202124; border: none; color: #9097a2; }
         QLabel#cvMetrics, QLabel#cvFeedback, QLabel#cvRuntime { color: #a3aab5; font-size: 11px; }
-        QLineEdit, QComboBox, QPlainTextEdit, QSpinBox { background: #222a36; border: 1px solid #384555; border-radius: 5px; padding: 5px; }
-        QComboBox QAbstractItemView { background: #222a36; selection-background-color: #3d4f6b; }
-        QPushButton { background: #293342; padding: 6px 9px; border: 1px solid #3b485c; border-radius: 5px; }
-        QPushButton:hover { background: #35445a; border-color: #607694; }
-        QPushButton[scriptCard="true"] { text-align: left; padding: 9px 12px; background: #222a36; border: 1px solid #3b4451; font-weight: 600; }
-        QPushButton[scriptCard="true"]:hover { background: #343d4b; border-color: #607694; }
-        QPushButton[scriptCard="true"]:checked { background: #263d59; border-color: #89b4ff; color: #e3efff; }
+        QLineEdit, QComboBox, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #292b31; border: 1px solid #464954; border-radius: 5px; padding: 5px; }
+        QComboBox QAbstractItemView { background: #292b31; selection-background-color: #44466b; }
+        QPushButton { background: #393c45; padding: 6px 9px; border: 1px solid #4a4d58; border-radius: 5px; }
+        QPushButton:hover { background: #444752; border-color: #787b90; }
+        QPushButton[scriptCard="true"] { text-align: left; padding: 7px 8px; background: #292b31; border: 1px solid #454853; font-weight: 600; }
+        QPushButton[scriptCard="true"]:hover { background: #3d404a; border-color: #787b90; }
+        QPushButton[scriptCard="true"]:checked { background: #41426a; border-color: #8587ff; color: #efefff; }
         QPushButton:disabled { color: #727781; }
-        QPushButton#cvStart { background: #435875; color: #eef3fa; font-weight: 600; }
+        QPushButton#cvStart { background: #6264f4; color: #eef3fa; font-weight: 600; }
         QPushButton#cvStart:disabled { background: #30333a; color: #939ba8; }
         QGroupBox { border: 1px solid #484b52; border-radius: 3px; margin-top: 8px; padding-top: 8px; }
         QGroupBox::title { subcontrol-origin: margin; left: 8px; }
         QLabel[role="hint"] { color: #a3aab5; font-size: 11px; }
-        QDialog, QTabWidget::pane { background: #161b24; }
+        QDialog, QTabWidget::pane { background: #2b2d32; }
         QTabWidget::pane { border: 1px solid #3c4048; border-radius: 4px; }
-        QTabBar::tab { background: #2b2e34; padding: 9px 16px; border: none; }
-        QTabBar::tab:selected { background: #3d4f6b; }
+        QTabBar::tab { background: #2b2e34; padding: 7px 12px; border: none; }
+        QTabBar::tab:selected { background: #303238; border-bottom: 2px solid #8587ff; }
         QSlider::groove:horizontal { height: 4px; background: #454b55; border-radius: 2px; }
-        QSlider::sub-page:horizontal { background: #9fbfff; border-radius: 2px; }
-        QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #c2d5ff; border-radius: 8px; }
-        QToolButton { color: #bfd2f3; border: none; padding: 5px 0; }
+        QSlider::sub-page:horizontal { background: #8587ff; border-radius: 2px; }
+        QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #b9baff; border-radius: 8px; }
+        QToolButton { color: #b9baff; border: none; padding: 5px 0; }
     )";
     setStyleSheet(panelStyle);
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(10, 10, 10, 10); layout->setSpacing(8);
@@ -143,18 +153,21 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     const QList<QPair<QString,QString>> builtIns{
         {"Aim Engine","aim_engine.py"}, {"Auto Green","green_meter.py"}, {"Auto Fishing","minecraft_fishing.py"},
         {"Auto Swing","mlb_auto_swing.py"}};
+    auto* scriptGrid = new QGridLayout; scriptGrid->setSpacing(6);
     for(const auto& [title,file]:builtIns) {
         auto* button=new QPushButton(title); button->setObjectName("cvScript_"+QFileInfo(file).baseName());
         button->setProperty("scriptCard",true); button->setProperty("scriptFile",file);
-        button->setCheckable(true); button->setMinimumHeight(38);
+        button->setCheckable(true); button->setMinimumHeight(34);
         button->setToolTip("Equip "+title+". Capture stays live; Titan output stays off until you enable it.");
-        builtInScripts_.append(button); layout->addWidget(button);
+        const int index = builtInScripts_.size();
+        builtInScripts_.append(button); scriptGrid->addWidget(button, index / 2, index % 2);
         connect(button,&QPushButton::clicked,this,[this,file] {
             const auto path=findResource("scripts/cv/"+file,"scripts/cv/"+file);
             if(path.isEmpty()) { localError_="This script is not installed. Reinstall the Apollo script bundle."; refreshStatus(); return; }
             selectScript(path); refreshStatus();
         });
     }
+    layout->addLayout(scriptGrid);
     script_ = new QLineEdit; script_->setObjectName("cvScriptPath"); script_->setPlaceholderText("Choose or drop a .py script"); script_->setReadOnly(true);
     script_->setParent(this); script_->hide();
     choose_ = new QPushButton("Custom script..."); choose_->setObjectName("cvChooseScript");
@@ -165,16 +178,16 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     start_ = new QPushButton("Start vision"); start_->setObjectName("cvStart");
     stop_ = new QPushButton("Stop vision"); stop_->setObjectName("cvStop"); stop_->setEnabled(false);
     controls->addWidget(start_, 1); controls->addWidget(stop_); layout->addLayout(controls);
-    auto* settingsButton=new QPushButton("Script settings"); settingsButton->setObjectName("cvSettingsToggle"); layout->addWidget(settingsButton);
+    auto* settingsButton=new QPushButton("Open controls"); settingsButton->setObjectName("cvSettingsToggle"); layout->addWidget(settingsButton);
+    settingsButton->setToolTip("Open this script's controls. They also open automatically when you start vision.");
     settingsDialog_=new QDialog(this); settingsDialog_->setObjectName("cvScriptSettingsWindow");
-    settingsDialog_->setWindowTitle("Python script settings"); settingsDialog_->setModal(false);
+    settingsDialog_->setWindowTitle("Script controls"); settingsDialog_->setModal(false);
     settingsDialog_->setStyleSheet(panelStyle); settingsDialog_->setMinimumSize(440,400);
     const auto available=settingsDialog_->screen()->availableGeometry().size();
-    settingsDialog_->resize(qMin(680,available.width()-60),qMin(780,available.height()-80));
-    auto* dialogLayout=new QVBoxLayout(settingsDialog_); dialogLayout->setContentsMargins(16,16,16,16); dialogLayout->setSpacing(12);
-    auto* intro=new QLabel("Adjust your script while watching the live preview."); intro->setWordWrap(true); dialogLayout->addWidget(intro);
+    settingsDialog_->resize(qMin(520,available.width()-60),qMin(680,available.height()-80));
+    auto* dialogLayout=new QVBoxLayout(settingsDialog_); dialogLayout->setContentsMargins(10,10,10,10); dialogLayout->setSpacing(8);
     auto* tabs=new QTabWidget; tabs->setObjectName("cvSettingsTabs"); dialogLayout->addWidget(tabs,1);
-    auto* tuningContent=new QWidget; auto* tuningLayout=new QVBoxLayout(tuningContent); tuningLayout->setContentsMargins(14,14,14,14); tuningLayout->setSpacing(14);
+    auto* tuningContent=new QWidget; auto* tuningLayout=new QVBoxLayout(tuningContent); tuningLayout->setContentsMargins(10,10,10,10); tuningLayout->setSpacing(10);
     meterControls_ = new QWidget; meterControls_->setObjectName("cvMeterControls");
     auto* meterLayout = new QVBoxLayout(meterControls_); meterLayout->setContentsMargins(0, 0, 0, 0); meterLayout->setSpacing(8);
     auto* processingRow = new QHBoxLayout;
@@ -248,8 +261,13 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     connect(settingsStart_,&QPushButton::clicked,start_,&QPushButton::click);
     connect(settingsStop_,&QPushButton::clicked,stop_,&QPushButton::click);
     connect(done,&QPushButton::clicked,settingsDialog_,&QDialog::close);
-    connect(settingsDialog_,&QDialog::finished,this,[this] { settings_->setValue("scriptSettingsGeometry",settingsDialog_->saveGeometry()); });
-    settingsDialog_->restoreGeometry(settings_->value("scriptSettingsGeometry").toByteArray());
+    // The compact window gets a fresh default once; later user resizing persists.
+    connect(settingsDialog_,&QDialog::finished,this,[this] {
+        settings_->setValue("scriptSettingsGeometry",settingsDialog_->saveGeometry());
+        settings_->setValue("scriptControlsLayoutVersion",1);
+    });
+    if(settings_->value("scriptControlsLayoutVersion").toInt() == 1)
+        settingsDialog_->restoreGeometry(settings_->value("scriptSettingsGeometry").toByteArray());
     connect(settingsButton,&QPushButton::clicked,this,[this] {
         showScriptSettings();
     });
@@ -334,6 +352,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     connect(refresh_, &QPushButton::clicked, this, [this] { refreshSources(); });
     connect(startCapture_, &QPushButton::clicked, this, [this] { refreshSources(true); });
     connect(stopCapture_, &QPushButton::clicked, this, [this] {
+        cancelVisionStart();
         pendingScript_.clear(); pendingModel_.clear(); resumeVisionAfterScript_=false; cancelCaptureRestart(); startAfterDiscovery_ = false;
         aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); host_.stop(); refreshStatus();
     });
@@ -342,6 +361,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         startVision();
     });
     connect(stop_, &QPushButton::clicked, this, [this] {
+        cancelVisionStart();
         resumeVisionAfterCapture_=false;
         pendingScript_.clear(); pendingModel_.clear(); resumeVisionAfterScript_=false;
         aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); host_.setVision({});
@@ -390,6 +410,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     });
     previewDecoder_=std::make_unique<CvPreviewDecoder>();
     host_.onStatusChanged = [this] {
+        if(preparingVision_ && host_.state()!=cv::WorkerState::Running)cancelVisionStart();
         if(host_.state()==cv::WorkerState::Fault) cancelCaptureRestart();
         if (host_.state()!=cv::WorkerState::Running) {
             previewDecoder_->reset(); previewRequestedSequence_=0;
@@ -409,6 +430,8 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
             previewDecoder_->submit(frame.previewJpeg,frame.previewCapturedMs);
         }
     };
+    visionStartTimer_.setInterval(100);
+    connect(&visionStartTimer_, &QTimer::timeout, this, &CvWindow::advanceVisionStart);
     previewTimer_.setTimerType(Qt::PreciseTimer); previewTimer_.setInterval(4);
     connect(&previewTimer_,&QTimer::timeout,this,[this] {
         auto decoded=previewDecoder_->take();
@@ -455,6 +478,7 @@ void CvWindow::selectScript(const QString& path) {
     const QFileInfo info(path);
     if (!info.isFile() || info.suffix().compare("py", Qt::CaseInsensitive) != 0) return;
     if(pendingScript_.isEmpty() && info.absoluteFilePath()==QFileInfo(script_->text()).absoluteFilePath()) return;
+    cancelVisionStart();
     closing_=false;
     pendingModel_.clear(); resumeVisionAfterScript_=false;
     pendingScript_=info.absoluteFilePath(); resumeVisionAfterCapture_=false;
@@ -507,7 +531,7 @@ void CvWindow::applyScriptSelection(const QString& path) {
     localError_.clear();
     script_->setText(info.absoluteFilePath()); settings_->setValue("scriptPath", info.absoluteFilePath());
     settings_->sync();
-    settingsDialog_->setWindowTitle("Python settings - "+info.fileName());
+    settingsDialog_->setWindowTitle(scriptControlsTitle(info.absoluteFilePath()));
     settingsDialog_->findChild<QTabWidget*>("cvSettingsTabs")->setCurrentWidget(isAimScript() || isMeterScript() || isFishingScript() || isSwingScript() ? aimScroll_ : advancedScroll_);
     refreshStatus();
 }
@@ -590,6 +614,7 @@ bool CvWindow::selectModelForScript(const QString& path,bool swing) {
     if(script.isEmpty() || (swing?(!swingControls_->acceptsModel(path)||swingControls_->editBox()!=0):!aimControls_->acceptsModel(path)))return false;
     if(status.visionRunning&&visionStartBlockReason&&!visionStartBlockReason().isEmpty())return false;
     // Validate first so an incompatible model cannot interrupt a working feed.
+    cancelVisionStart();
     closing_=false;pendingScript_=script;pendingModel_=QFileInfo(path).absoluteFilePath();resumeVisionAfterScript_=status.visionRunning;
     meterSettingsTimer_.stop();aimSettingsTimer_.stop();localError_.clear();
     aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();feedbackEnabled_->setChecked(false);
@@ -603,6 +628,7 @@ void CvWindow::cancelCaptureRestart() {
 
 void CvWindow::changeCaptureMode() {
     if(closing_) return;
+    cancelVisionStart();
     const auto size=resolution_->currentData().toSize();
     settings_->setValue("width",size.width()); settings_->setValue("height",size.height());
     settings_->setValue("fps",fps_->currentData().toInt()); settings_->sync();
@@ -625,7 +651,7 @@ void CvWindow::advanceCaptureRestart() {
 }
 
 void CvWindow::showScriptSettings(bool selectDefaultTab) {
-    settingsDialog_->setWindowTitle("Python settings - "+QFileInfo(script_->text()).fileName());
+    settingsDialog_->setWindowTitle(scriptControlsTitle(script_->text()));
     if(selectDefaultTab) settingsDialog_->findChild<QTabWidget*>("cvSettingsTabs")->setCurrentWidget(
         isAimScript() || isMeterScript() || isFishingScript() || isSwingScript() ? aimScroll_ : advancedScroll_);
     if(settingsDialog_->isMinimized()) settingsDialog_->showNormal();
@@ -633,8 +659,25 @@ void CvWindow::showScriptSettings(bool selectDefaultTab) {
     settingsDialog_->raise(); settingsDialog_->activateWindow();
 }
 
-void CvWindow::startVision() {
-    if(!pendingScript_.isEmpty()) return;
+void CvWindow::cancelVisionStart() {
+    visionStartTimer_.stop();
+    const bool wasPreparing=preparingVision_;
+    preparingVision_=false; visionPreparationDetail_.clear();
+    if(wasPreparing && onCancelVisionStart)onCancelVisionStart();
+}
+void CvWindow::advanceVisionStart() {
+    if(!preparingVision_)return;
+    if(closing_ || host_.state()!=cv::WorkerState::Running || !pendingScript_.isEmpty()) {cancelVisionStart();return;}
+    const auto result=prepareVisionStart?prepareVisionStart(script_->text()):VisionPreparation{};
+    visionPreparationDetail_=result.detail;
+    if(result.state==VisionPreparation::Pending) {refreshStatus();return;}
+    visionStartTimer_.stop(); preparingVision_=false; visionPreparationDetail_.clear();
+    if(result.state==VisionPreparation::Failed) {localError_=result.detail;refreshStatus();return;}
+    startVision(true);
+}
+void CvWindow::startVision(bool prepared) {
+    if(preparingVision_ || !pendingScript_.isEmpty() || host_.state()!=cv::WorkerState::Running ||
+       host_.status().visionRunning || host_.status().visionPending) return;
     if(visionStartBlockReason){const auto reason=visionStartBlockReason();if(!reason.isEmpty()){localError_=reason;refreshStatus();return;}}
     aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); localError_.clear();
     QJsonParseError error;
@@ -659,6 +702,15 @@ void CvWindow::startVision() {
     if(isSwingScript()) {
         const auto swing=swingControls_->settings();
         for(auto i=swing.begin();i!=swing.end();++i) settings.insert(i.key(),i.value());
+    }
+    if(!prepared && prepareVisionStart) {
+        preparingVision_=true;
+        const auto result=prepareVisionStart(script_->text());
+        if(result.state==VisionPreparation::Pending) {
+            visionPreparationDetail_=result.detail; visionStartTimer_.start(); refreshStatus(); return;
+        }
+        preparingVision_=false;
+        if(result.state==VisionPreparation::Failed) {localError_=result.detail;refreshStatus();return;}
     }
     settings_->setValue("scriptPath",script_->text()); settings_->setValue("scriptSettings",text); settings_->sync();
     if(!host_.setVision(script_->text(),settings)) localError_="Could not start vision. Check the script and capture source.";
@@ -786,13 +838,13 @@ void CvWindow::refreshStatus() {
     startCapture_->setEnabled(!changingMode && !active && !discovering && sources_->currentIndex()>=0 && sources_->currentData().toInt()>=0);
     stopCapture_->setEnabled(changingMode || startAfterDiscovery_ || (active && status.state!=cv::WorkerState::Stopping));
     startCapture_->setText(status.state==cv::WorkerState::Starting?"Starting capture...":"Start capture");
-    start_->setEnabled(!changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && QFileInfo(script_->text()).isFile());
-    start_->setText(status.visionPending?"Updating vision...":"Start vision");
-    start_->setToolTip(active?"Run the selected Python script on the capture feed.":"Start capture first.");
-    stop_->setEnabled(resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && status.visionRunning && !status.visionPending));
+    start_->setEnabled(!preparingVision_ && !changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && QFileInfo(script_->text()).isFile());
+    start_->setText(preparingVision_?"Preparing slot 3...":status.visionPending?"Updating vision...":"Start vision");
+    start_->setToolTip(active?"Built-in scripts automatically equip their Titan receiver in slot 3 before vision starts. Existing slot 3 contents are replaced when necessary.":"Start capture first.");
+    stop_->setEnabled(preparingVision_ || resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && status.visionRunning && !status.visionPending));
     settingsStart_->setEnabled(start_->isEnabled()); settingsStart_->setText(start_->text());
     settingsStop_->setEnabled(stop_->isEnabled());
-    status_->setText(changingScript?"Equipping script...": changingMode ? "Changing capture mode..." : discovering ? "Finding capture sources..." : !localError_.isEmpty() ? localError_ :
+    status_->setText(preparingVision_?visionPreparationDetail_:changingScript?"Equipping script...": changingMode ? "Changing capture mode..." : discovering ? "Finding capture sources..." : !localError_.isEmpty() ? localError_ :
         !status.visionError.isEmpty() ? "Capture continues. Vision: "+status.visionError : status.detail);
     const auto frame = host_.latest();
     QString metricsText;
@@ -948,6 +1000,7 @@ void CvWindow::dropEvent(QDropEvent* event) {
     if (scriptDrop(event->mimeData(), path)) { selectScript(path); event->acceptProposedAction(); }
 }
 void CvWindow::stopForAuthorizationLoss() {
+    cancelVisionStart();
     pendingScript_.clear();pendingModel_.clear();resumeVisionAfterScript_=false;cancelCaptureRestart();
     aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();
     feedbackEnabled_->setChecked(false);meterSettingsTimer_.stop();aimSettingsTimer_.stop();
@@ -956,6 +1009,7 @@ void CvWindow::stopForAuthorizationLoss() {
     refreshStatus();
 }
 void CvWindow::stopForClose() {
+    cancelVisionStart();
     pendingScript_.clear();
     pendingModel_.clear();resumeVisionAfterScript_=false;
     cancelCaptureRestart();
@@ -965,6 +1019,7 @@ void CvWindow::stopForClose() {
     meterSettingsTimer_.stop();
     aimSettingsTimer_.stop();
     settings_->setValue("scriptSettingsGeometry",settingsDialog_->saveGeometry());
+    settings_->setValue("scriptControlsLayoutVersion",1);
     settingsDialog_->hide();
     closing_ = true; startAfterDiscovery_ = false; feedbackEnabled_->setChecked(false); feedbackStatus_.clear(); host_.stop();
 }

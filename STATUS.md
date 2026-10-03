@@ -1,5 +1,26 @@
 # Apollo status
 
+## Compact workspace and automatic slot 3 — 2026-10-03
+
+The default workspace now uses compact side columns and a large central preview.
+Starting vision opens a compact controls window; Auto Swing keeps its everyday
+controls visible and puts setup/advanced tuning behind expandable sections.
+Layout migration preserves the old layout, and later customizations persist.
+
+Start vision for each built-in script now equips its paired receiver in Titan
+slot 3, replacing a different receiver through Apollo's independent toolchain.
+Matching installed receivers avoid a flash rewrite. Actual runtime identity must
+confirm slot 3 before vision starts. Cancellation never terminates an in-flight
+writer or subsequently starts vision. See [the startup reference](docs/script-startup.md).
+
+Seven startup/capture/import/UI suites passed, plus `swing_controls` and
+`workspace_layout`. Real-device validation installed Fishing then restored Auto
+Swing v1.04 in slot 3, preserving slots 1 and 2. A measured 1.15-second Windows
+USB-close pause exposed a false capture-watchdog timeout; the watchdog now lets
+queued frames drain for one timer interval, while existing feedback expiry stays
+unchanged. The updater remains a [documented proposal](docs/marketplace-and-updates.md),
+not an installed launcher or public release feed.
+
 ## Independent Titan toolchain — 2026-10-01
 
 Apollo now compiles the four bundled receivers with an original GPC2 subset compiler and installs internal slots through its own Windows HID programmer. The desktop, Resources and slot manager no longer launch Gtuner, and build/install rules exclude the old vendor helper. The compiler requires only the standard library in Apollo's private Python runtime. Full GPC2 compatibility is not claimed: combos, printf, PMEM and arbitrary vendor libraries fail compilation before any write.

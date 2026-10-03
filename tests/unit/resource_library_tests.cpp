@@ -11,6 +11,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTemporaryDir>
@@ -243,6 +244,12 @@ int main(int argc, char** argv) {
         for (const auto& resource : apollo::app::builtinResources(QString::fromLocal8Bit(argv[1]))) {
             check(resource.gpcAvailabilityError().isEmpty() && QFileInfo::exists(resource.pythonPath()),
                   "real source distribution includes required files");
+            const auto metadata=QRegularExpression("#pragma\\s+METAINFO\\s*\\(\\s*\"([^\"]+)\"\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)")
+                .match(QString::fromUtf8(read(resource.gpcPath())));
+            const auto version=resource.receiverVersion.split('.');
+            check(metadata.hasMatch() && metadata.captured(1)==resource.receiverTitle &&
+                metadata.captured(2).toInt()==version.value(0).toInt() && metadata.captured(3).toInt()==version.value(1).toInt(),
+                "startup receiver identity matches the bundled GPC metadata");
             for (const auto& header : resource.headers)
                 check(read(resource.gpcPath()).contains(header.toUtf8()), "source GPC uses mapped include");
         }

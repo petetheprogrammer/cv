@@ -1,0 +1,119 @@
+#include "app/titan_script_start.h"
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <cstdlib>
+#include <iostream>
+
+using apollo::app::TitanScriptStart;
+using apollo::app::VisionPreparation;
+namespace {
+int checks{};
+void check(bool ok,const char* message) {++checks;if(!ok){std::cerr<<message<<'\n';std::exit(1);}}
+void write(const QString& path) {QFile f(path);check(f.open(QIODevice::WriteOnly),"fixture file opens");f.write("fixture only");}
+struct Fixture {
+    QTemporaryDir directory;
+    QString python=directory.filePath("mlb_auto_swing.py"),gpc=directory.filePath("receiver.gpc");
+    TitanScriptStart::Snapshot state;
+    int connections{},reads{},programs{},activations{},cancels{};
+    bool acceptProgram{true},acceptActivation{true};
+    QString observedTitle;
+    TitanScriptStart coordinator;
+    Fixture() : coordinator({{python,gpc,"Apollo Auto Swing",1,4}}, {
+        [this]{return state;},[this]{++connections;state.connecting=true;},[this]{++reads;},[this]{++cancels;},
+        [this](int slot){check(slot==3,"only slot 3 activates");++activations;return acceptActivation;},
+        [this](const QString& path,const QString& title){check(path==gpc,"only mapped GPC is programmed");observedTitle=title;++programs;
+            state.programmerBusy=acceptProgram;state.programSucceeded.reset();return acceptProgram;}}) {
+        write(python);write(gpc);state.nativeSlots.connected=true;state.nativeSlots.receivedNs=100;
+        state.nativeSlots.directory=apollo::titan::SlotDirectory{};
+        for(int i=0;i<9;++i)(*state.nativeSlots.directory)[i].number=i+1;
+    }
+    void installed(const std::string& title="Apollo Auto Swing",int minor=4) {
+        auto& slot=(*state.nativeSlots.directory)[2];slot.hasScript=true;slot.title=title;slot.majorVersion=1;slot.minorVersion=minor;slot.author="Apollo";
+    }
+    void running(int slot=3,const std::string& title="Apollo Auto Swing",int minor=4) {state.active=apollo::titan::ActiveScriptMetadata{std::uint8_t(slot),title,1,std::uint8_t(minor),"Apollo"};}
+    VisionPreparation start() {return coordinator.prepare(python,0);}
+    VisionPreparation fresh(qint64 time=1) {++state.nativeSlots.receivedNs;return coordinator.prepare(python,time);}
+};
+}
+int main(int argc,char** argv) {
+    QCoreApplication app(argc,argv);
+    {
+        Fixture f;f.installed();f.running();
+        check(f.start().state==VisionPreparation::Pending && f.reads==1,"startup requests fresh slot data");
+        check(f.coordinator.prepare(f.python,1).state==VisionPreparation::Pending,"old directory cannot satisfy a new start");
+        check(f.fresh(2).state==VisionPreparation::Ready && f.programs==0 && f.activations==0,"matching active receiver skips programming and reload");
+    }
+    {
+        Fixture f;f.installed();f.running(2);f.start();
+        check(f.fresh().state==VisionPreparation::Pending && f.activations==1 && f.programs==0,"installed receiver is selected without rewriting flash");
+        f.state.nativeSlots.activationPending=true;f.running();
+        check(f.coordinator.prepare(f.python,2).state==VisionPreparation::Pending,"activation must finish before vision");
+        f.state.nativeSlots.activationPending=false;
+        check(f.coordinator.prepare(f.python,3).state==VisionPreparation::Ready,"runtime identity confirms slot 3");
+    }
+    for(bool occupied:{false,true}) {
+        Fixture f;if(occupied)f.installed("Apollo Fishing",0);f.running(1,"Other",0);f.start();
+        check(f.fresh().state==VisionPreparation::Pending && f.programs==1,"empty or different slot 3 starts one install");
+        check(f.observedTitle==(occupied?"Apollo Fishing v1.00":""),"installation binds replacement to observed old contents");
+        f.coordinator.prepare(f.python,2);check(f.programs==1,"polling cannot duplicate a flash operation");
+        f.state.programmerBusy=false;f.state.programSucceeded=true;f.state.nativeSlots.connected=false;
+        check(f.coordinator.prepare(f.python,3).state==VisionPreparation::Pending,"program success alone does not start vision");
+        f.installed();f.running();f.state.nativeSlots.connected=true;
+        check(f.coordinator.prepare(f.python,4).state==VisionPreparation::Pending && f.activations==0,"pre-install directory is never accepted after programming");
+        check(f.fresh(5).state==VisionPreparation::Pending && f.activations==1,"verified replacement reloads even the previously active slot");
+        check(f.coordinator.prepare(f.python,6).state==VisionPreparation::Ready,"verified installation and runtime permit vision");
+    }
+    {
+        Fixture f;f.installed("Apollo Auto Swing",3);f.start();f.fresh();
+        check(f.programs==1,"outdated receiver version is replaced");
+        f.state.programmerBusy=false;f.state.programSucceeded=false;f.state.programDetail="Compile failed";
+        const auto result=f.coordinator.prepare(f.python,2);
+        check(result.state==VisionPreparation::Failed && result.detail.contains("Compile failed") && f.activations==0,"compiler failure remains visible and never activates");
+    }
+    {
+        Fixture f;f.start();f.fresh();f.coordinator.cancel();
+        check(f.cancels==1 && f.activations==0,"Stop cancels pending installation startup without activating anything");
+        check(f.start().state==VisionPreparation::Failed && f.programs==1,"a retained programmer blocks another startup");
+    }
+    {
+        Fixture f;f.state.nativeSlots.connected=false;f.start();f.coordinator.prepare(f.python,1);
+        check(f.connections==1,"disconnected startup connects once");
+        check(f.coordinator.prepare(f.python,10001).state==VisionPreparation::Failed,"missing Titan times out without programming");
+    }
+    {
+        Fixture f;f.start();f.state.nativeSlots.connected=false;
+        check(f.coordinator.prepare(f.python,2).state==VisionPreparation::Failed && !f.programs,"disconnect aborts directory preparation");
+    }
+    {
+        Fixture f;f.installed();f.running(2);f.start();f.fresh();
+        check(f.coordinator.prepare(f.python,10002).state==VisionPreparation::Failed,"unconfirmed activation cannot silently start vision");
+    }
+    {
+        Fixture f;f.start();f.fresh();
+        check(f.coordinator.prepare(f.python,120002).state==VisionPreparation::Failed && f.cancels==1,"program timeout cancels future stages without retrying a write");
+    }
+    {
+        Fixture f;f.acceptProgram=false;f.start();
+        check(f.fresh().state==VisionPreparation::Failed,"installer rejection stops startup");
+    }
+    {
+        Fixture f;f.installed();f.acceptActivation=false;f.start();
+        check(f.fresh().state==VisionPreparation::Failed,"slot selection rejection stops startup");
+    }
+    {
+        Fixture f;QDir().mkpath(f.directory.filePath("custom"));
+        const auto custom=f.directory.filePath("custom/mlb_auto_swing.py");write(custom);
+        check(f.coordinator.prepare(custom,0).state==VisionPreparation::Ready && f.reads==0 && f.programs==0,"same-named custom Python cannot trigger a bundled receiver write");
+    }
+    {
+        Fixture f;f.start();f.fresh();const auto custom=f.directory.filePath("custom.py");write(custom);
+        check(f.coordinator.prepare(custom,2).state==VisionPreparation::Ready && f.cancels==1,"script selection cancels the previous pending installation intent");
+    }
+    {
+        Fixture f;QFile::remove(f.gpc);
+        check(f.start().state==VisionPreparation::Failed && f.programs==0,"missing bundled receiver is reported before USB work");
+    }
+    std::cout<<"PASS: "<<checks<<" slot-3 startup checks without hardware\n";
+}
