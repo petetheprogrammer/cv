@@ -238,7 +238,7 @@ std::vector<BuiltinResource> builtinResources(const QString& contentRoot) {
         {"fishing", "Auto Fishing", "1.00",
          "Track the Minecraft bobber, detect a bite, and cast and reel through Titan Two.",
          "AF", root, "minecraft_fishing.py", "apollo_fishing.gpc", {"include/apollo_fishing_receiver.gph"}},
-        {"auto-swing", "Auto Swing", "1.03",
+        {"auto-swing", "Auto Swing", "1.04",
          "Track the baseball, time swings, and optionally move the PCI in Zone hitting with manual stick override.",
          "AS", root, "mlb_auto_swing.py", "apollo_auto_swing.gpc", {"include/apollo_swing_receiver.gph"}}
     };

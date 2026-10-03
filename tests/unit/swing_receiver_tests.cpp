@@ -171,5 +171,47 @@ int main(){
     check(!pciRouter.prepare(badNeutral,now,now,7)&&!receive(badNeutral),"Neutral cannot carry active PCI");
     auto legacy=packet(4);legacy[4]=2;seal(legacy);
     check(!pciRouter.prepare(legacy,now,now,7)&&!receive(legacy),"Unverified legacy protocol cannot arm receiver");
+    // Use the real GPC state machine: an off-center physical stick wins outside
+    // the window, but cannot dilute the calibrated target during the swing.
+    auto snapPacket=[](uint32 seq,uint16 wait=0,uint16 pulse=600,uint16 action=1){
+        auto bytes=packet(seq,3,action,wait,1,7,3000);put(bytes,18,2,pulse);
+        bytes[30]=3;bytes[31]=170;bytes[32]=80;bytes[33]=75;seal(bytes);return bytes;
+    };
+    Router snapRouter;
+    auto sn=snapRouter.prepare(packet(1,0,0,0,1,7,3000),now,now,7);
+    check(sn&&!receive(*sn),"Snap begins with a new neutral session");
+    auto sp=snapRouter.prepare(snapPacket(2,100),now,now,7);
+    check(sp&&!receive(*sp)&&!apsw_pci_override(-100,100),"Snap cannot override a stick early in the pitch");
+    check(!apsw_tick(false,49)&&!apsw_pci_override(0,0),"Even centered sticks remain manual outside the window");
+    check(!apsw_tick(false,1)&&apsw_pci_override(-100,100)&&apsw_pci_x==70&&apsw_pci_y==-20,
+        "Snap starts exactly 50 ms before the press and overrides a fully held stick");
+    check(!apsw_tick(false,25)&&!apsw_pci_override(-100,100),"Expired snap axes release independently while swing is waiting");
+    sp=snapRouter.prepare(snapPacket(3,25),now-20'000'000,now,7);
+    check(sp&&(*sp)[33]==55&&!receive(*sp)&&apsw_pci_override(-100,100)&&apsw_wait==25,
+        "Fresh snap axes restore the existing action without moving its deadline");
+    check(apsw_tick(false,25)&&apsw_remaining==600&&apsw_pci_override(-100,100),"Snap remains active when the button begins");
+    for(uint32 seq=4;seq<=9;++seq){
+        sp=snapRouter.prepare(snapPacket(seq),now,now,7);
+        check(sp&&receive(*sp,50)&&apsw_pci_override(-100,100),"Fresh heartbeats maintain a bounded snap");
+    }
+    sp=snapRouter.prepare(snapPacket(10),now,now,7);
+    check(sp&&receive(*sp,50)&&!apsw_pci_override(0,0)&&!apsw_pci_override(-100,100)&&apsw_remaining==250,
+        "Snap ends after 350 ms even when a longer button hold and fresh packets remain");
+    sp=snapRouter.prepare(snapPacket(11),now,now,7);
+    check(sp&&receive(*sp)&&!apsw_pci_override(0,0),"Repeated action cannot restart a completed snap");
+    sp=snapRouter.prepare(snapPacket(12,0,600,2),now,now,7);
+    check(sp&&receive(*sp)&&!apsw_pci_override(0,0),"Action consumed during another pulse cannot seize PCI");
+    apsw_tick(false,250);
+    receive(packet(13,0,0,0,1,7,3000));
+    check(!receive(snapPacket(14,0,600,2))&&!apsw_pci_override(0,0),"Consumed action still cannot seize PCI after rearming");
+    check(receive(snapPacket(15,0,40,3))&&apsw_pci_override(-100,100),"A new short swing can snap");
+    check(!apsw_tick(false,40)&&!apsw_pci_override(0,0),"Short button hold ends snap at 40 ms");
+    check(receive(snapPacket(16,0,350,4))&&apsw_pci_override(-100,100),"Another genuine swing can snap");
+    check(!apsw_tick(true,1)&&!apsw_pci_override(0,0),"Physical Circle cancels snap immediately");
+    receive(packet(17,0,0,0,1,7,3000));receive(snapPacket(18,0,350,5));
+    check(receive(packet(19,0,0,0,1,7,3000))&&!apsw_pci_override(0,0),"Neutral suspension releases snap while preserving committed button hold");
+    check(!receive(packet(20,8,0,0,1,7,3000))&&!apsw_pci_override(0,0),"Explicit Stop cancels both snap and button");
+    auto badSnap=packet(21,1,0,0,1,7,3000);badSnap[30]=3;badSnap[31]=100;badSnap[32]=100;badSnap[33]=75;seal(badSnap);
+    check(!snapRouter.prepare(badSnap,now,now,7)&&!receive(badSnap),"Host and receiver forbid snap without a scheduled action");
     std::cout<<checks<<" swing router and actual GPC receiver checks passed\n";
 }

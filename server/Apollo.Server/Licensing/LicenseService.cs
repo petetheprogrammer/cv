@@ -1,6 +1,7 @@
 using Apollo.Server.Data;
 using Apollo.Server.Security;
 using Microsoft.EntityFrameworkCore;
+using Apollo.Server.Diagnostics;
 
 namespace Apollo.Server.Licensing;
 
@@ -16,7 +17,7 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
         if (device?.RevokedAt is not null) throw new ApiFault(403, "device_revoked");
         if (device is null)
         {
-            if (account.DiagnosticsAcceptedAt is null) throw new ApiFault(403, "profile_acceptance_required");
+            ProfilePolicy.RequireAcceptance(account);
             if (await db.DeviceRegistrations.CountAsync(x => x.AccountId == account.Id) >= 20) throw new ApiFault(429, "device_limit");
             device = new DeviceRegistration { AccountId = account.Id, KeyThumbprint = keyId,
                 PublicKeySpki = Convert.FromBase64String(request.PublicKeySpki), DisplayName = request.DisplayName,
@@ -24,13 +25,14 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
             db.DeviceRegistrations.Add(device);
         }
         device.LastIp = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        return new { device.Id, deviceId = device.KeyThumbprint, protection = device.Protection, attested = false, sharingEnabled = account.DiagnosticsAcceptedAt is not null };
+        return new { device.Id, deviceId = device.KeyThumbprint, protection = device.Protection, attested = false, sharingEnabled = ProfilePolicy.Accepted(account), policyVersion = ProfilePolicy.Version };
     });
 
     public Task<object> Assign(HttpContext http, SignedOperation operation, bool transfer) => proof.Execute<object>(http, transfer ? "transfer" : "activate", operation, async account =>
     {
         var now = clock.GetUtcNow();
         DeviceProof.RequireRecentLogin(http.User, now);
+        ProfilePolicy.RequireAcceptance(account);
         var request = DeviceProof.Read<DeviceAction>(operation.Payload);
         var device = await GetDevice(http, account.Id, request.DeviceId);
         var assignment = await db.DeviceAssignments.SingleOrDefaultAsync(x => x.AccountId == account.Id);
@@ -57,6 +59,7 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
 
     public Task<object> Lease(HttpContext http, SignedOperation operation) => proof.Execute<object>(http, "lease", operation, async account =>
     {
+        ProfilePolicy.RequireAcceptance(account);
         var now = clock.GetUtcNow();
         var request = DeviceProof.Read<LeaseRequest>(operation.Payload);
         var device = await GetDevice(http, account.Id, request.DeviceId);

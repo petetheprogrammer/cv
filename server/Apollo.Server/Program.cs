@@ -107,7 +107,7 @@ api.MapGet("/account", async (HttpContext http, ApolloDbContext db, TimeProvider
     var now = clock.GetUtcNow();
     var entitlements = await db.Entitlements.Where(x => x.AccountId == id && x.RevokedAt == null && x.StartsAt <= now && (x.ExpiresAt == null || x.ExpiresAt > now))
         .Select(x => new { product = x.Product.Key, x.ExpiresAt }).ToListAsync();
-    return Results.Ok(new { account.Id, deviceId = DeviceProof.KeyClaim(http.User), sharingEnabled = account.DiagnosticsAcceptedAt is not null, entitlements, serverTime = now });
+    return Results.Ok(new { account.Id, deviceId = DeviceProof.KeyClaim(http.User), sharingEnabled = ProfilePolicy.Accepted(account), policyVersion = ProfilePolicy.Version, entitlements, serverTime = now });
 });
 app.MapGet("/.well-known/apollo-lease-key", (LeaseSigner signer) => signer.PublicKey());
 

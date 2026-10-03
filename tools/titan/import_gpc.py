@@ -17,6 +17,7 @@ import uuid
 from assembler import CompileError
 from compiler import VERSION, compile_file
 from source import SourceReader
+from path_security import unredirected
 
 
 def sha(data):
@@ -34,6 +35,7 @@ def write_json(path, value):
 
 
 def source_info(path, reader=None):
+    path = unredirected(path, file=True)
     if reader is None:
         reader = SourceReader(path.absolute().parent)
         reader.read(path)
@@ -89,16 +91,14 @@ def execute(args):
               "programmerReleased": True, "vendorHelperUsed": False, "compilerVersion": VERSION}
     if args.ResultPath.exists():
         raise CompileError("Result path already exists")
-    programmer = args.ProgrammerPath.absolute()
-    if not programmer.is_file() or programmer.resolve() != programmer:
-        raise CompileError("Apollo's native Titan programmer is missing or redirected")
+    programmer = unredirected(args.ProgrammerPath, file=True)
     result["compilerHash"] = compiler_hash(programmer)
     if args.ExpectedCompilerHash and args.ExpectedCompilerHash != result["compilerHash"]:
         raise CompileError("The compiler changed since review")
     if args.Action == "Prepare":
         if args.SourcePath is None or args.SourcePath.suffix.lower() != ".gpc":
             raise CompileError("Select a .gpc source file")
-        source = args.SourcePath.absolute()
+        source = unredirected(args.SourcePath, file=True)
         reader, source_hash, package_hash = source_info(source)
         target = args.ResultPath.parent / "prepared" / uuid.uuid4().hex
         for relative, data in reader.files.items():
@@ -116,7 +116,7 @@ def execute(args):
     else:
         if args.SourcePath is None:
             raise CompileError("SourcePath is required")
-        source = args.SourcePath.absolute()
+        source = unredirected(args.SourcePath, file=True)
         bytecode, assembly, reader = compile_file(source)
         _, source_hash, package_hash = source_info(source, reader)
         for wanted, actual, label in ((args.ExpectedSourceHash, source_hash, "source"),

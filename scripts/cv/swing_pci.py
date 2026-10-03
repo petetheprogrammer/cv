@@ -8,6 +8,10 @@ from collections import deque
 import math
 from swing_trajectory import project_ball
 
+# Mirrored by the receiver: the action's original deadline owns this window.
+SNAP_BEFORE_MS = 50
+SNAP_AFTER_MS = 350
+
 
 def map_stick(tx, ty, cx, cy, hx, hy, settings):
     """Invert calibrated screen travel, including MLB's radial response curve.
@@ -88,6 +92,22 @@ class PciController:
         self.projection_ns = None
 
     def step(self, engine, settings, width, height, now_ns, fresh=True):
+        axes = self._track(engine, settings, width, height, now_ns, fresh)
+        if not settings.pci_snap or axes is None:
+            return axes
+        if engine.pending is None:
+            self.response = 'manual - waiting for swing'
+            return None
+        due = engine.pending[0]
+        end = due+min(settings.pulse_ms, SNAP_AFTER_MS)*1_000_000
+        if not due-SNAP_BEFORE_MS*1_000_000 <= now_ns < end:
+            self.response = 'manual - outside swing window'
+            return None
+        self.lease_ms = min(self.lease_ms, max(1, math.ceil((end-now_ns)/1e6)))
+        self.response = 'snap at swing'
+        return axes
+
+    def _track(self, engine, settings, width, height, now_ns, fresh=True):
         if (not fresh or not settings.enabled or not settings.pci_enabled or
                 settings.edit_box or engine.last_frame_ns is None or
                 now_ns < engine.pci_resume_ns or
@@ -184,7 +204,12 @@ class PciController:
         ax, ay = map_stick(tx, ty, cx, cy, hx, hy, settings)
         self.response_ms = float(settings.pci_smoothing_ms)
         self.response = ('coasting' if coasting else 'confirming contact' if projected is not None else 'following')
-        if self.axes is not None and self.updated_ns is not None and settings.pci_smoothing_ms:
+        if settings.pci_snap:
+            # Still measure/project throughout the pitch, but publish only in
+            # the action window. The snap uses the calibrated contact target
+            # immediately instead of smoothing toward it after the swing.
+            self.response_ms = 0.0
+        elif self.axes is not None and self.updated_ns is not None and settings.pci_smoothing_ms:
             current = self._filtered_axes if self._filtered_axes is not None else self.axes
             if self.forecast_ready and not coasting:
                 error = placement_error(current,(ax,ay),settings)

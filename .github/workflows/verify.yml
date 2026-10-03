@@ -29,6 +29,9 @@ jobs:
       - name: Install pinned test/build tools and Qt
         shell: pwsh
         run: ./tools/prepare-ci-windows.ps1
+      - name: Prepare native test display (hosted runner only)
+        shell: pwsh
+        run: ./tools/prepare-ci-display.ps1
       - name: Python regression suite
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python
@@ -48,7 +51,9 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
+          if (!(Test-Path -LiteralPath artifacts/backend-contract/lease-contract.json -PathType Leaf)) { throw 'Backend contract evidence is missing.' }
           ./build/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json
+          if ($LASTEXITCODE -ne 0) { throw 'ASP.NET / desktop contract verification failed.' }
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -58,6 +63,8 @@ jobs:
             artifacts/verification/**/*.xml
             artifacts/verification/**/summary.json
             build/test-results.xml
+            build/smoke/*.json
+            build/smoke/*.png
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -80,7 +87,7 @@ jobs:
     env:
       APOLLO_TEST_DATABASE_IS_DISPOSABLE: 'true'
       APOLLO_TEST_PG_CONNECTION: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=disposable-ci-only
-      APOLLO_TEST_CONTRACT_PATH: artifacts/verification/backend/lease-contract.json
+      APOLLO_TEST_CONTRACT_PATH: ${{ github.workspace }}/artifacts/verification/backend/lease-contract.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +99,7 @@ jobs:
         run: |
           dotnet restore server/Apollo.Server.Tests --locked-mode
           dotnet test server/Apollo.Server.Tests -c Release --no-restore --logger trx --results-directory artifacts/verification/backend
+          test -s "$APOLLO_TEST_CONTRACT_PATH"
           dotnet build server/Apollo.Server.Setup -c Release
           cd server
           dotnet tool restore
@@ -111,6 +119,7 @@ jobs:
         with:
           name: backend-tests-${{ github.sha }}
           path: artifacts/verification/backend/*
+          if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

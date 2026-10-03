@@ -14,7 +14,7 @@ inline std::optional<ActiveScriptMetadata> apolloReceiver(
     case ReceiverProfile::GreenMeter:title="Apollo Green Meter";break;
     case ReceiverProfile::Fishing:title="Apollo Fishing";break;
     case ReceiverProfile::Aim:title="Apollo Aim Engine";minor=4;break;
-    case ReceiverProfile::Swing:title="Apollo Auto Swing";minor=3;break;
+    case ReceiverProfile::Swing:title="Apollo Auto Swing";minor=4;break;
     }
     if(active->title!=title || active->majorVersion!=1 || active->minorVersion!=minor)return {};
     return active;

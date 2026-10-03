@@ -1289,6 +1289,64 @@ class PciTests(unittest.TestCase):
         self.assertEqual(self.target(500,750), (0,70))
         self.assertEqual(self.target(500,250,settings=dataclasses.replace(self.settings,pci_invert_y=True)), (0,70))
 
+    def test_snap_only_publishes_axes_around_an_actual_swing(self):
+        settings=dataclasses.replace(self.settings,pci_snap=True)
+        self.assertIsNone(self.target(750,500,settings=settings))
+        due=self.now+100_000_000
+        self.engine.pending=(due,due+100_000_000)
+        self.assertIsNone(self.target(750,500,settings=settings))
+        self.now=due-50_000_001
+        self.assertIsNone(self.target(750,500,settings=settings))
+        self.now=due-50_000_000
+        self.assertEqual(self.target(750,500,settings=settings),(70,0))
+        self.now=due+349_000_000
+        self.assertEqual(self.target(750,500,settings=settings),(70,0))
+        self.assertEqual(self.engine.pci.lease_ms,1)
+        self.now=due+350_000_000
+        self.assertIsNone(self.target(750,500,settings=settings))
+        self.assertEqual(self.engine.pending,(due,due+100_000_000),
+                         'PCI mode must not reschedule the swing')
+
+    def test_snap_respects_short_pulses_and_caps_long_ones(self):
+        for pulse in (40,80,350,600):
+            with self.subTest(pulse=pulse):
+                self.setUp()
+                settings=dataclasses.replace(self.settings,pci_snap=True,pulse_ms=pulse)
+                due=self.now
+                self.engine.pending=(due,due+100_000_000)
+                self.assertIsNotNone(self.target(settings=settings))
+                self.now=due+min(pulse,350)*1_000_000
+                self.assertIsNone(self.target(settings=settings))
+
+    def test_snap_does_not_bypass_tracking_or_output_guards(self):
+        settings=dataclasses.replace(self.settings,pci_snap=True)
+        self.engine.pending=(self.now,self.now+100_000_000)
+        self.assertIsNotNone(self.target(settings=settings))
+        for changes in ({'enabled':False},{'pci_enabled':False},{'edit_box':1}):
+            self.assertIsNone(self.target(settings=dataclasses.replace(settings,**changes)))
+        self.assertIsNone(self.target(settings=settings,age_ms=75))
+        self.assertIsNotNone(self.target(settings=settings))
+        self.engine.pending=None
+        self.assertIsNone(self.target(settings=settings))
+
+    def test_snap_jumps_directly_despite_follow_smoothing(self):
+        settings=dataclasses.replace(self.settings,pci_snap=True,pci_smoothing_ms=100)
+        self.engine.pending=(self.now+40_000_000,self.now+100_000_000)
+        self.assertEqual(self.target(250,500,settings=settings),(-70,0))
+        self.now+=10_000_000
+        self.assertEqual(self.target(750,500,settings=settings),(70,0))
+        self.assertEqual(self.engine.pci.response_ms,0)
+
+    def test_snap_packet_requires_action_and_axes(self):
+        self.assertFalse(swing.Settings.read({}).pci_snap)
+        self.assertTrue(swing.Settings.read({'swing_pci_snap':True}).pci_snap)
+        packet=swing.encode(1,2,3,3,action=1,pci=(70,-20),pci_snap=True)
+        self.assertEqual(packet[30:34],bytes((3,170,80,75)))
+        for fields in ({'flags':1,'pci':(0,0)}, {'flags':3,'action':1},
+                       {'flags':0}, {'flags':8}):
+            with self.assertRaises(ValueError):
+                swing.encode(1,2,3,**fields,pci_snap=True)
+
     def test_both_dimensions_tracked_independently_of_fixed_contact_line(self):
         self.engine.prediction = swing.Prediction(self.now+100_000_000,500,500,5,True,(0,0))
         self.assertEqual(self.target(500,300),(0,-56))
@@ -1800,6 +1858,40 @@ class CallbackTests(unittest.TestCase):
             now+=20_000_000
             with patch.object(swing.time,'perf_counter_ns',return_value=now):
                 result=swing.process(frame,Context(7,0,{},now,preview_requested=False))
+            self.assertEqual(result.feedback[30:34],bytes(4))
+
+    def test_process_snap_packets_are_action_bound_and_disable_cleanly(self):
+        class FakeDetector:
+            labels=['ball'];allowed=frozenset([0])
+            def __init__(self,*args): self.count=0
+            def detect(self,*args):
+                self.count+=1
+                y=350+self.count*10
+                return [Detection((595,y-5,605,y+5),.9,0)]
+        config={'swing_model':'fake.json','swing_enabled':True,'swing_pci_enabled':True,
+                'swing_pci_snap':True,'swing_pitch_window':False,'swing_zone_box':[.25,.25,.5,.5]}
+        with patch.object(swing,'Detector',FakeDetector):
+            swing.configure(config)
+            frame=np.zeros((1000,1000,3),np.uint8)
+            outputs=[]
+            for i in range(20):
+                frame[0,0,0]=i
+                now=1_000_000_000+i*20_000_000
+                with patch.object(swing.time,'perf_counter_ns',return_value=now):
+                    result=swing.process(frame,Context(i+1,0,{},now,preview_requested=False))
+                outputs.append(result.feedback)
+                if result.feedback[30]:
+                    self.assertEqual(result.feedback[30],3)
+                    self.assertEqual(result.feedback[5],3)
+                    self.assertNotEqual(result.feedback[16:18],bytes(2))
+            self.assertTrue(any(p[30]==3 for p in outputs),'Queued swing must actually publish snap axes')
+            self.assertTrue(any(p[5]==3 and p[30]==0 for p in outputs),
+                            'Scheduling a swing must not seize the stick before the snap window')
+            swing.update_settings(dict(config,swing_enabled=False))
+            now+=20_000_000
+            with patch.object(swing.time,'perf_counter_ns',return_value=now):
+                result=swing.process(frame,Context(21,0,{},now,preview_requested=False))
+            self.assertEqual(result.feedback[5],0)
             self.assertEqual(result.feedback[30:34],bytes(4))
 
     def test_preview_hint_skips_only_drawing_not_detection_or_feedback(self):

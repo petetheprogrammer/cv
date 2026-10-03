@@ -29,7 +29,8 @@ std::optional<SwingFeedbackRouter::Payload> SwingFeedbackRouter::prepare(
        (flags!=0&&flags!=1&&flags!=3&&flags!=8)||(flags!=3&&(action||pulse||wait))||
        (flags==3&&(!action||pulse<40||pulse>600||wait>750)))
         return reject("Swing settings changed or fields are invalid.");
-    if(bytes[30]>1 || (bytes[30] && ((flags!=1&&flags!=3)||bytes[31]>200||bytes[32]>200||
+    if((bytes[30]!=0&&bytes[30]!=1&&bytes[30]!=3) || (bytes[30]==3&&flags!=3) ||
+        (bytes[30] && ((flags!=1&&flags!=3)||bytes[31]>200||bytes[32]>200||
         !bytes[33]||bytes[33]>75||bytes[33]>ttl)) || (!bytes[30]&&(bytes[31]||bytes[32]||bytes[33])))
         return reject("Invalid PCI axes or lease.");
     if(!captured||!now||(captured>now&&captured-now>1'000'000ULL))return reject("Invalid swing capture timestamp.");

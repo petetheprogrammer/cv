@@ -24,6 +24,7 @@
 #include <QDir>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QFileDialog>
 #include <QFile>
 #include <QJsonArray>
 #include <QIcon>
@@ -96,30 +97,34 @@ int main(int argc,char** argv) {
     auto deviceId=new QLabel(&accountDialog);deviceId->setWordWrap(true);deviceId->setTextInteractionFlags(Qt::TextSelectableByMouse);
     accountLayout->addWidget(accountStatus);accountLayout->addWidget(deviceId);
 #ifdef APOLLO_DEVELOPMENT
-    accountLayout->addWidget(new QLabel("OWNER DEVELOPMENT BUILD: paid-script gate bypassed. Not for customer distribution.",&accountDialog));
+    accountLayout->addWidget(new QLabel("OWNER DEVELOPMENT BUILD: source prototypes are not protected commercial packages. Not for customer distribution.",&accountDialog));
 #endif
     const auto accountButton=[&](const QString& label,auto action){auto b=new QPushButton(label,&accountDialog);accountLayout->addWidget(b);QObject::connect(b,&QPushButton::clicked,&accountDialog,action);};
     accountButton("Sign in / create account in browser",[&]{account.signIn();});
+    accountButton("Select signed commercial package",[&]{const auto path=QFileDialog::getOpenFileName(&accountDialog,"Select signed native commercial package",{},"Apollo packages (*.apkg);;All files (*)");if(!path.isEmpty())account.selectPackage(path);});
+    accountButton("Check commercial execution",[&]{account.startPackage();});
     accountButton("Activate this PC",[&]{account.activate();});
     accountButton("Transfer access to this PC",[&]{
         if(QMessageBox::question(&accountDialog,"Transfer device","Stop renewals on the previous PC and move access here? Existing offline leases must expire first (up to 15 minutes); transfers normally have a 24-hour cooldown.")==QMessageBox::Yes)account.activate(true);
     });
     accountButton("Open support portal",[&]{if(account.serverUrl().startsWith("https://"))QDesktopServices::openUrl(QUrl(account.serverUrl()+"support"));});
+    accountButton("Read and accept required technical profile",[&]{
+        const auto disclosure=QString("Policy apollo-profile/2 collects Windows/build/architecture; CPU/RAM/GPU and driver; relevant runtime/dependency versions; Apollo/script/model identifiers; capture configuration/driver; available Titan status/firmware; bounded error codes and selected script/model paths with the Windows username redacted. The server records your account-linked public-key Device ID and observed IP. Unknown fields are allowed. No recordings or file contents. Reports refresh at activation/startup changes/daily/tickets and expire after 30 days by default. Withdrawal deletes reports, stops sharing and blocks new paid leases; existing leases expire within 15 minutes. Upload outages do not cancel valid access. Remote access/system changes need separate approval. Accept this policy now?");
+        if(QMessageBox::question(&accountDialog,"Required technical profile",disclosure,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)account.acceptSharing();
+    });
     auto ticketSubject=new QLineEdit(&accountDialog);ticketSubject->setPlaceholderText("Ticket subject (no passwords or tokens)");ticketSubject->setMaxLength(160);
     auto ticketMessage=new QPlainTextEdit(&accountDialog);ticketMessage->setPlaceholderText("Describe the issue. Latest technical profile will be refreshed and attached; no recordings are collected.");
     accountLayout->addWidget(ticketSubject);accountLayout->addWidget(ticketMessage);
     accountButton("Submit support ticket",[&]{account.ticket(ticketSubject->text(),ticketMessage->toPlainText());});
     accountButton("Revoke diagnostics sharing and delete uploaded reports",[&]{
-        if(QMessageBox::question(&accountDialog,"Delete diagnostics","Delete your uploaded diagnostic reports and stop future sharing? Ticket text and security records remain; valid licensing access is unchanged.")==QMessageBox::Yes)account.revokeSharing();
+        if(QMessageBox::question(&accountDialog,"Withdraw technical-profile acceptance","Stop sharing and delete uploaded reports? Ticket text/security records remain. New paid activation and leases will be blocked until you explicitly accept again. Already-issued leases expire at their original deadline (at most 15 minutes).",QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)account.revokeSharing();
     });
     accountButton("Sign out",[&]{account.signOut();});
     account.changed=[&]{accountStatus->setText(account.status());deviceId->setText("Device ID / HWID: "+account.deviceId());};account.changed();
     QObject::connect(window.menuBar()->addAction("Account / Support"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
-    bool paidSession=false;
-    cvWindow.workerHost().authorizeScript=[&](const QString& path){
-        return account.blockReason(path);
-    };
-    cvWindow.workerHost().onScriptChanged=[&](const QString& path){paidSession=account.isPaidScript(path);};
+    // Custom Python is trusted owner/user code, never a commercial package.
+    // Commercial execution has its own mandatory native boundary and is blocked
+    // while that engine is unfinished; it cannot enter WorkerHost's Python IPC.
     account.profileContext=[&]{
         const auto config=cvWindow.workerHost().configuration();const auto status=cvWindow.workerHost().status();
         const auto model=config.settings["swing_model"].toString(config.settings["aim_model"].toString(cvWindow.swingControls().settings()["swing_model"].toString()));
@@ -296,9 +301,9 @@ int main(int argc,char** argv) {
         window.appendEvent("titan.meter_output",enabled?"Vision-assisted Square release enabled.":"Vision-assisted Square release disabled.");
     };
     account.authorizationLost=[&]{
-        if(!paidSession)return;
+        if(!account.protectedExecutionRunning())return;
         const auto neutral=swingRouter.stop();
-        paidSession=false;cvWindow.stopForAuthorizationLoss();
+        cvWindow.stopForAuthorizationLoss();
         // Disarming controls can clear the queue several times. Submit the saved
         // cancellation LAST so no later disarm removes it from the queue.
         nativeBridge.clearFeedback();
@@ -330,7 +335,7 @@ int main(int argc,char** argv) {
     const auto swingTraceStart=nativeBridge.monotonicNs();
     cvWindow.onFrame=[&](const apollo::cv::FrameResult& frame) {
         // In-memory signature-verified lease snapshot only; no networking or disk access here.
-        if(paidSession && !account.executionAllowed()){account.authorizationLost();return;}
+        if(account.protectedExecutionRunning() && !account.executionAllowed()){account.authorizationLost();return;}
         datasetStudio.offerPitchFrame(frame);
         if(cvWindow.isSwingScript()) {
             if(swingTrace.isOpen()) {
@@ -565,7 +570,7 @@ int main(int argc,char** argv) {
         cvWindow.swingControls().setAvailability(cvWindow.isSwingScript() && (aimState.visionRunning || aimState.visionPending),
             !deviceMaintenance && s.hasControllerData && devicePresent && swingScript.has_value() &&
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            "Install and select Apollo Auto Swing v1.03 in an available Titan slot, then start vision with a ball model.");
+            "Install and select Apollo Auto Swing v1.04 in an available Titan slot, then start vision with a ball model.");
         const auto swingNow=apollo::titan::NativeBridge::monotonicNs();
         const auto swingPhysicalInput=nativeBridge.controllerInput();
         const bool swingStopHeld=s.input.pressed(apollo::core::Button::East); // Physical Circle only.

@@ -1,10 +1,14 @@
-# Technical profile disclosure — apollo-profile/1
+# Technical profile disclosure — apollo-profile/2
 
 The technical compatibility profile is disclosed and accepted with an unchecked
 checkbox during account creation, before native device registration. A download
 alone is not consent. Acceptance time/policy version are stored on the account.
 Owner-created test accounts can accept through the support portal. No elevation
 is requested for collection; unavailable values are `unknown` (RAM may be null).
+Current acceptance is required for device activation/transfer and every new
+paid-script lease, not just registration. Version 1 acceptance does not authorize
+version 2: customers must explicitly read/accept again. Actual upload success is
+not a licensing prerequisite; unavailable hardware fields remain unknown.
 
 ## Exact allowlist
 
@@ -14,7 +18,7 @@ is requested for collection; unavailable values are `unknown` (RAM may be null).
 | CPU, installed RAM | Win32_Processor.Name; Win32_ComputerSystem.TotalPhysicalMemory |
 | GPU and driver | Win32_VideoController.Name and DriverVersion; bounded combined string |
 | CUDA/runtime/dependencies | Named installed-package metadata only: Python, numpy, opencv-python, onnxruntime, onnxruntime-gpu, torch, ultralytics, nvidia-cuda-runtime-cu12, nvidia-cudnn-cu12, cupy-cuda12x; Qt version. No CUDA context is created |
-| Apollo/script/model identifiers | App version; Auto Swing reviewed source SHA-256; selected small JSON model-manifest filename and SHA-256 (not weights); unknown when unavailable |
+| Apollo/script/model identifiers | App version; selected signed commercial package SHA-256 when available; selected small JSON model-manifest filename and SHA-256 (not weights); unknown when unavailable |
 | Capture | Selected capture name, matching Win32_PnPSignedDriver version when available, requested width/height/FPS |
 | Titan | Existing connection-state snapshot. Firmware remains unknown because the current desktop status API does not expose a verified firmware value; no new USB query is sent |
 | Paths | Selected script/model paths only, at most 12 × 1024 characters; Windows username prefix replaced with %USERPROFILE%. No filesystem traversal |
@@ -61,10 +65,19 @@ an upload failure does not invalidate a signed lease or interrupt capture.
 Customer portal or native Account/Support can revoke sharing and delete reports.
 Both operations revoke future uploads and remove current attachments transactionally,
 including reports referenced by tickets (ticket attachment becomes null). Existing
-registered devices and valid script access are not disabled by revocation. New
-device registration requires accepting the disclosed profile again. The customer
-can explicitly re-enable sharing through the portal; next native sign-in picks
-up that state.
+device identities remain usable for support and reacceptance, but activation,
+transfer and lease issuance/renewal are denied until current acceptance is explicit
+again. Previously issued leases keep their original deadline (at most 15 minutes);
+withdrawal does not extend or immediately erase them. Expiry still cancels paid
+execution/output. Temporary network/upload failures are not withdrawal.
+
+Native withdrawal stops collection immediately, drops pending profiles, and stores
+a local withdrawn flag, including when server deletion cannot be confirmed. It
+never silently clears that flag at sign-in: use the native Read/accept button to
+explicitly reaccept. The portal also supports explicit policy-version acceptance.
+Portal-side withdrawal is observed at the next upload/lease response; the server
+rejects uploads/new leases immediately under the account lock. No collection
+permission or valid lease is inferred from an upload error.
 
 Diagnostic attachments default to 30 days from receipt, configurable to 1–365
 days through Security:RetentionDays. An hourly job physically removes expired rows;

@@ -9,7 +9,7 @@ int main(){
     for(int p=0;p<4;++p){
         check(!apolloReceiver({},profiles[p]),"no active runtime never enables output");
         for(int slot=1;slot<=9;++slot){
-            ActiveScriptMetadata metadata{static_cast<std::uint8_t>(slot),titles[p],1,static_cast<std::uint8_t>(p==2?4:p==3?3:0),"Apollo"};
+            ActiveScriptMetadata metadata{static_cast<std::uint8_t>(slot),titles[p],1,static_cast<std::uint8_t>(p>=2?4:0),"Apollo"};
             auto match=apolloReceiver(metadata,profiles[p]);
             check(match && *match==metadata,"selected installed slot retained for atomic write gate");
             check(!apolloReceiver(metadata,profiles[(p+1)%4]),"different receiver profile rejected");
@@ -20,6 +20,8 @@ int main(){
             if(profiles[p]==ReceiverProfile::Swing){
                 invalid=metadata;invalid.minorVersion=2;
                 check(!apolloReceiver(invalid,profiles[p]),"older all-face-button stop receiver requires update");
+                invalid.minorVersion=3;
+                check(!apolloReceiver(invalid,profiles[p]),"receiver without Snap at swing support requires update");
             }
             invalid=metadata;invalid.slot=0;
             check(!apolloReceiver(invalid,profiles[p]),"slot zero rejected");
