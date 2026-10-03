@@ -1,4 +1,4 @@
-#pragma METAINFO("Apollo Auto Swing", 1, 3, "Apollo")
+#pragma METAINFO("Apollo Auto Swing", 1, 4, "Apollo")
 #include <ps4.gph>
 #include "include/apollo_swing_receiver.gph"
 
@@ -10,8 +10,8 @@ main {
         else if(apsw_button == 2) { set_val(PS4_SQUARE, 100.0); }
         else if(apsw_button == 3) { set_val(PS4_CIRCLE, 100.0); }
     }
-    // Standard Zone hitting, centered PCI anchor. Actual manual stick always
-    // wins immediately, without waiting for a PC round trip.
+    // Standard Zone hitting, centered PCI anchor. Follow lets manual input win;
+    // Snap overrides it only inside the accepted swing's bounded window.
     if(apsw_pci_override((int16)get_actual(PS4_LX), (int16)get_actual(PS4_LY))) {
         set_val(PS4_LX, apsw_pci_x);
         set_val(PS4_LY, apsw_pci_y);

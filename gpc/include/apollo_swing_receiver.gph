@@ -36,6 +36,9 @@ uint8 apsw_rx_x;
 uint8 apsw_rx_y;
 uint8 apsw_rx_pci_ttl;
 uint32 apsw_pci_lease;
+bool apsw_pci_snap;
+uint16 apsw_active_action;
+uint32 apsw_snap_remaining;
 int16 apsw_pci_x;
 int16 apsw_pci_y;
 bool apsw_manual_stick;
@@ -44,10 +47,18 @@ bool apsw_manual_stick;
 bool apsw_pci_override(int16 x, int16 y) {
     if(x >= 20 || x <= -20 || y >= 20 || y <= -20) { apsw_manual_stick = TRUE; }
     else if(x < 12 && x > -12 && y < 12 && y > -12) { apsw_manual_stick = FALSE; }
+    // Snap is tied to the accepted action's original deadline, never a heartbeat.
+    if(apsw_pci_snap) {
+        return apsw_pci_lease && apsw_snap_remaining &&
+            ((apsw_pending && apsw_wait <= 50) || apsw_remaining);
+    }
     return apsw_pci_lease && !apsw_manual_stick;
 }
 
 void apsw_cancel() {
+    apsw_pci_snap = FALSE;
+    apsw_active_action = 0;
+    apsw_snap_remaining = 0;
     apsw_pci_lease = 0;
     apsw_pci_x = 0;
     apsw_pci_y = 0;
@@ -62,6 +73,9 @@ void apsw_cancel() {
 // Waiting actions still require a lease. A started press runs once to its
 // bounded end; explicit Stop, manual input, bad packets and changes abort it.
 void apsw_suspend() {
+    apsw_pci_snap = FALSE;
+    apsw_active_action = 0;
+    apsw_snap_remaining = 0;
     apsw_pci_lease = 0;
     apsw_pci_x = 0;
     apsw_pci_y = 0;
@@ -96,7 +110,8 @@ bool apsw_read_valid() {
         return FALSE;
     }
     if(apsw_flags != 0 && apsw_flags != 1 && apsw_flags != 3 && apsw_flags != 8) { return FALSE; }
-    if(apsw_rx_pci > 1) { return FALSE; }
+    if(apsw_rx_pci != 0 && apsw_rx_pci != 1 && apsw_rx_pci != 3) { return FALSE; }
+    if(apsw_rx_pci == 3 && apsw_flags != 3) { return FALSE; }
     if(apsw_rx_pci) {
         if((apsw_flags != 1 && apsw_flags != 3) || apsw_rx_x > 200 || apsw_rx_y > 200 ||
            !apsw_rx_pci_ttl || apsw_rx_pci_ttl > 75 || apsw_rx_pci_ttl > apsw_ttl) { return FALSE; }
@@ -141,22 +156,30 @@ void apsw_receive(bool physical_held) {
     }
     if(!apsw_armed) { return; }
     apsw_lease = apsw_ttl;
+    // Never interrupt or queue a second swing during an existing action.
+    if(apsw_flags == 3 && apsw_new_action && !apsw_pending && !apsw_remaining) {
+        apsw_active_action = apsw_rx_action;
+        apsw_snap_remaining = apsw_pulse;
+        if(apsw_snap_remaining > 350) { apsw_snap_remaining = 350; }
+        apsw_snap_remaining += apsw_rx_wait;
+        apsw_wait = apsw_rx_wait;
+        if(apsw_wait) { apsw_pending = apsw_pulse; }
+        else { apsw_remaining = apsw_pulse; }
+    }
+    apsw_pci_snap = apsw_rx_pci == 3;
     apsw_pci_lease = apsw_rx_pci_ttl;
+    if(apsw_pci_snap && apsw_rx_action != apsw_active_action) { apsw_pci_lease = 0; }
     apsw_pci_x = 0;
     apsw_pci_y = 0;
     if(apsw_rx_pci) {
         apsw_pci_x = (int16)apsw_rx_x - 100;
         apsw_pci_y = (int16)apsw_rx_y - 100;
     }
-    // Never interrupt or queue a second swing during an existing action.
-    if(apsw_flags == 3 && apsw_new_action && !apsw_pending && !apsw_remaining) {
-        apsw_wait = apsw_rx_wait;
-        if(apsw_wait) { apsw_pending = apsw_pulse; }
-        else { apsw_remaining = apsw_pulse; }
-    }
 }
 
 bool apsw_tick(bool physical_held, uint32 elapsed_ms) {
+    if(elapsed_ms >= apsw_snap_remaining) { apsw_snap_remaining = 0; }
+    else { apsw_snap_remaining -= elapsed_ms; }
     if(elapsed_ms >= apsw_pci_lease) { apsw_pci_lease = 0; apsw_pci_x = 0; apsw_pci_y = 0; }
     else { apsw_pci_lease -= elapsed_ms; }
     if(physical_held) { apsw_cancel(); }

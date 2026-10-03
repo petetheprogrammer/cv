@@ -500,7 +500,7 @@ int main(int argc,char** argv) {
         cvWindow.swingControls().setAvailability(cvWindow.isSwingScript() && (aimState.visionRunning || aimState.visionPending),
             !deviceMaintenance && s.hasControllerData && devicePresent && swingScript.has_value() &&
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            "Install and select Apollo Auto Swing v1.03 in an available Titan slot, then start vision with a ball model.");
+            "Install and select Apollo Auto Swing v1.04 in an available Titan slot, then start vision with a ball model.");
         const auto swingNow=apollo::titan::NativeBridge::monotonicNs();
         const auto swingPhysicalInput=nativeBridge.controllerInput();
         const bool swingStopHeld=s.input.pressed(apollo::core::Button::East); // Physical Circle only.

@@ -9,9 +9,26 @@ The default swing button is **Cross/X**. Square and Circle are selectable for
 game bindings that use them. This script sends a bounded button press; it cannot
 change the game's bat speed, batter attributes or animation.
 
-Receiver v1.03 optionally positions the PCI in standard Zone hitting, with
-calibrated horizontal/vertical travel and immediate manual stick override.
+Receiver v1.04 optionally positions the PCI in standard Zone hitting, with
+calibrated horizontal/vertical travel and selectable manual control.
 Leave Auto PCI off for Directional/Timing hitting.
+
+Under **PCI control**, enable **Auto PCI** and choose **PCI mode**:
+
+- **Follow ball (manual override)** retains continuous contact-point tracking.
+  Moving your left stick takes over immediately; centering it restores assistance.
+- **Snap at swing** leaves the left stick entirely yours during the pitch. For
+  an actual queued automatic swing, Apollo jumps to the predicted contact point
+  starting 50 ms before the button press, overriding even a held stick. It keeps
+  correcting that point during the button hold, for at most 350 ms after the
+  press, then returns control. PCI smoothing applies only to Follow mode.
+
+Snap changes neither calibrated swing timing nor strike selection. It needs
+Auto Swing, Auto PCI, a valid contact prediction and fresh vision data. Circle,
+turning either feature off, editing boxes, and stale video release PCI
+control. Receiver v1.04 independently bounds the takeover to the original
+accepted action; repeated packets cannot extend it. The selected mode persists,
+but Auto Swing still starts disabled after relaunch.
 
 ## Setup and preview
 
@@ -35,7 +52,7 @@ Open **Resources > Auto Swing > Get GPC** for a complete source bundle, or click
 **Program slot N** to compile and install into the Titan's currently active slot,
 replacing its current script. The button shows the destination before you click.
 Normal operation accepts the matching
-`Apollo Auto Swing v1.03` receiver in any slot. Merely choosing the Python script
+`Apollo Auto Swing v1.04` receiver in any slot. Merely choosing the Python script
 does not install or activate a Titan slot. The initial setup leaves existing
 Aim Engine, Fishing and Green Meter files intact.
 
@@ -299,7 +316,8 @@ grace setting and 17 ms, instead of accepting swings up to 150 ms late.
 swing deadline and contact-view projection. Legacy Timing, Button-to-contact
 lead, PCI contact adjustment and PCI capture delay are retained but disabled
 and ignored in this mode, avoiding double compensation. PCI range, offset,
-smoothing and physical manual override still apply. Importing or changing a
+smoothing and physical manual override still apply in Follow mode. Snap at
+swing uses the same calibrated projection with the bounded takeover above. Importing or changing a
 calibration disarms output; explicitly enable Auto Swing for the test.
 
 PCI placement must settle before the swing starts: in the recorded game, the
@@ -479,7 +497,7 @@ activate while editing boxes or holding Circle. A press while unavailable
 is not queued for later; release D-pad Left and press it again after recovery.
 A detected physical Circle press stops both swing and PCI output. X/Cross,
 Square and Triangle remain normal manual inputs and do not disable Auto Swing.
-Receiver v1.03 applies the same Circle-only stop locally, including queued and
+Receiver v1.04 applies the same Circle-only stop locally, including queued and
 active swings; update older receivers along with Apollo. Automatic Circle output
 does not stop the receiver, since the stop reads physical input only. The status
 names the button and stays visible outside settings. It does not automatically
@@ -563,9 +581,11 @@ Cardinal 35/60% commands fitted the response; seven reserved larger/diagonal
 positions had 0.95 px mean / 1.51 px maximum prediction error. This measures
 static cursor mapping, **not** trajectory accuracy or successful bat contact.
 Recheck calibration after changing camera, PCI anchor, or hitting settings.
-All PCI settings apply live. Moving the physical left stick at least 20% on
+All PCI settings apply live. In **Follow** mode, moving the physical left stick at least 20% on
 either axis overrides both automatic axes immediately in GPC; centering both
 axes below 12% returns control. Physical Circle retains its immediate stop.
+In **Snap at swing** mode, the left stick stays manual outside the bounded
+swing window; within that window the predicted PCI position overrides it.
 
 `swing_pci.py` reuses the confirmed ball track without a second detector pass.
 It maps a bounded prediction of the ball at bat contact to stick deflection
@@ -657,6 +677,7 @@ All boxes are normalized `[left, top, width, height]` inside the capture image.
 | `swing_zone_box` | `[.40,.52,.20,.32]` | Calibrated strike box/contact line |
 | `swing_edit_box` | 0 | 0 none, 1 pitch box, 2 strike box |
 | `swing_pci_enabled` | false | Optional PCI; requires Auto Swing enabled |
+| `swing_pci_snap` | false | Manual PCI until 50 ms before a queued swing; bounded stick takeover through the button hold, at most 350 ms after the press |
 | `swing_pci_x_range` / `swing_pci_y_range` | 70 | Deflection at the zone edge, 10–150%; output bounded to 100% |
 | `swing_pci_lead_ms` | 30 | Additional PCI contact projection time, 0–100 ms |
 | `swing_pci_capture_delay_ms` | 0 | Additional game-image-to-capture delay used only for PCI projection, 0–300 ms |
@@ -697,7 +718,7 @@ session begins with neutral feedback before any action.
 | Offset | Size | Content |
 | ---: | ---: | --- |
 | 0 | 4 | ASCII `APSW` |
-| 4 | 1 | Version 3; requires receiver v1.03 for the Circle-only stop |
+| 4 | 1 | Version 3; current host requires receiver v1.04 for Snap capability |
 | 5 | 1 | Flags: 0 neutral/cancel waiting, 1 armed heartbeat, 3 action, 8 explicit abort |
 | 6 | 2 | Total length 36, big-endian |
 | 8 | 4 | Nonzero session, big-endian |
@@ -709,7 +730,7 @@ session begins with neutral feedback before any action.
 | 26 | 1 | Button selector, 1–3 |
 | 27 | 1 | Reserved zero |
 | 28 | 2 | Wait milliseconds, 0–750, big-endian; zero outside actions |
-| 30 | 1 | PCI active, 0 or 1; only allowed with flags 1 or 3 |
+| 30 | 1 | PCI mode: 0 absent, 1 Follow (flags 1 or 3), 3 Snap (flags 3 only); other values rejected |
 | 31 | 1 | PCI X + 100, range 0–200 when active; otherwise zero |
 | 32 | 1 | PCI Y + 100, range 0–200 when active; otherwise zero |
 | 33 | 1 | PCI lease, 1–75 ms, no greater than main lease; otherwise zero |

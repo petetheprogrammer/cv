@@ -120,6 +120,7 @@ class Settings:
     # Keep zone_box as the game's measured geometry for PCI mapping.
     strike_box: tuple | None = None
     contact_button_baseline: bool = False
+    pci_snap: bool = False
 
     @classmethod
     def read(cls, value):
@@ -150,7 +151,8 @@ class Settings:
             boolean(value, 'swing_auto_zone', False),
             boolean(value, 'swing_contact_enabled', False),
             integer(value, 'swing_contact_timing_ms', 0, -100, 100), profile,
-            contact_button_baseline=boolean(value, 'swing_contact_button_baseline', False))
+            contact_button_baseline=boolean(value, 'swing_contact_button_baseline', False),
+            pci_snap=boolean(value, 'swing_pci_snap', False))
 
 
 def supported_model(labels, allowed):
@@ -843,7 +845,7 @@ class SwingEngine:
         return Command(3, self.action, max(0, round((due_ns-now_ns)/1e6)))
 
 
-def encode(session, sequence, revision, flags, action=0, pulse_ms=350, button=1, wait_ms=0, pci=None, pci_ttl_ms=75):
+def encode(session, sequence, revision, flags, action=0, pulse_ms=350, button=1, wait_ms=0, pci=None, pci_ttl_ms=75, pci_snap=False):
     for value, low, high, name in ((session, 1, 0xffffffff, 'session'), (sequence, 1, 0xffffffff, 'sequence'),
             (revision, 1, 0xffffffff, 'revision'), (button, 1, 3, 'button'),
             (action, 0, 65535, 'action'), (wait_ms, 0, 750, 'wait')):
@@ -860,9 +862,11 @@ def encode(session, sequence, revision, flags, action=0, pulse_ms=350, button=1,
             or any(type(v) is not int or not -100 <= v <= 100 for v in pci)
             or type(pci_ttl_ms) is not int or not 1 <= pci_ttl_ms <= 75):
         raise ValueError('PCI requires an armed packet and two bounded integer axes')
+    if type(pci_snap) is not bool or (pci_snap and (pci is None or flags != 3)):
+        raise ValueError('Snap PCI requires a scheduled swing action and valid axes')
     body = struct.pack('>4sBBHIIHHHIBBH', b'APSW', 3, flags, 36, session, sequence,
         action, pulse_ms if flags == 3 else 0, 150, revision, button, 0, wait_ms)
-    body += bytes((1, pci[0]+100, pci[1]+100, pci_ttl_ms)) if pci is not None else bytes(4)
+    body += bytes((3 if pci_snap else 1, pci[0]+100, pci[1]+100, pci_ttl_ms)) if pci is not None else bytes(4)
     return body+struct.pack('>H', sum(body))
 
 
@@ -1175,6 +1179,8 @@ def process(frame, context):
     command = _engine.step(detections, _detector.labels if _detector else [], width, height,
         captured_ns, effective, fresh, _detector is not None, decision_ns=processed_ns, new_frame=new_frame)
     pci = _engine.pci.step(_engine, effective, width, height, processed_ns, fresh)
+    if effective.pci_snap and command.flags != 3:
+        pci = None  # A forecast alone never takes control of the player's stick.
     if _settings.auto_zone and not _settings.edit_box and _zone.box is None:
         _engine.message = "Waiting for game's strike-zone rectangle - automatic output paused"
     if _engine.message != _last_message:
@@ -1182,7 +1188,8 @@ def process(frame, context):
         _last_message = _engine.message
     _sequence += 1
     feedback = encode(_session, _sequence, _settings.revision, command.flags or (1 if pci is not None else 0), command.action,
-        _settings.pulse_ms, _settings.button, command.wait_ms, pci, _engine.pci.lease_ms)
+        _settings.pulse_ms, _settings.button, command.wait_ms, pci, _engine.pci.lease_ms,
+        pci_snap=effective.pci_snap and pci is not None)
     if _diagnostics is not None:
         _diagnostics.offer(frame, context, effective, _engine, detections, feedback)
     preview = (preview_frame(frame, _engine, effective, _detector is not None, processed_ns,zone_status)

@@ -177,11 +177,18 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     pciEnabled_->setObjectName("swingPciEnabled");
     pciEnabled_->setChecked(store_.value("swing/pciEnabled", false).toBool());
     layout->addWidget(pciEnabled_);
-    layout->addWidget(label("Use Zone + Buttons in the game, with the PCI anchor centered. PCI moves quickly toward a consistent contact prediction, then makes smaller corrections as the ball breaks. Move your left stick to take over; center it to return control.", "hint"));
+    layout->addWidget(label("Use Zone + Buttons with the PCI anchor centered. Follow mode lets your left stick take over. Snap at swing leaves you in control during the pitch, then briefly overrides your stick at the predicted contact position around the automatic swing. Circle cancels both modes.", "hint"));
     auto* pciFields = new QWidget;
     form = new QFormLayout(pciFields);
     form->setContentsMargins(0, 0, 0, 0);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    pciMode_ = new ValueComboBox;
+    pciMode_->setObjectName("swingPciMode");
+    pciMode_->addItem("Follow ball (manual override)", false);
+    pciMode_->addItem("Snap at swing", true);
+    pciMode_->setCurrentIndex(store_.value("swing/pciSnap", false).toBool() ? 1 : 0);
+    pciMode_->setToolTip("Snap takes over 50 ms before a queued automatic swing and releases by the end of its button hold, at most 350 ms after the press. Your stick controls the rest of the pitch. Stale video, disabling Auto PCI, or Circle releases control. Snap uses contact prediction directly; PCI smoothing applies to Follow mode.");
+    form->addRow("PCI mode", pciMode_);
     pciX_ = range("Horizontal range", "swingPciX", "swing/pciXRange", 10, 150, 70, 1, " %",
         "Left-stick deflection at the strike-zone edge. Lower this if the PCI moves farther than the ball; raise it if the PCI falls short. Align the strike-zone box first.");
     pciY_ = range("Vertical range", "swingPciY", "swing/pciYRange", 10, 150, 70, 1, " %",
@@ -201,6 +208,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         "Calibrated delay between the game image and its arrival from the capture card. This is separate from Apollo's measured processing age. Adds forecast time for PCI only; it does not change when the swing button is pressed. Zero means no additional capture-delay compensation. A timing offset can suggest a starting estimate but does not measure this delay.");
     pciSmoothing_ = range("PCI smoothing", "swingPciSmoothing", "swing/pciSmoothingMs", 0, 100, 20, 5, " ms",
         "Smooth small corrections near the predicted contact point. Large moves automatically use less smoothing once three measured forecasts agree. New measurements keep correcting the target as the pitch breaks. Higher values calm fine movement; zero follows every target immediately.");
+    pciSmoothing_->parentWidget()->setEnabled(!pciMode_->currentData().toBool());
     pciInvertY_ = new QCheckBox("Invert vertical PCI movement");
     pciInvertY_->setObjectName("swingPciInvertY");
     pciInvertY_->setChecked(store_.value("swing/pciInvertY", false).toBool());
@@ -253,6 +261,10 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     connect(pitchWindow_, &QCheckBox::toggled, this, [this] { changed(true); });
     connect(focusDetection_, &QCheckBox::toggled, this, [this] { changed(); });
     connect(pciEnabled_, &QCheckBox::toggled, this, [this] { changed(); });
+    connect(pciMode_, &QComboBox::currentIndexChanged, this, [this] {
+        pciSmoothing_->parentWidget()->setEnabled(!pciMode_->currentData().toBool());
+        changed();
+    });
     connect(pciInvertY_, &QCheckBox::toggled, this, [this] { changed(); });
     connect(pciSquaredResponse_, &QCheckBox::toggled, this, [this] { changed(); });
     connect(autoZone_, &QCheckBox::toggled, this, [this] { updateBoxSummary(); changed(); });
@@ -295,7 +307,7 @@ QJsonObject SwingControls::settings() const {
         {"swing_cooldown_ms", cooldown_->value()}, {"swing_strikes_only", strikesOnly_->isChecked()},
         {"swing_pitch_window", pitchWindow_->isChecked()}, {"swing_pitch_box", jsonBox(pitchBox_)},
         {"swing_zone_box", jsonBox(zoneBox_)}, {"swing_edit_box", editBox_}, {"swing_late_grace_ms", lateGrace_->value()},
-        {"swing_pci_enabled", pciEnabled_->isChecked()}, {"swing_pci_x_range", pciX_->value()},
+        {"swing_pci_enabled", pciEnabled_->isChecked()}, {"swing_pci_snap", pciMode_->currentData().toBool()}, {"swing_pci_x_range", pciX_->value()},
         {"swing_pci_y_range", pciY_->value()}, {"swing_pci_lead_ms", pciLead_->value()},
         {"swing_pci_smoothing_ms", pciSmoothing_->value()}, {"swing_pci_invert_y", pciInvertY_->isChecked()},
         {"swing_focus_detection", focusDetection_->isChecked()},
@@ -349,6 +361,7 @@ void SwingControls::persist() {
     store_.setValue("swing/pitchWindow", pitchWindow_->isChecked());
     store_.setValue("swing/focusDetection", focusDetection_->isChecked());
     store_.setValue("swing/pciEnabled", pciEnabled_->isChecked());
+    store_.setValue("swing/pciSnap", pciMode_->currentData().toBool());
     store_.setValue("swing/pciXRange", pciX_->value());
     store_.setValue("swing/pciYRange", pciY_->value());
     store_.setValue("swing/pciXOffset", pciXOffset_->value());

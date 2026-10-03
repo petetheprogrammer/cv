@@ -310,6 +310,26 @@ int main(int argc, char** argv) {
     check(pciEnabled && pciX && !pciEnabled->isChecked() && !pciX->isEnabled(), "PCI opt-in defaults off");
     pciEnabled->setChecked(true);
     pciX->setValue(85);
+    auto* pciMode=controls.findChild<QComboBox*>("swingPciMode");
+    auto* pciSmoothing=controls.findChild<QSpinBox*>("swingPciSmoothing");
+    auto* pciSmoothingSlider=controls.findChild<QSlider*>("swingPciSmoothingSlider");
+    check(pciMode && pciSmoothing && !pciMode->currentData().toBool() && pciSmoothing->isEnabled(),
+        "existing profiles default to Follow with manual override");
+    liveOrder.clear();
+    controls.onLiveSettingsChanged=[&] { liveOrder.append("cancel"); };
+    pciMode->setCurrentIndex(1);
+    check(controls.enabled() && controls.settings()["swing_pci_snap"].toBool() &&
+        store.value("swing/pciSnap").toBool() && !pciSmoothing->isEnabled() && pciSmoothingSlider && !pciSmoothingSlider->isEnabled() &&
+        liveOrder==QStringList{"cancel","settings"},
+        "Snap persists live and cancels the old action before publishing new settings");
+    controls.onLiveSettingsChanged={};
+    QWheelEvent modeWheel(QPointF(2,2),QPointF(2,2),QPoint{},QPoint(0,120),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+    QApplication::sendEvent(pciMode,&modeWheel);
+    check(pciMode->currentIndex()==1,"scrolling over PCI mode cannot accidentally change it");
+    pciMode->setCurrentIndex(0);
+    check(pciSmoothing->isEnabled() && pciSmoothingSlider->isEnabled() && !controls.settings()["swing_pci_snap"].toBool(),
+        "returning to Follow restores smoothing");
+    pciMode->setCurrentIndex(1);
     auto* pciCaptureDelay=controls.findChild<QSpinBox*>("swingPciCaptureDelay");
     check(pciCaptureDelay && pciCaptureDelay->value()==0, "unknown capture delay defaults to zero");
     pciCaptureDelay->setValue(160);
@@ -369,6 +389,8 @@ int main(int argc, char** argv) {
     QApplication::sendEvent(slider, &wheel);
     check(timing->value() == -300 && slider->value() == -300, "scroll wheel cannot change calibration timing values");
     apollo::app::SwingControls restored(store);
+    check(restored.settings()["swing_pci_snap"].toBool() && !restored.enabled(),
+        "Snap mode survives restart without automatically arming output");
     check(box(restored, "swing_pitch_box") == box(controls, "swing_pitch_box") &&
         box(restored, "swing_zone_box") == box(controls, "swing_zone_box") && !restored.enabled() && restored.editBox() == 0,
         "saved boxes restore independently of arming and editor session");

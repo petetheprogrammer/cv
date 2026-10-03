@@ -67,7 +67,7 @@ private:
     QSpinBox *confidence_{}, *timing_{}, *lead_{}, *pulse_{}, *cooldown_{}, *lateGrace_{};
     QSpinBox *pciX_{}, *pciY_{}, *pciLead_{}, *pciSmoothing_{}, *pciCaptureDelay_{};
     QSpinBox *pciXOffset_{}, *pciYOffset_{};
-    QComboBox* button_{};
+    QComboBox *button_{}, *pciMode_{};
     QCheckBox *enable_{}, *strikesOnly_{}, *pitchWindow_{}, *focusDetection_{};
     QCheckBox *pciEnabled_{}, *pciInvertY_{}, *pciSquaredResponse_{};
     QCheckBox *autoZone_{};

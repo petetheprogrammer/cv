@@ -7,6 +7,7 @@
 
 namespace apollo::titan {
 // APSW v3: bounded full swings plus independently leased Zone PCI axes.
+// PCI flags: 0 absent, 1 Follow, 3 Snap (requires a scheduled action).
 class SwingFeedbackRouter final {
 public:
     using Payload=std::array<std::uint8_t,36>;
