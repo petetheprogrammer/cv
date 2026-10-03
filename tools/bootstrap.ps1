@@ -23,5 +23,6 @@ try {
         & ./.tools/bootstrap/Scripts/python.exe -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O .deps/Qt
         if ($LASTEXITCODE -ne 0) { throw 'Compiler archive installation failed.' }
     }
-    Write-Output 'Project-local Qt 6.10.3 and MinGW 13.1 are ready. Run ./tools/build.ps1.'
+    & "$PSScriptRoot/prepare-updater.ps1"
+    Write-Output 'Project-local Qt 6.10.3, MinGW 13.1 and the pinned updater are ready. Run ./tools/build.ps1.'
 } finally { Pop-Location }

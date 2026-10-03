@@ -8,6 +8,7 @@ Check 'Bootstrap venv'
 Check 'Build dependencies'
 $env:PATH = "$repo/.tools/bootstrap/Scripts;$env:PATH"
 & ./tools/bootstrap.ps1
+& ./tools/prepare-updater.ps1 -PackTool
 & ./tools/setup-cv.ps1
 & ./.deps/ApolloPython/Scripts/python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu --no-deps torch==2.7.1+cpu torchvision==0.22.1+cpu
 Check 'CPU-only Torch'

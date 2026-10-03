@@ -192,6 +192,7 @@ int main(int argc,char** argv){
     write(root+"/project.json",{{"schema","apollo.annotation-project/1"},{"classes",QJsonArray{"enemy"}},{"videos",QJsonArray{QJsonObject{{"id","video"},{"match",QString(180,'A')},{"split","train"},{"path","clip.mp4"}}}},{"frames",QJsonArray{frame}}});
     write(root+"/annotations/frame.json",{{"review","pending"},{"boxes",QJsonArray{QJsonArray{50.,25.,150.,100.}}}});
     DatasetStudio studio(temporary.path());studio.resize(1000,750);studio.show();QApplication::processEvents();
+    check(!studio.updateBlocked()&&studio.saveForUpdate(),"Idle studio can save before an application update");
     check(studio.openProject(root),"Project opens in the embedded studio");QApplication::processEvents();
     auto* rows=studio.findChild<QListWidget*>("annotationFrames");check(rows->item(0)->text().contains("SAM not run"),"Unprocessed frames cannot be mistaken for zero SAM detections");
     check(studio.findChild<QPushButton*>("annotationRun")->text().contains("SAM 3"),"The processing action names SAM explicitly");
@@ -281,6 +282,7 @@ int main(int argc,char** argv){
     auto* python=studio.findChild<QLineEdit*>("annotationPython");const auto originalPython=python->text();python->setText(QCoreApplication::applicationFilePath());
     workflow->setCurrentIndex(1);studio.findChild<QPushButton*>("annotationRun")->click();
     check(studio.busy()&&speed->isEnabled()&&!ignore->isEnabled()&&!confidence->isEnabled(),"Running SAM permits speed changes while locking prediction options");
+    check(studio.updateBlocked()&&!studio.saveForUpdate(),"Application updates cannot stop a running annotation worker");
     check(!highestOnly->isEnabled(),"Box selection stays fixed for a running annotation job");
     check(!detectionWindow->isEnabled()&&!studio.findChild<QPushButton*>("annotationAdjustDetection")->isEnabled(),"Detection crop cannot change during inference");
     check(!downtime->isEnabled()&&!skipCount->isEnabled(),"A run uses a fixed downtime rule");
@@ -511,6 +513,7 @@ int main(int argc,char** argv){
         QJsonObject command;pitch.onCaptureCommand=[&](const QJsonObject& value){command=value;return true;};
         pitch.findChild<QPushButton*>("pitchCollect")->click();
         check(pitch.collecting()&&command["operation"]=="start"&&command["zone"].toArray().size()==4,"Collection sends the calibrated source region to the capture worker");
+        check(!pitch.saveForUpdate(),"Application update is blocked by active pitch collection");
         QElapsedTimer timer;timer.start();while(timer.elapsed()<850){QApplication::processEvents();QThread::msleep(5);}
         check(pitch.collecting(),"A previous stopped status cannot cancel a newly requested recording");
         pitch.findChild<QPushButton*>("pitchStopCollect")->click();check(!pitch.collecting()&&command["operation"]=="stop","Stop collection sends a recorder command without stopping capture");

@@ -1,0 +1,109 @@
+#include "controller.h"
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QNetworkReply>
+#include <QStorageInfo>
+#include <QtConcurrent>
+namespace apollo::updates {
+Config productionConfig(const QString& dir) {
+    return {QUrl(QStringLiteral(APOLLO_UPDATE_URL)),QByteArray::fromBase64(APOLLO_UPDATE_SPKI),
+        QStringLiteral(APOLLO_VERSION),QStringLiteral(APOLLO_UPDATE_CHANNEL),QCoreApplication::applicationDirPath(),dir,false};
+}
+Controller::Controller(Config config,QObject* parent):QObject(parent),config_(std::move(config)),
+    settings_(config_.dataDirectory+"/updates.ini",QSettings::IniFormat) {
+    message_=configured()?"Check for the latest Apollo release.":"Updates are not connected to a release server yet. This local build stays usable as usual.";
+    connect(&verification_,&QFutureWatcher<QString>::finished,this,[this]{
+        const auto error=verification_.result();
+        if(!error.isEmpty()){installer_.reset();fail(error);return;}
+        setState(State::Ready,"Ready. Restart Apollo to install this update. Your settings, models and projects stay in place.");
+    });
+}
+Controller::~Controller(){
+    ++generation_;if(reply_){reply_->disconnect(this);reply_->abort();}
+    verification_.waitForFinished();installer_.reset(); // unlock before temporary cache cleanup
+}
+bool Controller::configured() const {
+    const auto& u=config_.manifestUrl;
+    return config_.spki.size()==91&&u.isValid()&&u.userInfo().isEmpty()&&!u.hasFragment()&&
+        ((u.scheme()=="https"&&!u.host().isEmpty())||(config_.localTest&&u.isLocalFile()&&u.host().isEmpty()));
+}
+Trust Controller::trust() const {
+    return {config_.spki,config_.channel,settings_.value("sequence",0).toLongLong(),
+        QByteArray::fromHex(settings_.value("digest").toByteArray()),settings_.value("lastUtc",0).toLongLong(),config_.localTest};
+}
+void Controller::setState(State state,QString message){state_=state;message_=std::move(message);emit changed();}
+void Controller::fail(QString error){file_.reset();setState(State::Error,std::move(error));}
+void Controller::check(){
+    if(!configured()||state_==State::Checking||state_==State::Downloading||state_==State::Verifying||state_==State::Applying||state_==State::Ready)return;
+    const int generation=++generation_;manifest_.clear();release_={};installer_.reset();stage_.reset();
+    setState(State::Checking,"Checking for updates…");
+    QNetworkRequest req(config_.manifestUrl);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);req.setTransferTimeout(15000);
+    auto* reply=network_.get(req);reply_=reply;reply->setReadBufferSize(16385);
+    connect(reply,&QNetworkReply::readyRead,this,[this,reply,generation]{
+        if(generation!=generation_)return;
+        manifest_+=reply->readAll();if(manifest_.size()>16384)reply->abort();
+    });
+    connect(reply,&QNetworkReply::finished,this,[this,reply,generation]{
+        reply->deleteLater();if(generation!=generation_)return;reply_=nullptr;
+        if(reply->error()!=QNetworkReply::NoError||reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isValid()){
+            fail("Could not check for updates. Check your connection and try again.");return;
+        }
+        manifest_+=reply->readAll();QString error;const auto now=QDateTime::currentSecsSinceEpoch();
+        if(!acceptRelease(manifest_,trust(),now,release_,error)){fail(error);return;}
+        settings_.setValue("sequence",release_.sequence);settings_.setValue("digest",release_.digest.toHex());
+        settings_.setValue("lastUtc",std::max(now,trust().lastUtc));settings_.sync();
+        if(settings_.status()!=QSettings::NoError){fail("Cannot save update verification state. Check your disk permissions.");return;}
+        if(!newerVersion(release_.version,config_.version)){setState(State::Idle,"You’re up to date.");return;}
+        setState(State::Available,QString("Apollo %1 is available.").arg(release_.version));
+    });
+}
+void Controller::download(){
+    if(state_!=State::Available)return;
+    if(!Installer::installed(config_.binaryDirectory)){fail("This is a development/ZIP copy. Install Apollo using its Setup launcher to enable updates.");return;}
+    QString error;Release fresh;
+    if(!acceptRelease(manifest_,trust(),QDateTime::currentSecsSinceEpoch(),fresh,error)){fail(error);return;}
+    const auto root=config_.dataDirectory+"/updates";QDir().mkpath(root);
+    QStorageInfo disk(root);
+    if(disk.isValid()&&disk.bytesAvailable()<release_.size*3+256*1024*1024LL){fail("Not enough free disk space to download and unpack the update.");return;}
+    stage_=std::make_unique<QTemporaryDir>(root+"/download-XXXXXX");
+    if(!stage_->isValid()){fail("Cannot create the update download folder.");return;}
+    file_=std::make_unique<QSaveFile>(stage_->path()+"/"+release_.fileName);
+    if(!file_->open(QIODevice::WriteOnly)){fail("Cannot write the update download.");return;}
+    bytes_=0;progress_=0;hash_.reset();const int generation=++generation_;
+    setState(State::Downloading,"Downloading update… You can keep using Apollo.");
+    QNetworkRequest req(release_.url);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);req.setTransferTimeout(30000);
+    auto* reply=network_.get(req);reply_=reply;reply->setReadBufferSize(1024*1024);
+    connect(reply,&QNetworkReply::readyRead,this,[this,reply,generation]{
+        if(generation!=generation_)return;
+        const auto bytes=reply->readAll();bytes_+=bytes.size();
+        if(bytes_>release_.size||!file_||file_->write(bytes)!=bytes.size()){reply->abort();return;}
+        hash_.addData(bytes);progress_=int(bytes_*100/release_.size);emit changed();
+    });
+    connect(reply,&QNetworkReply::finished,this,[this,reply,generation]{
+        reply->deleteLater();if(generation!=generation_)return;reply_=nullptr;
+        if(reply->error()!=QNetworkReply::NoError||reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isValid()){
+            fail("Download interrupted or redirected. Your installed version has not changed. Try again.");return;
+        }
+        if(bytes_!=release_.size||hash_.result().toHex()!=release_.sha256){fail("Update checksum mismatch. The download was discarded.");return;}
+        if(!file_->commit()){fail("Could not save the verified download.");return;}file_.reset();verifyDownload();
+    });
+}
+void Controller::verifyDownload(){
+    setState(State::Verifying,"Verifying and preparing the update…");installer_=std::make_shared<Installer>();
+    const auto installer=installer_;const auto dir=stage_->path();const auto binary=config_.binaryDirectory;const auto release=release_;
+    verification_.setFuture(QtConcurrent::run([installer,dir,binary,release]{QString error;installer->prepare(binary,dir,release,error);return error;}));
+}
+void Controller::cancel(){
+    if(state_!=State::Downloading&&state_!=State::Checking)return;
+    ++generation_;if(reply_){reply_->abort();reply_=nullptr;}file_.reset();
+    setState(release_.version.isEmpty()?State::Idle:State::Available,"Cancelled. Your installed version has not changed.");
+}
+bool Controller::apply(){
+    if(state_!=State::Ready||!installer_)return false;
+    if(restartBlockReason){const auto reason=restartBlockReason();if(!reason.isEmpty()){message_=reason;emit changed();return false;}}
+    Release validated;QString error;
+    if(!acceptRelease(manifest_,trust(),QDateTime::currentSecsSinceEpoch(),validated,error)||!installer_->apply(error)){fail(error);return false;}
+    stage_->setAutoRemove(false);setState(State::Applying,"Restarting to install the update…");return true;
+}
+}

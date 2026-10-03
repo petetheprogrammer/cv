@@ -28,6 +28,7 @@ public:
     std::function<void()> onConnectRequested;
     std::function<void()> onDisconnectRequested;
     std::function<void()> onRefreshRequested;
+    std::function<void()> onUpdatesRequested;
     std::function<void()> onComputerVisionRequested;
     std::function<void()> onTitanSlotsRequested;
     std::function<void(const QString&)> onPythonScriptSelected;

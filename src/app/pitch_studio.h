@@ -24,6 +24,7 @@ public:
     ~PitchStudio() override;
     bool busy() const;
     bool collecting() const {return collecting_;}
+    bool saveForUpdate();
     bool openProject(const QString& path);
     void offerFrame(const cv::FrameResult& frame);
     void stopForClose();

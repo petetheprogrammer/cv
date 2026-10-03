@@ -1,5 +1,18 @@
 # Apollo status
 
+## Local application updater — 2026-10-03
+
+The update window, signed-manifest verification, streamed/verified downloads and
+Velopack handoff are implemented. A separate fixture upgraded from 1.0.0 to 1.0.1
+and restarted, preserving settings/model sentinels. Cancellation and restart
+blocking also passed. Source includes unit coverage and the real integration
+test in GitHub verification. Nine relevant local CTest suites passed. Corrupt
+downloads were rejected and a verified package could not be modified before
+handoff. This is local verification, not a public rollout:
+no public feed, production signing key or clean customer-machine certification
+has been configured. Existing customer readiness gates remain false. See the
+[implementation and release workflow](docs/app-updates.md).
+
 ## Compact workspace and automatic slot 3 — 2026-10-03
 
 The default workspace now uses compact side columns and a large central preview.
@@ -18,8 +31,8 @@ Seven startup/capture/import/UI suites passed, plus `swing_controls` and
 Swing v1.04 in slot 3, preserving slots 1 and 2. A measured 1.15-second Windows
 USB-close pause exposed a false capture-watchdog timeout; the watchdog now lets
 queued frames drain for one timer interval, while existing feedback expiry stays
-unchanged. The updater remains a [documented proposal](docs/marketplace-and-updates.md),
-not an installed launcher or public release feed.
+unchanged. The updater implementation is described above; the broader
+[marketplace design](docs/marketplace-and-updates.md) still includes future work.
 
 ## Independent Titan toolchain — 2026-10-01
 

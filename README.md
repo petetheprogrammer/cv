@@ -135,6 +135,12 @@ This launches its own Apollo window, verifies real input, disconnects, reconnect
 - `tests/unit`, `tools`: tests, build scripts, and hardware probes.
 - `docs`: architecture, clean-room evidence, hardware integration, and planned extension contracts.
 
-See [architecture](docs/architecture.md), [script startup](docs/script-startup.md), [changelog](CHANGELOG.md), [update design](docs/marketplace-and-updates.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
+**Application updates:** open **Apollo → Check for updates**. Packaged installations
+can show short release notes, download a verified update and restart when active
+work is finished. The updater has passed an isolated local two-version test;
+this development build has no public feed configured. See the [updater reference](docs/app-updates.md)
+for local tests, signing, packaging and remaining public-release requirements.
+
+See [architecture](docs/architecture.md), [script startup](docs/script-startup.md), [changelog](CHANGELOG.md), [marketplace design](docs/marketplace-and-updates.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
 
 The user-authorized protocol investigation uses separately installed Wireshark and USBPcap. See [USB capture and offline analysis](docs/titan-usb-capture.md). Capture artifacts stay local; Apollo itself does not capture USB traffic.

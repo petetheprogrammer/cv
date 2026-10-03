@@ -198,6 +198,7 @@ MainWindow::MainWindow(QString directory) {
     const bool logAvailable = logFile_.open(QIODevice::WriteOnly | QIODevice::Append);
     auto* file = menuBar()->addMenu("Apollo");
     file->addAction("Reset layout", this, [this] { resetLayout(); })->setObjectName("resetWorkspaceLayout");
+    file->addAction("Check for updates…", this, [this] { if(onUpdatesRequested)onUpdatesRequested(); })->setObjectName("checkForUpdates");
     file->addSeparator();
     file->addAction("Exit", this, &QWidget::close);
     panelsMenu_ = menuBar()->addMenu("View");
