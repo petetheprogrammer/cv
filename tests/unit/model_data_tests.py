@@ -1,6 +1,7 @@
 """History, split integrity and immutable refinement tests (disposable fixtures)."""
 from pathlib import Path
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/aim'))
 import lineage
+from windows_paths import short_path
 
 
 class ModelDataTests(unittest.TestCase):
@@ -56,7 +58,9 @@ class ModelDataTests(unittest.TestCase):
         self.assertEqual(model['history'], 'legacy')
         self.assertEqual(model['images']['train'], 2)
         self.assertEqual(model['sources'][0]['version'], 7)
-        self.assertEqual(model['original']['data'], str(self.original))
+        # inspect_model returns canonical paths, including Windows 8.3 aliases.
+        self.assertEqual(model['original']['data'], str(self.original.resolve(strict=True)))
+        self.assertTrue(Path(model['original']['data']).samefile(self.original))
         self.assertFalse(model['inventory'])
 
     def test_unknown_checkpoint_and_missing_original_are_explicit(self):
@@ -69,6 +73,18 @@ class ModelDataTests(unittest.TestCase):
         model = lineage.inspect_model(self.checkpoint)
         self.assertEqual(model['history'], 'legacy')
         self.assertEqual(model['missing_data'], str(self.original))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows 8.3 alias test')
+    def test_model_history_accepts_aliases_without_losing_dataset_identity(self):
+        alias = short_path(self.original)
+        self.assertNotEqual(alias, self.original.resolve())
+        self.receipt['dataset'] = str(alias)
+        lineage.write_json(self.run / 'training-receipt.json', self.receipt)
+        model = lineage.inspect_model(short_path(self.run))
+        self.assertEqual(model['history'], 'legacy')
+        self.assertEqual(model['original']['data'], str(self.original.resolve()))
+        self.assertTrue(Path(model['original']['data']).samefile(self.original))
+        self.assertEqual(model['images']['train'], 2)
 
     def test_combine_remaps_aliases_and_preserves_every_original_file(self):
         before = {str(p): lineage.digest(p) for p in self.root.rglob('*') if p.is_file()}

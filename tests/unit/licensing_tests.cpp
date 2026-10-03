@@ -1,11 +1,15 @@
 #include "licensing/device_key.h"
 #include "licensing/lease.h"
+#include "licensing/access_policy.h"
+#include "licensing/protected_package.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QUuid>
+#include <QtEndian>
+#include <QProcess>
 #include <iostream>
 #include <cstdlib>
 using namespace apollo::licensing;
@@ -28,7 +32,7 @@ int main(int argc,char** argv){
     const auto signature=key.sign("challenge");check(DeviceKey::verify(publicKey,"challenge",signature),"proof signature verifies");
     check(!DeviceKey::verify(publicKey,"tamper",signature),"proof tamper rejected");
     {DeviceKey reopened;check(reopened.open(name,true) && reopened.id()==id,"identity persists independent of RAM/GPU/driver/IP");}
-    const QString hash(64,'a');
+    QString hash(64,'a');
     const auto token=[&](qint64 issued,qint64 expiry,const QString& device){
         auto encode=[](const QByteArray& b){return b.toBase64(QByteArray::Base64UrlEncoding|QByteArray::OmitTrailingEquals);};
         const auto head=encode(QJsonDocument(QJsonObject{{"alg","ES256"},{"typ","apollo-lease+jwt"}}).toJson(QJsonDocument::Compact));
@@ -48,5 +52,43 @@ int main(int argc,char** argv){
     apollo::cv::WorkerConfig config;config.scriptPath="paid.py";
     check(!host.start(config)&&checked,"worker start authorization precedes hardware/process startup");
     checked=false;check(!host.setVision("paid.py")&&checked,"live switch authorization precedes command queuing");
+    host.authorizeScript={};config.executionKind=apollo::cv::ExecutionKind::ProtectedPackage;
+    check(!host.start(config),"direct protected launch cannot fall back to optional Python authorization");
+    check(!host.setVision("renamed.py",{},apollo::cv::ExecutionKind::ProtectedPackage),"live protected selection never enters Python IPC");
+    check(!invalidatesLease(403,"profile_acceptance_required"),"withdrawal preserves existing lease deadline");
+    check(invalidatesLease(403,"inactive_device") && invalidatesLease(401,""),"other authorization rejection remains fail-closed");
+    check(!invalidatesLease(0,"") && !invalidatesLease(503,"") && !invalidatesLease(429,"profile_daily_limit"),"outage/telemetry failures are not withdrawal");
+    const QByteArray payload("native-engine-test-fixture-not-executable");
+    const auto package=[&](QString runtime="apollo-native-v1",QString product="auto-swing"){
+        const auto body=QJsonDocument(QJsonObject{{"schema",1},{"product",product},{"packageId","auto-swing.test"},{"version","test-1"},
+            {"runtime",runtime},{"payloadSha256",QString::fromLatin1(QCryptographicHash::hash(payload,QCryptographicHash::Sha256).toHex())},{"payloadBytes",payload.size()}}).toJson(QJsonDocument::Compact);
+        QByteArray bytes=QByteArray::fromHex("41504b473100");char length[4];qToBigEndian<quint32>(body.size(),reinterpret_cast<uchar*>(length));bytes.append(length,4);
+        return bytes+body+key.sign("apollo-package-v1\n"+body)+payload;
+    };
+    auto bytes=package();const auto verified=ProtectedPackage::verify(bytes,publicKey,"auto-swing");
+    check(verified.package.has_value() && verified.package->product()=="auto-swing" && verified.package->id()=="auto-swing.test","signed explicit product/package identity");
+    check(!ProtectedPackage::verify(bytes,{},"auto-swing").package,"missing publisher authority fails");
+    auto changed=bytes;changed[20]^=1;check(!ProtectedPackage::verify(changed,publicKey,"auto-swing").package,"modified manifest signature fails");
+    changed=bytes;changed[changed.size()-1]^=1;check(ProtectedPackage::verify(changed,publicKey,"auto-swing").error=="package_integrity_failed","modified native payload fails integrity");
+    changed=bytes;changed.remove(changed.size()-payload.size()-64,64);check(!ProtectedPackage::verify(changed,publicKey,"auto-swing").package,"missing package signature fails");
+    check(ProtectedPackage::verify(package("python"),publicKey,"auto-swing").error=="editable_commercial_runtime_forbidden","even signed editable commercial Python is forbidden");
+    check(!ProtectedPackage::verify(package("apollo-native-v1","custom"),publicKey,"auto-swing").package,"signed wrong product fails");
+    QTemporaryDir directory;check(directory.isValid(),"isolated commercial package fixture");
+    const auto renamed=directory.filePath("renamed-and-custom-looking.py");
+    const auto write=[&](const QByteArray& data){QFile f(renamed);check(f.open(QIODevice::WriteOnly|QIODevice::Truncate) && f.write(data)==data.size(),"write package fixture");};write(bytes);
+    check(ProtectedPackage::inspect(renamed,publicKey,"auto-swing").package->sha256()==verified.package->sha256(),"renaming package does not change identity or entitlement");
+    ProtectedExecution boundary({publicKey,publicKey,"https://test/","device",id});
+    check(boundary.start(renamed,{},1000,5000)=="paid_access_required_or_expired" && !boundary.running(),"direct launch without entitlement denied");
+    hash=verified.package->sha256();const auto grant=token(1000,1100,"device");
+    check(boundary.start(renamed,grant,1100,5000)=="paid_access_required_or_expired","expired access denied at native boundary");
+    check(boundary.start(renamed,grant,1000,5000)=="commercial_native_engine_unavailable" && !boundary.running(),"unfinished commercial engine cannot execute even with valid authorization");
+    check(boundary.switchPackage(renamed,{},1000,5000)=="paid_access_required_or_expired","live switch rechecks entitlement");
+    write(changed);check(!boundary.switchPackage(renamed,grant,1000,5000).isEmpty() && !boundary.running(),"modified package cannot fall back to custom execution");write(bytes);
+    qputenv("APOLLO_DEVELOPMENT","1");
+    check(boundary.start(renamed,{},1000,5000)=="paid_access_required_or_expired","environment cannot bypass release entitlement");
+    QProcess direct;direct.start(QCoreApplication::applicationDirPath()+"/apollo_protected_worker.exe",{"--package",renamed});
+    check(direct.waitForFinished(10000) && direct.exitCode()!=0,"direct protected executable fails closed without a lease");
+    qunsetenv("APOLLO_DEVELOPMENT");qputenv("APOLLO_TEST_NO_HARDWARE","1");
+    check(!ProtectedExecution::engineAvailable(),"commercial release readiness remains explicitly blocked");
     check(key.deleteTestKey(),"test key cleaned up");std::cout<<"Licensing: "<<checks<<" checks passed; TPM provisioning intentionally not exercised.\n";
 }

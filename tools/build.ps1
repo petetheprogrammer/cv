@@ -16,6 +16,17 @@ try {
     ctest --preset windows-local --output-junit test-results.xml
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
     if ($Deploy) {
+        # Install into a clean generated bundle. Old artifacts remain recoverable;
+        # a stale owner prototype/helper must never survive a new customer install.
+        $bundlePath = [IO.Path]::GetFullPath((Join-Path $repoRoot 'dist/Apollo'))
+        $archiveRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot 'artifacts/previous-bundles'))
+        $archivePath = [IO.Path]::GetFullPath((Join-Path $archiveRoot ('Apollo-' + [guid]::NewGuid().ToString('N'))))
+        if ($bundlePath -ne [IO.Path]::GetFullPath("$repoRoot/dist/Apollo") -or !$archivePath.StartsWith($archiveRoot + [IO.Path]::DirectorySeparatorChar)) { throw 'Unsafe generated bundle destination.' }
+        if (Test-Path -LiteralPath $bundlePath) {
+            New-Item -ItemType Directory -Path $archiveRoot -Force | Out-Null
+            Move-Item -LiteralPath $bundlePath -Destination $archivePath
+            Write-Output "Previous generated bundle preserved at $archivePath"
+        }
         cmake --install build --prefix dist/Apollo
         if ($LASTEXITCODE -ne 0) { throw 'Local installation failed.' }
         & ./tools/sync-plugins.ps1 -Destination dist/Apollo/plugins

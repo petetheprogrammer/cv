@@ -26,7 +26,7 @@ public sealed class SupportController(ApolloDbContext db, SupportService support
     public async Task<IActionResult> Index()
     {
         var account = await Current();
-        ViewData["Sharing"] = account.DiagnosticsAcceptedAt is not null;
+        ViewData["Sharing"] = ProfilePolicy.Accepted(account);
         ViewData["Owner"] = account.Role == AccountRole.Owner;
         ViewData["Devices"] = await db.DeviceRegistrations.Where(x => x.AccountId == account.Id && x.RevokedAt == null).ToListAsync();
         return View(await db.SupportTickets.Where(x => x.AccountId == account.Id).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync());
@@ -60,13 +60,14 @@ public sealed class SupportController(ApolloDbContext db, SupportService support
     }
 
     [HttpPost("/support/sharing"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> Sharing(bool enabled)
+    public async Task<IActionResult> Sharing(bool enabled, string? policyVersion = null)
     {
+        if (enabled && policyVersion != ProfilePolicy.Version) return BadRequest("Accept the current disclosed technical-profile policy explicitly.");
         var current = await Current();
         await using var tx = await db.Database.BeginTransactionAsync();
         var account = await db.Accounts.FromSqlInterpolated($"SELECT * FROM \"Accounts\" WHERE \"Id\" = {current.Id} FOR UPDATE").SingleAsync();
         account.DiagnosticsAcceptedAt = enabled ? clock.GetUtcNow() : null;
-        account.DiagnosticsPolicyVersion = ProfilePolicy.Version;
+        if (enabled) account.DiagnosticsPolicyVersion = ProfilePolicy.Version;
         if (!enabled) await db.DiagnosticReports.Where(x => x.AccountId == account.Id).ExecuteDeleteAsync();
         db.AdminAuditEvents.Add(new AdminAuditEvent { ActorAccountId = account.Id, Action = enabled ? "sharing.accept" : "sharing.revoke_delete", SubjectType = "account", SubjectId = account.Id.ToString(), OccurredAt = clock.GetUtcNow() });
         await db.SaveChangesAsync(); await tx.CommitAsync();

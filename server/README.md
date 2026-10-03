@@ -9,6 +9,14 @@ leases, owner test grants/revocation, consented technical profiles, customer
 tickets, owner-only support dashboard, deletion/retention, regression CI and
 manual promotion preparation. Migrations preserve the original tables.
 
+Review fixes replace the insecure Python filename/hash paywall with signed,
+native-only commercial package verification and a fail-closed execution boundary.
+The native Auto Swing engine is NOT shipped: commercial execution and customer
+promotion remain blocked. Editable owner prototypes are excluded from release
+bundles, not magically protected from copying. Current technical-profile policy
+apollo-profile/2 acceptance is required for activation and every new lease;
+withdrawal preserves only already-issued leases until their original expiry.
+
 Not implemented: billing/Stripe webhooks, private package delivery, signed
 marketplace/updater, compiled protection of paid Python logic, verified email /
 password recovery / owner MFA, public domain/TLS deployment, automatic Windows

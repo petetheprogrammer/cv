@@ -71,10 +71,11 @@ and `-o "-h 127.0.0.1 -p 15432"`. No automatic service is installed.
    disclosure. Browser code exchange uses Qt NetworkAuth S256 PKCE and a loopback
    callback on 127.0.0.1:52891. Cancelling/timing out cannot activate a device.
 3. In a separate browser profile, sign in as Owner at https://localhost:7443/owner.
-   Enter the customer's email, a version such as test-1, 1–31 days, and the hash
-   from `(Get-FileHash scripts/cv/mlb_auto_swing.py -Algorithm SHA256).Hash.ToLower()`.
-   This grants Auto Swing access and registers an immutable beta digest; it does
-   not publish/download a package. Verify recipient identity manually in staging.
+   Test grants register a version, 1–31 days and a SHA-256 digest. For commercial
+   packages this must be the complete signed package digest, NEVER a Python source
+   hash. Package publishing/native Auto Swing execution are unfinished: customer
+   execution is blocked even for a valid grant. The automated suite issues real
+   signed leases using disposable fixtures, without claiming a working engine.
 4. In the desktop choose **Activate this PC**. It should display access status
    and its account-linked Device ID/HWID. No Titan connection or output is started.
    The same Device ID appears in the customer's support portal.
@@ -85,7 +86,9 @@ and `-o "-h 127.0.0.1 -p 15432"`. No automatic service is installed.
    Windows build, Apollo version and script, and permits comparing collected rows.
 6. Use a second customer account to verify the ticket URL returns 404. Revoke
    sharing/delete reports; old ticket attachments disappear and subsequent uploads
-   are rejected. Ticket text remains. Existing valid licensing is unaffected.
+   are rejected. Ticket text remains. New activation/leases are denied until the
+   customer explicitly accepts policy apollo-profile/2 again. Issued leases keep
+   their original expiry; upload failures do not withdraw acceptance.
 7. To test transfer, sign in on another Windows user/PC with its own protected
    key. Choose Transfer and confirm. The account's default cooldown is 24 hours;
    new paid execution waits until all outstanding old-PC leases expire (at most
@@ -111,20 +114,28 @@ login does not itself grant native execution or activate hardware.
   Renewal normally occurs every five minutes. Revocation/subscription expiry is
   an authorization decision, NEVER dependent on daily telemetry delivery.
 - The desktop verifies against a build-pinned authority, issuer/audience, device,
-  product/digest, expiry and maximum lifetime. Both UTC and monotonic deadlines
+  product/package digest, expiry and maximum lifetime. Both UTC and monotonic deadlines
   limit clock rollback. Leases are not persisted across restarts. Outages permit
-  only the remaining already-signed time. A rejection or expiry disarms output,
+  only the remaining already-signed time. Withdrawal/policy-required responses
+  preserve the original signed deadline while blocking renewal. Other authorization
+  rejection or expiry disarms output,
   cancels pending work and stops the paid worker. Reconnection never auto-arms.
 - Capture/free scripts/model selection/native compilation and slot programming
-  are not gated. Local custom scripts remain trusted code, not a sandbox. Auto
-  Swing's reviewed source digest/name is gated in this milestone. Its Python
-  helpers are still readable/modifiable: this is NOT hardened paid packaging,
-  not a claim of an uncrackable client, and not suitable for commercial launch.
+  are not gated. Local custom scripts remain trusted code, not a sandbox. The
+  filename/source-hash licensing classifier has been removed. Commercial product
+  selection uses a signed native-package container and mandatory execution boundary;
+  no commercial package can fall back to the Python worker at start/live switch.
+  The native engine is unfinished and ALL commercial execution fails closed.
+  See [commercial boundary](commercial-package-boundary.md). This is not a working
+  paid Auto Swing release or a claim of an uncrackable client.
 - Owner development uses a separate Debug build with
   `-DCMAKE_BUILD_TYPE=Debug -DAPOLLO_DEVELOPMENT=ON`. Configuration rejects this
   option for Release/RelWithDebInfo/other builds. The UI labels the bypass.
-  No environment variable can enable the bypass in a release binary. Owners can
-  alternatively grant their own account test access in a configured release build.
+  No environment variable enables commercial execution. Debug owner builds retain
+  the unchanged editable Auto Swing prototype; it is not a protected paid product.
+  Release build/install bundles exclude it and its swing_*.py helpers and contain
+  an inert placeholder instead. Prior source copies cannot be made secret or
+  revoked retroactively. Owner grants do not bypass the unfinished native engine.
 
 ## CI and artifacts
 
@@ -142,12 +153,17 @@ smoke test without connecting hardware. XML/TRX reports, SHA-labelled ZIPs and
 SHA-256 sidecars are retained for 30 days. Packaging uses CMake's explicit install
 list and rejects secrets, model weights, recordings, local INI files and logs.
 The bundle excludes Python environments; install its documented runtime separately.
+The contract path is absolute under github.workspace, checked nonempty before
+upload, downloaded by exact backend-tests SHA name, and required at
+artifacts/backend-contract/lease-contract.json before native verification.
 
 Required checks are `Windows desktop and Python`, `Backend and PostgreSQL
 migrations`, and `Release gate`. Owner promotion preparation is workflow_dispatch
 only, verifies the exact current main SHA and successful verification run, accepts
 checks only from GitHub Actions, downloads that run's artifacts and checks their
-hashes. It does NOT contact or deploy to production. Manual hardware acceptance,
+hashes. It also refuses customer promotion while the package manifest says
+commercialEngineAvailable/customerReleaseReady=false (the current state).
+It does NOT contact or deploy to production. Manual hardware acceptance,
 identity/public-hosting hardening and backup verification still block promotion.
 
 GitHub inspection on 2026-10-02: petetheprogrammer/cv is a private, personal repo;
