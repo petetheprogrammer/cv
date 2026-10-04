@@ -154,13 +154,17 @@ directory lookup did not include hidden ProgramData. The shared destination
 validator now handles hidden folders while retaining ancestor reparse checks;
 the added regression checks passed before the successful installation.
 
+The owner independently checked the Cloudflare dashboard and reported
+**Healthy**, one replica, version **2026.9.3**, and **No routes** for this tunnel.
+Together with the installed 404-only config and absence of route-writing commands,
+this confirms the connector-only setup has no published application route.
+
 Verification limitation: this login certificate can inspect tunnel health but
 cannot list zone DNS records or private network routes through the attempted
-read-only APIs. Therefore an independent account-wide before/after DNS/route
-audit is **not verified**. Check the tunnel's Routes and the zone's DNS records
-in the dashboard; do not add a route or migrate the local tunnel. The installed
-404-only config and absence of any route-writing command are verified, but are
-not a claim that unrelated account configuration was audited.
+read-only APIs. A separate account-wide before/after DNS/route audit is therefore
+**not verified**. The owner's tunnel-dashboard confirmation is not a claim that
+all unrelated account configuration was audited. Do not add a route or migrate
+the local tunnel as part of this task.
 
 Review and hosted verification: [PR #10](https://github.com/petetheprogrammer/cv/pull/10).
 Its Checks tab identifies the tested commit and actual CI outcome. The initial
