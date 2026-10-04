@@ -19,8 +19,8 @@ withdrawal preserves only already-issued leases until their original expiry.
 
 Not implemented: billing/Stripe webhooks, private package delivery, signed
 marketplace/updater, compiled protection of paid Python logic, verified email /
-password recovery / owner MFA, public domain/TLS deployment, automatic Windows
-service setup, off-machine backups or remote support/control. Those remain
+password recovery / owner MFA, public domain/TLS deployment, backend/database
+automatic Windows service setup, off-machine backups or remote support/control. Those remain
 release blockers; do not expose this staging service to customers yet.
 
 ## Start here

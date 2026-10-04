@@ -25,12 +25,7 @@ $operator = New-Object Security.Principal.SecurityIdentifier($OperatorSid)
 $install = Join-Path $env:ProgramFiles 'SleetVisionTunnel'
 $state = Join-Path $env:ProgramData 'SleetVisionTunnel'
 foreach ($path in @($install, $state)) {
-    if (Test-Path -LiteralPath $path) { throw 'Existing tunnel installation/state directory requires review; refusing to replace it.' }
-    $parent = Get-Item -LiteralPath (Split-Path -Parent $path)
-    while ($parent) {
-        if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing a redirected install/state path.' }
-        $parent = $parent.Parent
-    }
+    & "$PSScriptRoot/Assert-TunnelDestination.ps1" -Path $path
 }
 foreach ($path in @($install, $state)) {
     New-Item -ItemType Directory -Path $path | Out-Null

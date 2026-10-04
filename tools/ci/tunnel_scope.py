@@ -7,6 +7,7 @@ ALLOWED = frozenset({
     'tests/tunnel/test_tunnel_scope.py', 'CHANGELOG.md',
     'server/README.md', 'docs/backend-operations.md', 'docs/cloudflare-tunnel-host.md',
     'server/scripts/tunnel/Get-Cloudflared.ps1',
+    'server/scripts/tunnel/Assert-TunnelDestination.ps1',
     'server/scripts/tunnel/Connect-CloudflareAccount.ps1',
     'server/scripts/tunnel/Install-TunnelService.ps1',
     'server/scripts/tunnel/Test-TunnelScripts.ps1',

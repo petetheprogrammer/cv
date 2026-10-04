@@ -85,7 +85,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/tunnel/Test-T
 ```
 
 These parse the scripts, validate safe configuration inputs and check the real
-official binary's ingress validation/matching. They do not install a service,
+official binary's ingress validation/matching. They also exercise hidden parent
+directories (including Windows ProgramData), reject existing destinations and
+reject a real temporary junction. They do not install a service,
 authenticate, connect to a database or run desktop/GPU/Titan tests. The temporary
 fixture contains no secrets. No application build is required.
 
@@ -124,11 +126,48 @@ evidence of a forced-crash test. No reboot or crash simulation is required here.
 
 ### Host verification record — 2026-10-04
 
-Work started from main `c19cc74` with a clean worktree. Official download and
-checksum verification passed. Local tunnel-only script/CI-routing checks passed.
-At this checkpoint, browser domain authorization is still pending: there is no
-local account certificate, named-tunnel verification, service installation or
-Cloudflare Healthy confirmation yet. No public route was created by this work.
+Work started from main `c19cc744b90edde76257ed3411c1e44f7c8694b3` with a clean
+worktree. Browser domain authorization completed. The official pinned binary
+passed checksum verification; `sleetvision-server` was created as a locally
+managed tunnel. No public route, DNS record, private network route, firewall rule
+or router port was added by this work.
+
+Verified on the host:
+
+- `Cloudflared` is Running as LocalService, with delayed automatic startup,
+  TCP/IP/DNS dependencies and restart actions at 10/30/60 seconds. The recovery
+  reset period is 24 hours; non-crash failure actions are enabled.
+- The installed config has exactly one 404-only ingress and loopback-only
+  metrics. Protected directory/credential ACL principals were checked.
+- Cloudflare's authenticated tunnel API reported **healthy** before and after a
+  controlled service-only restart. The connector PID changed and local `/ready`
+  returned HTTP 200 again. No reboot or forced-crash recovery test was performed.
+- Existing backend/database process identities, loopback listeners, readiness
+  responses and protected configuration/key-file hashes matched the baseline
+  after installation and after the connector restart.
+- Local isolated verification: **4 Python CI-scope tests passed; 22 PowerShell /
+  real-cloudflared checks passed** using the exact commands above. Application,
+  desktop/GPU/Titan tests and builds were not run for this operational change.
+
+The first installation attempt failed before mutation because a PowerShell
+directory lookup did not include hidden ProgramData. The shared destination
+validator now handles hidden folders while retaining ancestor reparse checks;
+the added regression checks passed before the successful installation.
+
+Verification limitation: this login certificate can inspect tunnel health but
+cannot list zone DNS records or private network routes through the attempted
+read-only APIs. Therefore an independent account-wide before/after DNS/route
+audit is **not verified**. Check the tunnel's Routes and the zone's DNS records
+in the dashboard; do not add a route or migrate the local tunnel. The installed
+404-only config and absence of any route-writing command are verified, but are
+not a claim that unrelated account configuration was audited.
+
+Review and hosted verification: [PR #10](https://github.com/petetheprogrammer/cv/pull/10).
+Its Checks tab identifies the tested commit and actual CI outcome. The initial
+commit's [hosted run](https://github.com/petetheprogrammer/cv/actions/runs/37238188294)
+passed its 4 scope tests and then-current 17 tunnel checks; subsequent destination
+regressions raise the tunnel count to 22. Application jobs/release gate are
+intentionally skipped, not passed, on this tunnel-only PR.
 
 Baseline: the older loopback foundation server was ready (HTTP 200). The separate
 licensing-staging process was live but **not ready (HTTP 503)**; its isolated

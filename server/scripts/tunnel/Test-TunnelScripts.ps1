@@ -22,6 +22,20 @@ foreach ($bad in @('relative.json', 'C:relative.json', '\root-relative.json', '\
 $binary = & "$PSScriptRoot/Get-Cloudflared.ps1"
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ('sleetvision-ingress-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temporary | Out-Null
+$hidden = New-Item -ItemType Directory -Path (Join-Path $temporary 'hidden-parent')
+$hidden.Attributes = $hidden.Attributes -bor [IO.FileAttributes]::Hidden
+& "$PSScriptRoot/Assert-TunnelDestination.ps1" -Path (Join-Path $hidden.FullName 'new-state')
+$checks++
+& "$PSScriptRoot/Assert-TunnelDestination.ps1" -Path (Join-Path $env:ProgramData ('sleetvision-fixture-' + [guid]::NewGuid().ToString('N')))
+$checks++
+$junction = Join-Path $temporary 'redirected-parent'
+New-Item -ItemType Junction -Path $junction -Target $hidden.FullName | Out-Null
+foreach ($bad in @($temporary, (Join-Path $junction 'new-state'))) {
+    $rejected = $false
+    try { & "$PSScriptRoot/Assert-TunnelDestination.ps1" -Path $bad } catch { $rejected = $true }
+    if (!$rejected) { throw 'Existing/redirected destination accepted.' }
+    $checks++
+}
 $path = Join-Path $temporary 'config.yml'
 [IO.File]::WriteAllText($path, $config, (New-Object Text.UTF8Encoding($false)))
 & $binary --config $path tunnel ingress validate
