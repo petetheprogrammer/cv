@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tunnel_only: ${{ steps.scope.outputs.tunnel_only }}
+      backend_ops_only: ${{ steps.scope.outputs.backend_ops_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,7 +45,7 @@ jobs:
     name: Windows desktop and Python
     runs-on: windows-2022
     needs: [scope, backend]
-    if: needs.scope.outputs.tunnel_only != 'true'
+    if: needs.scope.outputs.tunnel_only != 'true' && needs.scope.outputs.backend_ops_only != 'true'
     timeout-minutes: 60
     env:
       APOLLO_TEST_NO_HARDWARE: '1'
@@ -103,6 +104,22 @@ jobs:
           path: artifacts/release/*
           if-no-files-found: error
           retention-days: 30
+  staging-operations:
+    name: Windows staging operations
+    runs-on: windows-2022
+    needs: scope
+    if: needs.scope.outputs.backend_ops_only == 'true'
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate staging service safety and pinned wrapper
+        shell: powershell
+        run: ./server/scripts/staging/Test-StagingScripts.ps1
+      - name: Retain tunnel-script regression coverage
+        shell: powershell
+        run: ./server/scripts/tunnel/Test-TunnelScripts.ps1
   backend:
     name: Backend and PostgreSQL migrations
     needs: scope
@@ -118,6 +135,7 @@ jobs:
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 20
     env:
+      DOTNET_PROCESSOR_COUNT: '2'
       APOLLO_TEST_DATABASE_IS_DISPOSABLE: 'true'
       APOLLO_TEST_PG_CONNECTION: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=disposable-ci-only
       APOLLO_TEST_CONTRACT_PATH: ${{ github.workspace }}/artifacts/verification/backend/lease-contract.json
@@ -130,10 +148,10 @@ jobs:
           dotnet-version: '10.0.401'
       - name: Locked restore, build, integration and migration tests
         run: |
-          dotnet restore server/Apollo.Server.Tests --locked-mode
-          dotnet test server/Apollo.Server.Tests -c Release --no-restore --logger trx --results-directory artifacts/verification/backend
+          dotnet restore server/Apollo.Server.Tests --locked-mode -maxcpucount:2
+          dotnet test server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
           test -s "$APOLLO_TEST_CONTRACT_PATH"
-          dotnet build server/Apollo.Server.Setup -c Release
+          dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2
           cd server
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
@@ -141,8 +159,9 @@ jobs:
         shell: pwsh
         run: ./server/scripts/Test-BackupRestore.ps1 -Container '${{ job.services.postgres.id }}'
       - name: Publish versioned server
+        if: needs.scope.outputs.backend_ops_only != 'true'
         run: |
-          dotnet publish server/Apollo.Server -c Release -r win-x64 --self-contained true -o artifacts/server-${GITHUB_SHA} -p:RestoreLockedMode=true -p:SourceRevisionId=${GITHUB_SHA} -p:DebugType=None
+          dotnet publish server/Apollo.Server -c Release -r win-x64 --self-contained true -maxcpucount:2 -o artifacts/server-${GITHUB_SHA} -p:RestoreLockedMode=true -p:SourceRevisionId=${GITHUB_SHA} -p:DebugType=None
           cd artifacts
           zip -qr server-${GITHUB_SHA}.zip server-${GITHUB_SHA}
           sha256sum server-${GITHUB_SHA}.zip > server-${GITHUB_SHA}.sha256
@@ -155,6 +174,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: needs.scope.outputs.backend_ops_only != 'true'
         with:
           name: backend-${{ github.sha }}
           path: |

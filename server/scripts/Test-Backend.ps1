@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param([string]$PostgresRoot = "$env:LOCALAPPDATA\ApolloServer\PostgreSQL\17.11\pgsql",
       [string]$Dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe",
-      [string]$Results = '')
+      [string]$Results = '',
+      [ValidateRange(1,2)][int]$MaxBuildJobs = 2)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -27,7 +28,7 @@ try {
     $env:APOLLO_TEST_PG_CONNECTION = "Host=127.0.0.1;Port=$port;Database=postgres;Username=postgres;Password=$password"
     $env:APOLLO_TEST_DATABASE_IS_DISPOSABLE = 'true'
     $env:APOLLO_TEST_CONTRACT_PATH = Join-Path $Results 'lease-contract.json'
-    & $Dotnet test (Join-Path $repo 'server\Apollo.Server.Tests\Apollo.Server.Tests.csproj') -c Release --logger 'trx;LogFileName=backend.trx' --results-directory $Results
+    & $Dotnet test (Join-Path $repo 'server\Apollo.Server.Tests\Apollo.Server.Tests.csproj') -c Release "-maxcpucount:$MaxBuildJobs" --logger 'trx;LogFileName=backend.trx' --results-directory $Results
     $testExit = $LASTEXITCODE
     if ($testExit -eq 0) { & (Join-Path $PSScriptRoot 'Test-BackupRestore.ps1') -PostgresBin (Join-Path $PostgresRoot 'bin') }
 } finally {

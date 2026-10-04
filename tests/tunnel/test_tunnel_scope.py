@@ -27,6 +27,20 @@ class TunnelScopeTests(unittest.TestCase):
                      'Server/README.md', './server/README.md'):
             self.assertFalse(scope.tunnel_only([path]))
 
+    def test_staging_requires_backend_and_operations_checks(self):
+        paths = ['server/scripts/staging/Install-StagingServices.ps1', 'docs/backend-operations.md']
+        self.assertTrue(scope.backend_ops_only(paths))
+        self.assertFalse(scope.tunnel_only(paths))
+
+    def test_staging_cannot_hide_application_changes(self):
+        for path in ('server/Apollo.Server/Program.cs', 'src/main.cpp', 'CMakeLists.txt',
+                     'server/scripts/staging/unknown.ps1', 'server/scripts/staging/../New-Staging.ps1'):
+            self.assertFalse(scope.backend_ops_only(['docs/licensing-staging-recovery.md', path]))
+
+    def test_empty_and_tunnel_only_are_not_backend_ops(self):
+        self.assertFalse(scope.backend_ops_only([]))
+        self.assertFalse(scope.backend_ops_only(['server/scripts/tunnel/New-TunnelConfig.ps1']))
+
 
 if __name__ == '__main__':
     unittest.main()

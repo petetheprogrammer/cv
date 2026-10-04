@@ -9,6 +9,12 @@ connector-only setup and its actual verification status. It neither deploys the
 backend nor adds a public route. A running connector does not resolve application
 readiness, backend/database automatic startup or customer-release blockers.
 
+For preserving and repairing an existing licensing deployment, use the
+[staging recovery/service runbook](licensing-staging-recovery.md). Do not run
+`New-Staging.ps1` against an existing deployment or use a fresh empty database to
+work around a failed readiness check. That runbook records actual host status,
+service handoff requirements and a restore test of the real staging backup.
+
 ## Prepare separate staging on Windows
 
 Use the installed .NET 10.0.401 SDK and PostgreSQL 17.11 binaries. From the repo:
@@ -151,8 +157,10 @@ to commit SHAs; PostgreSQL is pinned by image digest; .NET packages have lockfil
 CPU-only Python test dependencies and Qt/MinGW/build-tool versions are pinned.
 
 An exact operational-file allowlist routes tunnel-only changes to CI-scope tests
-and Windows tunnel-script/configuration checks. These runs skip application tests
-and the release gate, and produce no promotable application artifact. Mixed or
+and Windows tunnel-script/configuration checks. Staging-operations changes also
+run Windows staging checks and backend/PostgreSQL integration/migration/backup
+tests, with builds limited to two jobs. Operational runs skip desktop tests and
+the release gate, and produce no promotable application artifact. Mixed or
 unknown changes and manual dispatch still require full application verification.
 The complete application checks below remain mandatory for release promotion;
 do not count intentionally unrun tests as passing.
