@@ -10,10 +10,41 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  scope:
+    name: Determine verification scope
+    runs-on: ubuntu-24.04
+    outputs:
+      tunnel_only: ${{ steps.scope.outputs.tunnel_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: scope
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python3 -m unittest discover -s tests/tunnel -v
+          python3 tools/ci/tunnel_scope.py
+  tunnel:
+    name: Tunnel-only verification (no application release)
+    runs-on: windows-2022
+    needs: scope
+    if: needs.scope.outputs.tunnel_only == 'true'
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate PowerShell and fail-closed ingress with official cloudflared
+        shell: powershell
+        run: ./server/scripts/tunnel/Test-TunnelScripts.ps1
   windows:
     name: Windows desktop and Python
     runs-on: windows-2022
-    needs: backend
+    needs: [scope, backend]
+    if: needs.scope.outputs.tunnel_only != 'true'
     timeout-minutes: 60
     env:
       APOLLO_TEST_NO_HARDWARE: '1'
@@ -74,6 +105,8 @@ jobs:
           retention-days: 30
   backend:
     name: Backend and PostgreSQL migrations
+    needs: scope
+    if: needs.scope.outputs.tunnel_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:

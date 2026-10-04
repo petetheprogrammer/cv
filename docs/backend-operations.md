@@ -1,8 +1,13 @@
 # Licensing/support staging, CI and recovery
 
-Updated 2026-10-02. See [verification evidence](backend-verification.md) for what
+Updated 2026-10-04. See [verification evidence](backend-verification.md) for what
 actually ran. This is not authorization to expose a public service or promote
 an untested customer build.
+
+The separate [SleetVision tunnel-host runbook](cloudflare-tunnel-host.md) covers
+connector-only setup and its actual verification status. It neither deploys the
+backend nor adds a public route. A running connector does not resolve application
+readiness, backend/database automatic startup or customer-release blockers.
 
 ## Prepare separate staging on Windows
 
@@ -144,6 +149,13 @@ connect to the production server. PR jobs have read-only repository permission,
 no production secrets and no persisted checkout credentials. Actions are pinned
 to commit SHAs; PostgreSQL is pinned by image digest; .NET packages have lockfiles;
 CPU-only Python test dependencies and Qt/MinGW/build-tool versions are pinned.
+
+An exact operational-file allowlist routes tunnel-only changes to CI-scope tests
+and Windows tunnel-script/configuration checks. These runs skip application tests
+and the release gate, and produce no promotable application artifact. Mixed or
+unknown changes and manual dispatch still require full application verification.
+The complete application checks below remain mandatory for release promotion;
+do not count intentionally unrun tests as passing.
 
 Backend integration tests use a disposable PostgreSQL container and include
 migration down/up preservation. The server emits a test-only signed lease

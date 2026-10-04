@@ -1,0 +1,183 @@
+# SleetVision tunnel host (no public application)
+
+This runbook prepares a Windows Cloudflare connector, not a customer deployment.
+Use the existing free services. Do not purchase a plan, forward router ports,
+publish PostgreSQL, or route the owner dashboard as part of connector setup.
+The ASP.NET Core/PostgreSQL deployment and its signing keys remain untouched.
+
+## Installation boundary
+
+The scripts in `server/scripts/tunnel` pin official cloudflared **2026.9.3** and
+verify SHA-256 before execution:
+`f096265ec2fcbe9bb6e2d64268db167ced3fcbb83d894bdb9e2fcdb26f2ea7e2`.
+Windows updates are manual: review a new official release, update both checksum
+pins, verify in CI, and schedule a connector-only maintenance window. Do not
+silently replace an existing installation.
+
+Read applicable repository instructions and inventory services, processes,
+loopback listeners, health endpoints and protected configuration first. Record
+private comparison evidence outside Git. An existing `Cloudflared` service or
+installation directory must be reviewed; this installer deliberately refuses to
+overwrite it. Inspect existing tunnels before creating `sleetvision-server`.
+Do not attach this host to a remotely managed tunnel with unknown public routes.
+
+From the repository, in ordinary PowerShell:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/tunnel/Get-Cloudflared.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/tunnel/Connect-CloudflareAccount.ps1
+```
+
+Complete login/MFA in the browser opened by cloudflared, select `sleetvision.com`,
+then click **Authorize**. Reaching the dashboard alone is not completion. A
+successful login creates `%USERPROFILE%\.cloudflared\cert.pem`. Never paste this
+certificate, login URLs, tunnel credentials or tokens into chat, logs or Git.
+The helper consumes login output in memory instead of logging the authorization
+URL. It times out after ten minutes; restart it if authorization did not finish.
+
+An operator then lists tunnels using the official CLI, reuses an appropriate
+route-free tunnel or creates `sleetvision-server`, and preserves the resulting
+tunnel-specific JSON in the protected user credential directory. Capture CLI
+output privately; it can contain account or connector details. Do **not** run
+`tunnel route dns`, `tunnel route ip`, or add a dashboard application route.
+Record existing DNS/routes before and after, using read-only account access.
+
+In an explicitly approved administrator PowerShell window, invoke
+`Install-TunnelService.ps1` with:
+
+- `-TunnelId`: the selected tunnel UUID (not an account token).
+- `-CredentialPath`: the absolute path to its existing JSON credential file.
+- `-BinaryPath`: `%LOCALAPPDATA%\SleetVisionTunnel\cloudflared.exe` from the
+  installing operator's profile; expand this before changing administrator user.
+- `-OperatorSid`: that operator's Windows SID, not an unrelated elevated account.
+
+No secret values are command-line arguments. Cancelled elevation performs no
+service installation; inspect state before retrying any partially failed install.
+Do not share raw credential-file contents when investigating an error.
+
+The installer creates only:
+
+- `%ProgramFiles%\SleetVisionTunnel\cloudflared.exe` (verified official binary).
+- `%ProgramData%\SleetVisionTunnel\config.yml` and `tunnel-credentials.json`.
+- `Cloudflared`, displayed as **SleetVision Cloudflare Tunnel**, using
+  `NT AUTHORITY\LocalService`, delayed automatic startup, TCP/IP and DNS Client
+  dependencies, and restart recovery after 10/30/60 seconds (reset after 24 hours;
+  non-crash failure actions enabled).
+
+Directory ACLs allow SYSTEM/Administrators full control and the installing
+operator/LocalService read-execute only. The account-management certificate stays
+in the operator's profile and is **not** copied to the service. The service has
+only its tunnel credential. Its final config is assigned before first startup;
+there is no initial unconfigured service run. No firewall rule is added.
+
+The entire ingress configuration is a catch-all `http_status:404`: no hostname,
+origin URL, backend port or private network route. Metrics/readiness listen only
+on `127.0.0.1:20241`. Logging is warning-level and auto-update is disabled. A
+healthy connector alone does not make Apollo accessible or ready for customers.
+
+## Verification and controlled restart
+
+Run the isolated, non-hardware checks from the repository root:
+
+```powershell
+.deps/ApolloPython/Scripts/python.exe -m unittest discover -s tests/tunnel -v
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/tunnel/Test-TunnelScripts.ps1
+```
+
+These parse the scripts, validate safe configuration inputs and check the real
+official binary's ingress validation/matching. They do not install a service,
+authenticate, connect to a database or run desktop/GPU/Titan tests. The temporary
+fixture contains no secrets. No application build is required.
+
+After installation, check:
+
+```powershell
+Get-Service Cloudflared
+Get-CimInstance Win32_Service -Filter "Name='Cloudflared'" |
+    Select-Object Name, State, StartMode, StartName, ProcessId
+Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Cloudflared -Name DelayedAutoStart
+sc.exe qfailure Cloudflared
+sc.exe qfailureflag Cloudflared
+curl.exe --fail --silent --output NUL http://127.0.0.1:20241/ready
+```
+
+In Cloudflare's **Networking > Tunnels**, confirm `sleetvision-server` is
+**Healthy**. Alternatively read its status through the authenticated account API,
+keeping credentials and account identifiers out of transcripts. Local readiness
+is useful but is not independent evidence of Cloudflare's reported status.
+Inspect the tunnel's routes and compare DNS with the baseline: no new public
+application hostname or private network route should exist.
+
+In administrator PowerShell, restart **only** this service:
+
+```powershell
+Restart-Service -Name Cloudflared
+(Get-Service Cloudflared).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+```
+
+Confirm the connector PID changes, local `/ready` returns HTTP 200 again, and
+Cloudflare returns to Healthy. Compare the backend/PostgreSQL process identities,
+loopback listeners, readiness results and protected-file hashes to the baseline.
+Do not restart those applications to make the connector check pass. Configured
+automatic startup is not evidence of a reboot test; configured recovery is not
+evidence of a forced-crash test. No reboot or crash simulation is required here.
+
+### Host verification record — 2026-10-04
+
+Work started from main `c19cc74` with a clean worktree. Official download and
+checksum verification passed. Local tunnel-only script/CI-routing checks passed.
+At this checkpoint, browser domain authorization is still pending: there is no
+local account certificate, named-tunnel verification, service installation or
+Cloudflare Healthy confirmation yet. No public route was created by this work.
+
+Baseline: the older loopback foundation server was ready (HTTP 200). The separate
+licensing-staging process was live but **not ready (HTTP 503)**; its isolated
+database listener was absent before any tunnel changes. Do not interpret this
+pre-existing failure as a tunnel regression or silently repair it in this task.
+Private paths, process IDs, account identifiers, credentials and file hashes are
+not included in this record.
+
+## CI and review
+
+`verify.yml` uses an exact reviewed operational-file allowlist. Tunnel-only
+changes run the scope tests and Windows tunnel checks, not desktop/GPU/Titan or
+backend builds. Mixed application changes, unknown files, empty diffs and manual
+dispatch select full application verification. Renames are inspected as old and
+new paths. Actions remain commit-pinned with read-only permissions and no
+production credentials. Tunnel-only runs produce no application release artifact
+and skip the application release gate; they cannot satisfy promotion checks.
+Report those application checks as **not run**, never as passed.
+
+## Next: owner-restricted staging (separate approval)
+
+1. Restore readiness of the existing isolated staging deployment separately,
+   preserve its keys/database and verify backups. Establish a security-supported
+   Windows/update baseline, reliable power/network and application/database
+   startup/recovery. A connector service does not make the user-level backend
+   start automatically after reboot.
+2. Before creating any public hostname, configure a Cloudflare Access self-hosted
+   application for a proposed `staging.sleetvision.com`, default-deny with an
+   explicit owner identity allow policy. Use an appropriate MFA-capable identity
+   provider; email OTP alone must not be described as MFA. Do not add Everyone or
+   Bypass rules. Use only available free features; ask before any plan change.
+3. Require Access token validation at the connector/origin. Initially route an
+   isolated harmless test origin, then prove owner access succeeds while unsigned
+   requests and a different account are denied. Only after that review should a
+   new approved route target licensing staging. Keep the database unpublished.
+4. Use a loopback-only HTTPS origin with the correct trusted CA/server name;
+   never use `noTLSVerify`. Review the ASP.NET public HTTPS issuer, explicit trusted
+   proxy/forwarded-header settings, secure cookies and browser PKCE callbacks.
+   Update the desktop's public issuer and pinned public lease key for that
+   environment without regenerating private signing keys. Native API traffic
+   also needs an Access-compatible owner test flow; do not embed a shared Access
+   service token in the customer client.
+5. Verify public TLS, Access denial, sign-in, health, lease expiry, redaction,
+   backup/restore and service recovery. Public paid launch remains blocked by the
+   unfinished commercial engine, identity hardening, billing, delivery/updater
+   and other requirements in [backend operations](backend-operations.md).
+
+Official references: [Windows service setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/local-management/as-a-service/windows/),
+[locally managed tunnel creation](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/create-local-tunnel/),
+[configuration](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/configuration-file/),
+[downloads and Windows updates](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/),
+[Access self-hosted applications](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/).

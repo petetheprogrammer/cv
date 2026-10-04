@@ -26,6 +26,7 @@ release blockers; do not expose this staging service to customers yet.
 ## Start here
 
 - [Setup, test-account walkthrough, CI, deployment and recovery](../docs/backend-operations.md)
+- [SleetVision Windows tunnel host (no public routes)](../docs/cloudflare-tunnel-host.md)
 - [Exact diagnostic data and retention policy](../docs/technical-profile-policy.md)
 - [Baseline, commands and verification results](../docs/backend-verification.md)
 
