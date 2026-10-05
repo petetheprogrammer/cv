@@ -27,7 +27,7 @@ struct BuiltinResource {
     QStringList headers;
 
     QString pythonPath() const;
-    QString gpcPath() const;
+    QString controllerReference() const;
     QString gpcAvailabilityError() const;
 };
 
@@ -35,14 +35,7 @@ struct BuiltinResource {
 // prefer the application's bundled files, then a development ancestor.
 std::vector<BuiltinResource> builtinResources(const QString& contentRoot = {});
 
-// Creates a new, complete directory every time; never overwrites user copies.
-// destinationRoot is the parent directory (normally Downloads/Apollo Scripts).
-// Returns the bundle directory, or an empty string with a useful error.
-QString exportGpcBundle(const BuiltinResource& resource, const QString& destinationRoot,
-                       QString* error = nullptr);
-
-// Normal mouse/keyboard clicks remain a QPushButton action. A held mouse
-// gesture past the platform drag threshold carries the actual bundled GPC.
+// Built-in drags carry only an opaque controller ID, never a source/file URL.
 class ResourceGpcButton : public QPushButton {
 public:
     explicit ResourceGpcButton(BuiltinResource resource, QWidget* parent = nullptr);
@@ -84,12 +77,8 @@ private:
         QLabel* state{};
         QPushButton* use{};
         QPushButton* install{};
-        QPushButton* download{};
-        QPushButton* open{};
-        QString downloadedFolder;
     };
     void updateCards();
-    void download(std::size_t index);
     std::vector<Card> cards_;
     QString selectedScript_;
     QLabel* status_{};

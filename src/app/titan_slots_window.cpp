@@ -1,4 +1,5 @@
 #include "titan_slots_window.h"
+#include "titan/builtin_controller.h"
 #include <QCloseEvent>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -198,6 +199,13 @@ TitanSlotsWindow::~TitanSlotsWindow() {
     if(process_.state()!=QProcess::NotRunning)process_.kill();
 }
 QString TitanSlotsWindow::droppedSource(const QMimeData* data) const {
+    if(data->hasFormat(titan::builtinControllerMime)) {
+        if(data->hasUrls())return {};
+        const auto bytes=data->data(titan::builtinControllerMime);
+        if(bytes.size()>64)return {};
+        const auto controller=titan::builtinController(QString::fromUtf8(bytes));
+        return controller && controller->id.toUtf8()==bytes ? controller->reference() : QString{};
+    }
     if(!data->hasUrls()||data->urls().size()!=1||!data->urls().first().isLocalFile())return {};
     const auto path=data->urls().first().toLocalFile();return sourceFile(path)?path:QString{};
 }
@@ -207,7 +215,7 @@ int TitanSlotsWindow::dropRow(const QPointF& position,bool viewport) const {
 }
 QString TitanSlotsWindow::dropRejection(const QMimeData* data,int row,Qt::DropActions actions) const {
     if(busy()||nativeStatus_.activationPending)return "Wait for the current Titan task to finish before dropping a script.";
-    if(!(actions&Qt::CopyAction)||droppedSource(data).isEmpty())return "Drop one local .gpc source file. Source files are copied; other file types are not accepted.";
+    if(!(actions&Qt::CopyAction)||droppedSource(data).isEmpty())return "Drop one custom .gpc file or an embedded controller from Resources.";
     if(row<0||row>=9)return "Drop the script directly onto a memory-slot row.";
     if(!nativeStatus_.connected)return "Connect Titan and refresh slots before dropping a script.";
     if(nativeReadPending_||nativeStatus_.pending)return "Wait for the memory-slot refresh to finish, then drop the script.";
@@ -322,6 +330,10 @@ bool TitanSlotsWindow::canReplaceSelectedSlot() const {
         selected.value("hasTranslator").isBool()&&!selected.value("hasTranslator").toBool()&&digest(selected.value("fingerprint").toString());
 }
 QString TitanSlotsWindow::preparedTitle() const {
+    if(const auto embedded=titan::controllerFromReference(sourcePath_)) {
+        return preparedSource_==embedded->reference() && sourceHash_==embedded->sha256() &&
+            packageHash_==embedded->sha256() ? embedded->displayTitle() : QString{};
+    }
     QFile file(preparedSource_);if(!sourceFile(preparedSource_)||!file.open(QIODevice::ReadOnly))return {};
     static const QRegularExpression metadata(QStringLiteral("^\\s*#pragma\\s+METAINFO\\s*\\(\\s*\"([^\"\\r\\n]+)\"\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,"),QRegularExpression::MultilineOption);
     const auto match=metadata.match(QString::fromUtf8(file.readAll()));if(!match.hasMatch())return {};
@@ -380,8 +392,9 @@ void TitanSlotsWindow::programActiveSource(const QString& path,int slot,const QS
 void TitanSlotsWindow::beginImport(const QString& path,int slot,bool automatic,bool activeRequest,const QString& expectedTitle) {
     reloadSlot_=0;
     if(busy()||slot<1||slot>9)return;
-    if(!sourceFile(path)){status_->setText("Choose one local .gpc source file, up to 1 MiB. Bytecode and input translators have separate formats.");return;}
-    sourcePath_=QFileInfo(path).absoluteFilePath();preparedSource_.clear();sourceHash_.clear();packageHash_.clear();bytecodeHash_.clear();compilerHash_.clear();compiled_=false;
+    const auto embedded=titan::controllerFromReference(path);
+    if(!embedded&&!sourceFile(path)){status_->setText("Choose a custom .gpc source or a bundled controller from Resources.");return;}
+    sourcePath_=embedded?embedded->reference():QFileInfo(path).absoluteFilePath();preparedSource_.clear();sourceHash_.clear();packageHash_.clear();bytecodeHash_.clear();compilerHash_.clear();compiled_=false;
     autoInstallDrop_=automatic;replacementApproval_={};
     activeProgramSlot_=activeRequest?slot:0;activeProgramTitle_=expectedTitle;activeProgramInvalidated_=false;
     targetSlot_=slot;table_->selectRow(slot-1);sourceLabel_->setText(sourcePath_);diagnostics_->clear();run("Prepare");
@@ -482,29 +495,47 @@ void TitanSlotsWindow::run(const QString& action) {
     if(action=="ProgramSlot"&&!canProgramSelectedSlot()&&!replacementApproved()){
         autoInstallDrop_=false;releaseTitan();status_->setText("The verified target or replacement approval is no longer valid. Nothing was programmed.");updateActions();return;
     }
+    const auto embedded=titan::controllerFromReference(sourcePath_);
+    const auto programmer=locate("apollo_titan_program.exe");
+    if(embedded) {
+        const auto toolHash=titan::unredirectedFileHash(programmer);
+        if(toolHash.isEmpty() || (!compilerHash_.isEmpty() && compilerHash_!=toolHash)) {
+            compiled_=false;autoInstallDrop_=false;releaseTitan();
+            status_->setText("The native installer is missing, redirected or changed since review. Nothing was programmed.");updateActions();return;
+        }
+        compilerHash_=toolHash;
+    }
     if(operationOverride_) {
         action_=action;completionReceived_=false;completionPending_=false;suspendTitanFor(action);operationOverride_(action);return;
     }
     const auto helper=locate("titan/import_gpc.py").isEmpty()?locate("tools/titan/import_gpc.py"):locate("titan/import_gpc.py");
-    const auto programmer=locate("apollo_titan_program.exe");
     QString python;
     for(const auto& candidate:{"python-runtime/python.exe","python-runtime/Scripts/python.exe",".deps/ApolloPython/Scripts/python.exe"}) {
         python=locate(candidate);if(!python.isEmpty())break;
     }
-    if(helper.isEmpty()||programmer.isEmpty()||python.isEmpty()){autoInstallDrop_=false;releaseTitan();status_->setText("Apollo's bundled Titan compiler or Python runtime is missing. Repair the Apollo installation.");updateActions();return;}
+    if(programmer.isEmpty()||(!embedded&&(helper.isEmpty()||python.isEmpty()))){autoInstallDrop_=false;releaseTitan();status_->setText("Apollo's bundled Titan compiler or Python runtime is missing. Repair the Apollo installation.");updateActions();return;}
     action_=action;standardOutput_.clear();++generation_;completionReceived_=false;completionPending_=false;uncertain_=false;timedOut_=false;programmingStarted_=false;
     completionResult_={};programmers_.clear();showProgrammer_->hide();
     programmerPath_=normalizedPath(programmer);
     const auto directory=dataDirectory_+"/titan-imports/"+QUuid::createUuid().toString(QUuid::WithoutBraces);
     QDir().mkpath(directory);resultPath_=directory+"/result.json";
-    QStringList args{"-E","-s",helper,"-Action",action,"-ProgrammerPath",programmer,"-ResultPath",resultPath_};
-    if(action!="InspectSlots")args<<"-SourcePath"<<(preparedSource_.isEmpty()?sourcePath_:preparedSource_)<<"-Slot"<<QString::number(targetSlot_);
-    if(action=="ProgramSlot") {
-        args<<programmingArguments();
+    QStringList args;
+    if(embedded) {
+        args={"--result",resultPath_};
+        if(action=="Prepare"||action=="Compile")
+            args<<"--describe-builtin"<<embedded->id<<"--prepare-action"<<action;
+        else if(action=="InspectSlots")args<<"--inspect";
+        else args<<"--builtin"<<embedded->id<<"--slot"<<QString::number(targetSlot_)
+                 <<"--expected-slot"<<selectedSlot().value("fingerprint").toString()<<"--expected-image"<<bytecodeHash_;
+    } else {
+        args={"-E","-s",helper,"-Action",action,"-ProgrammerPath",programmer,"-ResultPath",resultPath_};
+        if(action!="InspectSlots")args<<"-SourcePath"<<(preparedSource_.isEmpty()?sourcePath_:preparedSource_)<<"-Slot"<<QString::number(targetSlot_);
+        if(action=="ProgramSlot")args<<programmingArguments();
     }
     suspendTitanFor(action);
     status_->setText(action=="Compile"?"Compiling source with Apollo…":action=="InspectSlots"?"Reading Titan memory slots…":action=="ProgramSlot"?"Verifying and programming the selected slot…":"Preparing source and includes…");
-    process_.setProgram(python);process_.setArguments(args);process_.start();deadline_.start(120000);updateActions();
+    if(embedded&&(action=="Prepare"||action=="Compile"))status_->setText("Verifying embedded controller bytecode (no source extraction)...");
+    process_.setProgram(embedded?programmer:python);process_.setArguments(args);process_.start();deadline_.start(120000);updateActions();
 }
 void TitanSlotsWindow::complete(int code) {
     if(completionReceived_)return;
@@ -543,10 +574,17 @@ void TitanSlotsWindow::finishCompletion() {
         status_->setText(timedOut_?"The Titan task timed out and its programmer has closed. Refresh before trying again.":
             result.value("message").toString("The Titan task did not complete. Check the diagnostics."));updateActions();return;
     }
+    const auto embedded=titan::controllerFromReference(sourcePath_);
+    const auto embeddedReceiptValid=[&] {
+        if(!embedded || result.value("compilerHash").toString()!=compilerHash_)return false;
+        const auto fields=embedded->receipt(action_);
+        for(auto it=fields.begin();it!=fields.end();++it)if(result.value(it.key())!=it.value())return false;
+        return !result.contains("bytecodePath");
+    };
     if(action_=="Prepare") {
         preparedSource_=result.value("preparedSourcePath").toString();sourceHash_=result.value("sourceHash").toString();packageHash_=result.value("packageHash").toString();
         const auto preparedRoot=normalizedPath(QDir(QFileInfo(resultPath_).absolutePath()).filePath("prepared"))+"/";
-        if(!sourceFile(preparedSource_)||!normalizedPath(preparedSource_).startsWith(preparedRoot)||!digest(sourceHash_)||!digest(packageHash_)){
+        if(embedded ? !embeddedReceiptValid() : (!sourceFile(preparedSource_)||!normalizedPath(preparedSource_).startsWith(preparedRoot)||!digest(sourceHash_)||!digest(packageHash_))){
             preparedSource_.clear();sourceHash_.clear();packageHash_.clear();autoInstallDrop_=false;releaseTitan();
             status_->setText("Source preparation did not return a verified package.");updateActions();return;
         }
@@ -558,7 +596,7 @@ void TitanSlotsWindow::finishCompletion() {
         const auto bytecodePath=result.value("bytecodePath").toString();QFile bytecode(bytecodePath);
         const QFileInfo source(preparedSource_),artifact(bytecodePath);
         const auto compiledRoot=normalizedPath(source.absolutePath()+"/compiled")+"/";
-        compiled_=result.value("compileConfirmed").toBool()&&digest(hash)&&digest(compilerHash)&&result.value("sourceHash").toString()==sourceHash_&&
+        compiled_=embedded ? embeddedReceiptValid() : result.value("compileConfirmed").toBool()&&digest(hash)&&digest(compilerHash)&&result.value("sourceHash").toString()==sourceHash_&&
             result.value("packageHash").toString()==packageHash_&&artifact.isFile()&&!artifact.isSymLink()&&
             normalizedPath(artifact.canonicalFilePath()).startsWith(compiledRoot)&&artifact.fileName().compare(source.completeBaseName()+".gbc",Qt::CaseInsensitive)==0&&
             bytecode.open(QIODevice::ReadOnly)&&bytecode.size()>0&&bytecode.size()<=1024*1024&&

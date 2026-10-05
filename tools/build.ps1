@@ -35,6 +35,7 @@ try {
         Copy-Item -LiteralPath README.md,SECURITY.md,THIRD_PARTY_NOTICES.md -Destination dist/Apollo
         Copy-Item -LiteralPath '.deps/Qt/6.10.3/mingw_64/sbom' -Destination dist/Apollo -Recurse -Force
         Copy-Item -LiteralPath '.deps/Qt/Tools/mingw1310_64/licenses' -Destination dist/Apollo -Recurse -Force
+        & ./tools/Assert-ControllerDistribution.ps1 -BundleRoot dist/Apollo
         Write-Output 'Local runnable bundle: dist/Apollo/Apollo.exe'
     }
 } finally { $env:PATH = $priorPath; Pop-Location }

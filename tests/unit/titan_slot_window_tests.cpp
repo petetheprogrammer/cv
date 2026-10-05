@@ -1,7 +1,9 @@
 #include "app/titan_slots_window.h"
+#include "titan/builtin_controller.h"
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDragLeaveEvent>
@@ -55,6 +57,10 @@ struct TitanSlotsWindowTestAccess {
     static void invalidateCompiled(TitanSlotsWindow& window){window.compiled_=false;}
     static void changeSourceHash(TitanSlotsWindow& window){window.sourceHash_=QString(64,'f');}
     static void expireReload(TitanSlotsWindow& window){window.reloadDeadline_.setRemainingTime(0);}
+    static QString toolHash(TitanSlotsWindow& window){return window.compilerHash_;}
+    static QString source(TitanSlotsWindow& window){return window.sourcePath_;}
+    static QString title(TitanSlotsWindow& window){return window.preparedTitle();}
+    static void tamperTool(TitanSlotsWindow& window){window.compilerHash_=QString(64,'0');}
 };
 }
 using apollo::app::TitanSlotsWindow;
@@ -305,6 +311,67 @@ int main(int argc,char** argv){
         check(!enter(mime,4)&&!dropAt(point(4),mime)&&operations==QStringList{"Prepare"}&&Access::target(window)==1,"An active import rejects competing drops and retains its target");
     }
     workflow(directory.path(),true,"empty",true,true,true);
+    // Embedded controllers follow the same reviewed slot state machine, but
+    // carry only IDs and receipts. Never launch the native programmer here.
+    for(const auto* scenario:{"success","wrong_id","wrong_hash","wrong_version","tool_changed","stale_slot","cancel","receipt_path"}) {
+        const auto controller=apollo::titan::builtinController("auto-swing");check(controller.has_value(),"embedded fixture available");
+        TitanSlotsWindow window(directory.path());QStringList operations;Access::captureOperations(window,operations);
+        window.setNativeSlotStatus(nativeSlots());window.resize(500,700);window.show();QApplication::processEvents();
+        auto* table=window.findChild<QTableWidget*>("titanSlotsTable");
+        QMimeData mime;mime.setData(apollo::titan::builtinControllerMime,controller->id.toUtf8());
+        const auto point=table->visualItemRect(table->item(0,2)).center();
+        QDragEnterEvent enter(point,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(table->viewport(),&enter);
+        check(enter.isAccepted(),"embedded ID drag accepted without any source file");
+        QDropEvent drop(QPointF(point),Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(table->viewport(),&drop);
+        check(drop.isAccepted()&&operations==QStringList{"Prepare"}&&Access::source(window)==controller->reference(),"drop resolves exact embedded identity");
+        const auto path=directory.filePath(QString("embedded-%1.json").arg(scenario));
+        const auto deliver=[&](QJsonObject result){QFile file(path);check(file.open(QIODevice::WriteOnly|QIODevice::Truncate),"receipt fixture");file.write(QJsonDocument(result).toJson());file.close();Access::result(window,path,0);};
+        auto prepared=controller->receipt("Prepare");prepared["action"]="Prepare";prepared["success"]=true;prepared["compilerHash"]=Access::toolHash(window);
+        if(QString(scenario)=="wrong_id")prepared["controllerId"]="aim";
+        deliver(prepared);
+        if(QString(scenario)=="wrong_id") {check(operations==QStringList{"Prepare"}&&!window.busy(),"mismatched embedded ID stops preparation");continue;}
+        check(operations==QStringList({"Prepare","Compile"})&&Access::title(window)==controller->displayTitle(),"compiled title comes from embedded bytecode, not GPC text");
+        auto compiled=controller->receipt("Compile");compiled["action"]="Compile";compiled["success"]=true;compiled["compilerHash"]=Access::toolHash(window);
+        if(QString(scenario)=="wrong_hash")compiled["bytecodeHash"]=QString(64,'a');
+        if(QString(scenario)=="wrong_version")compiled["controllerTitle"]="Apollo Auto Swing v99.99";
+        if(QString(scenario)=="receipt_path")compiled["bytecodePath"]=directory.filePath("unexpected.gbc");
+        deliver(compiled);
+        if(QStringList{"wrong_hash","wrong_version","receipt_path"}.contains(scenario)) {
+            check(operations==QStringList({"Prepare","Compile"})&&!window.busy(),"tampered bytecode/metadata/export receipt stops before USB inspection");continue;
+        }
+        check(operations.back()=="InspectSlots","verified bytecode proceeds to fresh slot inspection");
+        auto slotValues=fixtureSlots();
+        if(QString(scenario)=="stale_slot"){auto slot=slotValues[0].toObject();slot["status"]="unknown";slotValues[0]=slot;}
+        if(QString(scenario)=="cancel"){auto slot=slotValues[0].toObject();slot["status"]="occupied";slot["title"]="Existing custom script v1.00";slotValues[0]=slot;}
+        if(QString(scenario)=="tool_changed")Access::tamperTool(window);
+        deliver({{"action","InspectSlots"},{"success",true},{"slotVerification","reported"},{"slots",slotValues}});
+        check((operations.back()=="ProgramSlot")== (QString(scenario)=="success"),"only verified, unchanged, authorized embedded workflow reaches programming seam");
+        if(QString(scenario)=="success") {
+            deliver({{"action","ProgramSlot"},{"success",false},{"message","simulated installer cancellation"}});
+            check(!window.busy()&&Access::slotsEmpty(window),"failed embedded install releases ownership and invalidates slots");
+        }
+    }
+    {
+        TitanSlotsWindow window(directory.path());QStringList operations;Access::captureOperations(window,operations);
+        window.importSource("apollo-controller:unknown",1,true);
+        check(operations.isEmpty(),"unknown controller reference never falls through to custom compilation");
+    }
+    {
+        // Real QProcess desktop/installer contract through offline preparation;
+        // the guarded inspect fails before opening USB. No fabricated receipt.
+        const auto prior=qgetenv("APOLLO_TEST_NO_HARDWARE");qputenv("APOLLO_TEST_NO_HARDWARE","1");
+        TitanSlotsWindow window(directory.filePath("real-embedded"));
+        auto& process=Access::process(window);QStringList stages;QStringList programs;
+        QObject::connect(&process,&QProcess::started,[&]{stages.append(process.arguments().join('|'));programs.append(process.program());});
+        window.importSource("apollo-controller:aim",1);
+        check(waitFor([&]{return stages.size()>=3&&!window.busy();},15000),"real embedded preparation reaches hardware-disabled inspection and completes");
+        check(stages[0].contains("--describe-builtin|aim|--prepare-action|Prepare")&&stages[1].contains("--prepare-action|Compile")&&stages[2].contains("--inspect"),"actual native command arguments use ID-only workflow");
+        for(const auto& program:programs)check(QFileInfo(program).fileName()=="apollo_titan_program.exe","embedded workflow needs no Python process");
+        check(Access::slotsEmpty(window),"hardware-disabled inspection cannot authorize programming");
+        QDirIterator files(directory.filePath("real-embedded"),QDir::Files,QDirIterator::Subdirectories);
+        while(files.hasNext()){files.next();check(files.fileInfo().suffix()=="json","real desktop workflow writes only JSON receipts, never script bytes");}
+        if(prior.isNull())qunsetenv("APOLLO_TEST_NO_HARDWARE");else qputenv("APOLLO_TEST_NO_HARDWARE",prior);
+    }
     workflow(directory.path(),true,"empty",true,true,false,"Prepare");
     workflow(directory.path(),true,"empty",true,true,false,"Compile");
     workflow(directory.path(),true,"empty");

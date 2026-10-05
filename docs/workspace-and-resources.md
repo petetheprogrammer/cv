@@ -33,38 +33,36 @@ no account or server and does not claim to be an online marketplace.
 - **Use script** equips the corresponding Python script.
 - **Program slot N** programs the Titan's currently active slot. The number
   follows the Titan's reported active slot; selecting a different table row
-  alone does not change it. Click the desired resource's button to compile,
+  alone does not change it. Click the desired resource's button to verify embedded bytecode,
   inspect, replace the current script, and verify the result. No file browser
   or second Program click is needed. The tooltip names the script being
   replaced. Apollo captures the displayed destination when you click and
   cancels if it observes a different active slot during preparation or the
   inspected contents no longer match. It never silently redirects the request.
-- **Get GPC** saves a complete receiver bundle under **Downloads / Apollo
-  Scripts**, including the `.gpc`, its required `include/` header, instructions
-  and a file-hash manifest. Each download creates a new directory and preserves
-  existing copies and edits.
-- **Open folder** opens that exported bundle.
+- Bundled controller source is no longer exported. The compiled receivers are
+  embedded in the desktop/native installer; resource drags carry only an ID.
+  No `.gpc`, `.gph`, assembly listing, or standalone `.gbc` is extracted.
 - Dragging the program button onto a specific memory-slot row remains an
   optional way to choose a different destination. Empty-slot drops install
   automatically; occupied-slot drops show a replacement review. Escape cancels
   the drag. **Browse GPC** remains available for custom source files.
 
-Gtuner's installed compiler/programmer still runs behind Apollo during import.
-Normal slot listing and activation use Apollo's direct Titan connection. Slots
-4–9 require a microSD card; the import checks actual availability before writing.
-If the three built-in slots are full, replace a selected slot or add microSD
-storage. Replacement records the old slot metadata; it cannot back up the old
-device bytecode, persistent configuration, or input translator. Keep the old
-source files if you will need to reinstall that script. Apollo's bundled GPC
-resources remain available in the library. Reinstalling the same reported
+Apollo uses its independent compiler for custom source and its native installer
+for both custom and embedded controllers; Gtuner is not required. Direct
+programming supports only internal slots 1–3 on firmware 1.12.3.1. SD-slot
+programming and translators remain unsupported. Replacement records the old slot
+metadata; it cannot back up old device bytecode or persistent configuration.
+Keep your original custom source if you will need to reinstall it. Embedded
+receivers remain available in the library. Reinstalling the same reported
 script/version is refused because a changed result cannot be verified by title.
 
 There are no script-specific slot suggestions for the Resources program button:
 it uses the active slot shown on the button. All four profiles recognize their
 matching receiver in any active slot,
 while checking its exact title, version and author. Only one receiver occupies
-a slot at a time. Installation does not switch the active slot. Double-click
-an installed receiver to activate it, then enable its Python controls as needed.
+a slot at a time. Replacing the active receiver through Resources reloads that slot after verification.
+Other installations do not select a new active slot. Enable automation separately.
+See [controller source protection](controller-source-protection.md) for limits.
 
 ## Saved layouts
 

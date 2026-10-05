@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Embed the four bundled Titan receivers as reproducibly compiled bytecode in
+  Apollo and its native installer. Remove bundled GPC source exports and reject
+  loose controller sources, includes, listings and bytecode during packaging.
+- Add an ID-only resource drag/install path with offline image/installer checks,
+  fresh slot review and existing safe cancellation. Preserve custom GPC imports
+  and original private sources; no Titan programming is performed by tests.
+  Source-free delivery is not encryption, paid-access enforcement or standalone
+  subscription revocation; commercial release readiness remains blocked.
+
 - Keep the verified setup bot visible in private Discord categories through a
   bot-member View Channel override, without granting Administrator or Subscriber.
   Add bounded, secret-free local failure diagnostics and expand setup coverage to

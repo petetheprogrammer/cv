@@ -48,8 +48,8 @@ but Auto Swing still starts disabled after relaunch.
    balls are detected and that the estimated contact point follows the pitch.
 5. After calibration and receiver setup, enable Auto Swing explicitly.
 
-Open **Resources > Auto Swing > Get GPC** for a complete source bundle, or click
-**Program slot N** to compile and install into the Titan's currently active slot,
+Open **Resources > Auto Swing** and click **Program slot N** to verify and install
+the embedded compiled receiver into the Titan's currently active slot,
 replacing its current script. The button shows the destination before you click.
 Normal operation accepts the matching
 `Apollo Auto Swing v1.04` receiver in any slot. Merely choosing the Python script
