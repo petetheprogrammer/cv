@@ -26,6 +26,7 @@ directory for EF. Use the project-local CMake/Qt/MinGW directories in PATH and
 | Real external updater | `tools/test-updater.ps1 -OutputDirectory artifacts/update-integration-fixture-final` | Corrupt package rejected, cancel, guard, verified lock, actual 1.0.0 → 1.0.1 apply/restart, user-data sentinels unchanged; test signer deleted |
 | Installer guard | `.deps/ApolloPython/Scripts/python.exe -m pytest tests/unit/update_packaging_tests.py -q -p no:cacheprovider --junitxml=artifacts/update-packaging.xml` | 9 passed; explicit unsigned-private gate and unsafe ZIP rejection |
 | Customer candidate | `cmake --install build --prefix artifacts/update-candidate/Apollo`; `windeployqt` with the same options as `tools/build.ps1`; `Apollo.exe --smoke-test artifacts/update-candidate/smoke` | Passed; internal tools absent, disconnected/idle; distribution guards passed |
+| Private Apollo installer | `tools/package-verified.ps1 -Commit 56c3b950658bd60577120291c36042286a023f99 -BundleRoot artifacts/update-candidate/Apollo`; `tools/package-updater.ps1 -VerifiedArchive artifacts/release/Apollo-56c3b950658bd60577120291c36042286a023f99.zip -Commit 56c3b950658bd60577120291c36042286a023f99 -Version 0.4.0 -Notes 'Verified application updates' -OutputDirectory artifacts/update-installer-56c3b95 -PrivateTest` | Setup/full-package/portable generated; all candidate receipt SHA-256 values recomputed and matched; Setup Authenticode status `NotSigned` |
 
 Initial real-origin smoke failed because its framework-dependent apphost could
 not locate user-local .NET. The test now launches the DLL via the resolved
@@ -47,7 +48,9 @@ capture, GPU execution or controller output was exercised.
   alone does not protect or publish the hostname.
 - Windows service installation/recovery script is prepared and parsed, not run.
   The origin restart evidence is a process restart, not service recovery/reboot.
-- Actual private Apollo Setup packaging is separate from the harmless fixture.
+- Actual private Apollo Setup is under `artifacts/update-installer-56c3b95/packages`;
+  its bundled feed/key configuration is deliberately empty, so it does NOT yet
+  receive network updates. It was not installed over the working desktop copy.
   Clean Windows installation, installer cancellation, uninstall/repair, shortcut
   behavior and runtime provisioning remain manual acceptance requirements. No
   clean Windows VM/account was available for this test.
@@ -58,5 +61,8 @@ capture, GPU execution or controller output was exercised.
 
 Local results are not GitHub results. Prior PR13 verification completed
 successfully at [run 37382896631](https://github.com/petetheprogrammer/cv/actions/runs/37382896631);
-that run does not verify this new integration branch. The new pull request must
-run its own backend, Windows and release-gate jobs. No production promotion occurs.
+that run does not verify this new integration branch. New [PR14](https://github.com/petetheprogrammer/cv/pull/14)
+is stacked on PR13. Verification of implementation commit `56c3b95` started as
+[run 37385576057](https://github.com/petetheprogrammer/cv/actions/runs/37385576057).
+Its backend job was still running at the first inspection; this is not a passing
+CI claim. Later commits receive their own verification. No production promotion occurs.
