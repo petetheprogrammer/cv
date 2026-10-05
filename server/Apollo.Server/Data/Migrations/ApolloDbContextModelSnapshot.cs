@@ -404,6 +404,74 @@ namespace Apollo.Server.Data.Migrations
                     b.ToTable("DiagnosticReports");
                 });
 
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLink", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DisconnectRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DiscordUserId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("GuildId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RoleId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("DiscordUserId")
+                        .IsUnique();
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("DiscordLinks");
+                });
+
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLinkAttempt", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NonceDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("AccountId");
+
+                    b.ToTable("DiscordLinkAttempts");
+                });
+
             modelBuilder.Entity("Apollo.Server.Data.Entitlement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1098,6 +1166,24 @@ namespace Apollo.Server.Data.Migrations
                     b.HasOne("Apollo.Server.Data.Account", null)
                         .WithMany()
                         .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLink", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Account", null)
+                        .WithOne()
+                        .HasForeignKey("Apollo.Server.Data.DiscordLink", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLinkAttempt", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Account", null)
+                        .WithOne()
+                        .HasForeignKey("Apollo.Server.Data.DiscordLinkAttempt", "AccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

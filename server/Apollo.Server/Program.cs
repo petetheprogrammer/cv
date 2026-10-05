@@ -30,6 +30,7 @@ if (security.LeaseSeconds is < 30 or > 900 || security.RetentionDays is < 1 or >
     throw new InvalidOperationException("Security policy bounds are invalid.");
 builder.Services.AddSingleton(security);
 builder.AddApolloAuthentication(security);
+Apollo.Server.Community.DiscordAuthentication.AddDiscordCommunity(builder, security);
 builder.Services.AddSingleton<LeaseSigner>();
 builder.Services.AddScoped<DeviceProof>();
 builder.Services.AddScoped<LicenseService>();

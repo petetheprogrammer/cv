@@ -25,7 +25,7 @@ public sealed class TestClock : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-public sealed class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
+public class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly string database = "apollo_test_" + Guid.NewGuid().ToString("N");
     public readonly string Root = Path.Combine(Path.GetTempPath(), "apollo-webtest-" + Guid.NewGuid().ToString("N"));

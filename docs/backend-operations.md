@@ -4,6 +4,10 @@ Updated 2026-10-02. See [verification evidence](backend-verification.md) for wha
 actually ran. This is not authorization to expose a public service or promote
 an untested customer build.
 
+The optional [SleetVision Discord integration](discord-community.md) is disabled
+by default. Its additive migration/background worker neither deploys nor enables
+billing. Preserve its role-removal queue when rolling back a future deployment.
+
 ## Prepare separate staging on Windows
 
 Use the installed .NET 10.0.401 SDK and PostgreSQL 17.11 binaries. From the repo:

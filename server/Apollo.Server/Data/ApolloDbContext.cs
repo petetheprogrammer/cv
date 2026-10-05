@@ -6,6 +6,8 @@ namespace Apollo.Server.Data;
 
 public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) : IdentityDbContext<AuthUser, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<DiscordLink> DiscordLinks => Set<DiscordLink>();
+    public DbSet<DiscordLinkAttempt> DiscordLinkAttempts => Set<DiscordLinkAttempt>();
     public DbSet<DeviceChallenge> DeviceChallenges => Set<DeviceChallenge>();
     public DbSet<DiagnosticReport> DiagnosticReports => Set<DiagnosticReport>();
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
@@ -25,6 +27,23 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.UseOpenIddict();
+        modelBuilder.Entity<DiscordLink>(entity =>
+        {
+            entity.HasKey(x => x.AccountId);
+            entity.HasIndex(x => x.DiscordUserId).IsUnique();
+            entity.HasIndex(x => x.NextAttemptAt);
+            entity.HasOne<Account>().WithOne().HasForeignKey<DiscordLink>(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.DiscordUserId).HasMaxLength(20);
+            entity.Property(x => x.GuildId).HasMaxLength(20);
+            entity.Property(x => x.RoleId).HasMaxLength(20);
+            entity.Property(x => x.Status).HasMaxLength(40);
+        });
+        modelBuilder.Entity<DiscordLinkAttempt>(entity =>
+        {
+            entity.HasKey(x => x.AccountId);
+            entity.HasOne<Account>().WithOne().HasForeignKey<DiscordLinkAttempt>(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.NonceDigest).HasMaxLength(64);
+        });
         modelBuilder.Entity<DeviceChallenge>().HasIndex(x => x.ExpiresAt);
         modelBuilder.Entity<DiagnosticReport>(entity =>
         {

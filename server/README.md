@@ -9,6 +9,11 @@ leases, owner test grants/revocation, consented technical profiles, customer
 tickets, owner-only support dashboard, deletion/retention, regression CI and
 manual promotion preparation. Migrations preserve the original tables.
 
+Prepared but disabled by default: [SleetVision subscriber Discord](../docs/discord-community.md),
+browser account linking and a durable shared-Subscriber-role worker. Only paid
+subscription records qualify; owner test grants do not. Payment integration,
+Discord configuration and live acceptance remain separate unfinished steps.
+
 Review fixes replace the insecure Python filename/hash paywall with signed,
 native-only commercial package verification and a fail-closed execution boundary.
 The native Auto Swing engine is NOT shipped: commercial execution and customer
@@ -28,6 +33,7 @@ release blockers; do not expose this staging service to customers yet.
 - [Setup, test-account walkthrough, CI, deployment and recovery](../docs/backend-operations.md)
 - [Exact diagnostic data and retention policy](../docs/technical-profile-policy.md)
 - [Baseline, commands and verification results](../docs/backend-verification.md)
+- [Subscriber Discord setup and permissions](../docs/discord-community.md)
 
 Run tests from the repository root, without production connection settings:
 
