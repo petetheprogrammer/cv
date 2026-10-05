@@ -4,6 +4,11 @@
 
 ### Private update integration — October 5, 2026
 
+- Install the separate loopback update service and connect the owner-approved
+  staging hostname behind Cloudflare Access/JWT enforcement. Verify service
+  restart, exact fixture downloads and anonymous denial; customer installers
+  and authenticated native HTTPS acceptance remain unfinished. Wait for actual
+  HTTP readiness after service startup instead of relying on SCM state alone.
 - Fix packaging invoked through PowerShell 7/Python/Windows PowerShell: load the
   running engine's inbox hashing/archive modules instead of resolving incompatible
   inherited module paths. Retain archive and checksum assertions; add inherited-
@@ -19,8 +24,9 @@
   request/credential logs. Add an opt-in LocalService installation script and
   isolated origin/restart/security tests. It is not deployed by CI.
 - Document owner-only Cloudflare staging setup and remaining installer/signing/
-  HTTPS acceptance. No public route, production release, signing-key replacement
-  or installed desktop update is made by this integration.
+  HTTPS acceptance. Only the approved update staging hostname is routed; no
+  licensing exposure, production release, signing-key replacement or installed
+  desktop update is made by this integration.
 
 - Withhold Dataset Studio and NetX from normal/customer builds: no panels,
   menus, saved-layout reopening or CLI launch routes. Omit their implementations

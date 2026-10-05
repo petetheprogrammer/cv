@@ -9,9 +9,11 @@ contact a server. A missing feed configuration is explained in the window.
 
 This is a tested local updater, not a published customer release or running
 public update service. The owner approved `updates-staging.sleetvision.com` for
-private testing only. Cloudflare Zero Trust Free is active; owner-only Access,
-connector routing and authenticated HTTPS acceptance are still pending. No
-production signing key or Windows signing provider is configured. Licensing
+private testing only. Cloudflare Zero Trust Free, owner-only Access, the separate
+loopback service and connector JWT enforcement/routing are configured. Owner
+browser manifest access was manually confirmed; native authenticated HTTPS
+download and actual customer-installer acceptance remain pending. No production
+signing key or Windows signing provider is configured. Licensing
 and marketplace resource downloads remain separate. See [staging host](update-host-staging.md).
 
 ## Customer behavior

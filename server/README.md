@@ -23,8 +23,9 @@ apollo-profile/2 acceptance is required for activation and every new lease;
 withdrawal preserves only already-issued leases until their original expiry.
 
 The desktop signed-manifest updater and a separate loopback-only private update
-origin are now implemented/tested locally; HTTPS staging deployment and Windows
-release signing remain pending. See [private update staging](../docs/update-host-staging.md).
+origin are now implemented/tested locally. The owner-restricted update staging
+service and HTTPS route are installed; authenticated download/native Access flow
+and Windows release signing remain pending. See [private update staging](../docs/update-host-staging.md).
 
 Not implemented: billing/Stripe webhooks, private paid-package delivery, signed
 marketplace, compiled protection of paid Python logic, verified email /

@@ -36,18 +36,20 @@ readiness. No failing test was skipped or assertion weakened.
 
 Evidence stays under ignored `artifacts/` and `build/`; never upload host config,
 private keys, account settings or token-bearing logs. Tests use separate settings,
-throwaway CNG keys and disposable PostgreSQL. The existing desktop bundle,
+throwaway CNG keys and disposable PostgreSQL. During this initial local test phase, the existing desktop bundle,
 Cloudflare service/configuration, licensing deployments and databases were not
 replaced or restarted. Cloudflared remained Running/Automatic. No physical Titan,
 capture, GPU execution or controller output was exercised.
 
 ## Not verified / release blockers
 
-- Owner-only Cloudflare Access policy, DNS route, connector JWT enforcement and
-  authenticated HTTPS native download remain pending. Zero Trust Free activation
-  alone does not protect or publish the hostname.
-- Windows service installation/recovery script is prepared and parsed, not run.
-  The origin restart evidence is a process restart, not service recovery/reboot.
+- Owner-only Cloudflare policy, DNS route and connector JWT configuration are
+  installed. Anonymous and fake-token requests reach Access login, not artifact
+  bytes. Owner OTP/browser manifest viewing was manually confirmed; authenticated
+  binary downloads and the native HTTPS client flow remain pending.
+- Windows service installation and a controlled SCM restart passed locally;
+  automatic startup/recovery configuration was verified, not reboot/injected
+  crash recovery. See [host evidence](update-host-staging.md#host-verification-october-5).
 - Actual private Apollo Setup is under `artifacts/update-installer-56c3b95/packages`;
   its bundled feed/key configuration is deliberately empty, so it does NOT yet
   receive network updates. It was not installed over the working desktop copy.
@@ -92,3 +94,37 @@ policy containing only the owner's email, and One-time PIN as its only selected
 identity provider (all-providers disabled). These were verified read-only in the
 dashboard. No DNS/tunnel route or update Windows service was added during this
 check; end-to-end HTTPS/native authentication remains pending.
+
+### Service installation and full regression follow-up
+
+After commit `04902ec`, the complete Python command was rerun locally:
+`.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output
+artifacts/update-integration-python-04902ec`: **737 passed, 0 failed/errors,
+3 unchanged optional-image skips; 740 total**. The hosted rerun is
+[37387743957](https://github.com/petetheprogrammer/cv/actions/runs/37387743957);
+its backend and Python steps passed at inspection, with remaining Windows
+verification still running. This is not yet a successful complete CI claim.
+
+Published the self-contained update origin with `dotnet publish
+server/Apollo.UpdateHost -c Release -r win-x64 --self-contained true
+-maxcpucount:2 -p:RestoreLockedMode=true -p:DebugType=None
+-p:SourceRevisionId=04902ec9b26ff68052e2eaba73eab7c5f733cc09
+-o artifacts/update-host-04902ec`. Installed through elevated
+`server/scripts/Install-UpdateHost.ps1 -PublicationDirectory
+artifacts/update-integration-fixture-final/publication -Root
+D:\SleetVisionUpdateStaging -Port 5089`. Fixed the SCM/HTTP readiness race with a
+bounded 30-second probe; actual installation and controlled service restart
+passed. All three local fixture downloads matched their indexed size/SHA-256.
+SCM recovery settings were read back; no crash/reboot test was performed.
+
+The protected connector configuration was backed up, non-ingress settings
+preserved, approved-hostname JWT rule validated, and Cloudflared restarted.
+Its local ready endpoint returned 200 and Cloudflare reported Healthy. Created
+only the approved staging DNS route without overwrite; anonymous and fake-token
+GETs to the HTTPS manifest returned 302 to Access. The owner completed OTP login
+and confirmed the signed manifest in a manually opened Chrome tab. The controlled
+tab showed `ERR_BLOCKED_BY_CLIENT`; no browser security was weakened. This manual
+confirmation is not an authenticated binary checksum/native-update test.
+No billing/licensing/backend/database deployment or customer promotion occurred.
+The served files are the harmless updater
+fixture, not the actual Apollo installer.

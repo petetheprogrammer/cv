@@ -52,6 +52,15 @@ if ($LASTEXITCODE) { throw 'Service recovery configuration failed.' }
 & sc.exe failureflag SleetVisionUpdateStaging 1
 if ($LASTEXITCODE) { throw 'Service recovery flag configuration failed.' }
 Start-Service SleetVisionUpdateStaging
-$response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health/ready"
-if ($response.StatusCode -ne 204) { throw 'Update host is not ready.' }
+# SCM's Running state can precede Kestrel readiness. Retry only this loopback
+# probe, with a bounded deadline; never treat service creation alone as success.
+$ready = $false
+$deadline = [DateTime]::UtcNow.AddSeconds(30)
+do {
+    try { $ready = (Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health/ready" -TimeoutSec 1).StatusCode -eq 204 } catch {}
+    if ($ready) { break }
+    if ((Get-Service SleetVisionUpdateStaging).Status -eq 'Stopped') { break }
+    Start-Sleep -Milliseconds 200
+} while ([DateTime]::UtcNow -lt $deadline)
+if (!$ready) { throw 'Update host did not become ready within 30 seconds. Preserve the installation for diagnosis.' }
 Write-Output 'Private update service installed. Loopback only. No tunnel or DNS changes were made.'

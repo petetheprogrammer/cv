@@ -1,18 +1,27 @@
 # Private update staging (not a customer release)
 
 The approved hostname is `updates-staging.sleetvision.com`. Cloudflare Zero Trust
-Free was visibly confirmed October 5, 2026. The existing connector is running;
-this change has NOT edited its configuration, added DNS/routes, installed an
-update Windows service or exposed licensing, the owner dashboard or PostgreSQL.
+Free was visibly confirmed October 5, 2026. The separate update Windows service
+is now installed and the approved hostname routes through the existing healthy
+connector, with an owner-only Access application and connector JWT enforcement.
+Licensing, the owner dashboard and PostgreSQL have NOT been exposed.
 No signing provider/certificate was supplied: use private, unsigned installers
 only. A code push does not publish application updates.
 
 Subsequent read-only dashboard check: the exact hostname has a saved Access
 application with no path restriction, a single Allow policy including only the
 owner's exact email, and One-time PIN as the only selected identity provider.
-The all-providers switch is off. No additional Cloudflare policy creation is
-needed; connector enforcement and authenticated HTTPS verification are still
-pending. Keep these separate from completion of the login configuration.
+The all-providers switch is off. Anonymous requests, including a fake Access JWT,
+receive HTTP 302 to the team's Access login rather than artifact bytes. The owner
+completed OTP login and manually confirmed the signed manifest appears in an
+ordinary Chrome tab. The browser-controlled tab reported `ERR_BLOCKED_BY_CLIENT`;
+no security settings were disabled. Authenticated binary-download checks and the
+native client flow are still pending. This is not an independent test of every
+connector JWT validation case or wrong-account login.
+
+The initial publication is the harmless isolated updater fixture (1.0.1), NOT
+the actual Apollo customer installer. Do not give it to customers or install it
+over Apollo. The private Apollo candidate still has no configured network feed.
 
 ## Separate origin
 
@@ -65,7 +74,9 @@ The local service cannot publish/sign updates and must have only read access.
    recovery delays (reset daily, non-crash failures included). Config location is
    set only in the service's registry environment. No passwords are required.
    No firewall, tunnel, database, licensing or existing service is modified.
-   **The elevated service installation/recovery path is prepared, not yet run.**
+   Startup waits up to 30 seconds for genuine HTTP readiness rather than assuming
+   SCM's Running state means the listener is ready.
+   **Installation and a controlled service restart have now passed locally.**
 4. Inspect identity/startup/recovery and test a restart of ONLY this new service:
 
    ```powershell
@@ -80,10 +91,39 @@ The local service cannot publish/sign updates and must have only read access.
    Verify its PID has exactly the loopback listener and compare hashes with the
    index. Do not describe a successful process restart as an SCM recovery test.
 
+### Host verification, October 5
+
+- `SleetVisionUpdateStaging`: Running, automatic startup, LocalService identity;
+  10/30/60-second restart actions, daily reset, non-crash failure recovery enabled.
+  A controlled service restart changed the PID and restored HTTP 204 readiness.
+- The service PID has only `127.0.0.1:5089`. All three fixture files downloaded
+  with exact indexed length/SHA-256. `/owner`, `/publication.json` and
+  `/credentials.json` returned 404. An unelevated read of the service directory's
+  ACL was denied; it is not served from a writable repository publication.
+- Preserved the tunnel's non-ingress configuration and credentials. Backed up
+  its original catch-all-only config in its protected directory, validated the
+  candidate, and restarted ONLY Cloudflared. Local connector readiness was 200
+  and Cloudflare's API again reported Healthy. Automatic startup/LocalService/
+  recovery settings remained unchanged.
+- Added only the approved update-host ingress plus the original catch-all 404.
+  `cloudflared tunnel --config <protected-config> ingress validate` passed;
+  `ingress rule` matched the update hostname to 5089 and the main domain's
+  `/owner` request to the catch-all. `tunnel route dns --overwrite-dns=false
+  <existing-tunnel-id> updates-staging.sleetvision.com` succeeded without forcing
+  an existing DNS overwrite. A focused DNS API read confirmed one exact-hostname,
+  proxied CNAME targeting the existing tunnel.
+- No baseline licensing/foundation/database listeners were present on 5078,
+  7443, 5432 or 15432 during this update task. They were not started, replaced,
+  reconfigured or represented as healthy. No firewall/router/desktop changes.
+- Evidence: ignored `artifacts/update-host-service-acceptance/` contains local
+  installation, recovery settings, exact-download and connector restart results.
+  These are not GitHub-hosted tests. No reboot or injected service crash was
+  tested; configuring recovery is not proof of crash recovery or boot acceptance.
+
 ## Cloudflare boundary before any DNS route
 
-The account owner must create a Self-hosted/Public DNS Access application for
-the ENTIRE exact hostname (no path restriction). Use one Allow policy matching
+For a new host, the account owner must create a Self-hosted/Public DNS Access
+application for the ENTIRE exact hostname (no path restriction). Use one Allow policy matching
 the owner's exact email, a short session and email one-time PIN or the chosen
 identity provider. Never use Everyone, Bypass or an entire email domain. Record
 the application's public AUD value and team name locally, not credentials.
