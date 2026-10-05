@@ -27,6 +27,7 @@ public sealed class CommunityController(ApolloDbContext db, CommunityAccess acce
     public async Task<IActionResult> Index(string? result)
     {
         var account = await Current();
+        if (options.Enabled) AllowDiscordRedirect();
         return View(new CommunityPage(options.Enabled, await access.IsPaid(account.Id),
             await db.DiscordLinks.AsNoTracking().SingleOrDefaultAsync(x => x.AccountId == account.Id),
             options.Enabled ? options.InviteUrl : "", result is "linked" or "link_failed" ? result : null));
@@ -44,7 +45,16 @@ public sealed class CommunityController(ApolloDbContext db, CommunityAccess acce
         var properties = new AuthenticationProperties { RedirectUri = "/community" };
         properties.Items["apollo_account"] = account.Id.ToString();
         properties.Items["link_nonce"] = nonce;
+        AllowDiscordRedirect();
         return Challenge(properties, DiscordAuthentication.Scheme);
+    }
+
+    private void AllowDiscordRedirect()
+    {
+        // Some browsers enforce form-action across the POST -> OAuth GET redirect.
+        // Allow only Discord on this feature's pages, never on password/support forms.
+        Response.Headers.ContentSecurityPolicy = Response.Headers.ContentSecurityPolicy.ToString()
+            .Replace("form-action 'self';", "form-action 'self' https://discord.com;", StringComparison.Ordinal);
     }
 
     [HttpPost("/community/disconnect"), ValidateAntiForgeryToken]

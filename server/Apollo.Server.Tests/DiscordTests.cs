@@ -63,7 +63,14 @@ public sealed class DiscordTests : IAsyncLifetime
     [Fact]
     public async Task OAuth_links_verified_identity_with_minimal_scope_and_no_token_persistence()
     {
-        using var c = await New(); await Link(c);
+        using var c = await New();
+        var page = await c.Browser.GetAsync("/community");
+        Assert.Contains("form-action 'self' https://discord.com;", page.Headers.GetValues("Content-Security-Policy").Single());
+        var login = await c.Browser.GetAsync("/account/login");
+        Assert.DoesNotContain("discord.com", login.Headers.GetValues("Content-Security-Policy").Single());
+        var support = await c.Browser.GetAsync("/support");
+        Assert.DoesNotContain("discord.com", support.Headers.GetValues("Content-Security-Policy").Single());
+        await Link(c);
         Assert.Equal(1, server.Discord.IdentityCalls);
         var html = await c.Browser.GetStringAsync("/community");
         Assert.Contains(server.Discord.UserId, html);

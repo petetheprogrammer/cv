@@ -92,6 +92,10 @@ The bot uses REST only and may appear offline in Discord. Customers request only
 ASP.NET's maintained OAuth handler performs confidential authorization-code
 exchange with protected state/correlation cookies; this does not claim Discord
 PKCE or modify the desktop's OpenIddict PKCE sign-in.
+Only the community pages allow `https://discord.com` in CSP form-action for the
+POST-to-OAuth redirect; password/support forms retain same-origin-only policy.
+Browsers can enforce [form-action across redirects](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/form-action),
+so live browser acceptance must include that redirect, not just HTTP unit tests.
 
 ## Deployment configuration
 
