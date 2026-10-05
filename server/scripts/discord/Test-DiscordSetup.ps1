@@ -23,7 +23,8 @@ $announcement = @($plan | Where-Object { $_.name -eq 'announcements' })[0]
 $permission = @($announcement.permission_overwrites | Where-Object { $_.id -eq $role })[0]
 Check (([UInt64]$permission.deny -band 2048) -ne 0 -and ([UInt64]$permission.allow -band 2048) -eq 0) 'Announcements read-only'
 
-$state = @{Roles=@();Channels=@();Writes=0;Next=100000000000000020L;WrongApp=$false;WrongGuild=$false;GuildName='SleetVision';SingleArray=$false;ConfirmedName=$null;ConfirmedId=$null}
+$botRole = @{id='100000000000000004';name='Subscriber bot';permissions='268435472';managed=$true;tags=@{bot_id=$application}}
+$state = @{Roles=@($botRole);Channels=@();Writes=0;Next=100000000000000020L;WrongApp=$false;WrongGuild=$false;GuildName='SleetVision';SingleArray=$false;ConfirmedName=$null;ConfirmedId=$null}
 $fake = {
     param($method,$path,$body)
     $application='100000000000000001'; $guild='100000000000000002'; $role='100000000000000003'
@@ -72,15 +73,14 @@ foreach ($name in @('Sleetvision', 'Sleet Vision Community')) {
     Check ($renamed.ReusedChannels -eq 11 -and $state.Writes -eq 12) 'Renamed server accepted by verified ID without duplicate writes'
     Check ($state.ConfirmedName -ceq $name -and $state.ConfirmedId -ceq $guild) 'Actual name and exact ID sent to confirmation'
 }
-$state.Roles += @(@{id=$guild;name='@everyone';permissions='104324673';managed=$false},
-    @{id='100000000000000004';name='Subscriber bot';permissions='268435472';managed=$true})
+$state.Roles += @{id=$guild;name='@everyone';permissions='104324673';managed=$false}
 $state.SingleArray = $true
 $arrayResult = Initialize-DiscordChannels $application $guild $fake $confirm
 Check ($arrayResult.ReusedChannels -eq 11 -and $state.Writes -eq 12) 'Non-enumerated REST arrays reuse only the exact role and channels'
 $state.Channels[1].permission_overwrites=@()
 Reject { Initialize-DiscordChannels $application $guild $fake $confirm } 'Mismatching existing permissions rejected'
 Check ($state.Writes -eq 12) 'Existing permissions never overwritten'
-$state.Roles[0].permissions='8'
+$state.Roles[1].permissions='8'
 Reject { Initialize-DiscordChannels $application $guild $fake $confirm } 'Privileged existing role rejected'
 $state.Roles = @($state.Roles | Where-Object { $_.name -ne 'Subscriber' })
 $publicChannel = @{id='100000000000000010';name='general';type=0;parent_id=$null;permission_overwrites=@()}
@@ -91,4 +91,40 @@ Check ($freshArray.CreatedChannels -eq 11 -and $state.Writes -eq 12) 'First setu
 Check ($state.Channels[0] -eq $publicChannel -and $publicChannel.permission_overwrites.Count -eq 0 -and !$publicChannel.parent_id) 'Existing public channel unchanged'
 $repeatedArray = Initialize-DiscordChannels $application $guild $fake $confirm
 Check ($repeatedArray.ReusedChannels -eq 11 -and $state.Writes -eq 12) 'Realistic collection rerun does not duplicate channels'
+$permissionRoles = @(
+    @{id=$guild;permissions='0';name='SYNTHETIC_PRIVATE_LABEL'},
+    @{id='100000000000000004';permissions='268435472';tags=@{bot_id=$application};name='SYNTHETIC_PRIVATE_LABEL'}
+)
+$permissionReport = Get-DiscordSetupPermissionReport $permissionRoles $application $guild
+Check $permissionReport.DefaultRolesIdentified 'Managed bot and everyone roles identified without names'
+Check ($permissionReport.MissingFromDefaultRoles -contains 'CreatePrivateThreads') 'Missing overwrite permission is diagnosed'
+Check ($permissionReport.MissingFromDefaultRoles -notcontains 'ManageChannels') 'Present channel management permission is not reported missing'
+Check (!($permissionReport | ConvertTo-Json -Compress).Contains('SYNTHETIC_PRIVATE_LABEL')) 'Permission diagnostics exclude arbitrary labels'
+$jsonRoles = $permissionRoles | ConvertTo-Json -Depth 4 | ConvertFrom-Json
+Check ((Get-DiscordSetupPermissionReport $jsonRoles $application $guild).DefaultRolesIdentified) 'Real JSON role objects supported'
+$permissionRoles[1].permissions='8'
+Check ((Get-DiscordSetupPermissionReport $permissionRoles $application $guild).MissingFromDefaultRoles.Count -eq 0) 'Administrator permission is recognized, not recommended or granted'
+Check (!(Get-DiscordSetupPermissionReport @() $application $guild).DefaultRolesIdentified) 'Unavailable roles reported unknown'
+$permissionRoles[1].permissions='not-permissions'
+Check (!(Get-DiscordSetupPermissionReport $permissionRoles $application $guild).DefaultRolesIdentified) 'Invalid permission values reported unknown'
+$botPlan = @(Get-DiscordChannelPlan $guild $role $application)
+foreach ($entry in @($botPlan | Where-Object { $_.name -eq 'MEMBERS' -or $_.parent -eq 'MEMBERS' })) {
+    $botAccess = @($entry.permission_overwrites | Where-Object { $_.id -eq $application })
+    Check ($botAccess.Count -eq 1 -and $botAccess[0].type -eq 1 -and $botAccess[0].allow -eq '1024' -and $botAccess[0].deny -eq '0') ('Bot view-only overwrite ' + $entry.name)
+    $everyoneAccess = @($entry.permission_overwrites | Where-Object { $_.id -eq $guild })[0]
+    Check ($everyoneAccess.allow -eq '0' -and $everyoneAccess.deny -eq '1024') ('Bot access does not open private channel ' + $entry.name)
+}
+Reject { Get-DiscordChannelPlan $guild $role $guild } 'Bot cannot be everyone'
+$state.Roles = @($state.Roles | Where-Object { $_.id -ne $botRole.id })
+Reject { Initialize-DiscordChannels $application $guild $fake $confirm } 'Missing bot identity rejected before writes'
+Check ($state.Writes -eq 12) 'Unverified bot causes no extra writes'
+$state.Roles += $botRole
+$legacyMembers = @($state.Channels | Where-Object { $_.name -eq 'MEMBERS' })[0]
+$state.Channels = @($state.Channels | Where-Object { $_.parent_id -ne $legacyMembers.id })
+$legacyMembers.permission_overwrites = @((Get-DiscordChannelPlan $guild $role | Where-Object { $_.name -eq 'MEMBERS' }).permission_overwrites)
+Reject { Initialize-DiscordChannels $application $guild $fake $confirm } 'Legacy private parent without bot view requires explicit owner repair'
+Check ($state.Writes -eq 12) 'Legacy parent permissions are not silently changed'
+$legacyMembers.permission_overwrites = @((Get-DiscordChannelPlan $guild $role $application | Where-Object { $_.name -eq 'MEMBERS' }).permission_overwrites)
+$recovered = Initialize-DiscordChannels $application $guild $fake $confirm
+Check ($recovered.CreatedChannels -eq 6 -and $recovered.ReusedChannels -eq 5 -and $state.Writes -eq 18) 'Exact owner-repaired parent resumes and creates only missing children'
 Write-Output "PASS: $script:checks Discord setup checks (no network or credentials)."

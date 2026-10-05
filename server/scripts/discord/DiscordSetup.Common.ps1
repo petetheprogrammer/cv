@@ -7,10 +7,14 @@ function Assert-DiscordId([string]$Value) {
     }
 }
 
-function Get-DiscordChannelPlan([string]$GuildId, [string]$RoleId) {
+function Get-DiscordChannelPlan([string]$GuildId, [string]$RoleId, [string]$SetupBotId = '') {
     Assert-DiscordId $GuildId
     Assert-DiscordId $RoleId
     if ($GuildId -eq $RoleId) { throw 'Subscriber cannot be @everyone.' }
+    if ($SetupBotId) {
+        Assert-DiscordId $SetupBotId
+        if ($SetupBotId -eq $GuildId -or $SetupBotId -eq $RoleId) { throw 'Setup bot must be a distinct bot member.' }
+    }
     [UInt64]$view = 1024
     [UInt64]$read = 65536
     [UInt64]$sendAndThreads = 2048 + 34359738368 + 68719476736 + 274877906944
@@ -21,6 +25,13 @@ function Get-DiscordChannelPlan([string]$GuildId, [string]$RoleId) {
         @{id=$RoleId;type=0;allow=[string]($chat+$voice);deny='0'})
     $announcements = @(@{id=$GuildId;type=0;allow='0';deny=[string]$view},
         @{id=$RoleId;type=0;allow=[string]($view+$read);deny=[string]$sendAndThreads})
+    if ($SetupBotId) {
+        # Do not lock the setup bot out of the parent it must create children in.
+        # This is a bot-member override, not a paid role or Administrator grant.
+        $botView = @{id=$SetupBotId;type=1;allow=[string]$view;deny='0'}
+        $members += $botView
+        $announcements += $botView
+    }
     @(
         @{name='START HERE';type=4;parent=$null;permission_overwrites=$lobby}
         @{name='MEMBERS';type=4;parent=$null;permission_overwrites=$members}
@@ -40,6 +51,43 @@ function Get-DiscordPermissionSignature($Overwrites) {
     (@($Overwrites | ForEach-Object { '{0}:{1}:{2}:{3}' -f $_.id,$_.type,$_.allow,$_.deny } | Sort-Object)) -join '|'
 }
 
+function Get-DiscordSetupProperty($Object, [string]$Name) {
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) { return $Object[$Name] }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $null
+}
+
+# Advisory diagnostics only: a bot can have additional custom roles. Never
+# persist API objects or user-defined labels; emit fixed permission names only.
+function Get-DiscordSetupPermissionReport($Roles, [string]$ApplicationId, [string]$GuildId) {
+    $everyone = @($Roles | Where-Object { (Get-DiscordSetupProperty $_ 'id') -eq $GuildId })
+    $bot = @($Roles | Where-Object {
+        (Get-DiscordSetupProperty (Get-DiscordSetupProperty $_ 'tags') 'bot_id') -eq $ApplicationId
+    })
+    $report = @{DefaultRolesIdentified=$false;Administrator=$false;MissingFromDefaultRoles=@()}
+    if ($everyone.Count -ne 1 -or $bot.Count -ne 1) { return $report }
+    [UInt64]$everyoneBits = 0; [UInt64]$botBits = 0
+    if (![UInt64]::TryParse([string](Get-DiscordSetupProperty $everyone[0] 'permissions'), [ref]$everyoneBits) -or
+        ![UInt64]::TryParse([string](Get-DiscordSetupProperty $bot[0] 'permissions'), [ref]$botBits)) { return $report }
+    $bits = $everyoneBits -bor $botBits
+    $report.DefaultRolesIdentified = $true
+    $report.Administrator = ($bits -band 8) -ne 0
+    $needed = [ordered]@{
+        ManageChannels=16L; ManageRoles=268435456L; ViewChannel=1024L;
+        ReadMessageHistory=65536L; SendMessages=2048L; AddReactions=64L;
+        EmbedLinks=16384L; AttachFiles=32768L; UseExternalEmojis=262144L;
+        Connect=1048576L; Speak=2097152L; UseVoiceActivity=33554432L;
+        CreatePublicThreads=34359738368L; CreatePrivateThreads=68719476736L;
+        SendMessagesInThreads=274877906944L
+    }
+    if (!$report.Administrator) {
+        $report.MissingFromDefaultRoles = @($needed.Keys | Where-Object { ($bits -band [UInt64]$needed[$_]) -eq 0 })
+    }
+    return $report
+}
+
 # Inject the REST function so tests cannot contact Discord. Existing channels are
 # never deleted, moved or silently re-permissioned. Safe partial reruns reuse only
 # an exact matching role/category/channel.
@@ -56,6 +104,11 @@ function Initialize-DiscordChannels([string]$ApplicationId, [string]$GuildId, [s
     # Windows PowerShell Invoke-RestMethod emits JSON arrays as one pipeline
     # object. Enumerate explicitly before comparing individual roles/channels.
     $roles = @(& $Request 'GET' "guilds/$GuildId/roles" $null | Write-Output)
+    $botIdentity = @($roles | Where-Object {
+        (Get-DiscordSetupProperty (Get-DiscordSetupProperty $_ 'tags') 'bot_id') -eq $ApplicationId -and
+        (Get-DiscordSetupProperty $_ 'managed') -eq $true
+    })
+    if ($botIdentity.Count -ne 1) { throw 'Cannot verify the setup bot member from its managed role; no changes made.' }
     $found = @($roles | Where-Object { $_.name -ceq 'Subscriber' })
     if ($found.Count -gt 1) { throw 'Multiple Subscriber roles exist. Resolve them manually first.' }
     if ($found.Count -eq 1) {
@@ -69,7 +122,7 @@ function Initialize-DiscordChannels([string]$ApplicationId, [string]$GuildId, [s
     $categoryIds = @{}
     $created = 0
     $reused = 0
-    foreach ($entry in (Get-DiscordChannelPlan $GuildId $role.id)) {
+    foreach ($entry in (Get-DiscordChannelPlan $GuildId $role.id $ApplicationId)) {
         $parentId = if ($entry.parent) { $categoryIds[$entry.parent] } else { $null }
         if ($entry.parent -and !$parentId) { throw 'Category setup incomplete.' }
         $matches = @($channels | Where-Object { $_.name -ceq $entry.name -and $_.type -eq $entry.type -and $_.parent_id -eq $parentId })

@@ -38,7 +38,9 @@ endpoint for marking oneself paid and no development bypass for Discord roles.
 3. Authorize Guild Install with scope `bot`, permission **Manage Roles**
    (`268435456`). No Administrator, message content or member-list intent is
    needed. The optional channel-setup helper also needs temporary Manage Channels
-   (`268435472` combined); remove that permission after setup.
+   (`268435472` combined) and the ordinary channel permissions it sets in
+   overwrites, which normally come from @everyone. Remove temporary management
+   permission after setup; do not grant Administrator to resolve a setup error.
 4. Create the ordinary **Subscriber** role with no server-wide permissions.
    Place the bot above Subscriber and below owner/admin. Do not expose Subscriber
    through onboarding/reaction-role menus or assign it manually to unlinked users.
@@ -71,6 +73,31 @@ interrupted requests also stop it; inspect/retry later. Partial new channels are
 preserved. It never deletes/moves existing channels, creates an invite, posts
 messages, configures payments or enables the deployed backend. Move the bot above
 Subscriber, remove temporary Manage Channels, and manually test permissions next.
+
+The private category and children include an explicit **bot-member** View Channel
+override. The bot is verified through its managed role's `bot_id`; customers still
+need Subscriber and @everyone remains denied View Channel. This prevents the bot
+from locking itself out of the parent before it creates the child channels. The
+override is not an Administrator grant or a subscription grant, and setup never
+assigns Subscriber to itself or any customer. It does not read channel messages.
+
+If an earlier helper created MEMBERS without that override, it can fail creating
+`announcements` with HTTP 403 / Discord code 50013 despite sufficient guild-level
+permissions. As owner, edit **MEMBERS > Permissions**, add the setup bot under
+**Members** (not the Subscriber role), allow **View Channel**, leave other bot
+overrides neutral, and save. Keep the @everyone deny and Subscriber allow. Then
+rerun setup. It still refuses mismatched existing permissions rather than
+silently overwriting categories or unrelated channels. If prior child channels
+exist, review their matching bot override too; do not broaden customer access.
+
+After an Apply attempt, the helper writes a small allowlisted troubleshooting
+report to `%LOCALAPPDATA%\Apollo\DiscordSetup\last-result.json`: success flag,
+fixed operation, HTTP status, bounded numeric Discord error code, a predefined
+channel-plan label/parent-presence flag, and advisory missing-permission names
+from the bot/default roles. Additional custom bot roles are not modeled by this
+advisory report. No token, raw exception/HTTP body, URL, header, arbitrary role or
+server name, user list, or message content is written. Unavailable role metadata
+is reported unknown. This local report is not automatically uploaded.
 
 Server names are mutable labels, not the authorization boundary. A differently
 capitalized or renamed server with the selected ID is accepted only after the
@@ -243,11 +270,19 @@ After the server-identity/REST-array fix, **42 checks passed** locally (up from 
 wrong-ID rejection, non-enumerated REST responses, safe reruns, and preservation
 of existing public channels. The new cases reproduced both defects before their
 fixes; no failing check was skipped. This is not live Discord permission evidence.
+The subsequent private-parent fix and allowlisted diagnostics expand the same
+offline suite to **70 passed**, including bot-member-only view access, continued
+customer denial, unverified-bot rejection, JSON role objects, missing permission
+reporting, redaction, and recovery only after exact owner repair of a legacy
+private parent. Live diagnosis confirmed the token worked and Discord
+denied `announcements` creation under MEMBERS with 403/50013; final live setup
+still requires correcting the existing category's bot-member override.
 CI runs it on Windows and the expanded backend tests against disposable PostgreSQL.
 Build scripts cap parallel jobs at two. The remaining desktop CI checks still
 apply to a PR, even though local desktop/hardware tests are outside this task.
 
-Pending: live bot authorization/credentials and permission acceptance, payment
+Pending: repair/verify the existing bot category permissions, non-owner
+permission acceptance, protected backend Discord credential provisioning, payment
 provider/checkout/verified events, new-binary deployment/migration, public identity
 hardening and the existing release requirements. Local tests are not GitHub CI
 results and neither guarantees zero regressions.

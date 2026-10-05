@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep the verified setup bot visible in private Discord categories through a
+  bot-member View Channel override, without granting Administrator or Subscriber.
+  Add bounded, secret-free local failure diagnostics and expand setup coverage to
+  70 checks; document owner repair for an already-created private category.
 - Fix Discord setup to verify the selected Server ID and confirm its current
   display name instead of requiring an exact name. Correct Windows PowerShell
   REST-array handling for safe role/channel matching and idempotent retries;
