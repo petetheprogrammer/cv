@@ -49,9 +49,13 @@ function Initialize-DiscordChannels([string]$ApplicationId, [string]$GuildId, [s
     $app = & $Request 'GET' 'oauth2/applications/@me' $null
     if ($app.id -ne $ApplicationId) { throw 'The supplied bot does not belong to the selected application.' }
     $guild = & $Request 'GET' "guilds/$GuildId" $null
-    if ($guild.id -ne $GuildId -or $guild.name -cne 'SleetVision') { throw 'The selected server must be named SleetVision; no changes made.' }
-    if (!(& $Confirm)) { throw 'Setup cancelled before any changes.' }
-    $roles = @(& $Request 'GET' "guilds/$GuildId/roles" $null)
+    # Names are mutable labels, not identities. Always verify the pinned server
+    # ID and let the owner confirm its current name before any writes.
+    if ($guild.id -cne $GuildId) { throw 'The returned server ID does not match the selected server; no changes made.' }
+    if (!(& $Confirm ([string]$guild.name) ([string]$guild.id))) { throw 'Setup cancelled before any changes.' }
+    # Windows PowerShell Invoke-RestMethod emits JSON arrays as one pipeline
+    # object. Enumerate explicitly before comparing individual roles/channels.
+    $roles = @(& $Request 'GET' "guilds/$GuildId/roles" $null | Write-Output)
     $found = @($roles | Where-Object { $_.name -ceq 'Subscriber' })
     if ($found.Count -gt 1) { throw 'Multiple Subscriber roles exist. Resolve them manually first.' }
     if ($found.Count -eq 1) {
@@ -61,7 +65,7 @@ function Initialize-DiscordChannels([string]$ApplicationId, [string]$GuildId, [s
         $role = & $Request 'POST' "guilds/$GuildId/roles" @{name='Subscriber';permissions='0';hoist=$true;mentionable=$false}
     }
     Assert-DiscordId $role.id
-    $channels = @(& $Request 'GET' "guilds/$GuildId/channels" $null)
+    $channels = @(& $Request 'GET' "guilds/$GuildId/channels" $null | Write-Output)
     $categoryIds = @{}
     $created = 0
     $reused = 0

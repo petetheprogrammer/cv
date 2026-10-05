@@ -34,7 +34,12 @@ try {
         catch { throw 'Discord request failed. Check bot installation/permissions or retry later. No provider response or credential is displayed.' }
         Start-Sleep -Milliseconds 500
     }
-    $confirm = { (Read-Host "Target: SleetVision ($GuildId). Type CREATE to add subscriber channels; existing channels are preserved") -ceq 'CREATE' }
+    $confirm = {
+        param([string]$ServerName, [string]$ServerId)
+        # Display the untrusted label as plain text, without control/bidi chars.
+        $displayName = [regex]::Replace($ServerName, '[\p{C}]', '?')
+        (Read-Host "Target server: $displayName ($ServerId). Type CREATE to add subscriber channels; existing channels are preserved") -ceq 'CREATE'
+    }
     $result = Initialize-DiscordChannels $ApplicationId $GuildId $request $confirm
     Write-Output ('Created {0} channels/categories; reused {1}. Subscriber Role ID: {2}' -f $result.CreatedChannels,$result.ReusedChannels,$result.SubscriberRoleId)
     Write-Output 'Next: place the bot above Subscriber, remove its Manage Channels permission, and test the MEMBERS category as a non-subscriber. Leave the backend integration disabled until billing and OAuth staging are verified.'

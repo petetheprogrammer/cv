@@ -28,7 +28,9 @@ endpoint for marking oneself paid and no development bypass for Discord roles.
 
 ## Owner setup (free Discord features)
 
-1. Create a private server named SleetVision. Do not publish the invitation yet.
+1. Create a private server for SleetVision. Its display name may differ; setup
+   verifies the exact Server ID and shows the current name for confirmation.
+   Do not publish the invitation yet.
 2. Create **SleetVision Subscriber** in the
    [Discord Developer Portal](https://discord.com/developers/applications).
    Use a bot, never a normal user token/self-bot. Keep Public Bot off, enable
@@ -69,6 +71,17 @@ interrupted requests also stop it; inspect/retry later. Partial new channels are
 preserved. It never deletes/moves existing channels, creates an invite, posts
 messages, configures payments or enables the deployed backend. Move the bot above
 Subscriber, remove temporary Manage Channels, and manually test permissions next.
+
+Server names are mutable labels, not the authorization boundary. A differently
+capitalized or renamed server with the selected ID is accepted only after the
+owner confirms its actual name and ID. A mismatched returned ID is rejected even
+if the name matches. The setup helper explicitly enumerates Windows PowerShell
+REST collections so unrelated bot/default roles do not contaminate permission
+checks, and retries reuse individual matching channels rather than creating
+duplicates. An earlier exact-name check stopped live setup before any writes;
+the replacement token had authenticated successfully. No credentials are saved
+by the helper, so a new attempt requires local entry again, not another token
+reset unless that replacement was exposed.
 
 | Category / channel | Access |
 | --- | --- |
@@ -225,6 +238,11 @@ category/channel inheritance. Do not seed fake paid records in the hosting DB.
 
 The setup helper has an offline PowerShell suite (no Discord credentials/network):
 `powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/discord/Test-DiscordSetup.ps1`.
+After the server-identity/REST-array fix, **42 checks passed** locally (up from the
+33-check baseline), including renamed servers, actual-name/ID confirmation,
+wrong-ID rejection, non-enumerated REST responses, safe reruns, and preservation
+of existing public channels. The new cases reproduced both defects before their
+fixes; no failing check was skipped. This is not live Discord permission evidence.
 CI runs it on Windows and the expanded backend tests against disposable PostgreSQL.
 Build scripts cap parallel jobs at two. The remaining desktop CI checks still
 apply to a PR, even though local desktop/hardware tests are outside this task.
