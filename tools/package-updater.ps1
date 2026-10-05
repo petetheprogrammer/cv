@@ -10,6 +10,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (!$PrivateTest) { throw 'Windows release signing is not configured. Only explicitly private test installers are supported (-PrivateTest).' }
+# pwsh -> Python -> powershell.exe can inherit incompatible PowerShell 7 module
+# paths. Load this engine's inbox modules explicitly, without changing the
+# caller's environment, installing modules, or bypassing the archive/hash checks.
+foreach ($module in @('Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Archive')) {
+    Import-Module (Join-Path $PSHOME "Modules/$module/$module.psd1") -ErrorAction Stop
+}
 $archive = (Resolve-Path -LiteralPath $VerifiedArchive).Path
 if ([IO.Path]::GetFileName($archive) -ne "Apollo-$Commit.zip") { throw 'Use the exact commit-addressed ZIP from verification.' }
 $receipt = Get-Content -Raw -LiteralPath ([IO.Path]::ChangeExtension($archive, 'json')) | ConvertFrom-Json

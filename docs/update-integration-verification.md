@@ -66,3 +66,29 @@ is stacked on PR13. Verification of implementation commit `56c3b95` started as
 [run 37385576057](https://github.com/petetheprogrammer/cv/actions/runs/37385576057).
 Its backend job was still running at the first inspection; this is not a passing
 CI claim. Later commits receive their own verification. No production promotion occurs.
+
+### Hosted failure follow-up
+
+[Run 37385750817](https://github.com/petetheprogrammer/cv/actions/runs/37385750817)
+passed backend/PostgreSQL verification but failed 8 of 9 new packaging Python
+tests: Windows PowerShell launched through Python inherited PowerShell 7 module
+paths and could not resolve `Get-FileHash`. The Windows build did not run, and
+the release gate was skipped (not passed). The original archive assertions
+correctly rejected this unrelated failure instead of counting any exception as
+security-test success.
+
+`package-updater.ps1` now imports Utility/Archive from its own `$PSHOME` explicitly,
+without changing global environment/module paths. Added inherited incompatible-
+module fixtures plus a valid ZIP that must reach the owner-distribution guard.
+Before the fix, that additional extraction case reproduced module-load failure;
+after the fix, **18/18 focused cases passed** with the original security assertions
+intact: `python -m pytest tests/unit/update_packaging_tests.py -q -p no:cacheprovider
+--junitxml=artifacts/update-packaging-inherited-after.xml`.
+This focused local result is not a claim that the new hosted run has passed.
+See Microsoft's [cross-process module-path behavior](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_psmodulepath).
+
+The owner subsequently saved the exact-hostname Access application, one Allow
+policy containing only the owner's email, and One-time PIN as its only selected
+identity provider (all-providers disabled). These were verified read-only in the
+dashboard. No DNS/tunnel route or update Windows service was added during this
+check; end-to-end HTTPS/native authentication remains pending.

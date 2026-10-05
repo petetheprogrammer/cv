@@ -4,6 +4,10 @@
 
 ### Private update integration — October 5, 2026
 
+- Fix packaging invoked through PowerShell 7/Python/Windows PowerShell: load the
+  running engine's inbox hashing/archive modules instead of resolving incompatible
+  inherited module paths. Retain archive and checksum assertions; add inherited-
+  environment and successful-extraction/distribution-guard regression coverage.
 - Integrate the signed Velopack updater with hidden Dataset Studio/NetX and
   source-free controller distribution. Disarm/disconnect before replacement;
   failed apply never re-arms controller output.

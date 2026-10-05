@@ -7,6 +7,13 @@ update Windows service or exposed licensing, the owner dashboard or PostgreSQL.
 No signing provider/certificate was supplied: use private, unsigned installers
 only. A code push does not publish application updates.
 
+Subsequent read-only dashboard check: the exact hostname has a saved Access
+application with no path restriction, a single Allow policy including only the
+owner's exact email, and One-time PIN as the only selected identity provider.
+The all-providers switch is off. No additional Cloudflare policy creation is
+needed; connector enforcement and authenticated HTTPS verification are still
+pending. Keep these separate from completion of the login configuration.
+
 ## Separate origin
 
 `server/Apollo.UpdateHost` is independent of `Apollo.Server`. It has no database,
