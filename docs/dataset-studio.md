@@ -1,5 +1,10 @@
 # Dataset Studio
 
+Availability: currently withheld from normal/customer builds. The instructions
+below apply only to explicitly enabled private Debug builds. See
+[internal tool availability](workspace-and-resources.md#internal-tools-withheld-for-now).
+Existing datasets, models and studio settings are preserved.
+
 Dataset Studio prepares **enemy-only YOLO detection data** from local gameplay
 recordings and trains detection models from existing YOLO datasets, including
 BO2 or Overwatch exports from Roboflow. Open **View > Dataset Studio** in Apollo. The panel can move or share

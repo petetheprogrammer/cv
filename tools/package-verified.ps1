@@ -4,6 +4,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $bundle = Join-Path $repo 'dist/Apollo'
 if (!(Test-Path -LiteralPath "$bundle/Apollo.exe")) { throw 'Build and deploy the tested bundle first.' }
 & (Join-Path $PSScriptRoot 'Assert-ControllerDistribution.ps1') -BundleRoot $bundle
+& (Join-Path $PSScriptRoot 'Assert-InternalToolsDistribution.ps1') -BundleRoot $bundle
 $policy = Get-Content -Raw -LiteralPath "$bundle/distribution-policy.json" | ConvertFrom-Json
 if ($policy.ownerDevelopment -ne $false -or $policy.commercialEngineAvailable -ne $false -or $policy.customerReleaseReady -ne $false) { throw 'Only an explicitly non-commercial-ready, non-owner staging bundle may be packaged.' }
 # Fixed distribution inputs, not a filename-based runtime licensing classifier.

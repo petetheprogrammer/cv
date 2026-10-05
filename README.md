@@ -6,10 +6,11 @@ The default bridge reads real controller data **directly from the Titan Two PROG
 
 ## Run
 
-[Dataset Studio](docs/dataset-studio.md), under **View > Dataset Studio**, imports
-local gameplay recordings, proposes enemy boxes with SAM 3 on the GPU, and lets
-you correct/approve frames before exporting a YOLO dataset. Its separate Python
-environment and local model are already configured on this development machine.
+[Dataset Studio](docs/dataset-studio.md) and [NetX](docs/netx-network-timing.md)
+are withheld from normal/customer builds for now. Their menus, panels and launch
+options are absent; existing datasets, models and settings are not deleted.
+Private Debug builds can explicitly enable the tools as described in
+[workspace availability](docs/workspace-and-resources.md#internal-tools-withheld-for-now).
 
 The [aim engine](docs/apollo-aim-engine.md) adds a local CUDA/ONNX detection profile,
 live targeting controls and a separate compiled Titan receiver. Its Overwatch

@@ -3,8 +3,13 @@
 #include "aim_controls.h"
 #include "fishing_controls.h"
 #include "swing_controls.h"
+#ifdef APOLLO_INTERNAL_TOOLS
+#ifdef NDEBUG
+#error Internal tools must never be enabled in a release build
+#endif
 #include "dataset_studio.h"
 #include "network_timing_panel.h"
+#endif
 #include "resource_library.h"
 #include "titan_slots_window.h"
 #include "workspace_dock.h"
@@ -45,6 +50,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <future>
+#include <cstdio>
 #include <utility>
 
 namespace {
@@ -69,9 +75,17 @@ int main(int argc,char** argv) {
     parser.addOption({"hardware-report","Write real-connection evidence after ten seconds.","path"});
     parser.addOption({"show-cv","Show the docked Computer Vision panel without starting capture."});
     parser.addOption({"show-slots","Open the Titan memory-slot manager without programming."});
+#ifdef APOLLO_INTERNAL_TOOLS
     parser.addOption({"show-datasets","Open Dataset Studio without starting capture."});
     parser.addOption({"show-network-timing","Open NetX network timing without starting probes."});
+#endif
     parser.addOption({"show-resources","Open the built-in script resource library."});
+    // Reject unavailable/invalid entry points before constructing any panels or
+    // opening settings. Do not turn CLI errors into blocking GUI dialogs.
+    if(!parser.parse(app.arguments())) {
+        std::fprintf(stderr,"%s\n",qPrintable(parser.errorText()));
+        return 2;
+    }
     parser.process(app);
     const auto smoke=parser.value("smoke-test"), verify=parser.value("verify-layout");
     QString dataDirectory=parser.value("settings-dir");
@@ -87,8 +101,10 @@ int main(int argc,char** argv) {
     apollo::titan::SwingFeedbackRouter swingRouter;
     apollo::app::CvWindow cvWindow(dataDirectory,&window);
     apollo::app::TitanSlotsWindow slotsWindow(dataDirectory,&window);
+#ifdef APOLLO_INTERNAL_TOOLS
     apollo::app::DatasetStudio datasetStudio(dataDirectory,&window);
     apollo::app::NetworkTimingPanel networkTiming(dataDirectory,&window);
+#endif
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
     QDialog accountDialog(&window);accountDialog.setWindowTitle("Apollo Account / Support");accountDialog.resize(620,500);
@@ -136,6 +152,7 @@ int main(int argc,char** argv) {
             {"paths",QJsonArray{config.scriptPath,model}},
             {"events",status.state==apollo::cv::WorkerState::Fault?QJsonArray{QJsonObject{{"code","WORKER_FAULT"},{"component","vision"},{"at",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}}}:QJsonArray{}}};
     };
+#ifdef APOLLO_INTERNAL_TOOLS
     networkTiming.meterContext=[&]() -> std::optional<apollo::app::MeterTimingContext> {
         const auto context=cvWindow.meterCalibrationContext();
         if(context.isEmpty())return {};
@@ -148,6 +165,11 @@ int main(int argc,char** argv) {
     datasetStudio.onLoadSwingModel=[&](const QString& path){return cvWindow.selectSwingModel(path);};
     datasetStudio.onPitchCapture=[&](const QJsonObject& settings){return cvWindow.workerHost().setPitchCapture(settings);};
     cvWindow.visionStartBlockReason=[&]{if(datasetStudio.busy())return QString("Wait for Dataset Studio processing to finish, or stop its job before starting vision.");return datasetStudio.releaseIdleModels()?QString{}:QString("Could not release the annotation model yet. Retry Start vision.");};
+#else
+    // No widgets, background jobs or settings access for withheld tools. Old
+    // dock-layout entries and command-line arguments cannot resurrect them.
+    window.installPanels(&cvWindow,&slotsWindow,cvWindow.videoPanel(),cvWindow.capturePanel(),nullptr,nullptr,&resources);
+#endif
     window.onPythonScriptSelected = [&](const QString& path) {
         cvWindow.selectScript(path);
     };
@@ -336,7 +358,9 @@ int main(int argc,char** argv) {
     cvWindow.onFrame=[&](const apollo::cv::FrameResult& frame) {
         // In-memory signature-verified lease snapshot only; no networking or disk access here.
         if(account.protectedExecutionRunning() && !account.executionAllowed()){account.authorizationLost();return;}
+#ifdef APOLLO_INTERNAL_TOOLS
         datasetStudio.offerPitchFrame(frame);
+#endif
         if(cvWindow.isSwingScript()) {
             if(swingTrace.isOpen()) {
                 const auto now=nativeBridge.monotonicNs();
@@ -528,7 +552,10 @@ int main(int argc,char** argv) {
     };
     window.canClose=[&]{
         if(slotsWindow.busy()){window.onTitanSlotsRequested();return false;}
-        networkTiming.stop();datasetStudio.stopForClose();cvWindow.stopForClose();return true;
+#ifdef APOLLO_INTERNAL_TOOLS
+        networkTiming.stop();datasetStudio.stopForClose();
+#endif
+        cvWindow.stopForClose();return true;
     };
     slotsWindow.onSuspendTitan=[&]{
         resumeAfterMaintenance=sourceStatus().receiverActive;deviceMaintenance=true;disconnect();
@@ -670,8 +697,10 @@ int main(int argc,char** argv) {
     enumeration.start(); refreshDevices(); window.show();
     if(parser.isSet("show-cv")) window.onComputerVisionRequested();
     if(parser.isSet("show-slots")) window.onTitanSlotsRequested();
+#ifdef APOLLO_INTERNAL_TOOLS
     if(parser.isSet("show-datasets")){auto* dock=window.panel("datasetStudioDock");dock->show();dock->raise();}
     if(parser.isSet("show-network-timing")){auto* dock=window.panel("networkTimingDock");dock->show();dock->raise();}
+#endif
     if(parser.isSet("show-resources")){auto* dock=window.panel("resourceLibraryDock");dock->show();dock->raise();}
     if(parser.isSet("connect")) QTimer::singleShot(300,&window,connect);
     const auto hardwareReport=parser.value("hardware-report");
@@ -699,8 +728,14 @@ int main(int argc,char** argv) {
                 {"minimumWidth", dock->minimumSizeHint().width()}, {"minimumHeight", dock->minimumSizeHint().height()}});
         }
         QDir().mkpath(smoke); const bool screenshot=window.grab().save(smoke+"/apollo.png");
-        const bool pass=clean&&noData&&restored&&screenshot&&!sourceStatus().receiverActive;
-        writeJson(smoke+"/results.json",{{"passed",pass},{"noSimulatedData",noData},{"workspaceVisibleAndIdle",clean},{"layoutRoundTrip",restored},{"unavailableAxisText",before},{"screenshotSaved",screenshot},{"panels",panelGeometry}});
+        const bool internalToolsPresent=window.panel("datasetStudioDock")||window.panel("networkTimingDock")||window.findChild<QAction*>("openDatasetStudio")||window.findChild<QAction*>("openNetworkTiming");
+#ifdef APOLLO_INTERNAL_TOOLS
+        const bool toolsPolicy=internalToolsPresent;
+#else
+        const bool toolsPolicy=!internalToolsPresent;
+#endif
+        const bool pass=clean&&noData&&restored&&screenshot&&!sourceStatus().receiverActive&&toolsPolicy;
+        writeJson(smoke+"/results.json",{{"passed",pass},{"internalToolsPresent",internalToolsPresent},{"noSimulatedData",noData},{"workspaceVisibleAndIdle",clean},{"layoutRoundTrip",restored},{"unavailableAxisText",before},{"screenshotSaved",screenshot},{"panels",panelGeometry}});
         window.close(); app.exit(pass?0:1);
     });
     if(!verify.isEmpty()) QTimer::singleShot(300,&window,[&]{

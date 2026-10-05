@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Withhold Dataset Studio and NetX from normal/customer builds: no panels,
+  menus, saved-layout reopening or CLI launch routes. Omit their implementations
+  and training/annotation helpers from customer bundles; reject stale helper
+  files at packaging. Keep private development tools behind an explicit Debug-only
+  build option, without changing licensing. Preserve existing data, models and
+  script settings, with regression tests for layout, startup and packaging.
+
 - Embed the four bundled Titan receivers as reproducibly compiled bytecode in
   Apollo and its native installer. Remove bundled GPC source exports and reject
   loose controller sources, includes, listings and bytecode during packaging.

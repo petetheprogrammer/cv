@@ -6,6 +6,64 @@ Drag a panel title to move it. Open optional panels, including Controller,
 Custom files and Output, from **Panels**. **Apollo → Reset layout** restores
 the default arrangement.
 
+## Internal tools withheld for now
+
+Dataset Studio (including annotation, training, model history and pitch batches)
+and NetX network timing are not available in normal/customer Apollo builds.
+There are no navigation, Tools, View/Panels or dock-context-menu entries for them.
+Old saved layouts cannot recreate their panels, and `--show-datasets` and
+`--show-network-timing` fail before opening settings. Neither tool is constructed;
+their background jobs do not start and `annotation.ini`, `training.ini` and
+`netx.ini` remain untouched. Existing datasets, trained models and script settings
+are retained. Selecting an existing model in a script's settings still works.
+
+The source and isolated tests remain for development. To enable both tools in a
+private build, configure with `-DCMAKE_BUILD_TYPE=Debug -DAPOLLO_INTERNAL_TOOLS=ON`.
+This option defaults OFF and is rejected for non-Debug configurations. It is
+independent of `APOLLO_DEVELOPMENT` and does **not** enable a licensing bypass.
+Reset it to OFF before returning to the normal `windows-local` build preset.
+There is no customer setting, environment variable or runtime flag to enable it.
+
+Customer installs exclude the tools' C++ implementations and the `aim/` training
+and `annotation/` helper folders. Packaging requires `internalTools: false` in
+`distribution-policy.json` and rejects stale helper folders or `network_probe.exe`.
+`tools/build.ps1 -Deploy` preserves the previous bundle and creates a clean new
+one. It does not delete private source, user datasets or standalone older copies.
+This is a distribution/availability choice, not DRM for previously shared code.
+
+Regression coverage includes a real old layout with visible tool docks, reset
+and restart, all menu routes, real-executable CLI rejection (including attempted
+environment overrides), untouched tool settings, build-policy checks and stale
+bundle rejection. Run `tools/build.ps1 -Deploy -MaxBuildJobs 2` and
+`.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python`.
+These tests use isolated settings; they do not start capture, probe the network,
+program a Titan or generate controller input.
+
+Local verification on October 5, 2026 (baseline `f94bc42`, clean working tree):
+
+- Before edits: seven affected CTest targets passed.
+- Final: `cmake --build --preset windows-local --parallel 2` and
+  `ctest --test-dir build --output-on-failure --parallel 2 --output-junit hide-tools-final-ctest.xml`
+  succeeded: **58 passed, 0 failed**. This includes five real-executable/build-policy
+  cases in `internal_tools_boundary` and the saved-layout/menu regression checks.
+- Python: `./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/hide-tools/python`
+  returned **719 passed, 0 failed, 3 unchanged skips** (optional captured-frame
+  fixtures absent). These skips are not hardware acceptance passes.
+- An isolated Debug build with internal tools ON and licensing development mode
+  OFF compiled successfully with two jobs. Its smoke passed with both tools
+  present; the clean customer bundle's smoke passed with both tools absent.
+- Both distribution guards passed on the clean candidate at
+  `artifacts/hide-tools/customer-bundle`. Smoke evidence is in
+  `artifacts/hide-tools/{bundle-smoke,internal-debug-smoke}/results.json`.
+  The customer screenshot was inspected. No capture or physical output was started.
+- An initial new test used Qt's 800x800 offscreen display, which clamped the
+  existing 1400x850 geometry assertion. It now uses the same native display as
+  the existing desktop smoke test; the unchanged assertion passes.
+
+Reports are local; GitHub CI and live hardware acceptance were not run for this
+change. The staged bundle does not replace an open Apollo process. Close the
+desktop application before updating the normal `dist/Apollo` installation.
+
 ## Choose a vision script
 
 Click **Aim Engine**, **Auto Green**, **Auto Fishing**, or **Auto Swing** in Scripts. Your saved
