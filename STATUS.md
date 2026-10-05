@@ -1,5 +1,20 @@
 # Apollo status
 
+## Private update integration — 2026-10-05
+
+The update window, signed-manifest verification, streamed/verified downloads and
+Velopack handoff are implemented. A separate fixture upgraded from 1.0.0 to 1.0.1
+and restarted, preserving settings/model sentinels. Cancellation and restart
+blocking also passed. Source includes unit coverage and the real integration
+test in GitHub verification. All 59 local CTest suites passed. Corrupt
+downloads were rejected and a verified package could not be modified before
+handoff. This is local verification, not a public rollout:
+no public feed, production signing key or clean customer-machine certification
+has been configured. A separate loopback-only ASP.NET download origin is implemented
+and tested but not installed as a service. The owner-approved staging hostname
+still needs its owner-only Cloudflare Access policy and end-to-end HTTPS validation.
+Private installers remain unsigned. Existing customer readiness gates remain false. See the
+[implementation and release workflow](docs/app-updates.md).
 ## Independent Titan toolchain — 2026-10-01
 
 Apollo now compiles the four bundled receivers with an original GPC2 subset compiler and installs internal slots through its own Windows HID programmer. The desktop, Resources and slot manager no longer launch Gtuner, and build/install rules exclude the old vendor helper. The compiler requires only the standard library in Apollo's private Python runtime. Full GPC2 compatibility is not claimed: combos, printf, PMEM and arbitrary vendor libraries fail compilation before any write.

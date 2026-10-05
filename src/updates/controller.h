@@ -1,0 +1,62 @@
+#pragma once
+#include "installer.h"
+#include <QObject>
+#include <QNetworkAccessManager>
+#include <QPointer>
+#include <QSaveFile>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QFutureWatcher>
+#include <QCryptographicHash>
+#include <functional>
+class QNetworkReply;
+namespace apollo::updates {
+struct Config {
+    QUrl manifestUrl;
+    QByteArray spki;
+    QString version, channel{"stable"}, binaryDirectory, dataDirectory;
+    bool localTest{};
+};
+Config productionConfig(const QString& dataDirectory);
+class Controller final:public QObject {
+    Q_OBJECT
+public:
+    enum class State { Idle, Checking, Available, Downloading, Verifying, Ready, Applying, Error };
+    explicit Controller(Config config,QObject* parent=nullptr);
+    ~Controller() override;
+    void check();
+    void download();
+    void cancel();
+    bool apply(); // caller must first quiesce the app, then close it on success
+    bool configured() const;
+    State state() const{return state_;}
+    QString message() const{return message_;}
+    QString currentVersion() const{return config_.version;}
+    const Release& release() const{return release_;}
+    int progress() const{return progress_;}
+    std::function<QString()> restartBlockReason;
+    std::function<void()> restartRequested;
+signals:
+    void changed();
+private:
+    void setState(State state,QString message);
+    void fail(QString error);
+    Trust trust() const;
+    void verifyDownload();
+    Config config_;
+    QSettings settings_;
+    QNetworkAccessManager network_;
+    QPointer<QNetworkReply> reply_;
+    QFutureWatcher<QString> verification_;
+    std::unique_ptr<QTemporaryDir> stage_;
+    std::unique_ptr<QSaveFile> file_;
+    std::shared_ptr<Installer> installer_;
+    QCryptographicHash hash_{QCryptographicHash::Sha256};
+    Release release_;
+    QByteArray manifest_;
+    State state_{State::Idle};
+    QString message_;
+    qint64 bytes_{};
+    int progress_{},generation_{};
+};
+}

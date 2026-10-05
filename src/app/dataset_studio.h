@@ -111,6 +111,8 @@ public:
     bool openProject(const QString& directory);
     void stopForClose();
     bool busy() const;
+    bool updateBlocked() const;
+    bool saveForUpdate();
     bool releaseIdleModels();
     void offerPitchFrame(const cv::FrameResult& frame);
     std::function<bool(const QJsonObject&)> onPitchCapture;

@@ -14,6 +14,8 @@
 #include "titan_slots_window.h"
 #include "workspace_dock.h"
 #include "branding.h"
+#include "update_dialog.h"
+#include "updates/controller.h"
 #include "licensing/account_client.h"
 #include "devices/device_discovery.h"
 #include "titan/bridge.h"
@@ -49,6 +51,8 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QPointer>
 #include <future>
 #include <cstdio>
 #include <utility>
@@ -60,6 +64,7 @@ bool writeJson(const QString& path,const QJsonObject& value) {
 }
 }
 int main(int argc,char** argv) {
+    apollo::updates::Installer::startup(); // Velopack install/update hooks precede Qt and hardware startup.
     QApplication app(argc,argv);
     app.setApplicationName(apollo::branding::name);
     app.setOrganizationName(apollo::branding::organization);
@@ -557,6 +562,53 @@ int main(int argc,char** argv) {
 #endif
         cvWindow.stopForClose();return true;
     };
+    apollo::updates::Controller updates(apollo::updates::productionConfig(dataDirectory));
+    apollo::app::UpdateDialog updateDialog(updates,&window);
+    window.onUpdatesRequested=[&]{updateDialog.openUpdates();};
+    updates.restartBlockReason=[&]() -> QString {
+        if(slotsWindow.busy()||deviceMaintenance) return "Finish Titan programming before restarting.";
+#ifdef APOLLO_INTERNAL_TOOLS
+        if(datasetStudio.updateBlocked()) return "Finish training, annotation or pitch recording before restarting.";
+#endif
+        return {};
+    };
+    bool preparingUpdate=false;
+    const auto ordinaryClose=window.canClose;
+    window.canClose=[&]{return !preparingUpdate&&ordinaryClose();};
+    updates.restartRequested=[&]{
+        if(preparingUpdate||!updates.restartBlockReason().isEmpty())return;
+#ifdef APOLLO_INTERNAL_TOOLS
+        if(!datasetStudio.saveForUpdate()){
+            QMessageBox::warning(&updateDialog,"Update postponed","Apollo could not save the current annotations. Finish or save your review before restarting.");return;
+        }
+#endif
+        preparingUpdate=true;
+        QList<QPointer<QWidget>> disabled;
+        for(auto* widget:QApplication::topLevelWidgets())if(widget->isEnabled()){widget->setEnabled(false);disabled<<widget;}
+#ifdef APOLLO_INTERNAL_TOOLS
+        networkTiming.stop();
+#endif
+        cvWindow.stopForClose();
+        auto* timer=new QTimer(&updates);auto elapsed=std::make_shared<QElapsedTimer>();elapsed->start();timer->setInterval(100);
+        QObject::connect(timer,&QTimer::timeout,&updates,[&,timer,elapsed,disabled]{
+            const auto state=cvWindow.workerHost().state();
+            if(state!=apollo::cv::WorkerState::Stopped&&state!=apollo::cv::WorkerState::Fault&&elapsed->elapsed()<10000)return;
+            timer->stop();timer->deleteLater();preparingUpdate=false;
+            // Flush/disarm feedback before handing off replacement. A failed
+            // update remains disconnected; it never restores controller output.
+            disconnect();window.saveLayout();
+            if((state==apollo::cv::WorkerState::Stopped||state==apollo::cv::WorkerState::Fault)&&updates.apply()){
+                window.close();QApplication::quit();return;
+            }
+            for(const auto& widget:disabled)if(widget)widget->setEnabled(true);
+            QMessageBox::warning(&updateDialog,"Update postponed","Apollo could not safely restart. Your installed version is unchanged. Stop active work and try again.");
+        });timer->start();
+    };
+    QObject::connect(&updates,&apollo::updates::Controller::changed,&window,[&]{
+        if(updates.state()==apollo::updates::Controller::State::Available)updateDialog.openUpdates();
+    });
+    if(smoke.isEmpty()&&verify.isEmpty()&&updates.configured()&&apollo::updates::Installer::installed(QCoreApplication::applicationDirPath()))
+        QTimer::singleShot(5000,&updates,[&]{updates.check();});
     slotsWindow.onSuspendTitan=[&]{
         resumeAfterMaintenance=sourceStatus().receiverActive;deviceMaintenance=true;disconnect();
         window.appendEvent("titan.import_started","Temporarily releasing PROG for the Titan import task.");

@@ -22,8 +22,12 @@ bundles, not magically protected from copying. Current technical-profile policy
 apollo-profile/2 acceptance is required for activation and every new lease;
 withdrawal preserves only already-issued leases until their original expiry.
 
-Not implemented: billing/Stripe webhooks, private package delivery, signed
-marketplace/updater, compiled protection of paid Python logic, verified email /
+The desktop signed-manifest updater and a separate loopback-only private update
+origin are now implemented/tested locally; HTTPS staging deployment and Windows
+release signing remain pending. See [private update staging](../docs/update-host-staging.md).
+
+Not implemented: billing/Stripe webhooks, private paid-package delivery, signed
+marketplace, compiled protection of paid Python logic, verified email /
 password recovery / owner MFA, public domain/TLS deployment, automatic Windows
 service setup, off-machine backups or remote support/control. Those remain
 release blockers; do not expose this staging service to customers yet.

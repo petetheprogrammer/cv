@@ -1,7 +1,9 @@
 # Apollo marketplace and application updates
 
-Design prepared September 16, 2026. This is a proposed implementation, not an
-installed updater, running server, or public marketplace.
+Design prepared September 16, 2026; reviewed October 3, 2026. The desktop updater
+is now implemented and tested locally; see [the implementation reference](app-updates.md).
+The broader marketplace and public rollout below remain a design, not a running
+public marketplace or public update feed.
 
 Confirmed user choices: host on a second Windows PC; only the owner publishes
 initially, with additional creators possible later. The desired workflow is to
@@ -13,10 +15,43 @@ Core host and PostgreSQL database are bound to loopback and verified locally.
 The next staging milestone now implements account/PKCE, owner-granted Auto Swing
 leases, device transfer, diagnostic reports and support tickets. See
 [operations](backend-operations.md) and [verification](backend-verification.md).
-Marketplace delivery/updating, billing, public HTTPS, automatic Windows services
+Marketplace resource delivery/updating, billing, public HTTPS, automatic Windows services
 and off-machine backups remain future work; the commercial-launch design below
 is not a claim that these parts are deployed.
 
+## Requested launcher workflow — October 3, 2026
+
+The owner wants a stable launcher/shortcut and a small update screen, with a
+version number, one or two plain-language release-note bullets, download
+progress, **Update and restart**, and **Later**. Users should not browse GitHub,
+download ZIPs manually, or move application files themselves. If no update is
+available, launch the installed app normally; if the update service is offline,
+keep the installed version usable subject to the separate licensing policy.
+
+Apollo now uses Velopack 1.2.161 for replacement, with its own Qt presentation,
+signed release verification and shutdown coordination. An isolated two-version
+Windows upgrade/restart test passed locally. Clean customer-account validation
+remains a public-release requirement. This first version uses full packages;
+delta downloads remain future work. Models and user projects are kept outside
+the replaced application files.
+
+The proposed release workflow is:
+
+1. Change code, update its reference and `CHANGELOG.md`, run relevant local
+   checks, then commit/push the working branch and open/update its pull request.
+2. Let `.github/workflows/verify.yml` build/test the desktop and backend and
+   produce allowlisted artifacts. A source push does not publish an update.
+3. After review, merge to main and use the successful main-commit artifacts in
+   the existing owner-promotion gate. Add updater packaging and release signing
+   here; never package the personal development installation.
+4. Publish immutable artifacts to a beta feed, with one or two curated bullets
+   derived from the changelog. Test download, clean shutdown, install/restart,
+   settings migration and failure recovery before promoting those exact bytes.
+5. Publish the signed stable release metadata last. Clients can then offer the
+   update. The public web host holds downloads and signed metadata, not the
+   release-signing private keys. Existing customer-release blockers still apply.
+
+The local update UI, launcher integration, manifest signer and candidate packaging are implemented. Public hosting and production signing configuration are still pending.
 ## What was verified in Helios
 
 Read-only directory and Windows version-resource inspection found:
@@ -102,15 +137,21 @@ independent of the displayed brand, so a later rename can preserve updates and
 settings. Treat shipped resource versions as immutable; **Make editable copy**
 creates user-owned content that an update cannot overwrite.
 
-## Application updater recommendation
+## Application updater implementation
 
-Evaluate **Velopack** first. Its documented C/C++ interface supports staged
-download and apply-after-exit, and its packaging tool produces an installer and
-update artifacts. Test the pinned SDK with Apollo's actual MinGW/Qt build before
-adopting it. Its build-time packaging tool requires the .NET SDK; that does not
-make Apollo a .NET application. See the
+**Velopack 1.2.161** is integrated through its native C ABI and has passed an
+isolated update/restart test with Apollo's MinGW/Qt toolchain. Its packaging tool
+produces an installer and update artifacts. The pinned tool runs using .NET 10
+on the build PC; the customer desktop remains a native application. See the
 [C/C++ integration reference](https://docs.velopack.io/getting-started/cpp).
 
+The C/C++ documentation was checked again on October 3. It provides separate
+check/download/apply-after-exit operations; Apollo must close through its normal
+worker/job/programmer guards instead of calling `exit(0)` from an update button.
+Initialize the updater before normal app startup as its SDK requires. Pin the
+library and matching packaging-tool version together. The local tests cover
+signature validation, interrupted downloads and version replacement. Public
+deployment, clean-machine validation and failed-launch recovery remain separate.
 Velopack can produce binary delta packages when a previous release is available,
 and choose between deltas and a full package. Preserve earlier release artifacts
 in the publishing pipeline. Its documented delta limit is 2 GB per individual
@@ -122,9 +163,10 @@ Production update requirements, to verify in the integration rather than assume:
 
 - Authenticate release metadata and artifacts with pinned trust, expiration and
   monotonically increasing release metadata. Plain hashes in a replaceable JSON
-  file are not publisher authentication. Prefer a maintained implementation of
-  [The Update Framework](https://theupdateframework.io/) for this trust layer;
-  compatibility with the chosen updater is an implementation task.
+  file are not publisher authentication. The current implementation uses the
+  existing Windows CNG P-256 primitive with pinned build-time public trust.
+  It is not a full [TUF](https://theupdateframework.io/) implementation; delegated
+  roles and automatic root-key rotation are not implemented.
 - Sign the Windows executables and installer. Keep release signing authority
   separate from the public download server and from license-signing authority.
   A web-server compromise must not be sufficient to sign an Apollo release.
@@ -216,24 +258,29 @@ format and licensing if protected model distribution is added.
 
 ## Gaps found in today's Apollo build
 
-1. `tools/build.ps1 -Deploy` makes a local runnable bundle, not an installer or
-   release feed. It intentionally skips Qt's TLS plugin directory; HTTPS support
-   must be packaged and tested before adding an online catalog.
-2. CV looks for `python-runtime/Scripts/python.exe`, then falls back to the
-   development `.deps/ApolloPython` tree. That runtime is absent from the inspected
-   distribution. Annotation and training similarly depend on local environments.
-   Install tested runtime packages or construct environments at their final path;
-   copying this development virtualenv is not a portability solution.
-3. Saved script/model paths can point into `dist/Apollo` or the development tree.
-   Migrate bundled content to stable resource IDs/locations and preserve explicit
-   user paths. Resolve old saved selections on first launch after migration.
-4. The release input needs an explicit allowlist. The current distribution contains
-   a local network timing CSV; developer logs, captures, datasets, account settings,
-   secrets and unrelated files must not be uploaded merely because they are there.
-5. Account UI, resource API/client, publishing dashboard, release authentication,
-   installer/update integration, public deployment and automatic service hosting
-   are not implemented yet. The local server/database foundation exists, but it
-   intentionally exposes only health/status endpoints.
+1. `tools/build.ps1 -Deploy` creates a runnable bundle, and
+   `tools/package-verified.ps1` creates a commit-addressed staging ZIP, checksum
+   and readiness manifest. `tools/package-updater.ps1` now turns that verified
+   ZIP into a local Setup/full-package candidate; `apollo_sign_update` creates
+   authenticated release metadata. Neither publishes or bypasses readiness.
+   Deployment now includes Qt TLS plugins; clean-machine HTTPS remains an
+   acceptance check rather than something to bypass.
+2. CV still resolves a private Python runtime with a development-tree fallback.
+   Annotation/training have their own environments. Portable, pinned runtime
+   installation and clean-machine verification remain required; copying a
+   development virtualenv is not a deployment solution.
+3. Saved script/model paths can point inside `dist/Apollo` or the development
+   tree. Migrate bundled selections to stable resource IDs/locations, preserve
+   custom paths and migrate existing settings. Bundled resources must resolve inside the new installation after an update.
+4. Release allowlists and sensitive-file rejection are now enforced. Preserve
+   them when adding updater packaging. The owner development Auto Swing source
+   is excluded from customer bundles; customer execution/promotion is explicitly
+   blocked until the protected commercial engine is implemented.
+5. The repository now implements account/PKCE, licensing, device transfer and
+   support staging. The desktop update UI, signed feed validation and local
+   install/restart path are implemented. Marketplace resource delivery, public
+   hosting, production signing and automatic service hosting remain unfinished.
+   See [the backend's implemented/missing scope](../server/README.md).
 
 ## Build order and acceptance
 

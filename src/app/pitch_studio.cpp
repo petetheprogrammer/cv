@@ -239,6 +239,7 @@ PitchStudio::PitchStudio(const QString& directory,QWidget* parent):QWidget(paren
     auto saved=settings_->value("project").toString();if(!saved.isEmpty())QTimer::singleShot(0,this,[this,saved]{openProject(saved);});
 }
 PitchStudio::~PitchStudio(){stopForClose();}
+bool PitchStudio::saveForUpdate(){if(busy()||collecting_||!saveFrame())return false;saveConfig();return true;}
 void PitchStudio::showEvent(QShowEvent* event){QWidget::showEvent(event);refreshTrainingModels();}
 const LocalModelRecord* PitchStudio::selectedTrainingModel() const{
     for(const auto& model:ballModels_)if(model.manifestPath==parentPath_)return &model;

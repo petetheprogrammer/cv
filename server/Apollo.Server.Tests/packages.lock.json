@@ -968,6 +968,12 @@
           "OpenIddict.AspNetCore": "[7.7.1, )",
           "OpenIddict.EntityFrameworkCore": "[7.7.1, )"
         }
+      },
+      "apollo.updatehost": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.Hosting.WindowsServices": "[10.0.12, )"
+        }
       }
     }
   }

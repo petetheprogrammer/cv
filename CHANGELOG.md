@@ -2,12 +2,40 @@
 
 ## Unreleased
 
+### Private update integration — October 5, 2026
+
+- Integrate the signed Velopack updater with hidden Dataset Studio/NetX and
+  source-free controller distribution. Disarm/disconnect before replacement;
+  failed apply never re-arms controller output.
+- Require explicit private-test packaging while Windows signing is unavailable;
+  reject unsafe ZIP entries and owner/internal-tool/controller source bundles.
+  Separate stable/staging channels and retain all customer-readiness gates.
+- Add a standalone, read-only ASP.NET update origin with loopback-only binding,
+  immutable hash-checked allowlisted files, no directory/backend routes or
+  request/credential logs. Add an opt-in LocalService installation script and
+  isolated origin/restart/security tests. It is not deployed by CI.
+- Document owner-only Cloudflare staging setup and remaining installer/signing/
+  HTTPS acceptance. No public route, production release, signing-key replacement
+  or installed desktop update is made by this integration.
+
 - Withhold Dataset Studio and NetX from normal/customer builds: no panels,
   menus, saved-layout reopening or CLI launch routes. Omit their implementations
   and training/annotation helpers from customer bundles; reject stale helper
   files at packaging. Keep private development tools behind an explicit Debug-only
   build option, without changing licensing. Preserve existing data, models and
   script settings, with regression tests for layout, startup and packaging.
+
+### Local application updater — October 3, 2026
+
+- Add **Apollo → Check for updates**, concise release notes, download progress,
+  cancellation and **Restart to update**. Save reviews and wait for active
+  training, annotation, pitch recording and Titan programming before restarting.
+- Verify signed, expiring release metadata and package SHA-256 before handing a
+  full update to the pinned Velopack launcher. Preserve settings and external
+  projects/models; refuse to overwrite development/ZIP copies.
+- Add signing/candidate-packaging tools and an isolated two-version Windows
+  update test in CI. Public HTTPS, Windows signing and customer runtime release
+  readiness remain separate unfinished deployment steps. See [updates](docs/app-updates.md).
 
 - Embed the four bundled Titan receivers as reproducibly compiled bytecode in
   Apollo and its native installer. Remove bundled GPC source exports and reject
