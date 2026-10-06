@@ -11,9 +11,11 @@ This is a tested local updater, not a published customer release or running
 public update service. The owner approved `updates-staging.sleetvision.com` for
 private testing only. Cloudflare Zero Trust Free, owner-only Access, the separate
 loopback service and connector JWT enforcement/routing are configured. Owner
-browser manifest access was manually confirmed; native authenticated HTTPS
-download and actual customer-installer acceptance remain pending. No production
-signing key or Windows signing provider is configured. Licensing
+browser manifest access was manually confirmed. Native authenticated HTTPS
+support is now implemented with an application-local pinned Cloudflare helper;
+see the verification record for actual interactive results. Customer-installer
+acceptance remains pending. Microsoft publisher-signing integration is prepared,
+but account enrollment/live signing and a production manifest key are not configured. Licensing
 and marketplace resource downloads remain separate. See [staging host](update-host-staging.md).
 
 ## Customer behavior
@@ -144,8 +146,9 @@ No automatic Titan slot-selection changes from other branches were imported.
    -Commit <40-character-SHA> -Version <x.y.z> -Notes 'First change','Second change'
    -OutputDirectory <new-folder> -PrivateTest`. Optionally specify an isolated
    bundle with `package-verified.ps1 -BundleRoot <folder>` first. The current
-   packaging implementation refuses non-private installers until a Windows
-   signing provider is integrated. It verifies the artifact receipt, rejects
+   packaging implementation refuses non-private installers while commercial
+   readiness is blocked. An optional Microsoft signing hook is documented in
+   [Windows signing](windows-release-signing.md). It verifies the artifact receipt, rejects
    unsafe ZIP paths, owner development/internal-tool/loose controller bundles,
    requires the package version/channel to match the build
    and emits a **local candidate only**. Never package `dist/Apollo` from the
@@ -168,12 +171,43 @@ create the production release key on the public-facing hosting PC. The metadata
 signature does not make an unsigned Setup trusted by Windows. No instruction to
 bypass SmartScreen or disable security software is part of this procedure.
 
-Cloudflare browser authentication cookies are not automatically available to
-Qt's update downloader. Until a separately reviewed owner test authentication
-flow is implemented, an Access-protected feed will reject an unauthenticated
-native check; do not fix this by removing Access or embedding a service token
-in Apollo. The current external-updater fixture uses isolated file URLs, not
-evidence of a successful private HTTPS update.
+### Private staging sign-in
+
+Cloudflare browser cookies are not copied into Qt. A staging-only build pins the
+public Access team/application audience alongside its feed and manifest key.
+`tools/prepare-update-access.ps1` fetches Cloudflare's official 2026.9.3 Windows
+helper and Apache license by pinned SHA-256. CMake checks/copies it only for a
+configured private staging build; stable builds reject those Access options.
+
+An automatic check never launches a browser. **Sign in for private updates**
+explicitly runs the helper's supported browser login asynchronously, with a
+three-minute limit and cancellation. This is owner-test download authentication,
+not Apollo account/subscription sign-in. No Cloudflare service token is shipped.
+The helper hash is checked before execution; its token output is captured only
+in memory and never displayed/logged. The helper runs with an allowlisted child
+environment and a fresh temporary USERPROFILE protected to the current Windows
+user and SYSTEM. It does not reuse the owner's normal `.cloudflared` certificate
+through that profile. Browser cache locations remain unchanged. Token/cache files are removed after helper exit, cancellation
+or normal app shutdown. An abrupt process/PC crash can leave this ACL-protected
+temporary cache until OS/user cleanup; do not include temporary profile folders
+in support uploads. The installed tunnel connector is never invoked or changed.
+
+Only the exact configured HTTPS origin receives `cf-access-token`. Redirects,
+credential-bearing/query URLs and cross-origin packages are rejected; Qt cookie
+loading/saving and authentication reuse are disabled. Expiry uses UTC plus a
+monotonic deadline. HTTP denial/redirect requires explicit sign-in again. Local
+JWT parsing checks bounds, issuer and audience; it does **not** verify the JWT
+signature or grant script access. Cloudflare edge/connector verify authentication;
+Apollo independently verifies the signed release and package hash. An outage or
+cancel leaves the current installation untouched. No capture/USB loop participates.
+
+The supported upstream flow is documented by
+[Cloudflare](https://developers.cloudflare.com/cloudflare-one/tutorials/cli/).
+For a real private HTTPS fixture test, use `tools/test-private-update.ps1` with
+the previously published harmless fixture directory and public Access identifiers.
+It uses the same controller/authentication/download code, requires user browser
+login, writes bounded result evidence, and applies only an isolated fixture.
+This does not prove customer Setup installation or Windows publisher signing.
 
 The public static host only needs to serve HTTPS files without redirects.
 Authentication/licensing can remain on the second Windows PC; the update feed

@@ -1,5 +1,10 @@
 # Update integration verification — October 5, 2026
 
+The later [authentication/signing follow-up](updater-completion-verification.md)
+records current results, including the successful baseline CI run and real private
+HTTPS fixture authentication. Historical pending statements below describe the
+earlier implementation stages, not the latest status.
+
 Baseline: clean `feat/controller-source-protection` at
 `923e8f6774bd675fb468f609a0d384c5de7e806a`. Before integration: 58/58 CTest suites,
 719/722 Python cases passed (three absent optional Green Meter image fixtures),

@@ -20,6 +20,7 @@ UpdateDialog::UpdateDialog(updates::Controller& c,QWidget* parent):QDialog(paren
     connect(cancel_,&QPushButton::clicked,this,[this]{controller_.cancel();hide();});
     connect(primary_,&QPushButton::clicked,this,[this]{using S=updates::Controller::State;
         if(controller_.state()==S::Ready){if(controller_.restartRequested)controller_.restartRequested();}
+        else if(controller_.state()==S::SignInRequired)controller_.signIn();
         else if(controller_.state()==S::Available)controller_.download();else controller_.check();
     });
     connect(&c,&updates::Controller::changed,this,[this]{refresh();});
@@ -30,10 +31,10 @@ void UpdateDialog::refresh(){
     using S=updates::Controller::State;const auto s=controller_.state();status_->setText(controller_.message());
     QStringList bullets;for(const auto& note:controller_.release().notes)bullets<<QString("• %1").arg(note);notes_->setText(bullets.join("\n"));notes_->setVisible(!bullets.isEmpty());
     const auto reason=s==S::Ready&&controller_.restartBlockReason?controller_.restartBlockReason():QString{};blocked_->setText(reason);blocked_->setVisible(!reason.isEmpty());
-    const bool busy=s==S::Checking||s==S::Downloading||s==S::Verifying||s==S::Applying;
+    const bool busy=s==S::SigningIn||s==S::Checking||s==S::Downloading||s==S::Verifying||s==S::Applying;
     progress_->setVisible(busy);progress_->setRange(0,s==S::Downloading?100:0);progress_->setValue(controller_.progress());
-    primary_->setText(s==S::Ready?"Restart to update":s==S::Available?"Download update":s==S::Error?"Try again":"Check for updates");
+    primary_->setText(s==S::SignInRequired?"Sign in for private updates":s==S::Ready?"Restart to update":s==S::Available?"Download update":s==S::Error?"Try again":"Check for updates");
     primary_->setEnabled(controller_.configured()&&!busy&&reason.isEmpty());
-    cancel_->setText(s==S::Downloading||s==S::Checking?"Cancel":"Later");cancel_->setEnabled(s!=S::Applying);
+    cancel_->setText(s==S::SigningIn||s==S::Downloading||s==S::Checking?"Cancel":"Later");cancel_->setEnabled(s!=S::Applying);
 }
 }

@@ -55,6 +55,9 @@ jobs:
       - name: Real isolated Windows update and restart
         shell: pwsh
         run: ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater
+      - name: Private update staging build boundary (no login credentials)
+        shell: powershell
+        run: ./tools/Test-UpdateAccessBuild.ps1 -OutputDirectory artifacts/verification/update-access-build
       - name: Package allowlisted desktop and run bundle smoke test
         shell: pwsh
         run: ./tools/package-verified.ps1 -Commit $env:GITHUB_SHA

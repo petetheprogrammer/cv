@@ -8,10 +8,19 @@
 namespace apollo::updates {
 Config productionConfig(const QString& dir) {
     return {QUrl(QStringLiteral(APOLLO_UPDATE_URL)),QByteArray::fromBase64(APOLLO_UPDATE_SPKI),
-        QStringLiteral(APOLLO_VERSION),QStringLiteral(APOLLO_UPDATE_CHANNEL),QCoreApplication::applicationDirPath(),dir,false};
+        QStringLiteral(APOLLO_VERSION),QStringLiteral(APOLLO_UPDATE_CHANNEL),QCoreApplication::applicationDirPath(),dir,false,
+        {QStringLiteral(APOLLO_UPDATE_ACCESS_TEAM),QStringLiteral(APOLLO_UPDATE_ACCESS_AUD)}};
 }
 Controller::Controller(Config config,QObject* parent):QObject(parent),config_(std::move(config)),
     settings_(config_.dataDirectory+"/updates.ini",QSettings::IniFormat) {
+    if(accessRequired()) {
+        access_=std::make_unique<AccessSession>(config_.manifestUrl,config_.access,config_.binaryDirectory+"/cloudflared-access.exe");
+        connect(access_.get(),&AccessSession::finished,this,[this](bool success){
+            if(state_!=State::SigningIn)return;
+            if(!success){setState(State::SignInRequired,"Update sign-in was cancelled, timed out or unavailable. Your installed version has not changed.");return;}
+            setState(State::Idle,"Signed in to private updates.");check();
+        });
+    }
     message_=configured()?"Check for the latest Apollo release.":"Updates are not connected to a release server yet. This local build stays usable as usual.";
     connect(&verification_,&QFutureWatcher<QString>::finished,this,[this]{
         const auto error=verification_.result();
@@ -26,7 +35,23 @@ Controller::~Controller(){
 bool Controller::configured() const {
     const auto& u=config_.manifestUrl;
     return config_.spki.size()==91&&u.isValid()&&u.userInfo().isEmpty()&&!u.hasFragment()&&
-        ((u.scheme()=="https"&&!u.host().isEmpty())||(config_.localTest&&u.isLocalFile()&&u.host().isEmpty()));
+        ((u.scheme()=="https"&&!u.host().isEmpty())||(config_.localTest&&u.isLocalFile()&&u.host().isEmpty())) &&
+        (!accessRequired() || ((config_.channel=="staging"||config_.localTest)&&validAccessSettings(u,config_.access)));
+}
+bool Controller::accessRequired() const{return !config_.access.team.isEmpty()||!config_.access.audience.isEmpty();}
+void Controller::signIn(){
+    if(!configured()||!access_||access_->busy()||state_!=State::SignInRequired)return;
+    setState(State::SigningIn,"Complete private-update sign-in in your browser. Do not paste login codes or tokens into Apollo.");access_->start();
+}
+bool Controller::authorize(QNetworkRequest& request){
+    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute,QNetworkRequest::Manual);
+    if(!access_)return true;
+    if(!sameUpdateOrigin(config_.manifestUrl,request.url())){fail("Private update downloads must remain on the configured HTTPS origin.");return false;}
+    const auto token=access_->headerFor(request.url());
+    if(token.isEmpty()){setState(State::SignInRequired,"Sign in to the owner-only private update server to continue.");return false;}
+    request.setRawHeader("cf-access-token",token);return true;
 }
 Trust Controller::trust() const {
     return {config_.spki,config_.channel,settings_.value("sequence",0).toLongLong(),
@@ -35,10 +60,11 @@ Trust Controller::trust() const {
 void Controller::setState(State state,QString message){state_=state;message_=std::move(message);emit changed();}
 void Controller::fail(QString error){file_.reset();setState(State::Error,std::move(error));}
 void Controller::check(){
-    if(!configured()||state_==State::Checking||state_==State::Downloading||state_==State::Verifying||state_==State::Applying||state_==State::Ready)return;
+    if(!configured()||state_==State::SigningIn||state_==State::Checking||state_==State::Downloading||state_==State::Verifying||state_==State::Applying||state_==State::Ready)return;
     const int generation=++generation_;manifest_.clear();release_={};installer_.reset();stage_.reset();
     setState(State::Checking,"Checking for updates…");
     QNetworkRequest req(config_.manifestUrl);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);req.setTransferTimeout(15000);
+    if(!authorize(req))return;
     auto* reply=network_.get(req);reply_=reply;reply->setReadBufferSize(16385);
     connect(reply,&QNetworkReply::readyRead,this,[this,reply,generation]{
         if(generation!=generation_)return;
@@ -46,11 +72,16 @@ void Controller::check(){
     });
     connect(reply,&QNetworkReply::finished,this,[this,reply,generation]{
         reply->deleteLater();if(generation!=generation_)return;reply_=nullptr;
+        const auto status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if(access_&&(status==401||status==403||(status>=300&&status<400))){
+            access_->forget();setState(State::SignInRequired,"Private update access requires sign-in. Your installed version has not changed.");return;
+        }
         if(reply->error()!=QNetworkReply::NoError||reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isValid()){
             fail("Could not check for updates. Check your connection and try again.");return;
         }
         manifest_+=reply->readAll();QString error;const auto now=QDateTime::currentSecsSinceEpoch();
         if(!acceptRelease(manifest_,trust(),now,release_,error)){fail(error);return;}
+        if(access_&&!sameUpdateOrigin(config_.manifestUrl,release_.url)){fail("Private update package points outside the configured HTTPS origin.");return;}
         settings_.setValue("sequence",release_.sequence);settings_.setValue("digest",release_.digest.toHex());
         settings_.setValue("lastUtc",std::max(now,trust().lastUtc));settings_.sync();
         if(settings_.status()!=QSettings::NoError){fail("Cannot save update verification state. Check your disk permissions.");return;}
@@ -63,6 +94,8 @@ void Controller::download(){
     if(!Installer::installed(config_.binaryDirectory)){fail("This is a development/ZIP copy. Install Apollo using its Setup launcher to enable updates.");return;}
     QString error;Release fresh;
     if(!acceptRelease(manifest_,trust(),QDateTime::currentSecsSinceEpoch(),fresh,error)){fail(error);return;}
+    QNetworkRequest req(release_.url);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);req.setTransferTimeout(30000);
+    if(!authorize(req))return;
     const auto root=config_.dataDirectory+"/updates";QDir().mkpath(root);
     QStorageInfo disk(root);
     if(disk.isValid()&&disk.bytesAvailable()<release_.size*3+256*1024*1024LL){fail("Not enough free disk space to download and unpack the update.");return;}
@@ -72,7 +105,6 @@ void Controller::download(){
     if(!file_->open(QIODevice::WriteOnly)){fail("Cannot write the update download.");return;}
     bytes_=0;progress_=0;hash_.reset();const int generation=++generation_;
     setState(State::Downloading,"Downloading update… You can keep using Apollo.");
-    QNetworkRequest req(release_.url);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);req.setTransferTimeout(30000);
     auto* reply=network_.get(req);reply_=reply;reply->setReadBufferSize(1024*1024);
     connect(reply,&QNetworkReply::readyRead,this,[this,reply,generation]{
         if(generation!=generation_)return;
@@ -82,6 +114,10 @@ void Controller::download(){
     });
     connect(reply,&QNetworkReply::finished,this,[this,reply,generation]{
         reply->deleteLater();if(generation!=generation_)return;reply_=nullptr;
+        const auto status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if(access_&&(status==401||status==403||(status>=300&&status<400))){
+            file_.reset();access_->forget();setState(State::SignInRequired,"Private update session expired or was denied. Sign in again to retry.");return;
+        }
         if(reply->error()!=QNetworkReply::NoError||reply->attribute(QNetworkRequest::RedirectionTargetAttribute).isValid()){
             fail("Download interrupted or redirected. Your installed version has not changed. Try again.");return;
         }
@@ -95,6 +131,7 @@ void Controller::verifyDownload(){
     verification_.setFuture(QtConcurrent::run([installer,dir,binary,release]{QString error;installer->prepare(binary,dir,release,error);return error;}));
 }
 void Controller::cancel(){
+    if(state_==State::SigningIn){setState(State::Idle,"Sign-in cancelled. Your installed version has not changed.");access_->cancel();return;}
     if(state_!=State::Downloading&&state_!=State::Checking)return;
     ++generation_;if(reply_){reply_->abort();reply_=nullptr;}file_.reset();
     setState(release_.version.isEmpty()?State::Idle:State::Available,"Cancelled. Your installed version has not changed.");

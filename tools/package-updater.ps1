@@ -5,17 +5,27 @@ param(
     [Parameter(Mandatory=$true)][string[]]$Notes,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [ValidateSet('stable','staging')][string]$Channel = 'stable',
-    [switch]$PrivateTest
+    [switch]$PrivateTest,
+    [string]$WindowsSigningMetadata,
+    [string]$ExpectedPublisherSubject
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-if (!$PrivateTest) { throw 'Windows release signing is not configured. Only explicitly private test installers are supported (-PrivateTest).' }
+if (!$PrivateTest) { throw 'Customer release readiness is not approved. Only explicitly private test installers are supported (-PrivateTest).' }
 # pwsh -> Python -> powershell.exe can inherit incompatible PowerShell 7 module
 # paths. Load this engine's inbox modules explicitly, without changing the
 # caller's environment, installing modules, or bypassing the archive/hash checks.
 foreach ($module in @('Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Archive')) {
     Import-Module (Join-Path $PSHOME "Modules/$module/$module.psd1") -ErrorAction Stop
 }
+. (Join-Path $PSScriptRoot 'WindowsSigning.ps1')
+if (@(Get-ChildItem Env: | Where-Object { $_.Name -like 'VPK_*' }).Count) { throw 'Remove inherited VPK_* overrides before packaging.' }
+$signing = $null
+if ($WindowsSigningMetadata) {
+    if ($env:GITHUB_EVENT_NAME -like 'pull_request*') { throw 'Publisher signing is forbidden in pull request jobs.' }
+    if (!$ExpectedPublisherSubject -or $ExpectedPublisherSubject.Length -gt 512 -or $ExpectedPublisherSubject -match '[\r\n]') { throw 'An exact expected certificate subject is required for signed candidates.' }
+    $signing = Read-ApolloSigningMetadata $WindowsSigningMetadata
+} elseif ($ExpectedPublisherSubject) { throw 'Publisher verification requires signing metadata.' }
 $archive = (Resolve-Path -LiteralPath $VerifiedArchive).Path
 if ([IO.Path]::GetFileName($archive) -ne "Apollo-$Commit.zip") { throw 'Use the exact commit-addressed ZIP from verification.' }
 $receipt = Get-Content -Raw -LiteralPath ([IO.Path]::ChangeExtension($archive, 'json')) | ConvertFrom-Json
@@ -47,13 +57,28 @@ if ($policy.ownerDevelopment -isnot [bool] -or $policy.ownerDevelopment -ne $fal
 & (Join-Path $PSScriptRoot 'Assert-ControllerDistribution.ps1') -BundleRoot $bundle
 $build = Get-Content -Raw -LiteralPath "$bundle/update-config.json" | ConvertFrom-Json
 if ($build.version -ne $Version -or $build.channel -ne $Channel) { throw 'Package version/channel must match the compiled desktop.' }
+$hasAccessHelper = !!($build.accessTeam -or $build.accessAudience)
+if ($hasAccessHelper) {
+    if ($Channel -ne 'staging' -or !$build.accessTeam -or !$build.accessAudience -or
+        (Get-FileHash -LiteralPath "$bundle/cloudflared-access.exe").Hash.ToLowerInvariant() -ne 'f096265ec2fcbe9bb6e2d64268db167ced3fcbb83d894bdb9e2fcdb26f2ea7e2') { throw 'Invalid private Access build or helper.' }
+}
 if ((Get-FileHash -LiteralPath "$bundle/velopack_libc_win_x64_msvc.dll").Hash.ToLowerInvariant() -ne '3387c5f362501374b2f2d942466c3ec565ac573ec24e3d6e7679c0b8e7828b12') { throw 'Update runtime mismatch.' }
 $vpk = Join-Path $repo '.deps/velopack/1.2.161/vpk/tools/net10.0/any/vpk.dll'
 if (!(Test-Path -LiteralPath $vpk)) { throw 'Run tools/prepare-updater.ps1 -PackTool first.' }
 [IO.File]::WriteAllText("$output/notes.md", (($Notes | ForEach-Object { '- ' + $_ }) -join "`n"))
 [IO.File]::WriteAllText("$output/notes.json", (ConvertTo-Json -InputObject @($Notes)))
-& dotnet $vpk pack --packId ApolloProject.Apollo --packVersion $Version --packDir $bundle --mainExe Apollo.exe --packTitle 'Apollo private test' --channel $Channel --runtime win-x64 --delta None --icon "$repo/assets/branding/apollo.ico" --releaseNotes "$output/notes.md" --outputDir "$output/packages"
+$signArgs = @()
+if ($signing) {
+    # Public metadata only, normalized to a safe path before Velopack invokes signtool.
+    if ($output -match '[%&|<>^!"\r\n]') { throw 'Signing output path contains unsupported shell metacharacters.' }
+    [IO.File]::WriteAllText("$output/windows-signing.json", ($signing | ConvertTo-Json))
+    $signArgs = @('--azureTrustedSignFile', "$output/windows-signing.json", '--signParallel', '2', '--signExclude', '(?i)(?:\.dll$|[\\/]cloudflared-access\.exe$)')
+}
+& dotnet $vpk pack --packId ApolloProject.Apollo --packVersion $Version --packDir $bundle --mainExe Apollo.exe --packTitle 'Apollo private test' --channel $Channel --runtime win-x64 --delta None --icon "$repo/assets/branding/apollo.ico" --releaseNotes "$output/notes.md" --outputDir "$output/packages" @signArgs
 if ($LASTEXITCODE -ne 0) { throw 'Updater packaging failed.' }
+if ($signing) {
+    Assert-ApolloSignedPackage "$output/packages/ApolloProject.Apollo-$Version-$Channel-full.nupkg" "$output/packages/ApolloProject.Apollo-$Channel-Setup.exe" $ExpectedPublisherSubject "$output/signature-verification" $hasAccessHelper
+}
 $packages = @(Get-ChildItem -LiteralPath "$output/packages" -File | ForEach-Object { @{file=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()} })
-[IO.File]::WriteAllText("$output/candidate.json", (@{commit=$Commit;version=$Version;channel=$Channel;files=$packages;privateTest=$true;windowsSigned=$false;publicRelease=$false;customerReleaseReady=$false;notes=$Notes} | ConvertTo-Json -Depth 4))
-Write-Output "Local release candidate prepared at $output. Nothing was signed or published. Existing owner promotion and customer-readiness gates still apply."
+[IO.File]::WriteAllText("$output/candidate.json", (@{commit=$Commit;version=$Version;channel=$Channel;files=$packages;privateTest=$true;windowsSigned=($null -ne $signing);publicRelease=$false;customerReleaseReady=$false;notes=$Notes} | ConvertTo-Json -Depth 4))
+Write-Output "Local release candidate prepared at $output. Publisher signature verified: $($null -ne $signing). Nothing was published. Existing owner promotion and customer-readiness gates still apply."

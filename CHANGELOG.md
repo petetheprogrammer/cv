@@ -4,6 +4,13 @@
 
 ### Private update integration — October 5, 2026
 
+- Add explicit staging-only browser authentication for native HTTPS updates using
+  the pinned official Cloudflare helper, protected throwaway credential profile,
+  memory-only session forwarding, same-origin restrictions and cancellation.
+- Prepare Microsoft Artifact Signing in private candidate packaging; verify final
+  publisher/timestamp signatures and preserve pinned vendor bytes. Keep enrollment,
+  live signing, clean-Windows installer acceptance and commercial promotion blocked
+  until their actual requirements are met; no automatic release on a main push.
 - Install the separate loopback update service and connect the owner-approved
   staging hostname behind Cloudflare Access/JWT enforcement. Verify service
   restart, exact fixture downloads and anonymous denial; customer installers

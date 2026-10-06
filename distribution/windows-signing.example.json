@@ -1,0 +1,5 @@
+{
+  "Endpoint": "https://eus.codesigning.azure.net/",
+  "CodeSigningAccountName": "REPLACE-WITH-ACCOUNT",
+  "CertificateProfileName": "REPLACE-WITH-PUBLIC-TRUST-PROFILE"
+}

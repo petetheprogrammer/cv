@@ -156,7 +156,9 @@ wrong identities are denied, owner browser login works, exact downloaded hashes
 match, invalid/missing Access JWTs fail, and tunnel health survives a controlled
 restart. No bypass/service token may be embedded in customer packages. The Qt
 client does not automatically inherit the browser's Access session: authenticated
-native HTTPS testing is a separate unfinished integration. Never disable Access
+native HTTPS sign-in now uses the pinned, staging-only browser helper described
+in [app updates](app-updates.md#private-staging-sign-in). The isolated authenticated
+fixture passed on October 5; actual customer Setup acceptance is separate. Never disable Access
 to make the updater test pass.
 
 ## Publication changes and recovery
@@ -171,7 +173,7 @@ trusted manual repair installer rather than resetting client trust state.
 
 No database migration/restore is involved in this origin. Preserve user settings
 and external models during installer repair. Clean Windows installation,
-uninstall/repair/cancellation, real HTTPS update, production signing/reputation,
+uninstall/repair/cancellation, actual customer HTTPS update, production signing/reputation,
 Python/CUDA runtime and commercial engine/customer readiness remain unverified.
 
 Official references: [Cloudflare Access application setup](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/),

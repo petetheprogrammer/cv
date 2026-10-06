@@ -1,5 +1,6 @@
 #pragma once
 #include "installer.h"
+#include "access_session.h"
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QPointer>
@@ -16,15 +17,17 @@ struct Config {
     QByteArray spki;
     QString version, channel{"stable"}, binaryDirectory, dataDirectory;
     bool localTest{};
+    AccessSettings access;
 };
 Config productionConfig(const QString& dataDirectory);
 class Controller final:public QObject {
     Q_OBJECT
 public:
-    enum class State { Idle, Checking, Available, Downloading, Verifying, Ready, Applying, Error };
+    enum class State { Idle, SignInRequired, SigningIn, Checking, Available, Downloading, Verifying, Ready, Applying, Error };
     explicit Controller(Config config,QObject* parent=nullptr);
     ~Controller() override;
     void check();
+    void signIn();
     void download();
     void cancel();
     bool apply(); // caller must first quiesce the app, then close it on success
@@ -43,9 +46,12 @@ private:
     void fail(QString error);
     Trust trust() const;
     void verifyDownload();
+    bool accessRequired() const;
+    bool authorize(QNetworkRequest& request);
     Config config_;
     QSettings settings_;
     QNetworkAccessManager network_;
+    std::unique_ptr<AccessSession> access_;
     QPointer<QNetworkReply> reply_;
     QFutureWatcher<QString> verification_;
     std::unique_ptr<QTemporaryDir> stage_;

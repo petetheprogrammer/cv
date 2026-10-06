@@ -20,7 +20,7 @@ int main(int argc,char** argv){
     auto evidence=[&](QString state){QSaveFile out(root+"/"+config["evidence"].toString("result.json"));if(out.open(QIODevice::WriteOnly)){out.write(QJsonDocument(QJsonObject{{"state",state},{"version",version}}).toJson());out.commit();}};
     if(version=="1.0.1"){evidence("updated-and-restarted");return 0;}
     apollo::updates::Controller controller({QUrl(config["manifest"].toString()),QByteArray::fromBase64(config["spki"].toString().toLatin1()),
-        version,"stable",binary,root+"/user-data",true});
+        version,"stable",binary,root+"/user-data",true,{config["accessTeam"].toString(),config["accessAudience"].toString()}});
     apollo::app::UpdateDialog dialog(controller);dialog.show();bool blocked=true;bool requested=false,handlingReady=false;
     controller.restartBlockReason=[&]{return blocked?QString("Training is active."):QString{};};
     QObject::connect(&controller,&apollo::updates::Controller::changed,&app,[&]{
@@ -46,5 +46,5 @@ int main(int argc,char** argv){
             else {evidence(controller.message());app.exit(5);}
         }
     });
-    QTimer::singleShot(0,&controller,[&]{controller.check();});QTimer::singleShot(60000,&app,[&]{evidence("timeout");app.exit(6);});return app.exec();
+    QTimer::singleShot(0,&controller,[&]{controller.check();});QTimer::singleShot(config["accessTeam"].toString().isEmpty()?60000:300000,&app,[&]{evidence("timeout");app.exit(6);});return app.exec();
 }

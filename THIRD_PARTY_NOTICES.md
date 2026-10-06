@@ -57,3 +57,13 @@ pinned SHA-256 verification. Only the Windows x64 native DLL ships with the
 desktop; the packaging tool is development/CI tooling. Installed packages retain
 the MIT notice at `licenses/Velopack.txt`.
 Source/release: https://github.com/velopack/velopack/releases/tag/1.2.161.
+
+## Private staging authentication helper
+
+Configured private staging builds additionally carry Cloudflare's official
+**cloudflared 2026.9.3** Windows x64 executable for interactive Access login,
+renamed `cloudflared-access.exe`. It is not installed as a service. The binary
+and Apache-2.0 license are SHA-256-pinned by `tools/prepare-update-access.ps1`;
+CMake retains the upstream license as `licenses/Cloudflared.txt`. Stable builds
+do not bundle this optional helper. Source and component notices:
+https://github.com/cloudflare/cloudflared/tree/2026.9.3.
