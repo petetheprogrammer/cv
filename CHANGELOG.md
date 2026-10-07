@@ -14,6 +14,9 @@
 - Never display passwords, hashes, stamps, reset tokens or full license keys;
   explain the existing customer-controlled email verification/password-reset flow.
   Viewing accounts sends no mail and changes no account credentials or permissions.
+- Install the directory on the private backend after protected restore verification
+  and Windows approval; preserve original records/keys and verify health/restart.
+  No desktop update, public route or customer-release promotion.
 
 ### Simplified account and license setup - October 7, 2026
 

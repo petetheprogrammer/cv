@@ -55,6 +55,8 @@ without reports are included. Passwords are one-way hashed and cannot be viewed;
 the directory never exposes hashes or sign-in secrets. Customers use the existing
 verified-email password-reset flow, not an owner-visible password. Directory access
 requires the current Owner role, is audited and remains blocked on public ingress.
+The directory backend (`43faf9f`) is installed privately with a restore-verified
+upgrade and controlled restart; the desktop bundle did not change for this feature.
 
 Account creation uses a compact technical-profile disclosure and one unchecked
 acceptance checkbox, then signs in automatically. Existing accounts accept an

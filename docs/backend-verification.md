@@ -713,8 +713,29 @@ access/refresh tokens and full device public keys. Viewing accounts preserves
 credentials and creates neither email messages nor run leases. These checks use
 synthetic accounts only, not live user passwords, resets or license redemption.
 
-Private publishing, protected live-data restore preflight and installed-service
-verification are recorded separately below when performed. A successful local
-suite is not evidence that hosted CI or customer-release acceptance passed.
+Code commit `43faf9f0b7f35a73b8a30a6ab64d13fe60184815` was published as a separate
+private `43faf9f-owner-users` release. Commands:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Publish-Server.ps1 -OutputPath D:\ApolloLicensingStaging\releases\43faf9f-owner-users -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\43faf9f-owner-users
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Upgrade-StagingService.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\43faf9f-owner-users -VerifiedBackup <fresh-verified-protected-backup> -CheckOnly
+# Same guarded upgrade elevated without CheckOnly, after Windows approval.
+```
+
+Publish, full protected restore/candidate migration/original-row comparison and
+previous-binary readiness passed. CheckOnly passed; the approved elevated upgrade
+exited **0**. Its protected receipt confirms original rows/keys/configuration,
+controlled backend restart, unchanged database/Cloudflare/update service PIDs and
+loopback-only bindings. Independent live/ready checks returned **200** with exact
+expected bodies; update readiness returned **204**. The service is automatic and
+runs the expected new binary; 7443 and 15432 remain bound only to `127.0.0.1`.
+Anonymous GETs to both new user-list/detail routes return **302** to login. No
+customer password/account/reset/key operation was performed to test the live
+deployment, and no desktop bundle/settings or public route was changed.
+
+Real-owner visual/browser acceptance remains a user check. Local tests and this
+private installation are not evidence of hosted CI success or customer-release
+readiness. No commercial-execution, billing or off-PC backup blocker was removed.
 
 ---
