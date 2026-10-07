@@ -331,9 +331,10 @@ public sealed class DiscordTests : IAsyncLifetime
         await server.WithDb(async db =>
         {
             var migrations = db.Database.GetMigrations().ToArray();
-            Assert.EndsWith("DiscordCommunity", migrations[^1]);
+            var communityIndex = Array.FindIndex(migrations, x => x.EndsWith("_DiscordCommunity", StringComparison.Ordinal));
+            Assert.True(communityIndex > 0, "The community migration and its predecessor must exist.");
             var migrator = db.GetService<IMigrator>();
-            await migrator.MigrateAsync(migrations[^2]);
+            await migrator.MigrateAsync(migrations[communityIndex - 1]);
             Assert.True(await db.Accounts.AnyAsync(x => x.Id == c.AccountId));
             Assert.Single(await db.Entitlements.ToListAsync());
             await migrator.MigrateAsync();

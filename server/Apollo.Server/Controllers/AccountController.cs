@@ -16,7 +16,8 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Apollo.Server.Controllers;
 
 [EnableRateLimiting("browser")]
-public sealed class AccountController(UserManager<AuthUser> users, SignInManager<AuthUser> signIn, ApolloDbContext db, TimeProvider time) : Controller
+public sealed partial class AccountController(UserManager<AuthUser> users, SignInManager<AuthUser> signIn, ApolloDbContext db, TimeProvider time,
+    PublicHosting hosting, SecurityOptions security, AccountMail mail) : Controller
 {
     [HttpGet("/account/login")]
     public IActionResult Login(string? returnUrl = null) => View("Login", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
@@ -32,6 +33,14 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
         }
         var account = await db.Accounts.FindAsync(user.Id);
         if (account is null || account.DisabledAt is not null) return Forbid();
+        if (hosting.RequireVerifiedEmail && !user.EmailConfirmed)
+        {
+            ViewData["Error"] = "Verify your email before signing in. Use the email verification link below to request a message.";
+            return View("Login", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
+        }
+        var login = await signIn.PasswordSignInAsync(user, password!, false, true);
+        if (login.RequiresTwoFactor) return RedirectToAction(nameof(TwoFactor), new { returnUrl });
+        if (!login.Succeeded) return Forbid();
         await signIn.SignInWithClaimsAsync(user, false, new[] { new Claim(Claims.AuthenticationTime, time.GetUtcNow().ToUnixTimeSeconds().ToString()) });
         return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support");
     }
@@ -56,6 +65,11 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
             DiagnosticsAcceptedAt = time.GetUtcNow(), DiagnosticsPolicyVersion = Diagnostics.ProfilePolicy.Version });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        if (hosting.RequireVerifiedEmail)
+        {
+            await QueueVerification(user);
+            return View("MailRequested");
+        }
         // The password was just verified by Identity during creation. Continue the
         // existing local/PKCE flow without asking the user to enter it again.
         await signIn.SignInWithClaimsAsync(user, false, new[] { new Claim(Claims.AuthenticationTime, time.GetUtcNow().ToUnixTimeSeconds().ToString()) });
@@ -117,6 +131,8 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
         if (!Guid.TryParse(id, out var accountId)) return Forbid();
         var account = await db.Accounts.SingleOrDefaultAsync(x => x.Id == accountId && x.DisabledAt == null);
         if (account is null) return Forbid();
+        var nativeUser = await users.FindByIdAsync(id!);
+        if (nativeUser == null || hosting.RequireVerifiedEmail && !nativeUser.EmailConfirmed) return Forbid();
         // Read-only GETs/login never silently accept a changed or withdrawn policy.
         // Retain the complete validated OAuth/PKCE query through explicit acceptance.
         if (!Diagnostics.ProfilePolicy.Accepted(account))
@@ -124,6 +140,7 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
         var identity = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         identity.SetClaim(Claims.Subject, id);
         identity.SetClaim("dkey", key);
+        identity.SetClaim("astamp", DeviceProof.Digest(nativeUser.SecurityStamp ?? ""));
         if (!long.TryParse(cookie.Principal.FindFirstValue(Claims.AuthenticationTime), out var authenticationTime)) return Forbid();
         identity.SetClaim(Claims.AuthenticationTime, authenticationTime);
         identity.SetDestinations(_ => new[] { Destinations.AccessToken });
@@ -141,6 +158,9 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
         var result = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         var id = result.Principal?.GetClaim(Claims.Subject);
         if (!Guid.TryParse(id, out var accountId) || !await db.Accounts.AnyAsync(x => x.Id == accountId && x.DisabledAt == null)) return Forbid();
+        var tokenUser = await users.FindByIdAsync(id!);
+        if (tokenUser == null || result.Principal?.GetClaim("astamp") != DeviceProof.Digest(tokenUser.SecurityStamp ?? "") ||
+            hosting.RequireVerifiedEmail && !tokenUser.EmailConfirmed) return Forbid();
         return SignIn(result.Principal!, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 }

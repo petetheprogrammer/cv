@@ -3,6 +3,12 @@
 ASP.NET Core 10 / PostgreSQL, retaining the C++/Qt and Python desktop. This is an
 owner-granted licensing/support **staging milestone**, not a public paid launch.
 
+New source preparation: [manual keys and public HTTPS](../docs/public-licensing-hosting.md)
+adds one-use redemption, owner key management, email verification/recovery, owner
+authenticator protection and guarded public ingress. This version is not deployed;
+provider enrollment, off-PC backups and external/native HTTPS acceptance remain
+blocked on setup the owner chose to do later. No public licensing route was added.
+
 Implemented: ASP.NET Identity + OpenIddict browser/PKCE sign-in, device-key proof
 of possession, one active PC, self-service transfer, signed expiring Auto Swing
 leases, owner test grants/revocation, consented technical profiles, customer
@@ -10,8 +16,8 @@ tickets, owner-only support dashboard, deletion/retention, regression CI and
 manual promotion preparation. Migrations preserve the original tables.
 
 Prepared but disabled by default: [SleetVision subscriber Discord](../docs/discord-community.md),
-browser account linking and a durable shared-Subscriber-role worker. Only paid
-subscription records qualify; owner test grants do not. Payment integration,
+browser account linking and a durable shared-Subscriber-role worker. Active paid
+subscriptions or redeemed manual keys qualify; owner test grants do not. Payment integration,
 Discord configuration and live acceptance remain separate unfinished steps.
 
 Review fixes replace the insecure Python filename/hash paywall with signed,
@@ -30,7 +36,7 @@ Windows publisher signing is deferred by owner choice (private unsigned tests
 only). See [private update staging](../docs/update-host-staging.md).
 
 Not implemented: billing/Stripe webhooks, private paid-package delivery, signed
-marketplace, compiled protection of paid Python logic, verified email /
+marketplace, compiled protection of paid Python logic, live verification of email /
 password recovery / owner MFA, public domain/TLS deployment,
 off-machine backups or remote support/control. Those remain
 release blockers; do not expose this staging service to customers yet.

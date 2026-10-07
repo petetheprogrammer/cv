@@ -328,3 +328,81 @@ not passed**. Existing-directory refusal is tested. Billing, hardened paid packa
 marketplace/updater, email verification/recovery/MFA and automatic remote-control
 tools are not implemented. Tests reduce regression risk; they do not prove zero
 regressions, hardware compatibility, or an uncrackable client.
+# Public-hosting/manual-key preparation, October 7, 2026
+
+Baseline: `5a88c3d1891e62e76a349551915bd062c0f1bd50`, clean working tree on
+`fix/frictionless-private-onboarding`. New work is isolated on
+`feat/public-licensing-readiness`; no live service/configuration/key or DNS changes.
+The owner deferred Resend enrollment and second-PC backup connectivity. Public
+hosting and customer rollout remain unverified/disabled; see
+[actual setup and remaining gates](public-licensing-hosting.md).
+
+Local commands (repository root unless noted; builds limited to two jobs):
+
+```powershell
+./server/scripts/Test-Backend.ps1 -Results artifacts/https-manual-keys/baseline -MaxBuildJobs 2
+./server/scripts/Test-Backend.ps1 -Results artifacts/https-manual-keys/verified -MaxBuildJobs 2
+# From server/, with the installed .NET SDK on PATH:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release
+# From root, with .tools/bootstrap/Scripts and project Qt/MinGW bins on PATH:
+cmake --build build --parallel 2
+# APOLLO_TEST_NO_HARDWARE=1; CUDA_VISIBLE_DEVICES empty:
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit https-manual-keys.xml
+./build/licensing_tests.exe --contract artifacts/https-manual-keys/verified/lease-contract.json
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/https-manual-keys/python
+./tools/Get-AgeTestTool.ps1
+./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age
+./server/scripts/Test-PublicHostingSafety.ps1
+./server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/https-manual-keys/staging-service
+./server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/https-manual-keys/staging-upgrade
+```
+
+Baseline backend: **84 passed / 0 failed / 0 skipped**, plus PostgreSQL fixture
+backup/restore of all three rows. Baseline native licensing CTest passed (1/1).
+New coverage includes concurrent/replayed redemption, expiry/revocation, account
+isolation, rate limits, CSRF, additive migrations, trusted-proxy/socket boundaries,
+mail encryption/retries/idempotency, verified-email enforcement, password-reset
+session invalidation and owner MFA/recovery. Backend verification uses uniquely
+named isolated clusters, never the live database.
+
+The first expanded backend run had **104 passed / 5 failed / 0 skipped**: a new
+email-test parser was wrong, authenticator setup invalidated its own cookie, and
+the existing Discord migration test assumed it was the last migration. Fixed the
+parser; refreshed the correctly password-authenticated setup session after Identity
+changed its stamp; selected the named migration/predecessor while preserving its
+data-preservation assertions. The next run passed all 109 tests. Additional public
+boundary/redemption tests expanded this to 117 (final results below).
+
+C++ build succeeded. CTest **60 passed / 0 failed suites**. Python **751 passed /
+0 failed / 3 skipped** (754 total); optional captured/reference images absent.
+CTest's aggregate pass does not erase those Python skips. No physical Titan,
+capture-card, GPU inference or TPM provisioning acceptance was performed.
+
+Encrypted-backup tests use only inert files/throwaway test identity: 11 checks,
+including encryption/decryption, exact archive allowlist, no overwrite, changed
+dump/tool rejection and junction rejection. The first implementation encountered
+a Windows PowerShell/.NET Framework nonseekable ZIP-stream error; the exporter
+now streams Windows tar directly into pinned age without a plaintext archive.
+No real backup was transferred, and off-PC disaster recovery is not claimed.
+
+Live read-only observations: existing licensing live/ready returned their genuine
+200 JSON bodies, the update origin returned 204, and licensing/database/cloudflared/
+update Windows services were Running/Automatic. No service restart, Cloudflare
+dashboard health check, public hostname creation, certificate replacement or live
+database migration was performed for this change.
+
+Evidence stays under ignored `artifacts/https-manual-keys/` and
+`build/https-manual-keys.xml`; only fixture test reports belong in CI artifacts.
+Do not upload generated test identity files, any real snapshot, or service config.
+GitHub results and final local command results are recorded separately below.
+
+Final local results for this source revision: backend **117 passed / 0 failed /
+0 skipped** (`verified/backend.trx`), PostgreSQL fixture backup/restore passed,
+native server-issued lease contract **6 checks passed**, encrypted export **11
+passed / 0 failed / 0 skipped**, public-host preflight **8/0/0**, existing staging
+service safety **10/0/0**, existing upgrade safety **4/0/0**. Locked restore and EF
+pending-model check passed. The initial preflight harness stopped on expected
+child-process stderr; it now checks a sanitized status plus exit code, with all
+rejection assertions retained. GitHub-hosted CI is a separate subsequent check.
+
+---

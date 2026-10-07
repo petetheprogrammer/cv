@@ -1,0 +1,2 @@
+<h1>Save these recovery codes now</h1><p>These are shown only once. Keep them in a private password manager or printed somewhere secure. Each works once if you lose your authenticator.</p>
+<ul>@foreach(var code in (IEnumerable<string>)ViewData["RecoveryCodes"]!) { <li><code>@code</code></li> }</ul><a href="/owner">Continue</a>

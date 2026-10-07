@@ -19,7 +19,8 @@ public enum EntitlementSource
 {
     OwnerGrant,
     Subscription,
-    Bundle
+    Bundle,
+    ManualKey
 }
 
 public enum ReleaseChannel

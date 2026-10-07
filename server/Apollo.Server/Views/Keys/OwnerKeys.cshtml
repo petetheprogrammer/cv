@@ -1,0 +1,10 @@
+@model List<Apollo.Server.Data.RedemptionKey>
+<h1>Manual access keys</h1><p>Keys grant account access, not software delivery. The protected commercial engine is not shipped; do not sell these as a ready commercial product.</p>
+<form method="post">@Html.AntiForgeryToken()
+<label>Script <select name="product">@foreach(var p in (List<Apollo.Server.Data.Product>)ViewData["Products"]!) { <option value="@p.Key">@p.DisplayName</option> }</select></label>
+<label>Access days <input name="days" type="number" min="1" max="366" value="30" required></label><button>Generate one key</button></form>
+<p>Redeem within 90 days. Access begins on redemption; additional keys extend remaining access. Keys are single-use, account-bound on redemption, and shown once.</p>
+<table><thead><tr><th>Hint / script</th><th>Days / redeem before</th><th>Account / redeemed</th><th>Revoke</th></tr></thead><tbody>
+@foreach(var k in Model) { <tr><td>…@k.Hint<br>@k.Product.DisplayName</td><td>@k.Days<br>@k.RedeemBefore.ToString("u")</td><td>@k.RedeemedBy<br>@k.RedeemedAt</td><td>
+@if(k.RevokedAt == null) { <form action="/owner/keys/@k.Id/revoke" method="post">@Html.AntiForgeryToken()<button>Revoke key and its access grant</button></form> } else { <span>Revoked</span> }</td></tr> }
+</tbody></table><p>Already-issued signed access expires within 15 minutes. Revoking one key does not revoke separate grants.</p>

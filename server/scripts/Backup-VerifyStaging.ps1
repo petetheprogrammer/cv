@@ -32,7 +32,7 @@ function Snapshot([int]$Port,[string]$User,[string]$Database) {
     return ($result -join "`n")
 }
 try {
-    if(@(Get-ChildItem Env: | Where-Object Name -match '^(ConnectionStrings|Security|Storage|Kestrel|Discord|Bootstrap)__').Count){throw 'Clear application configuration overrides before this isolated check.'}
+    if(@(Get-ChildItem Env: | Where-Object Name -match '^(ConnectionStrings|Security|Storage|Kestrel|Discord|Bootstrap|AccountMail|PublicHosting)__').Count){throw 'Clear application configuration overrides before this isolated check.'}
     $Root=[IO.Path]::GetFullPath($Root).TrimEnd('\')
     $candidate=Join-Path ([IO.Path]::GetFullPath($CandidateDirectory)) 'Apollo.Server.exe'
     if(!$Root.StartsWith('D:\') -or !(Test-Path -LiteralPath $candidate)){throw 'Expected an existing local staging root and published candidate.'}
@@ -82,6 +82,9 @@ try {
     foreach($property in @('SigningCertificatePath','EncryptionCertificatePath','LeaseKeyPath')){$config.Security.$property=Join-Path $backup ([IO.Path]::GetFileName($config.Security.$property))}
     $config.Storage.ArtifactRoot=Join-Path $backup 'packages'
     if($config.Discord){$config.Discord.Enabled=$false}
+    # A restored test instance must never send real email or serve public ingress.
+    if($config.PSObject.Properties.Name -contains 'AccountMail'){$config.AccountMail.Enabled=$false}
+    if($config.PSObject.Properties.Name -contains 'PublicHosting'){$config.PublicHosting.Enabled=$false}
     $testConfig=Join-Path $restore 'isolated-config.json'
     [IO.File]::WriteAllText($testConfig,($config | ConvertTo-Json -Depth 16))
     $env:APOLLO_SERVER_CONFIG=$testConfig

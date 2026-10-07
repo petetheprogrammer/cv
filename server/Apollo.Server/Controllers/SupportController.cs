@@ -12,13 +12,16 @@ namespace Apollo.Server.Controllers;
 
 [Authorize]
 [EnableRateLimiting("browser")]
-public sealed class SupportController(ApolloDbContext db, SupportService support, TimeProvider clock) : Controller
+public sealed class SupportController(ApolloDbContext db, SupportService support, TimeProvider clock, PublicHosting hosting) : Controller
 {
     private async Task<Account> Current(bool owner = false)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) throw new ApiFault(401, "sign_in_required");
         var account = await db.Accounts.SingleOrDefaultAsync(x => x.Id == id && x.DisabledAt == null);
         if (account is null || owner && account.Role != AccountRole.Owner) throw new ApiFault(403, "owner_required");
+        if (owner && PublicHosting.IsIngress(HttpContext)) throw new ApiFault(404, "not_found");
+        if (owner && hosting.RequireOwnerMfa && (!User.HasClaim("amr", "mfa") || !await db.Users.AnyAsync(x => x.Id == id && x.TwoFactorEnabled)))
+            throw new ApiFault(403, "owner_mfa_required");
         return account;
     }
 
@@ -47,7 +50,8 @@ public sealed class SupportController(ApolloDbContext db, SupportService support
     public async Task<IActionResult> Details(Guid id)
     {
         var account = await Current();
-        var ticket = await db.SupportTickets.SingleOrDefaultAsync(x => x.Id == id && (x.AccountId == account.Id || account.Role == AccountRole.Owner));
+        if (account.Role == AccountRole.Owner) await Current(true);
+        var ticket = await db.SupportTickets.SingleOrDefaultAsync(x => x.Id == id && (x.AccountId == account.Id || account.Role == AccountRole.Owner && !PublicHosting.IsIngress(HttpContext)));
         if (ticket is null) return NotFound();
         if (account.Role == AccountRole.Owner)
         {

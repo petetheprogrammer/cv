@@ -1,0 +1,44 @@
+[CmdletBinding()]
+param([Parameter(Mandatory=$true)][string]$AgeDirectory,[string]$Results='artifacts/https-manual-keys/encrypted-backup')
+$ErrorActionPreference='Stop'
+$age=(Resolve-Path -LiteralPath (Join-Path $AgeDirectory 'age.exe')).Path
+$keygen=(Resolve-Path -LiteralPath (Join-Path $AgeDirectory 'age-keygen.exe')).Path
+$hash=(Get-FileHash -LiteralPath $age).Hash
+$root=Join-Path ([IO.Path]::GetTempPath()) ('apollo-encrypted-fixture-'+[guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path $root
+$source=Join-Path $root 'source';$null=New-Item -ItemType Directory -Path $source
+$count=0
+function Check([bool]$value,[string]$why){if(!$value){throw $why};$script:count++}
+function Refused([scriptblock]$operation){$rejected=$false;try{& $operation}catch{$rejected=$true};Check $rejected 'Unsafe export was not rejected.'}
+foreach($name in @('database.dump','before.snapshot','apollo-staging.json','sign.pfx','encrypt.pfx','https.pfx','lease.pem','https-public.pem','https-public.cer','postgres-admin.dpapi')){[IO.File]::WriteAllText((Join-Path $source $name),'inert fixture: '+$name)}
+foreach($name in @('cookie-keys','packages')){$null=New-Item -ItemType Directory -Path (Join-Path $source $name);[IO.File]::WriteAllText((Join-Path $source ($name+'\fixture')),'inert fixture')}
+[IO.File]::WriteAllText((Join-Path $source 'must-not-export.log'),'excluded development log')
+[IO.File]::WriteAllText((Join-Path $source 'verification.json'),(@{restoreVerified=$true;candidateMigrationsVerified=$true;rollbackReadinessVerified=$true;databaseDumpSha256=(Get-FileHash (Join-Path $source 'database.dump')).Hash}|ConvertTo-Json))
+$identity=Join-Path $root 'fixture-identity.txt'
+$keygenInfo=New-Object Diagnostics.ProcessStartInfo;$keygenInfo.FileName=$keygen;$keygenInfo.Arguments='-o "'+$identity+'"';$keygenInfo.UseShellExecute=$false;$keygenInfo.CreateNoWindow=$true;$keygenInfo.RedirectStandardError=$true
+$keygenProcess=[Diagnostics.Process]::Start($keygenInfo);$null=$keygenProcess.StandardError.ReadToEnd();$keygenProcess.WaitForExit();Check ($keygenProcess.ExitCode -eq 0) 'Fixture key generation failed.';$keygenProcess.Dispose()
+$recipient=(& $keygen -y $identity).Trim()
+$output=Join-Path $root 'fixture.tar.age'
+& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 $hash -OutputFile $output
+Check (Test-Path -LiteralPath $output) 'Encrypted export missing.'
+$zipPath=Join-Path $root 'decrypted-fixture.tar'
+& $age -d -i $identity -o $zipPath $output
+Check ($LASTEXITCODE -eq 0) 'Isolated fixture decryption failed.'
+$entries=@(& "$env:SystemRoot\System32\tar.exe" -tf $zipPath)
+Check ($LASTEXITCODE -eq 0 -and $entries.Count -eq 13) 'Unexpected archive allowlist.'
+Check ($entries -notcontains 'must-not-export.log') 'Excluded log leaked into backup.'
+$fixture=& "$env:SystemRoot\System32\tar.exe" -xOf $zipPath database.dump
+Check ($LASTEXITCODE -eq 0 -and $fixture -ceq 'inert fixture: database.dump') 'Roundtrip bytes changed.'
+Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 $hash -OutputFile $output}
+Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient 'not-a-public-recipient' -AgeExecutable $age -AgeSha256 $hash -OutputFile (Join-Path $root 'invalid.age')}
+Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 ('0'*64) -OutputFile (Join-Path $root 'wrong-tool.age')}
+[IO.File]::AppendAllText((Join-Path $source 'database.dump'),'changed')
+Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 $hash -OutputFile (Join-Path $root 'changed.age')}
+[IO.File]::WriteAllText((Join-Path $source 'database.dump'),'inert fixture: database.dump')
+$outside=Join-Path $root 'outside';$null=New-Item -ItemType Directory -Path $outside
+[IO.File]::WriteAllText((Join-Path $outside 'outside-fixture'),'must not traverse')
+$null=New-Item -ItemType Junction -Path (Join-Path $source 'packages\redirected') -Target $outside
+Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 $hash -OutputFile (Join-Path $root 'redirected.age')}
+$null=New-Item -ItemType Directory -Force -Path $Results
+[IO.File]::WriteAllText((Join-Path ([IO.Path]::GetFullPath($Results)) 'summary.json'),(@{passed=$count;failed=0;skipped=0;inertFixturesOnly=$true;offPcRecoveryVerified=$false}|ConvertTo-Json))
+Write-Output "Encrypted backup fixtures: $count passed; no real backup or external transfer performed."

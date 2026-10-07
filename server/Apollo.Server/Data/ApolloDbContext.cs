@@ -6,6 +6,8 @@ namespace Apollo.Server.Data;
 
 public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) : IdentityDbContext<AuthUser, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<RedemptionKey> RedemptionKeys => Set<RedemptionKey>();
+    public DbSet<Apollo.Server.Security.AccountMailEntry> AccountMailEntries => Set<Apollo.Server.Security.AccountMailEntry>();
     public DbSet<DiscordLink> DiscordLinks => Set<DiscordLink>();
     public DbSet<DiscordLinkAttempt> DiscordLinkAttempts => Set<DiscordLinkAttempt>();
     public DbSet<DeviceChallenge> DeviceChallenges => Set<DeviceChallenge>();
@@ -27,6 +29,20 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.UseOpenIddict();
+        modelBuilder.Entity<Apollo.Server.Security.AccountMailEntry>(entity =>
+        {
+            entity.HasIndex(x => x.CreatedAt);
+            entity.HasIndex(x => new { x.AccountId, x.CreatedAt });
+            entity.Property(x => x.Kind).HasMaxLength(16);
+            entity.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<RedemptionKey>(entity =>
+        {
+            entity.HasIndex(x => x.Digest).IsUnique();
+            entity.HasOne<Account>().WithMany().HasForeignKey(x => x.RedeemedBy).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Entitlement>().WithMany().HasForeignKey(x => x.EntitlementId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint("CK_RedemptionKeys_Days", "\"Days\" BETWEEN 1 AND 366"));
+        });
         modelBuilder.Entity<DiscordLink>(entity =>
         {
             entity.HasKey(x => x.AccountId);

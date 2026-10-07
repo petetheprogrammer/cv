@@ -1,6 +1,7 @@
 #include "licensing/device_key.h"
 #include "licensing/lease.h"
 #include "licensing/access_policy.h"
+#include "licensing/account_client.h"
 #include "licensing/protected_package.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
@@ -17,6 +18,11 @@ int checks=0;
 void check(bool value,const char* why){++checks;if(!value){std::cerr<<why<<'\n';std::exit(1);}}
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
+    {QTemporaryDir settings;check(settings.isValid(),"isolated account settings");AccountClient account(settings.path());
+    account.redeemKey("SV-private-test-not-a-real-key");
+    check(account.status().startsWith("Sign in first"),"redemption requires sign-in before any network operation");
+    check(!account.executionAllowed(),"redemption cannot become a local execution bypass");
+    QFile ini(settings.path()+"/account.ini");if(ini.open(QIODevice::ReadOnly))check(!ini.readAll().contains("private-test"),"redemption key is not persisted in settings");}
     if(app.arguments().size()==3 && app.arguments()[1]=="--contract"){
         QFile file(app.arguments()[2]);check(file.open(QIODevice::ReadOnly),"open server-generated lease contract");
         const auto fixture=QJsonDocument::fromJson(file.readAll()).object();Lease contract;

@@ -13,7 +13,9 @@ Confirm the disclosure and authorize the correct Discord account. A login older
 than five minutes requires signing in again. The worker manages Subscriber in the
 background; refresh the account page to see eligibility and sync status.
 
-Any currently paid script subscription unlocks the shared members category. The
+Any currently paid script subscription or active redeemed owner-issued manual key
+unlocks the shared members category. Manual keys are an explicit owner decision,
+not automatically verified payment. Owner test grants remain ineligible. The
 invitation alone grants nothing. Expiry removes Subscriber, not server membership;
 welcome/rules/renewal channels remain available. Disconnect queues role removal
 and then deletes the link; it does not cancel billing. Already-read/copied content

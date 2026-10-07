@@ -1,0 +1,200 @@
+# Public licensing preparation and manual access keys
+
+October 7, 2026. **Prepared in source, not publicly deployed.** The owner deferred
+email-provider enrollment and connecting the second Windows PC for backups.
+Do not create a public licensing route until the acceptance checklist below is
+complete. Website/update routes, live configuration, signing keys and databases
+are not changed by a code push. The commercial native engine remains unshipped.
+
+## Manual key workflow
+
+After deploying this version privately, the existing owner signs in at
+`https://localhost:7443/owner/keys`. Select a product and 1–366 access days, then
+generate one key. Keys contain 160 random bits, are displayed only in that POST
+response and are stored as SHA-256 digests plus an eight-character hint. Copy the
+key privately once. No key plaintext is stored in TempData, logs or desktop settings.
+An unused key must be redeemed within 90 days. A lost key can be revoked and replaced.
+
+The customer signs in, accepts the current disclosed technical-profile policy,
+then uses **Account / Support → Redeem access key** in Apollo, or the browser's
+**Script access / redeem key** page. Browser forms require antiforgery; native
+redemption additionally requires a device-key proof bound to a single-use challenge
+and token. Redemption locks the account and key transactionally, including across
+competing accounts. Rate limiting allows ten redemption attempts/minute/account.
+Invalid, expired, revoked and already-redeemed keys get the same error.
+
+Days begin at redemption. A subsequent key extends the latest unrevoked remaining
+access for that product. Keys bind to accounts, not a fixed IP or changing PC specs.
+Activation, one-active-PC/transfer policy, package signatures, device proof, policy
+acceptance and signed-lease checks still apply. Redemption never starts execution,
+installs a package, programs Titan or generates controller output. An HTTP response
+lost after successful redemption is resolved by viewing account access, not issuing
+a second grant. Revoking a key revokes its associated entitlement; separate grants
+remain independent. Existing signed leases last at most their remaining 15 minutes.
+
+Redeemed manual keys qualify for the shared Discord Subscriber role while active
+and the product is enabled; owner test grants still do not. This is an explicit
+owner access decision, not proof of an automated payment. Discord configuration,
+linking, bot permissions and live role acceptance must separately be completed.
+Do not promise paid Auto Swing execution: the protected engine is still blocked.
+
+## Account email and owner authenticator
+
+ASP.NET Identity supplies confirmation/reset tokens (one-hour lifetime), authenticator
+validation and one-use recovery codes. Public mode requires verified email and an
+owner with an enrolled authenticator. `/account/request-email` gives identical
+responses for unknown/ineligible accounts. Confirmation requires a POST: email-link
+scanners cannot confirm accounts just by following links. Verification is not login;
+return to Apollo and sign in again after verifying a newly registered account.
+
+Mail uses Resend's HTTPS API, not the receive-only Cloudflare forwarding service.
+Configure a free Resend account, verify **mail.sleetvision.com** as a sending domain,
+and use a sender such as `accounts@mail.sleetvision.com`. Add only that provider's
+DKIM/SPF/return-path records under the sending subdomain; preserve the root domain's
+Cloudflare MX/SPF/DKIM and existing website/update records. Do not enable receiving,
+buy a plan or replace root MX records. A sending-only, domain-scoped API key goes
+into protected server configuration locally—never chat, Git or CI. Actual delivery
+to the owner's mailbox must be demonstrated before enabling public mode.
+
+`AccountMail` settings: `Enabled`, `ApiKey`, `From`, `DailyLimit` (1–90, default 90).
+The persisted queue serializes quota checks, throttles per account for two minutes,
+and limits unique messages across a rolling day. Recipient/body/token links are
+encrypted using ASP.NET Data Protection with the existing protected keys. The
+background dispatcher uses idempotency keys, bounded retries, a fixed HTTPS provider
+endpoint, no redirects and no request/response logging. Successful payloads are
+erased; expired payloads are erased after one hour and queue rows after two days.
+Provider delivery logs are separate: review the provider's retention/privacy terms.
+Outages delay email; they do not withdraw diagnostics acceptance or cancel valid leases.
+
+Before public mode, enable mail on the **private** deployment, verify the existing
+owner's email, then visit `/account/authenticator`. Enter the password, add the
+displayed time-based setup key to an authenticator, and verify one code. Store the
+ten recovery codes away from the server. Neither setup keys nor codes belong in
+chat/screenshots/logs. Password-only sessions cannot perform MFA-required owner
+actions. Password resets invalidate browser/native sessions using Identity security
+stamps without regenerating application signing keys. Already-issued run leases
+still expire normally. Public rollout invalidates older native tokens that lack the
+new stamp binding; users sign in again.
+
+## HTTPS boundary (explicit later deployment)
+
+Candidate hostname: `api-staging.sleetvision.com` for owner-only testing, then
+`api.sleetvision.com` for customers. Neither is created by this change. Keep
+`sleetvision.com` on its existing static host and the update service separate.
+
+Back up/restore-test the existing deployment before modifying configuration. Keep
+the existing signing/encryption/lease/HTTPS keys. Public hosting requires:
+
+- `Security:Issuer` exactly `https://<chosen-host>/`.
+- `PublicHosting:Enabled=true`, `Host=<chosen-host>`, `IngressPort=7444`,
+  `RequireVerifiedEmail=true`, `RequireOwnerMfa=true`.
+- Exactly two Kestrel endpoints: existing `https://127.0.0.1:7443` for local
+  administration and `https://127.0.0.1:7444` for tunnel ingress. Configure the
+  existing local HTTPS certificate on both; do not replace licensing signing keys.
+- `AllowedHosts` limited to the chosen hostname, `localhost`, and `127.0.0.1`.
+- Configured account-mail delivery and a verified/MFA-enrolled owner in the DB.
+
+`server/scripts/Test-PublicHostingPreflight.ps1 -ConfigPath <protected-candidate>`
+checks configuration only; it does not deploy, read secret values to the console,
+or verify provider delivery. The application repeats critical startup checks.
+The existing private-only Install/Upgrade-StagingServices helpers intentionally
+reject two-port/public configurations. **Do not loosen those guards or run them
+as a public migration tool.** A reviewed public service/config transition with
+restored-data and previous-binary checks is still required.
+
+Configure the existing tunnel's new hostname to `https://127.0.0.1:7444`, with
+`originServerName: localhost`, its existing public certificate/trust bundle as
+`caPool`, and TLS verification enabled. Verify the actual certificate covers
+localhost and renew it before expiry. Give the connector read access only to that
+public trust file, never the private PFX. Preserve other ingress rules and the
+catch-all 404. Do not forward 7443, PostgreSQL, or the older foundation service.
+Use the new DNS CNAME only for the exact approved hostname; no router/firewall opening.
+
+Customer ingress is identified by the **local socket**, before forwarding headers.
+It requires the exact public host, loopback peer and origin HTTPS; forwarding headers
+cannot turn it into local administration. Only account/connect/API/support/community,
+OIDC discovery and the stylesheet are allowed. Owner and health routes return 404.
+Owner action handlers also reject ingress independently. Local admin requests require
+localhost/127.0.0.1 on 7443. Only the nearest loopback proxy's IP/protocol forwarding
+is trusted; forwarded host is never trusted. Cloudflare must append the true client
+address; verify the actual chain externally before relying on IP rate limits.
+Never configure “Cache Everything” for account/API routes; responses are `no-store`.
+
+Set up a whole-host owner-only Cloudflare Access policy **before** staging DNS, and
+require the matching Access JWT at the connector. Browser-only staging checks can
+use this. Apollo's licensing client does not inherit browser Access cookies: unlike
+its separate private-updater helper, licensing has no Access integration. **Do not
+claim native PKCE/lease acceptance passed through this policy.** Complete native
+testing using a reviewed private-network or tightly restricted pilot arrangement;
+do not embed a shared Access service token in a customer build or disable Access
+merely to make a test pass. Customer hosting ultimately uses Apollo authentication,
+not an additional Cloudflare OTP prompt on each native API request.
+
+Configure the customer's compiled `APOLLO_AUTH_ISSUER` and existing public lease
+SPKI for the final address. Do not trust a key fetched on first use or ship secrets.
+
+## Backups for the second Windows PC
+
+First run `Backup-VerifyStaging.ps1` as documented in backend-operations.md. Its
+protected snapshot includes database, existing config/signing material, cookie keys
+and packages, and verifies an isolated PostgreSQL restore/migration. Restored checks
+disable email and Discord so they cannot send real messages or change roles.
+
+On the recovery PC, install [age](https://github.com/FiloSottile/age) from its official
+source and generate an identity with `age-keygen -o <private-identity-file>`. Protect
+that file, keep an additional offline recovery copy, and supply only its public
+`age1...` recipient to the server. Losing the private identity loses these backups.
+The server does not need the decryption identity.
+
+`tools/Get-AgeTestTool.ps1` pins the official Windows v1.3.2 ZIP and extracted binary
+SHA-256 values. For a reviewed existing verified snapshot:
+
+```powershell
+./server/scripts/Export-EncryptedBackup.ps1 -VerifiedBackup <protected-verified-folder> `
+  -Recipient <PUBLIC-age1-recipient> -AgeExecutable <absolute-age.exe-path> `
+  -AgeSha256 2821a4ed191da07372acd302e5f6feae7a7985e285e1417765ebe74025af45f0 `
+  -OutputFile <new-absolute-backup.tar.age>
+```
+
+The exporter rejects redirections/changed dumps/existing output, uses a strict
+backup-file allowlist and streams Windows tar directly into age. No plaintext
+archive or unrelated development logs are produced. Transfer only the `.age` file
+to a private share on the second PC, compare SHA-256 at both ends, then decrypt and
+restore into an isolated cluster. Never extract over a running deployment. The
+included old `postgres-admin.dpapi` is bound to its original Windows account; a
+new recovery host needs reviewed database-role credentials, not a claim that DPAPI
+is portable. Application data/signing keys must remain unchanged through recovery.
+
+Schedule daily exports/transfers only after configuring a restricted share/service
+identity and proving recovery. Monitor failures; keep several dated backups. Apply
+the diagnostic retention/deletion ledger when restoring; old backups must not
+silently resurrect deleted reports. Off-PC scheduling/transfer/restoration are
+**not configured or verified** while the owner defers the destination.
+
+## Acceptance before a customer route
+
+1. CI and complete local checks pass for the exact candidate; restore current data
+   into isolation and compare rows/keys. Retain the previous binary/config.
+2. Real verification/reset mail arrives; owner authenticator/recovery works.
+3. Off-PC encrypted backup decrypts and restores with existing records and keys.
+4. Owner-only HTTPS staging rejects anonymous/wrong identities, invalid Access JWT,
+   spoofed forwarding/host headers, and every owner route through ingress.
+5. Complete native browser/PKCE sign-in, redemption, activation, renewal/expiry,
+   lost-network recovery, two-PC transfer, support isolation and safe cancellation.
+6. Verify certificate renewal, controlled service/tunnel restart and monitoring.
+7. Owner explicitly promotes the customer route. A push/merge does not deploy.
+
+Rollback: disable the new route first, restore the previous tested binary AND its
+private-only config, then check localhost health. Do not run destructive Down
+migrations against live data. Leave additive tables intact; never restore an older
+binary behind a public route whose security checks it does not implement.
+
+Commercial engine delivery/protection and real customer installer acceptance are
+separate unfinished requirements. Windows publisher signing remains deferred by
+owner choice. None of this makes a client uncrackable or guarantees zero regressions.
+
+References: [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/),
+[origin TLS parameters](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/),
+[ASP.NET trusted proxies](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0),
+[Identity MFA](https://learn.microsoft.com/aspnet/core/security/authentication/mfa?view=aspnetcore-10.0),
+[Resend sending API](https://resend.com/docs/api-reference/emails/send-email).

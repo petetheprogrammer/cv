@@ -17,6 +17,7 @@ public:
     AccountClient(const QString& settingsDirectory,QObject* parent=nullptr);
     ~AccountClient() override;
     void signIn(); void signOut(); void activate(bool transfer=false);
+    void redeemKey(const QString& key);
     void ticket(const QString& subject,const QString& message);
     void revokeSharing(); void acceptSharing(); void collectProfile(bool ticketRefresh=false);
     void selectPackage(const QString& path);

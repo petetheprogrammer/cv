@@ -150,6 +150,17 @@ void AccountClient::registerDevice(){
         collectProfile();
     });
 }
+void AccountClient::redeemKey(const QString& key){
+    if(device_.isEmpty()){setStatus("Sign in first, then redeem your key.");return;}
+    const auto value=key.trimmed().toUpper();
+    if(value.isEmpty() || value.size()>80){setStatus("Enter a valid access key.");return;}
+    // Asynchronous, signed device-bound request. Never persist or log the key,
+    // arm output, switch scripts, or interpret redemption as an execution lease.
+    signedPost("redeem","api/keys/redeem",{{"key",value}},[this](int status,const QJsonObject& reply){
+        if(status!=200){setStatus("Key redemption: "+reply["error"].toString("network_unavailable")+". If the response was lost, check Script access in the browser before trying another key.");return;}
+        setStatus("Key redeemed. Account access expires "+reply["expiresAt"].toString()+". Activate this PC to check access. Commercial execution remains blocked until the native engine ships.");
+    });
+}
 void AccountClient::activate(bool transfer){
     if(device_.isEmpty()){setStatus("Sign in first.");return;}
     signedPost(transfer?"transfer":"activate",transfer?"api/devices/transfer":"api/devices/activate",{{"deviceId",device_}},[this](int status,const QJsonObject& reply){

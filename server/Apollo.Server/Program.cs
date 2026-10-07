@@ -29,6 +29,19 @@ var security = builder.Configuration.GetSection("Security").Get<SecurityOptions>
 if (security.LeaseSeconds is < 30 or > 900 || security.RetentionDays is < 1 or > 365 || security.TransferCooldownSeconds < 0 || security.ReportLimitPerDay is < 1 or > 100)
     throw new InvalidOperationException("Security policy bounds are invalid.");
 builder.Services.AddSingleton(security);
+var hosting = builder.Configuration.GetSection("PublicHosting").Get<PublicHosting>() ?? new();
+hosting.Validate(security);
+hosting.ValidateListeners(builder.Configuration);
+builder.Services.AddSingleton(hosting);
+var accountMail = builder.Configuration.GetSection("AccountMail").Get<AccountMailOptions>() ?? new();
+accountMail.Validate();
+if (hosting.Enabled && !accountMail.Enabled) throw new InvalidOperationException("Public hosting requires configured account email delivery.");
+builder.Services.AddSingleton(accountMail);
+builder.Services.AddScoped<AccountMail>();
+builder.Services.AddHttpClient<AccountMailDispatcher>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+builder.Services.AddHostedService<AccountMailWorker>();
+builder.Services.AddScoped<RedemptionService>();
 builder.AddApolloAuthentication(security);
 Apollo.Server.Community.DiscordAuthentication.AddDiscordCommunity(builder, security);
 builder.Services.AddSingleton<LeaseSigner>();
@@ -39,6 +52,9 @@ builder.Services.AddHostedService<RetentionWorker>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("redeem", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.User.FindFirst("sub")?.Value ?? http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     options.AddPolicy("api", http => RateLimitPartition.GetFixedWindowLimiter(
         http.User.FindFirst("sub")?.Value ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -72,7 +88,22 @@ if (args.Contains("--initialize", StringComparer.Ordinal))
     return;
 }
 
+if (hosting.Enabled)
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<ApolloDbContext>();
+    if (!await db.Accounts.Join(db.Users, a => a.Id, u => u.Id, (a, u) => new { a, u })
+        .AnyAsync(x => x.a.Role == AccountRole.Owner && x.a.DisabledAt == null && x.u.EmailConfirmed && x.u.TwoFactorEnabled))
+        throw new InvalidOperationException("Enroll and verify an owner authenticator and email locally before enabling public hosting.");
+}
+
 app.UseExceptionHandler();
+app.Use(async (http, next) =>
+{
+    if (!hosting.Accept(http)) { http.Response.StatusCode = 404; return; }
+    await next();
+});
+app.UseWhen(PublicHosting.IsIngress, branch => branch.UseForwardedHeaders(PublicHosting.Forwarding()));
 app.Use(async (http, next) =>
 {
     http.Response.Headers.CacheControl = "no-store";
@@ -88,6 +119,29 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+// Password resets/security-stamp changes invalidate both browser and native
+// sessions. Existing signed run leases still follow their bounded expiry.
+app.Use(async (http, next) =>
+{
+    if (hosting.RequireVerifiedEmail && http.User.Identity?.IsAuthenticated == true)
+    {
+        var idText = http.User.FindFirst("sub")?.Value ?? http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var db = http.RequestServices.GetRequiredService<ApolloDbContext>();
+        if (!Guid.TryParse(idText, out var uid) || !await db.Users.AnyAsync(u => u.Id == uid && u.EmailConfirmed))
+        { http.Response.StatusCode = 403; return; }
+    }
+    if (http.User.Identity?.IsAuthenticated == true && http.User.FindFirst("sub") is { } subject)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApolloDbContext>();
+        if (!Guid.TryParse(subject.Value, out var id)) { http.Response.StatusCode = 401; return; }
+        var user = await db.Users.FindAsync(id);
+        if (user == null || http.User.FindFirst("astamp")?.Value != DeviceProof.Digest(user.SecurityStamp ?? "") ||
+            hosting.RequireVerifiedEmail && !user.EmailConfirmed)
+        { http.Response.StatusCode = 401; return; }
+    }
+    await next();
+});
 app.UseRateLimiter();
 app.MapControllers();
 var api = app.MapGroup("/api").RequireAuthorization("Api").RequireRateLimiting("api");
@@ -96,6 +150,7 @@ api.MapPost("/devices/register", (HttpContext http, SignedOperation body, Licens
 api.MapPost("/devices/activate", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, false));
 api.MapPost("/devices/transfer", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, true));
 api.MapPost("/leases", (HttpContext http, SignedOperation body, LicenseService service) => service.Lease(http, body));
+api.MapPost("/keys/redeem", (HttpContext http, SignedOperation body, RedemptionService service) => service.Redeem(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/support/profiles", (HttpContext http, SignedOperation body, SupportService service) => service.Upload(http, body));
 api.MapPost("/support/tickets", (HttpContext http, SignedOperation body, SupportService service) => service.Ticket(http, body));
 api.MapPost("/support/revoke-sharing", (HttpContext http, SignedOperation body, SupportService service) => service.Sharing(http, body, "revoke-sharing"));

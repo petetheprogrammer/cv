@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Public-hosting preparation and manual keys - October 7, 2026
+
+- Add random single-use access keys, owner issuance/revocation, browser/native
+  redemption, account-bound expiry/extensions and shared Discord eligibility.
+  Keep existing device proof, policy acceptance, package and lease boundaries.
+- Prepare separate loopback HTTPS ingress/admin sockets, exact-host validation,
+  trusted-proxy handling and fail-closed public startup requirements.
+- Add Identity email verification/password recovery, encrypted bounded mail queue,
+  owner authenticator/recovery codes and security-stamp revocation of native sessions.
+- Add pinned age encrypted-backup export and inert roundtrip tests. No customer
+  routes/deployment, outgoing-email account, off-PC backup destination or customer
+  readiness is claimed: the owner deferred provider and second-PC setup.
+
 ### Private staging synchronization and onboarding - October 7, 2026
 
 - Replace repetitive technical-profile text/prompts with a compact summary,

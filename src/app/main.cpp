@@ -127,6 +127,10 @@ int main(int argc,char** argv) {
 #endif
     const auto accountButton=[&](const QString& label,auto action){auto b=new QPushButton(label,&accountDialog);accountLayout->addWidget(b);QObject::connect(b,&QPushButton::clicked,&accountDialog,action);return b;};
     accountButton("Sign in / create account in browser",[&]{account.signIn();});
+    auto accessKey=new QLineEdit(&accountDialog);accessKey->setPlaceholderText("Single-use access key");accessKey->setMaxLength(80);accessKey->setEchoMode(QLineEdit::Password);
+    accountLayout->addWidget(accessKey);
+    accountButton("Redeem access key",[&]{const auto key=accessKey->text();accessKey->clear();account.redeemKey(key);});
+    accountButton("View script access in browser",[&]{if(account.serverUrl().startsWith("https://"))QDesktopServices::openUrl(QUrl(account.serverUrl()+"account/redeem"));});
     accountButton("Select signed commercial package",[&]{const auto path=QFileDialog::getOpenFileName(&accountDialog,"Select signed native commercial package",{},"Apollo packages (*.apkg);;All files (*)");if(!path.isEmpty())account.selectPackage(path);});
     accountButton("Check commercial execution",[&]{account.startPackage();});
     accountButton("Activate this PC",[&]{account.activate();});

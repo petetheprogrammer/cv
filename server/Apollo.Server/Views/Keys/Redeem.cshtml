@@ -1,0 +1,4 @@
+@model List<Apollo.Server.Data.Entitlement>
+<h1>Script access</h1><form method="post">@Html.AntiForgeryToken()<label>Access key <input name="key" maxlength="80" autocomplete="off" required></label><button>Redeem once</button></form>
+<p>Redemption links the key to this account. Activate your PC in Apollo afterwards. Updates do not require redeeming the key again.</p>
+<ul>@foreach(var e in Model) { <li>@e.Product.DisplayName — expires @(e.ExpiresAt?.ToString("u") ?? "no set expiry")</li> }</ul>

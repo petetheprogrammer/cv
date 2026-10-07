@@ -43,9 +43,15 @@ jobs:
         run: |
           ./server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/verification/staging-service
           ./server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/verification/staging-upgrade
+          ./server/scripts/Test-PublicHostingSafety.ps1 -Results artifacts/verification/public-preflight
       - name: Python regression suite
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python
+      - name: Encrypted backup roundtrip (inert fixtures only)
+        shell: powershell
+        run: |
+          ./tools/Get-AgeTestTool.ps1
+          ./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age -Results artifacts/verification/encrypted-backup
       - name: Isolated loopback update origin and restart
         shell: powershell
         run: |

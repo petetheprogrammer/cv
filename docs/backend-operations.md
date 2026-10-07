@@ -1,5 +1,12 @@
 # Licensing/support staging, CI and recovery
 
+Public hosting/manual-key preparation now has its own
+[deployment and acceptance guide](public-licensing-hosting.md). New source supports
+Identity email/recovery/MFA and manual redemption, but this is not deployed or
+externally accepted. Preserve the private deployment until deferred email-provider
+and second-PC backup setup is complete. Private-only service scripts must not be
+used to bypass the new public-hosting transition checks.
+
 Updated 2026-10-07. See [verification evidence](backend-verification.md) for what
 actually ran. This is not authorization to expose a public service or promote
 an untested customer build.

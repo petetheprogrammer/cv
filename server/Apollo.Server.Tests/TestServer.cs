@@ -31,11 +31,17 @@ public class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
     public readonly string Root = Path.Combine(Path.GetTempPath(), "apollo-webtest-" + Guid.NewGuid().ToString("N"));
     public readonly TestClock Clock = new();
     public string Connection = "";
+    public Dictionary<string, string?> Settings { get; } = new();
     private string admin = "";
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
+        builder.ConfigureTestServices(services =>
+        {
+            // No test is allowed to send real account email, even if configured.
+            foreach (var worker in services.Where(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType == typeof(AccountMailWorker)).ToArray()) services.Remove(worker);
+        });
     }
     protected override IHost CreateHost(IHostBuilder builder)
     {
@@ -49,7 +55,7 @@ public class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
             ["Security:LeaseKeyPath"] = Path.Combine(Root, "lease.pem"),
             ["Security:TransferCooldownSeconds"] = "0",
             ["Logging:LogLevel:Default"] = "Error"
-        }));
+        }.Concat(Settings)));
         return base.CreateHost(builder);
     }
 

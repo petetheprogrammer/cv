@@ -1,6 +1,7 @@
 @model List<Apollo.Server.Data.DiagnosticReport>
 @{ var tickets = (List<Apollo.Server.Data.SupportTicket>)ViewData["Tickets"]!; }
 <h1>Owner support dashboard</h1><p>Profile access is audited. Each row shows a collected version for comparison; results are limited to 100.</p>
+<p><a href="/owner/keys">Generate and manage access keys</a> · <a href="/account/authenticator">Owner authenticator setup</a></p>
 <form method="get"><label>GPU <input name="gpu"></label><label>Driver <input name="driver"></label><label>Windows build <input name="windowsBuild"></label><label>Apollo version <input name="apolloVersion"></label><label>Script <input name="script"></label><button>Filter reports</button></form>
 <table><thead><tr><th>Customer/device</th><th>Collected</th><th>GPU / driver</th><th>Windows / Apollo / script</th></tr></thead><tbody>
 @foreach(var p in Model){<tr><td>@p.AccountId<br>@p.DeviceId</td><td>@p.CollectedAt.ToString("u")</td><td>@p.Gpu<br>@p.Driver</td><td>@p.WindowsBuild<br>@p.ApolloVersion<br>@p.Script</td></tr>}

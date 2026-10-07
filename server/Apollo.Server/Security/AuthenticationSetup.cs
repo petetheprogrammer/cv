@@ -28,6 +28,19 @@ public static class AuthenticationSetup
             options.Lockout.MaxFailedAccessAttempts = 5;
             options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         }).AddEntityFrameworkStores<ApolloDbContext>().AddDefaultTokenProviders();
+        builder.Services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(1));
+        builder.Services.Configure<SecurityStampValidatorOptions>(o =>
+        {
+            o.ValidationInterval = TimeSpan.Zero;
+            o.OnRefreshingPrincipal = context =>
+            {
+                // Preserve the time/factor of the original sign-in, not refresh time.
+                if (context.NewPrincipal?.Identity is not System.Security.Claims.ClaimsIdentity identity || context.CurrentPrincipal == null) return Task.CompletedTask;
+                foreach (var claim in context.CurrentPrincipal.Claims.Where(x => x.Type is "auth_time" or "amr"))
+                    identity.AddClaim(claim);
+                return Task.CompletedTask;
+            };
+        });
         builder.Services.ConfigureApplicationCookie(options =>
         {
             options.LoginPath = "/account/login";
