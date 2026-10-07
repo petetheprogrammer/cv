@@ -4,6 +4,9 @@
 
 ### Public-hosting preparation and manual keys - October 7, 2026
 
+- Fix successful PowerShell safety suites leaking expected rejection exit codes
+  into GitHub Actions. Add Windows runner-epilogue and assertion-failure regression
+  coverage without relaxing any preflight checks.
 - Add random single-use access keys, owner issuance/revocation, browser/native
   redemption, account-bound expiry/extensions and shared Discord eligibility.
   Keep existing device proof, policy acceptance, package and lease boundaries.

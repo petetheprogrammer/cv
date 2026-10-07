@@ -1,4 +1,8 @@
 from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 import yaml
 
@@ -6,6 +10,45 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class WorkflowPolicyTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell runner contract')
+    def test_safety_suites_report_success_through_actions_epilogue(self):
+        with tempfile.TemporaryDirectory(prefix='apollo-ci-exit-') as folder:
+            for name, argument, expected in (
+                ('Test-StagingServiceSetup.ps1', 'OutputDirectory', 10),
+                ('Test-StagingUpgradeSafety.ps1', 'OutputDirectory', 4),
+                ('Test-PublicHostingSafety.ps1', 'Results', 8),
+            ):
+                with self.subTest(script=name):
+                    output = Path(folder) / name
+                    command = ("$ErrorActionPreference='Stop'; & '" +
+                               str(ROOT / 'server/scripts' / name).replace("'", "''") +
+                               "' -" + argument + " '" + str(output).replace("'", "''") +
+                               "'; if (Test-Path variable:\\LASTEXITCODE) { exit $LASTEXITCODE }")
+                    result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy',
+                                             'Bypass', '-Command', command], cwd=ROOT,
+                                            capture_output=True, text=True, timeout=90)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(f'{expected} passed', result.stdout)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell runner contract')
+    def test_safety_assertion_failure_remains_a_failed_process(self):
+        with tempfile.TemporaryDirectory(prefix='apollo-ci-fail-') as folder:
+            fixture = Path(folder)
+            source = ROOT / 'server/scripts/Test-PublicHostingSafety.ps1'
+            # Invert the known valid-fixture assertion only in a disposable copy.
+            # The new successful epilogue must never hide an earlier assertion.
+            original = source.read_text(encoding='utf-8')
+            self.assertEqual(original.count('CheckConfig $true'), 1)
+            (fixture / source.name).write_text(original.replace('CheckConfig $true', 'CheckConfig $false'),
+                                              encoding='utf-8')
+            shutil.copy2(ROOT / 'server/scripts/Test-PublicHostingPreflight.ps1', fixture)
+            command = ("$ErrorActionPreference='Stop'; & '" + str(fixture / source.name).replace("'", "''") +
+                       "'; if (Test-Path variable:\\LASTEXITCODE) { exit $LASTEXITCODE }")
+            result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                                     '-Command', command], cwd=ROOT, capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('Public preflight failed', result.stderr)
+
     def test_actions_are_immutable_and_jobs_have_no_production_secrets(self):
         for path in (ROOT / '.github/workflows').glob('*.yml'):
             source = path.read_text(encoding='utf-8')

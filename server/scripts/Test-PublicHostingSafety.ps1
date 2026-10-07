@@ -31,3 +31,6 @@ $config.ConnectionStrings.Apollo='Host=remote.invalid;Database=fixture';CheckCon
 $null=New-Item -ItemType Directory -Force -Path $Results
 [IO.File]::WriteAllText((Join-Path ([IO.Path]::GetFullPath($Results)) 'summary.json'),(@{passed=$count;failed=0;skipped=0;inertFixturesOnly=$true}|ConvertTo-Json))
 Write-Output "Public hosting preflight: $count passed (inert fixtures; no deployment, credentials or database access)."
+# Expected negative child-process results must not escape as the suite status
+# through GitHub Actions' PowerShell LASTEXITCODE epilogue. Assertions above throw.
+exit 0

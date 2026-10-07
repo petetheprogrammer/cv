@@ -435,4 +435,14 @@ run https://github.com/petetheprogrammer/cv/actions/runs/37584039959 passed the
 backend/migration job; Windows verification was still running when the review
 follow-up was prepared. Do not treat that as final head-commit CI success.
 
+The follow-up run [37584630084](https://github.com/petetheprogrammer/cv/actions/runs/37584630084)
+passed all 117 backend tests, migrations, fixture restore and server publish.
+Windows failed after its safety suites reported 10/4/8 passing cases: the final
+expected rejected child process left `LASTEXITCODE=1`, which Actions propagated.
+The safety harnesses now explicitly return success only after every assertion.
+Six focused CI-policy tests pass locally, including execution through the actual
+PowerShell runner epilogue and an intentionally inverted fixture assertion that
+must still produce a failing process. This does not claim the rest of that failed
+Windows run executed; a new hosted run is required.
+
 ---

@@ -54,3 +54,5 @@ Test-Case 'Reject redirected release junction' $false $junction
 # Keep these tiny inert fixtures as evidence; no real service/database is touched.
 [IO.File]::WriteAllText((Join-Path $output 'results.json'),(@{passed=$results.Count;failed=0;skipped=0;tests=$results} | ConvertTo-Json -Depth 5))
 Write-Output ("{0} passed; 0 failed; 0 skipped. No services installed or real deployment changed." -f $results.Count)
+# All negative-case exit codes were asserted above; the suite itself succeeded.
+exit 0

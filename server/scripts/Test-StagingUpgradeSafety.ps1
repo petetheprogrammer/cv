@@ -22,3 +22,5 @@ try {
 } finally {$env:ConnectionStrings__Apollo=$before}
 [IO.File]::WriteAllText((Join-Path $output 'results.json'),(@{passed=$results.Count;failed=0;skipped=0;tests=$results} | ConvertTo-Json -Depth 5))
 Write-Output ("{0} passed; 0 failed; 0 skipped. No real deployment or service modified." -f $results.Count)
+# All negative-case exit codes were asserted above; the suite itself succeeded.
+exit 0
