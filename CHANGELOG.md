@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Owner user directory - October 7, 2026
+
+- Add a searchable, paginated owner-only Users & accounts directory, including
+  accounts with no device registrations or support reports. Display account email,
+  verification, role/status, created time and license/PC counts.
+- Add individual account pages with license history, registered device IDs,
+  authenticator/lockout status, profile-policy acceptance, linked Discord ID and
+  support-ticket links. Use explicit display fields, audited reads, no-store
+  responses, bounded results and existing private-ingress/owner-MFA protections.
+- Never display passwords, hashes, stamps, reset tokens or full license keys;
+  explain the existing customer-controlled email verification/password-reset flow.
+  Viewing accounts sends no mail and changes no account credentials or permissions.
+
 ### Simplified account and license setup - October 7, 2026
 
 - Separate My account and Support; replace manual activation with license-key

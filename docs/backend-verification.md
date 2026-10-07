@@ -677,4 +677,44 @@ The pre-existing hosted encrypted-backup issue remains unresolved. This private
 installation is not a customer release or evidence that the commercial engine,
 hardware, public HTTPS acceptance or off-machine recovery are complete.
 
+### Owner user directory (October 7)
+
+Started from clean `feat/simplify-account-licensing` at
+`8b31e82e0decedc73e1ec60a30d56be8e44a9cae`; development branch
+`feat/owner-user-directory`. This is an ASP.NET/Razor-only change, not desktop,
+capture, GPU, script-settings or Titan work. No applicable AGENTS.md was present.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/owner-users/baseline -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/owner-users/final -MaxBuildJobs 2
+# With existing Qt/MinGW runtime paths and APOLLO_TEST_NO_HARDWARE=1:
+./build/licensing_tests.exe --contract artifacts/owner-users/final/lease-contract.json
+# From server, with the existing pinned SDK:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+Baseline: **126 passed / 0 failed / 0 skipped**, 1m19s. Final: **135 passed / 0
+failed / 0 skipped**, 1m21s. Both backend runs used new disposable PostgreSQL
+clusters and passed the three-row isolated backup/restore check; the suite also
+retains migration compatibility checks. The actual ASP.NET-issued lease passed
+**6** desktop verifier checks. No pending model changes; no new migration.
+Evidence: `artifacts/owner-users/{baseline,final}/backend.trx` and the final
+server-generated `lease-contract.json`. No desktop/Python/hardware suite was
+rerun for this backend-only revision.
+
+New checks cover anonymous/customer denial, current owner-role/disabled-state
+rechecks, genuine owner MFA, public-ingress rejection (middleware and controller),
+accounts without reports or Identity logins, case-insensitive literal search,
+stable pagination across 104 fixture accounts, input/result bounds, HTML escaping,
+expired/revoked/future/disabled-product grants, selected-account detail isolation,
+no-store responses and audit events without search/email content. The rendered
+views exclude actual fixture password hashes, security stamps, passwords,
+access/refresh tokens and full device public keys. Viewing accounts preserves
+credentials and creates neither email messages nor run leases. These checks use
+synthetic accounts only, not live user passwords, resets or license redemption.
+
+Private publishing, protected live-data restore preflight and installed-service
+verification are recorded separately below when performed. A successful local
+suite is not evidence that hosted CI or customer-release acceptance passed.
+
 ---

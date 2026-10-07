@@ -13,6 +13,8 @@ public sealed class PublicHostingTests
     [Theory]
     [InlineData(7444,"api.example.test","/owner",false)]
     [InlineData(7444,"api.example.test","/OWNER/keys",false)]
+    [InlineData(7444,"api.example.test","/owner/users",false)]
+    [InlineData(7444,"api.example.test","/owner/users/11111111-1111-1111-1111-111111111111",false)]
     [InlineData(7444,"localhost:7443","/owner",false)]
     [InlineData(7444,"attacker.example","/account/login",false)]
     [InlineData(7444,"api.example.test","/unknown-new-controller",false)]

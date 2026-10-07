@@ -1,0 +1,28 @@
+@model Apollo.Server.Models.OwnerUserDetails
+<h1>@(Model.User.Email ?? "Account details")</h1>
+<p><a href="/owner/users">All users</a> · <a href="/owner/keys">Manage license keys</a> · <a href="/owner">Support dashboard</a></p>
+<dl class="account-facts">
+<dt>Account ID</dt><dd>@Model.User.Id</dd>
+<dt>Role / status</dt><dd>@Model.User.Role / @(Model.User.DisabledAt == null ? "Enabled" : "Disabled")</dd>
+<dt>Created (UTC)</dt><dd>@Model.User.CreatedAt.ToString("u")</dd>
+<dt>Email verification</dt><dd>@(!Model.User.HasLogin ? "Login not provisioned" : Model.User.EmailConfirmed ? "Verified" : "Not verified")</dd>
+<dt>Authenticator</dt><dd>@(Model.User.TwoFactorEnabled ? "Enabled" : "Not enabled")</dd>
+<dt>Temporary sign-in lockout</dt><dd>@(Model.LockedUntil?.ToString("u") ?? "Not currently locked")</dd>
+<dt>Current technical-profile policy</dt><dd>@(Model.ProfileAccepted ? "Accepted" : "Acceptance required")</dd>
+<dt>Recorded acceptance (UTC)</dt><dd>@(Model.ProfileAcceptedAt?.ToString("u") ?? "None / withdrawn")</dd>
+<dt>Linked Discord user ID</dt><dd>@(Model.DiscordUserId ?? "Not linked")</dd>
+</dl>
+<h2>License history</h2><p>Latest 50 grants. Active account access does not itself prove an execution lease or a working commercial engine. Full license keys are never displayed again after issuance.</p>
+<div class="table-scroll"><table><thead><tr><th>Script</th><th>Source</th><th>Status</th><th>Starts (UTC)</th><th>Expires (UTC)</th></tr></thead><tbody>
+@foreach (var license in Model.Licenses) { <tr><td>@license.Product</td><td>@license.Source</td><td>@license.Status(Model.Now, Model.User.DisabledAt == null)</td><td>@license.StartsAt.ToString("u")</td><td>@(license.ExpiresAt?.ToString("u") ?? "No scheduled expiry")</td></tr> }
+</tbody></table></div>
+@if (Model.Licenses.Count == 0) { <p>No licenses recorded.</p> }
+<h2>Registered PCs</h2><p>Latest 50 registrations. Device ID / HWID is the device-key identifier, not a hardware specification or a claim of hardware attestation. Last seen is device activity, not a login timestamp.</p>
+<div class="table-scroll"><table><thead><tr><th>PC / Device ID</th><th>Status</th><th>Key protection</th><th>Last seen (UTC)</th></tr></thead><tbody>
+@foreach (var device in Model.Devices) { <tr><td>@device.Name<br><small>@device.DeviceId</small></td><td>@(device.RevokedAt != null ? "Revoked" : device.Assigned ? "Linked for licensing" : "Registered")</td><td>@device.Protection</td><td>@device.LastSeenAt.ToString("u")</td></tr> }
+</tbody></table></div>
+@if (Model.Devices.Count == 0) { <p>No PCs registered.</p> }
+<h2>Support tickets</h2><p>Latest 50 tickets. Open a ticket for its retained diagnostic attachment.</p>
+<ul>@foreach (var ticket in Model.Tickets) { <li><a href="/support/tickets/@ticket.Id">@ticket.Subject</a> · @ticket.CreatedAt.ToString("u")</li> }</ul>
+@if (Model.Tickets.Count == 0) { <p>No tickets submitted.</p> }
+<h2>Password help</h2><p>Passwords cannot be viewed. Do not ask customers to send their password. Direct them to the <a href="/account/request-email">email verification / password-reset page</a> so they can choose a new password through their own verified inbox. Viewing this page sends no email and changes no password.</p>

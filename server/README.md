@@ -49,6 +49,13 @@ release blockers; do not expose this staging service to customers yet.
 
 ## Start here
 
+The owner dashboard links **Users & accounts** at `/owner/users`: search by email
+or account ID, then open an account for licenses, PCs and support tickets. Users
+without reports are included. Passwords are one-way hashed and cannot be viewed;
+the directory never exposes hashes or sign-in secrets. Customers use the existing
+verified-email password-reset flow, not an owner-visible password. Directory access
+requires the current Owner role, is audited and remains blocked on public ingress.
+
 Account creation uses a compact technical-profile disclosure and one unchecked
 acceptance checkbox, then signs in automatically. Existing accounts accept an
 updated/withdrawn policy explicitly during native browser sign-in. Already accepted

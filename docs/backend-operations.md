@@ -228,6 +228,35 @@ or automatic customer update. Commercial execution remains blocked.
 
 ## Test customer sign-in and tickets
 
+### Owner user directory
+
+Open `https://localhost:7443/owner/users` (or **Owner dashboard → Users & accounts**)
+with your existing owner account. The directory shows every account, including
+users who have not activated a PC or created a report. Search email (case-insensitive
+literal text) or full account ID, with stable 50-account pages. Disabled and legacy
+accounts remain visible; legacy accounts without an Identity login are labeled.
+Each account page shows email/verification, role/status, creation time, authenticator
+enabled status (never its key), current temporary lockout, profile acceptance,
+linked Discord user ID, and the latest 50 licenses, devices and tickets. Device
+last-seen time is not a last-login timestamp. Account access is not an execution
+lease and does not complete the native commercial engine.
+
+These pages project only named display fields. Password plaintext is never stored
+or recoverable; password hashes, security stamps, authenticator/recovery secrets,
+session/mail tokens and full redemption keys are never displayed. Direct customers
+to `/account/request-email` for confirmation or a reset delivered to their own
+verified inbox. Viewing an account neither sends an email nor resets a password,
+changes access, assigns a device or silently accepts diagnostics.
+
+Both routes recheck the current non-disabled Owner role and required owner MFA;
+public ingress is rejected even for an owner. Responses are no-store, browser rate
+limits apply, and `users.list`/`users.read` audit events record the actor plus page
+number/target account ID, without email/search terms or credential data. There is
+no user-data export or customer-accessible account enumeration API. No migration
+is required for this directory; existing accounts and credentials are retained.
+
+### Customer walkthrough
+
 1. Read the public issuer and lease SPKI printed by New-Staging. Configure the
    desktop with `cmake --preset windows-local -DAPOLLO_AUTH_ISSUER=https://localhost:7443/
    -DAPOLLO_LEASE_SPKI=PUBLIC_BASE64_SPKI`, then build. These are PUBLIC values;

@@ -90,6 +90,7 @@ public sealed class SupportController(ApolloDbContext db, SupportService support
         if (!string.IsNullOrWhiteSpace(script)) query = query.Where(x => x.Script == script);
         db.AdminAuditEvents.Add(new AdminAuditEvent { ActorAccountId = owner.Id, Action = "support.search", SubjectType = "reports", SubjectId = "filtered", OccurredAt = clock.GetUtcNow() });
         await db.SaveChangesAsync();
+        ViewData["UserCount"] = await db.Accounts.CountAsync();
         ViewData["Tickets"] = await db.SupportTickets.OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync();
         return View(await query.OrderByDescending(x => x.CollectedAt).Take(100).ToListAsync());
     }
