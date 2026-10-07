@@ -82,8 +82,22 @@ enable public hosting or regenerate keys. A reviewed private backend upgrade,
 protected activation of the pending credential and actual owner verification/reset
 mail acceptance remain necessary. DPAPI staging is local to the Windows account,
 not portable/off-PC backup. Cancelling before Save creates no credential or mail.
-`Test-AccountMailSetup.ps1` verifies 12 inert protection/preservation/rejection
+`Test-AccountMailSetup.ps1` verifies 18 inert protection/preservation/rejection
 checks with no network, real credentials or service access.
+
+For explicit owner-approved private activation, publish a new candidate and run
+`Backup-VerifyStaging.ps1` first. Then run `Enable-StagingMail.ps1` with the existing
+`-Root`, exact `-CandidateDirectory`, matching `-VerifiedBackup`, and private
+`-PendingDirectory`; use `-CheckOnly` before requesting elevation. The actual
+operation calls the existing guarded upgrade, adds only `AccountMail` settings to
+the protected config using atomic replacement/preserved ACL, and checks live/ready,
+a controlled restart, key bytes, loopback listeners and adjacent-service PIDs.
+It refuses public hosting, existing enabled mail, unexpected paths/ACLs and inherited
+configuration overrides. Activation failures attempt to restore the previous mail
+configuration; additive schema changes remain, never a destructive database reset.
+No service can use the user-bound pending DPAPI file directly; activation decrypts
+it locally into the existing protected service configuration. Keep the receipt,
+recovery snapshot and pending credential outside Git and uploaded artifacts.
 
 `AccountMail` settings: `Enabled`, `ApiKey`, `From`, `DailyLimit` (1–90, default 90).
 The persisted queue serializes quota checks, throttles per account for two minutes,

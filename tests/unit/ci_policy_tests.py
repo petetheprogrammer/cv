@@ -4,12 +4,30 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def windows_powershell_environment():
+    # Python launched by pwsh inherits its PowerShell 7 module paths. Windows
+    # PowerShell 5.1 must construct its own defaults, including Utility (hashing).
+    return {key: value for key, value in os.environ.items() if key.upper() != 'PSMODULEPATH'}
+
+
 class WorkflowPolicyTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell runner contract')
+    def test_windows_powershell_gets_its_own_builtin_modules(self):
+        with tempfile.TemporaryDirectory(prefix='apollo-foreign-modules-') as folder:
+            with patch.dict(os.environ, {'PSModulePath': folder}):
+                environment = windows_powershell_environment()
+                self.assertFalse(any(key.upper() == 'PSMODULEPATH' for key in environment))
+                result = subprocess.run(['powershell.exe', '-NoProfile', '-Command',
+                                         "$ErrorActionPreference='Stop'; Get-Command Get-FileHash -ErrorAction Stop | Out-Null"],
+                                        env=environment, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell runner contract')
     def test_safety_suites_report_success_through_actions_epilogue(self):
         with tempfile.TemporaryDirectory(prefix='apollo-ci-exit-') as folder:
@@ -17,7 +35,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 ('Test-StagingServiceSetup.ps1', 'OutputDirectory', 10),
                 ('Test-StagingUpgradeSafety.ps1', 'OutputDirectory', 4),
                 ('Test-PublicHostingSafety.ps1', 'Results', 8),
-                ('Test-AccountMailSetup.ps1', 'Results', 12),
+                ('Test-AccountMailSetup.ps1', 'Results', 18),
             ):
                 with self.subTest(script=name):
                     output = Path(folder) / name
@@ -27,6 +45,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                                "'; if (Test-Path variable:\\LASTEXITCODE) { exit $LASTEXITCODE }")
                     result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy',
                                              'Bypass', '-Command', command], cwd=ROOT,
+                                            env=windows_powershell_environment(),
                                             capture_output=True, text=True, timeout=90)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn(f'{expected} passed', result.stdout)
@@ -46,7 +65,8 @@ class WorkflowPolicyTests(unittest.TestCase):
             command = ("$ErrorActionPreference='Stop'; & '" + str(fixture / source.name).replace("'", "''") +
                        "'; if (Test-Path variable:\\LASTEXITCODE) { exit $LASTEXITCODE }")
             result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
-                                     '-Command', command], cwd=ROOT, capture_output=True, text=True, timeout=30)
+                                     '-Command', command], cwd=ROOT, env=windows_powershell_environment(),
+                                    capture_output=True, text=True, timeout=30)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Public preflight failed', result.stderr)
 

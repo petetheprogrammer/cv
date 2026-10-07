@@ -60,3 +60,22 @@ function Test-PendingMailProvider([Security.SecureString]$ApiKey) {
         if($response){$response.Dispose()}; $request.Dispose(); $client.Dispose(); $handler.Dispose()
     }
 }
+
+function New-PrivateMailConfiguration([string]$ConfigJson,[object]$Pending) {
+    $config=$ConfigJson|ConvertFrom-Json
+    if($config.PublicHosting.Enabled -or $config.AccountMail.Enabled -or $config.Bootstrap){throw 'Only an existing private deployment with mail disabled is supported.'}
+    $urls=@($config.Kestrel.Endpoints.PSObject.Properties|ForEach-Object {$_.Value.Url})
+    if($urls.Count -ne 1 -or $urls[0] -cne 'https://127.0.0.1:7443' -or $config.Security.Issuer -cne 'https://localhost:7443/'){throw 'Preserve private loopback hosting.'}
+    $connection=[System.Data.Common.DbConnectionStringBuilder]::new();$connection.set_ConnectionString([string]$config.ConnectionStrings.Apollo)
+    if($connection.get_Item('host') -ne '127.0.0.1' -or $connection.get_Item('port') -ne '15432' -or $connection.get_Item('database') -ne 'apollo_staging'){throw 'Unexpected staging database.'}
+    if($Pending.schema -ne 1 -or $Pending.from -cne 'SleetVision <accounts@mail.sleetvision.com>' -or $Pending.dailyLimit -ne 90 -or $Pending.enabled){throw 'Unexpected pending mail settings.'}
+    $secure=ConvertTo-SecureString $Pending.apiKeyDpapi
+    try {
+        $credential=[PSCredential]::new('Resend',$secure)
+        $plain=$credential.GetNetworkCredential().Password
+        if($plain -notmatch '^re_[A-Za-z0-9_-]{13,253}$'){throw 'Invalid pending credential.'}
+        $config|Add-Member -NotePropertyName AccountMail -NotePropertyValue @{Enabled=$true;From=$Pending.from;ApiKey=$plain;DailyLimit=90} -Force
+        # Caller must capture this in memory and write ONLY to protected config.
+        return ($config|ConvertTo-Json -Depth 32)
+    } finally {$plain=$null;$credential=$null;$secure.Dispose();$connection=$null;$config=$null}
+}

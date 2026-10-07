@@ -7,10 +7,15 @@
 - Fix successful PowerShell safety suites leaking expected rejection exit codes
   into GitHub Actions. Add Windows runner-epilogue and assertion-failure regression
   coverage without relaxing any preflight checks.
+- Isolate nested Windows PowerShell test processes from PowerShell 7 module paths;
+  retain built-in security checks and add a foreign-module-path regression.
 - Configure a verified sending-only Resend subdomain with owner-selected enforced
   TLS; preserve existing forwarding/website/tunnel records. Add masked local key
   entry, private DPAPI credential staging and an explicit simulated provider test.
   Backend activation and actual inbox delivery are separate verification steps.
+- Add an owner-approved private mail activation helper using the guarded
+  restore-tested backend upgrade, preserved config ACL/keys, controlled restarts
+  and mail-config recovery. It never enables a public listener or route.
 - Add random single-use access keys, owner issuance/revocation, browser/native
   redemption, account-bound expiry/extensions and shared Discord eligibility.
   Keep existing device proof, policy acceptance, package and lease boundaries.

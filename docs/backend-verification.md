@@ -466,4 +466,21 @@ The owner subsequently entered the key in the masked local helper; its protected
 receipt records provider HTTP **200 / accepted** for `delivered@resend.dev` only.
 No real customer/owner message or backend configuration was used in that test.
 
+The optional owner-approved private activation helper adds six configuration
+preservation/rejection checks: the mail fixture suite now passes **18/0/0**.
+An additional local snapshot of current staging restored/migrated successfully;
+the guarded upgrade and mail-activation **CheckOnly** passed without changing
+services/configuration. The first administrator launch did not complete, so this
+is not yet live activation evidence.
+
+Hosted run [37590404567](https://github.com/petetheprogrammer/cv/actions/runs/37590404567)
+passed backend and Windows safety suites, confirming the exit-code fix. Python
+reported **752 passed / 1 failed / 3 skipped**: the new nested PowerShell test
+inherited PowerShell 7's `PSModulePath` through Python, so Windows PowerShell could
+not find its built-in `Get-FileHash`. Child test processes now let Windows
+PowerShell construct its own module path. Seven focused policy tests pass locally,
+including a foreign-module-path regression and the asserted failure-path check.
+No path-security or other assertion was removed. A subsequent hosted run is still
+required; the desktop build/contract/packaging stages did not run in that failed run.
+
 ---

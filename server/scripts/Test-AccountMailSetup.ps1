@@ -34,6 +34,17 @@ try {
     Reject {Save-PendingMailCredential $root $bad};$bad.Dispose()
     $junction=Join-Path $root 'redirected';$null=New-Item -ItemType Junction -Path $junction -Target $directory
     Reject {Save-PendingMailCredential $junction $secure}
+    $configFixture=@{Security=@{Issuer='https://localhost:7443/';LeaseKeyPath='inert-existing-key'};
+        Kestrel=@{Endpoints=@{Https=@{Url='https://127.0.0.1:7443'}}};
+        ConnectionStrings=@{Apollo='Host=127.0.0.1;Port=15432;Database=apollo_staging;Username=fixture;Password=fixture'};
+        CustomPreserved=@{value=@(1,2,3)}}
+    $enabled=(New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data)|ConvertFrom-Json
+    Check ($enabled.AccountMail.Enabled -and $enabled.AccountMail.ApiKey -ceq $fixture -and $enabled.AccountMail.DailyLimit -eq 90) 'Mail activation settings are incorrect.'
+    Check ($enabled.Security.LeaseKeyPath -ceq 'inert-existing-key' -and ($enabled.CustomPreserved.value -join ',') -ceq '1,2,3') 'Existing settings were not preserved.'
+    $configFixture.PublicHosting=@{Enabled=$true};Reject {New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data};$configFixture.Remove('PublicHosting')
+    $configFixture.Kestrel.Endpoints.Extra=@{Url='https://127.0.0.1:7444'};Reject {New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data};$configFixture.Kestrel.Endpoints.Remove('Extra')
+    $configFixture.ConnectionStrings.Apollo='Host=remote.invalid;Database=fixture';Reject {New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data}
+    $configFixture.ConnectionStrings.Apollo='Host=127.0.0.1;Port=15432;Database=apollo_staging';$configFixture.AccountMail=@{Enabled=$true};Reject {New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data}
     $null=New-Item -ItemType Directory -Path $Results -Force
     [IO.File]::WriteAllText((Join-Path ([IO.Path]::GetFullPath($Results)) 'summary.json'),(@{passed=$count;failed=0;skipped=0;inertFixturesOnly=$true;networkRequests=0;servicesChanged=0}|ConvertTo-Json))
     Write-Output "Mail credential staging: $count passed; no network, real credential or live service access."
