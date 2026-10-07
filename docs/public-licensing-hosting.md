@@ -1,7 +1,9 @@
 # Public licensing preparation and manual access keys
 
-October 7, 2026. **Prepared in source, not publicly deployed.** The owner deferred
-email-provider enrollment and connecting the second Windows PC for backups.
+October 7, 2026. **Prepared in source, not publicly deployed.** The Resend free
+account and sending-only domain are now configured; backend activation and real
+mailbox verification are separate steps. The owner still defers connecting the
+second Windows PC for backups.
 Do not create a public licensing route until the acceptance checklist below is
 complete. Website/update routes, live configuration, signing keys and databases
 are not changed by a code push. The commercial native engine remains unshipped.
@@ -55,6 +57,33 @@ Cloudflare MX/SPF/DKIM and existing website/update records. Do not enable receiv
 buy a plan or replace root MX records. A sending-only, domain-scoped API key goes
 into protected server configuration locally—never chat, Git or CI. Actual delivery
 to the owner's mailbox must be demonstrated before enabling public mode.
+
+### Local sender setup progress
+
+On October 7 the owner approved adding `mail.sleetvision.com` for sending only.
+Resend reports **Verified**, and the owner selected **Enforced TLS**. Only the
+provider's DKIM TXT and two sending CNAME records under `mail.sleetvision.com`
+were added. Root Cloudflare forwarding MX/SPF/DKIM, website and update records
+were preserved. Receiving stays disabled and tracking is unconfigured. This is
+not evidence of real inbox delivery or a public licensing deployment.
+
+Create a **Sending access** API key restricted to this domain in Resend. The
+local operator helper `server/scripts/Stage-AccountMail.ps1 -Root EXISTING_ROOT`
+opens a masked paste-capable field; never pass the key as a command argument.
+**Save and test** stores a DPAPI-encrypted pending credential in a unique folder
+under the existing protected staging root, readable only by its Windows user and
+SYSTEM. It sends one harmless message to the official `delivered@resend.dev`
+simulation address using fixed HTTPS, no redirects and a bounded timeout. Only
+HTTP status/success are recorded, never request credentials or response bodies.
+The test consumes one provider quota message and does not prove mailbox delivery.
+
+The helper does not modify live configuration, deploy binaries, restart services,
+enable public hosting or regenerate keys. A reviewed private backend upgrade,
+protected activation of the pending credential and actual owner verification/reset
+mail acceptance remain necessary. DPAPI staging is local to the Windows account,
+not portable/off-PC backup. Cancelling before Save creates no credential or mail.
+`Test-AccountMailSetup.ps1` verifies 12 inert protection/preservation/rejection
+checks with no network, real credentials or service access.
 
 `AccountMail` settings: `Enabled`, `ApiKey`, `From`, `DailyLimit` (1–90, default 90).
 The persisted queue serializes quota checks, throttles per account for two minutes,

@@ -445,4 +445,25 @@ PowerShell runner epilogue and an intentionally inverted fixture assertion that
 must still produce a failing process. This does not claim the rest of that failed
 Windows run executed; a new hosted run is required.
 
+### Resend sender preparation (same date, after provider signup)
+
+The owner subsequently created a free Resend account and approved the sending-only
+subdomain `mail.sleetvision.com`. Its three exact DKIM/sending records were added
+without changing the nine existing DNS records. Public DNS resolution matches the
+provider values, Resend reports Verified, and the owner selected Enforced TLS.
+Receiving remains disabled; tracking was not configured. No key or private message
+is recorded in this repository. Off-PC backup setup is still explicitly deferred.
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-AccountMailSetup.ps1`
+passed **12/0/0** inert checks: DPAPI roundtrip/no plaintext, owner/SYSTEM-only ACL,
+unchanged existing config, no credential overwrite, and invalid/redirected path or
+key rejection. Evidence: `artifacts/verification/mail-setup/summary.json`. The six
+CI-policy tests also pass with this harness included in the Actions-epilogue check.
+These tests send nothing and touch no live services; the interactive helper stages
+a credential and offers an explicit provider simulation, not mailbox acceptance.
+Real mail activation/verification/reset and public HTTPS remain separate checks.
+The owner subsequently entered the key in the masked local helper; its protected
+receipt records provider HTTP **200 / accepted** for `delivered@resend.dev` only.
+No real customer/owner message or backend configuration was used in that test.
+
 ---

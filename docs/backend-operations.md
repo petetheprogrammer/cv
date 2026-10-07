@@ -3,8 +3,9 @@
 Public hosting/manual-key preparation now has its own
 [deployment and acceptance guide](public-licensing-hosting.md). New source supports
 Identity email/recovery/MFA and manual redemption, but this is not deployed or
-externally accepted. Preserve the private deployment until deferred email-provider
-and second-PC backup setup is complete. Private-only service scripts must not be
+externally accepted. The free sending domain is verified; actual protected mail
+activation/delivery and the deferred second-PC backups remain unfinished. Preserve
+the private deployment. Private-only service scripts must not be
 used to bypass the new public-hosting transition checks.
 
 Updated 2026-10-07. See [verification evidence](backend-verification.md) for what

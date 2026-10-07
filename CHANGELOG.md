@@ -7,6 +7,10 @@
 - Fix successful PowerShell safety suites leaking expected rejection exit codes
   into GitHub Actions. Add Windows runner-epilogue and assertion-failure regression
   coverage without relaxing any preflight checks.
+- Configure a verified sending-only Resend subdomain with owner-selected enforced
+  TLS; preserve existing forwarding/website/tunnel records. Add masked local key
+  entry, private DPAPI credential staging and an explicit simulated provider test.
+  Backend activation and actual inbox delivery are separate verification steps.
 - Add random single-use access keys, owner issuance/revocation, browser/native
   redemption, account-bound expiry/extensions and shared Discord eligibility.
   Keep existing device proof, policy acceptance, package and lease boundaries.
@@ -15,8 +19,8 @@
 - Add Identity email verification/password recovery, encrypted bounded mail queue,
   owner authenticator/recovery codes and security-stamp revocation of native sessions.
 - Add pinned age encrypted-backup export and inert roundtrip tests. No customer
-  routes/deployment, outgoing-email account, off-PC backup destination or customer
-  readiness is claimed: the owner deferred provider and second-PC setup.
+  routes/deployment, off-PC backup destination or customer readiness is claimed:
+  the owner deferred second-PC setup. See the sender-setup progress above.
 
 ### Private staging synchronization and onboarding - October 7, 2026
 
