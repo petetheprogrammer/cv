@@ -30,6 +30,15 @@ class InternalToolsBoundary(unittest.TestCase):
                 self.assertIn('Unknown option', result.stderr)
                 self.assertFalse(settings.exists())
 
+    def test_no_hardware_verification_rejects_connection_and_hardware_report(self):
+        for option in (['--connect'], ['--hardware-report', 'must-not-exist.json']):
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as directory:
+                settings = Path(directory) / 'must-not-be-created'
+                result = self.run_apollo('--smoke-test', settings, *option)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('forbidden in no-hardware verification', result.stderr)
+                self.assertFalse(settings.exists())
+
     def test_real_desktop_smoke_and_restart_preserve_internal_tool_data(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

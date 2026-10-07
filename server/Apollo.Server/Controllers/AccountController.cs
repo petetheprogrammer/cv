@@ -4,6 +4,7 @@ using Apollo.Server.Data;
 using Apollo.Server.Security;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -55,7 +56,44 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
             DiagnosticsAcceptedAt = time.GetUtcNow(), DiagnosticsPolicyVersion = Diagnostics.ProfilePolicy.Version });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        return RedirectToAction(nameof(Login), new { returnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support" });
+        // The password was just verified by Identity during creation. Continue the
+        // existing local/PKCE flow without asking the user to enter it again.
+        await signIn.SignInWithClaimsAsync(user, false, new[] { new Claim(Claims.AuthenticationTime, time.GetUtcNow().ToUnixTimeSeconds().ToString()) });
+        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support");
+    }
+
+    [HttpGet("/account/technical-profile")]
+    public IActionResult TechnicalProfile() => View("TechnicalProfile");
+
+    [Authorize, HttpGet("/account/profile")]
+    public async Task<IActionResult> Profile(string? returnUrl = null)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return Forbid();
+        var account = await db.Accounts.SingleOrDefaultAsync(x => x.Id == id && x.DisabledAt == null);
+        if (account is null) return Forbid();
+        var destination = Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support";
+        if (Diagnostics.ProfilePolicy.Accepted(account)) return LocalRedirect(destination);
+        return View("Profile", (object)destination);
+    }
+
+    [Authorize, HttpPost("/account/profile"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptProfile(bool acceptDiagnostics, string? policyVersion = null, string? returnUrl = null)
+    {
+        if (!acceptDiagnostics || policyVersion != Diagnostics.ProfilePolicy.Version)
+            return BadRequest("Explicit acceptance of the current technical-profile policy is required.");
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return Forbid();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var account = await db.Accounts.FromSqlInterpolated($"SELECT * FROM \"Accounts\" WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync();
+        if (account is null || account.DisabledAt is not null) return Forbid();
+        if (!Diagnostics.ProfilePolicy.Accepted(account))
+        {
+            account.DiagnosticsAcceptedAt = time.GetUtcNow();
+            account.DiagnosticsPolicyVersion = Diagnostics.ProfilePolicy.Version;
+            db.AdminAuditEvents.Add(new AdminAuditEvent { ActorAccountId = id, Action = "sharing.accept", SubjectType = "account", SubjectId = id.ToString(), OccurredAt = time.GetUtcNow() });
+            await db.SaveChangesAsync();
+        }
+        await tx.CommitAsync();
+        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support");
     }
 
     [HttpPost("/account/logout"), ValidateAntiForgeryToken]
@@ -76,7 +114,13 @@ public sealed class AccountController(UserManager<AuthUser> users, SignInManager
             return Challenge(new AuthenticationProperties { RedirectUri = returnUrl }, IdentityConstants.ApplicationScheme);
         }
         var id = cookie.Principal!.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(id, out var accountId) || !await db.Accounts.AnyAsync(x => x.Id == accountId && x.DisabledAt == null)) return Forbid();
+        if (!Guid.TryParse(id, out var accountId)) return Forbid();
+        var account = await db.Accounts.SingleOrDefaultAsync(x => x.Id == accountId && x.DisabledAt == null);
+        if (account is null) return Forbid();
+        // Read-only GETs/login never silently accept a changed or withdrawn policy.
+        // Retain the complete validated OAuth/PKCE query through explicit acceptance.
+        if (!Diagnostics.ProfilePolicy.Accepted(account))
+            return RedirectToAction(nameof(Profile), new { returnUrl = Request.Path + Request.QueryString });
         var identity = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         identity.SetClaim(Claims.Subject, id);
         identity.SetClaim("dkey", key);

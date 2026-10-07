@@ -38,6 +38,11 @@ jobs:
       - name: Discord setup safety checks (no credentials or network)
         shell: powershell
         run: ./server/scripts/discord/Test-DiscordSetup.ps1
+      - name: Staging service preflight safety (inert fixtures only)
+        shell: powershell
+        run: |
+          ./server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/verification/staging-service
+          ./server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/verification/staging-upgrade
       - name: Python regression suite
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python

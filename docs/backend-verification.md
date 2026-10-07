@@ -1,5 +1,92 @@
 # Backend, licensing and support verification
 
+## Private staging/onboarding synchronization (October 7, 2026)
+
+Started at `a70f6b2ada31dbb443dd6a650eeef2ffc32ec679` on
+`feat/customer-update-integration`, with existing uncommitted staging-service
+scripts/docs preserved. No applicable AGENTS.md was found. The installed desktop
+expected policy v2 but the running dd49e35 backend still supplied policy v1.
+This work streamlines the disclosed acceptance flow; it does not remove consent,
+silently enroll existing accounts, publish a customer release or route the backend.
+
+Baseline: backend **81 passed**, Python **751 passed / 0 failed / 3 optional
+image-fixture skips** (754 total). Initial CTest had **57 passed / 2 failed /
+1 dependency not run**. Desktop smoke/internal-tool subprocesses timed out at
+shutdown: a read-only debugger trace showed the discovery future waiting in
+`HidD_GetProductString`. Smoke/layout/no-hardware modes now omit real HID discovery
+and reject `--connect`/`--hardware-report` before settings are created. This is a
+test-isolation fix, not evidence that the actual hardware driver's behavior changed.
+
+Post-change local results:
+
+- **84 backend passed / 0 failed / 0 skipped**, including real PostgreSQL migrations,
+  browser/PKCE signup, old/withdrawn-policy gating, CSRF, local-return protection,
+  report isolation/deletion/redaction and expiry/outage tests. The three-row
+  disposable backup/restore check passed. EF reports no pending model changes.
+- **60/60 CTest targets passed**, both the parallel verification run and the later
+  complete build/deploy run. The local desktop bundle was refreshed; the previous
+  generated bundle remains recoverable under `artifacts/previous-bundles/`.
+- **3/3 real ASP.NET-issued lease contract checks passed** in the desktop verifier.
+- Full Python rerun: **751 passed / 0 failed / 3 unchanged optional-fixture skips**
+  (754 total), `artifacts/sync-final-python/summary.json` and per-file reports.
+- **10/10 inert service-preflight tests** and **4/4 upgrade safety checks** passed;
+  no real service/database is touched by these fixture tests.
+- A protected snapshot of the actual staging database restored into an isolated
+  cluster with every original table's contents/count matching. Candidate migrations
+  preserved original rows; candidate and previous binaries both became ready on
+  that migrated copy. Read-only upgrade preflight passed against the live service.
+  The first backup attempt hit inherited process-pipe waiting; it was stopped only
+  for its exact isolated cluster and corrected, not reported as a successful restore.
+
+The first new backend test run was **79 passed / 5 failed**: old tests expected a
+second login after signup, and one new old-policy fixture omitted SaveChanges.
+Expectations were updated for direct signup sign-in while retaining local-URL,
+state/verifier and authorization checks; the fixture now saves its intended state.
+The failed TRX is retained separately from the passing final run.
+
+Commands from the repository root (local Qt/MinGW/bootstrap paths on PATH,
+`QT_QPA_PLATFORM=windows`, `APOLLO_TEST_NO_HARDWARE=1`, `CUDA_VISIBLE_DEVICES=''`):
+
+```powershell
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/sync-baseline-python
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/sync-final-python
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/sync-backend-final -MaxBuildJobs 2
+cmake --preset windows-local
+cmake --build --preset windows-local --parallel 2
+ctest --preset windows-local --parallel 2 --output-junit ../artifacts/sync-final-ctest.xml --output-on-failure
+./build/licensing_tests.exe --contract artifacts/sync-backend-final/lease-contract.json
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1 -Deploy -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/sync-staging-preflight
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/sync-upgrade-safety
+# In server/ with the per-user .NET SDK on PATH:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+Reports: `artifacts/sync-backend-final/backend.trx`, its `lease-contract.json`,
+`artifacts/sync-final-ctest.xml`, `build/test-results.xml`, Python summary/per-file
+reports, and the two staging-safety `results.json` files. Real backup snapshots,
+logs and verification receipts contain private account data and remain **only**
+under protected staging storage, never uploaded as CI evidence.
+
+The first upgrade administrator prompt was cancelled. After renewed owner
+approval, the stale-backup check correctly refused an added dashboard audit row;
+a fresh backup/restore preserved that row too. The owner-approved upgrade then
+**succeeded**, including the additive Discord schema migration (integration stays
+disabled), actual health bodies and a controlled backend-service restart. The
+database, Cloudflare and update service retained their running PIDs. Configuration,
+all original key bytes and pre-existing account/application rows were preserved
+(apart from the documented public OAuth upsert/migration history). No new public
+route, owner/account reset, customer promotion or physical hardware operation.
+
+The running private candidate is `20261007-onboarding-candidate`, published from
+the locally tested source in this change; its DLL hash is in the protected restore
+receipt. It is not a signed, promoted or GitHub-CI-produced customer artifact.
+Genuine desktop sign-in, explicit acceptance and ticket/report upload are still
+required to verify the real-PC collection flow. No diagnostic profile was silently
+uploaded for the user. Hosted CI is separate from these local results. Hardware/TPM,
+public hosting, installer acceptance, signing and commercial-engine limitations
+remain applicable.
+
 ## Review corrections after dd49e35 (October 2, 2026)
 
 Started from clean main at dd49e35d01b246c90a8e534905a0abac464cd423;

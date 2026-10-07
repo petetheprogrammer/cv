@@ -58,6 +58,11 @@ int main(int argc,char** argv){
     check(!invalidatesLease(403,"profile_acceptance_required"),"withdrawal preserves existing lease deadline");
     check(invalidatesLease(403,"inactive_device") && invalidatesLease(401,""),"other authorization rejection remains fail-closed");
     check(!invalidatesLease(0,"") && !invalidatesLease(503,"") && !invalidatesLease(429,"profile_daily_limit"),"outage/telemetry failures are not withdrawal");
+    check(profileSharingAllowed(true,"apollo-profile/2",false),"accepted current policy needs no second consent");
+    check(!profileSharingAllowed(true,"apollo-profile/1",false),"old policy cannot enable collection");
+    check(!profileSharingAllowed(true,"",false),"missing server policy cannot enable collection");
+    check(!profileSharingAllowed(false,"apollo-profile/2",false),"server withdrawal stops collection");
+    check(!profileSharingAllowed(true,"apollo-profile/2",true),"sign-in cannot silently undo local withdrawal");
     const QByteArray payload("native-engine-test-fixture-not-executable");
     const auto package=[&](QString runtime="apollo-native-v1",QString product="auto-swing"){
         const auto body=QJsonDocument(QJsonObject{{"schema",1},{"product",product},{"packageId","auto-swing.test"},{"version","test-1"},

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Private staging synchronization and onboarding - October 7, 2026
+
+- Replace repetitive technical-profile text/prompts with a compact summary,
+  expandable disclosure and a public policy page. Keep explicit unchecked
+  acceptance, withdrawal/deletion and the exact field allowlist; a Discord
+  notice does not silently authorize collection.
+- Continue native PKCE sign-in immediately after account creation, and provide
+  explicit current-policy acceptance for older/withdrawn accounts. Hide redundant
+  desktop/portal acceptance controls without forgetting local withdrawal.
+- Add protected full-database backup/isolated restore, migration/previous-binary
+  compatibility checks and a guarded private staging-service upgrade. Preserve
+  existing accounts/keys and loopback-only hosting; never deploy from CI.
+- Fix verification shutdown hangs by keeping real HID discovery out of smoke,
+  layout and no-hardware test modes. Reject conflicting hardware CLI options;
+  normal device communication and controller behavior are unchanged.
+
+### Local staging availability - October 7, 2026
+
+- Restore the existing local licensing database/backend without replacing its
+  release, accounts, configuration or keys; install separate least-privilege
+  automatic Windows services with dependency ordering and restart-on-failure.
+- Add read-only deployment validation, ten isolated preflight checks, and a
+  readiness-gated Admin/Restart launcher for desktop shortcuts. Keep listeners
+  loopback-only and preserve Cloudflare and update hosting. The restart-test
+  elevation was cancelled; reboot/crash recovery remain unverified. This is not
+  customer-release promotion.
+
 ### Private update integration — October 5, 2026
 
 - Add explicit staging-only browser authentication for native HTTPS updates using

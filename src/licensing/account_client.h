@@ -26,6 +26,7 @@ public:
     QString serverUrl() const;
     QString scriptVersion() const;
     bool executionAllowed() const;
+    bool profileAcceptanceNeeded() const{return !device_.isEmpty() && !sharing_;}
     bool protectedExecutionRunning() const{return false;} // Native engine not shipped.
     std::function<void()> changed;
     std::function<void()> authorizationLost;

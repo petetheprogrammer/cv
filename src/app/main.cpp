@@ -93,6 +93,11 @@ int main(int argc,char** argv) {
     }
     parser.process(app);
     const auto smoke=parser.value("smoke-test"), verify=parser.value("verify-layout");
+    const bool noHardware=!smoke.isEmpty()||!verify.isEmpty()||qEnvironmentVariableIntValue("APOLLO_TEST_NO_HARDWARE")==1;
+    if(noHardware && (parser.isSet("connect")||parser.isSet("hardware-report"))) {
+        std::fprintf(stderr,"Hardware connection/report options are forbidden in no-hardware verification.\n");
+        return 2;
+    }
     QString dataDirectory=parser.value("settings-dir");
     if(!smoke.isEmpty()) dataDirectory=smoke+"/settings";
     if(!verify.isEmpty()) dataDirectory=verify+"/settings";
@@ -120,7 +125,7 @@ int main(int argc,char** argv) {
 #ifdef APOLLO_DEVELOPMENT
     accountLayout->addWidget(new QLabel("OWNER DEVELOPMENT BUILD: source prototypes are not protected commercial packages. Not for customer distribution.",&accountDialog));
 #endif
-    const auto accountButton=[&](const QString& label,auto action){auto b=new QPushButton(label,&accountDialog);accountLayout->addWidget(b);QObject::connect(b,&QPushButton::clicked,&accountDialog,action);};
+    const auto accountButton=[&](const QString& label,auto action){auto b=new QPushButton(label,&accountDialog);accountLayout->addWidget(b);QObject::connect(b,&QPushButton::clicked,&accountDialog,action);return b;};
     accountButton("Sign in / create account in browser",[&]{account.signIn();});
     accountButton("Select signed commercial package",[&]{const auto path=QFileDialog::getOpenFileName(&accountDialog,"Select signed native commercial package",{},"Apollo packages (*.apkg);;All files (*)");if(!path.isEmpty())account.selectPackage(path);});
     accountButton("Check commercial execution",[&]{account.startPackage();});
@@ -129,9 +134,11 @@ int main(int argc,char** argv) {
         if(QMessageBox::question(&accountDialog,"Transfer device","Stop renewals on the previous PC and move access here? Existing offline leases must expire first (up to 15 minutes); transfers normally have a 24-hour cooldown.")==QMessageBox::Yes)account.activate(true);
     });
     accountButton("Open support portal",[&]{if(account.serverUrl().startsWith("https://"))QDesktopServices::openUrl(QUrl(account.serverUrl()+"support"));});
-    accountButton("Read and accept required technical profile",[&]{
+    auto acceptProfileButton=accountButton("Review and enable technical-profile sharing",[&]{
         const auto disclosure=QString("Policy apollo-profile/2 collects Windows/build/architecture; CPU/RAM/GPU and driver; relevant runtime/dependency versions; Apollo/script/model identifiers; capture configuration/driver; available Titan status/firmware; bounded error codes and selected script/model paths with the Windows username redacted. The server records your account-linked public-key Device ID and observed IP. Unknown fields are allowed. No recordings or file contents. Reports refresh at activation/startup changes/daily/tickets and expire after 30 days by default. Withdrawal deletes reports, stops sharing and blocks new paid leases; existing leases expire within 15 minutes. Upload outages do not cancel valid access. Remote access/system changes need separate approval. Accept this policy now?");
-        if(QMessageBox::question(&accountDialog,"Required technical profile",disclosure,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)account.acceptSharing();
+        QMessageBox consent(QMessageBox::Question,"Technical-profile sharing","Enable the disclosed PC/software diagnostics, device ID and connection IP for licensing and support? No recordings or file contents. You can withdraw and delete reports in Account / Support.",QMessageBox::Yes|QMessageBox::No,&accountDialog);
+        consent.setDefaultButton(QMessageBox::No);consent.setDetailedText(disclosure);
+        if(consent.exec()==QMessageBox::Yes)account.acceptSharing();
     });
     auto ticketSubject=new QLineEdit(&accountDialog);ticketSubject->setPlaceholderText("Ticket subject (no passwords or tokens)");ticketSubject->setMaxLength(160);
     auto ticketMessage=new QPlainTextEdit(&accountDialog);ticketMessage->setPlaceholderText("Describe the issue. Latest technical profile will be refreshed and attached; no recordings are collected.");
@@ -141,7 +148,7 @@ int main(int argc,char** argv) {
         if(QMessageBox::question(&accountDialog,"Withdraw technical-profile acceptance","Stop sharing and delete uploaded reports? Ticket text/security records remain. New paid activation and leases will be blocked until you explicitly accept again. Already-issued leases expire at their original deadline (at most 15 minutes).",QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)account.revokeSharing();
     });
     accountButton("Sign out",[&]{account.signOut();});
-    account.changed=[&]{accountStatus->setText(account.status());deviceId->setText("Device ID / HWID: "+account.deviceId());};account.changed();
+    account.changed=[&]{accountStatus->setText(account.status());deviceId->setText("Device ID / HWID: "+account.deviceId());acceptProfileButton->setVisible(account.profileAcceptanceNeeded());};account.changed();
     QObject::connect(window.menuBar()->addAction("Account / Support"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
     // Custom Python is trusted owner/user code, never a commercial package.
     // Commercial execution has its own mandatory native boundary and is blocked
@@ -524,6 +531,9 @@ int main(int argc,char** argv) {
             physicalInput.squareHeld?"Auto-release armed. Looking for the meter.":"Hold Square to look for your shot meter.");
     };
     auto refreshDevices=[&]{
+        // Disconnected verification must not query real HID devices. A driver
+        // can block synchronous product-string reads even without a connection.
+        if(noHardware){discoveryComplete=true;devicePresent=false;return;}
         if(!discovery.valid()) discovery=std::async(std::launch::async,[]{return apollo::devices::discoverDevices();});
     };
     auto disconnect=[&]{

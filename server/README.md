@@ -24,16 +24,24 @@ withdrawal preserves only already-issued leases until their original expiry.
 
 The desktop signed-manifest updater and a separate loopback-only private update
 origin are now implemented/tested locally. The owner-restricted update staging
-service and HTTPS route are installed; authenticated download/native Access flow
-and Windows release signing remain pending. See [private update staging](../docs/update-host-staging.md).
+service and HTTPS route are installed; the isolated authenticated native Access
+fixture passed previously. Real customer installer acceptance remains unfinished;
+Windows publisher signing is deferred by owner choice (private unsigned tests
+only). See [private update staging](../docs/update-host-staging.md).
 
 Not implemented: billing/Stripe webhooks, private paid-package delivery, signed
 marketplace, compiled protection of paid Python logic, verified email /
-password recovery / owner MFA, public domain/TLS deployment, automatic Windows
-service setup, off-machine backups or remote support/control. Those remain
+password recovery / owner MFA, public domain/TLS deployment,
+off-machine backups or remote support/control. Those remain
 release blockers; do not expose this staging service to customers yet.
 
 ## Start here
+
+Account creation uses a compact technical-profile disclosure and one unchecked
+acceptance checkbox, then signs in automatically. Existing accounts accept an
+updated/withdrawn policy explicitly during native browser sign-in. Already accepted
+users do not get repeated prompts. Discord/download notices do not silently
+authorize collection; withdrawal/deletion remain available in Account / Support.
 
 - [Setup, test-account walkthrough, CI, deployment and recovery](../docs/backend-operations.md)
 - [Exact diagnostic data and retention policy](../docs/technical-profile-policy.md)
@@ -60,6 +68,12 @@ The directory must not already exist. Configuration/private keys inherit an ACL
 limited to the current Windows account and SYSTEM. PostgreSQL binds only
 127.0.0.1:15432; configured HTTPS is localhost:7443. Nothing trusts the generated
 certificate automatically, changes firewall rules, or installs a service.
+
+For an existing deployment, `scripts/Install-StagingServices.ps1` validates and
+installs separate least-privilege automatic database/backend services without
+recreating data or keys. The hosting PC now uses these services and desktop
+Admin/Restart shortcuts. See the operations guide for verification/limitations;
+do not run the manual launcher beside installed services.
 
 The older Initialize-LocalServer, Start-LocalServer and published-server scripts
 describe the original port-5078 foundation. They do not supply the new signing

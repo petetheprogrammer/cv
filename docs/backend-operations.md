@@ -1,6 +1,6 @@
 # Licensing/support staging, CI and recovery
 
-Updated 2026-10-02. See [verification evidence](backend-verification.md) for what
+Updated 2026-10-07. See [verification evidence](backend-verification.md) for what
 actually ran. This is not authorization to expose a public service or promote
 an untested customer build.
 
@@ -60,7 +60,148 @@ curl.exe --fail --cacert D:\ApolloLicensingStaging\https-public.pem https://loca
 Replace TESTED_COMMIT with the actual 40-character tested Git SHA. The launcher
 prints its PID; verify its executable path before stopping that exact process.
 Restart PostgreSQL after reboot using pg_ctl with this staging pgdata directory
-and `-o "-h 127.0.0.1 -p 15432"`. No automatic service is installed.
+and `-o "-h 127.0.0.1 -p 15432"` only for manual deployments. The hosting PC now
+uses the automatic services below; do not start a second manual copy beside them.
+
+## Automatic staging startup and desktop shortcuts
+
+The hosting PC now has two automatic Windows services:
+
+- `ApolloLicensingStagingDb`: the existing PostgreSQL 17 cluster, loopback 15432.
+- `ApolloLicensingStaging`: the existing backend, loopback HTTPS 7443, with a
+  dependency on the database service.
+
+They run as separate passwordless `NT SERVICE\<service-name>` virtual accounts,
+not the desktop user or LocalSystem. The database has modify access to its cluster
+and read/execute access to its binaries. The backend can read its existing
+configuration/keys/binaries and modify package/cookie-key storage. Neither is
+granted access to the other's private data. The operator's DPAPI database
+credential stays private. Recovery restarts are configured after 10, 30 and 60
+seconds, resetting the failure counter after a day, including non-crash failure
+exits. This is process recovery, not a watchdog for a hung process or failed disk.
+
+- **Apollo Admin** desktop shortcut opens https://localhost:7443/owner and starts
+  stopped services after administrator approval when necessary.
+- **Restart Apollo Server** requests administrator approval, stops the backend
+  before its database, restarts both, checks readiness, then opens the dashboard.
+
+Closing PowerShell/browser does not stop the services. Automatic services do not
+require Windows sign-in. Keep the PC powered, awake and connected; AC idle sleep
+was already disabled, and no power settings were changed. To intentionally stop,
+use an elevated shell: `Stop-Service ApolloLicensingStaging`, then
+`Stop-Service ApolloLicensingStagingDb`. Deliberate stops are not crashes. Use
+the Admin shortcut to start again; automatic startup still applies next boot.
+
+For another reviewed **existing** staging deployment, first validate read-only:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Install-StagingServices.ps1 -Root D:\ApolloLicensingStaging -ReleaseDirectory D:\ApolloLicensingStaging\releases\TESTED_COMMIT -PostgresRoot C:\PATH\TO\pgsql -CheckOnly
+```
+
+Run elevated without `-CheckOnly` to install. Add `-AdoptRunningProcesses` only
+when deliberately moving verified manual processes into services; this briefly
+interrupts staging. Existing services, unexpected port owners, redirected paths,
+non-loopback settings and missing config/keys are rejected. No deployment,
+database initialization/migration, account creation, key generation, certificate
+trust, firewall/DNS/tunnel change is performed. Partial failures preserve data
+and registrations for diagnosis. Use Services and Application events locally;
+do not post raw configuration or logs. The launcher is
+`server/scripts/Open-StagingAdmin.ps1 -Root EXISTING_ROOT` (optional
+`-Action Restart`). The installed launcher copy is under the staging root's
+`management` folder; it does not depend on the repository's current branch.
+
+References: [PostgreSQL service registration](https://www.postgresql.org/docs/17/app-pg-ctl.html),
+[Microsoft virtual service accounts](https://learn.microsoft.com/windows-server/identity/ad-ds/manage/understand-service-accounts),
+[service recovery](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/cc742019%28v%3Dws.11%29).
+
+### Initial service adoption, 2026-10-07 (historical)
+
+The original database/backend were stopped and had no automatic services. The
+existing cluster and original release `dd49e35d01b246c90a8e534905a0abac464cd423`
+were restored to operation, then adopted into services. **This did not deploy
+newer repository fixes or promote a customer release.** Both migrations in that
+release were present; at initial adoption the database contained zero accounts.
+The owner subsequently created an account and explicitly approved its Owner role.
+Do not rerun bootstrap/reset that existing account merely to test sign-in.
+
+Verified: both services Running/Automatic, dependency/recovery configuration,
+loopback-only listeners, real `/health/live` and `/health/ready` HTTP 200,
+login HTTP 200, and unauthenticated `/owner` redirect to sign-in. The existing
+localhost public certificate was trusted in the owner's CurrentUser root store
+with explicit approval, and normal Windows TLS validation succeeds. It expires
+in late December 2026 and needs reviewed renewal before then. Configuration and
+all existing signing/encryption/lease/HTTPS key bytes match their pre-change
+hashes. Cloudflared and the update service retained their original running PIDs;
+their readiness endpoints return 200 and 204 respectively.
+
+The follow-up UAC prompt for restart/crash-recovery testing was cancelled.
+**Controlled service restart, automatic crash recovery, and reboot/logoff
+acceptance are not claimed as tested.** Initial service startup and the
+already-running launcher's readiness path were verified. No reboot was attempted.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/staging-service-preflight-01
+```
+
+Result: **10 passed, 0 failed, 0 skipped**. Local ignored evidence:
+`artifacts/staging-service-preflight-01/results.json`. Inert fixtures cover valid
+paths and rejection of public/additional listeners, remote/wrong-port databases,
+outside/redirected releases, missing keys, outside writable storage and mismatched
+cluster versions. No desktop/GPU/Titan tests, backend rebuild, CI or production
+deployment was performed for this host-only change. Public staging/proxy
+security, current reviewed backend deployment, owner authentication hardening
+and backup/restore operations remain separate requirements. Do not expose this
+old backend just because local health passes.
+
+### Private staging upgrade and recovery
+
+The initial deployment was still the old policy-v1 backend while the desktop
+expected policy v2. A successful login was therefore not evidence that native
+technical-profile collection worked. Upgrade the reviewed staging version; do
+not bypass acceptance or edit stored policy versions to hide the mismatch.
+
+`Backup-VerifyStaging.ps1` takes a protected full-schema/data dump plus existing
+configuration, signing/encryption/HTTPS/lease keys, cookie keys and packages. It
+restores into a **new isolated PostgreSQL cluster on an ephemeral loopback port**,
+compares every original table's row count/content digest, applies the candidate
+migrations only to the restored copy, and checks candidate and previous-binary
+readiness against that migrated copy. Only migration history and the public OAuth
+client upsert may differ; original account/device/support rows must be unchanged.
+Private dumps/logs/snapshots stay under the deployment's protected backups folder,
+never Git/CI artifacts. This is a local protected backup, not encrypted off-machine
+disaster recovery. Retention/deletion replay below still applies.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Publish-Server.ps1 -OutputPath D:\ApolloLicensingStaging\releases\REVIEWED_VERSION -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\REVIEWED_VERSION
+# Substitute the protected backup directory printed by the successful check:
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Upgrade-StagingService.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\REVIEWED_VERSION -VerifiedBackup D:\ApolloLicensingStaging\backups\VERIFIED_BACKUP -CheckOnly
+```
+
+After explicit operator review, run the last command elevated without `-CheckOnly`.
+It refuses changed candidate/dump/rows/keys, stops **only** the staging backend,
+applies the already-restored/tested migrations, grants the existing backend virtual
+account read/execute permission on the new release, changes its executable and
+verifies a controlled backend restart. The database, update origin and Cloudflare
+service must retain their running PIDs. Both health bodies and loopback bindings
+are checked. On failure it attempts the previously tested binary without running
+destructive Down migrations or replacing the database. Inspect private logs if
+recovery does not become healthy; never substitute an empty cluster.
+
+Public hosting is unchanged. Email verification/recovery, owner MFA, reviewed
+reverse-proxy/IP handling, certificate renewal and off-machine recovery remain
+requirements before exposing even owner-restricted licensing HTTPS staging.
+
+October 7 execution: the owner approved upgrading to the locally tested private
+`20261007-onboarding-candidate` release. Full restore/migration and previous-binary
+compatibility checks passed, then both live health endpoints and a controlled
+backend restart passed. Existing account/Owner role, configuration/key bytes and
+original data rows were preserved; only additive migrations/public OAuth metadata
+changed. Database, Cloudflare and update service PIDs were unchanged. The first
+cancelled elevation and later stale-backup refusal made no deployment changes.
+Crash/reboot acceptance, off-machine recovery and real-PC profile upload remain
+unverified; the owner must explicitly accept the current policy during sign-in.
+See the current verification section rather than the historical adoption results.
 
 ## Test customer sign-in and tickets
 
@@ -72,7 +213,10 @@ and `-o "-h 127.0.0.1 -p 15432"`. No automatic service is installed.
    first use. A default build with no issuer blocks paid execution safely.
 2. Start Apollo without --connect. Open **Account / Support**, choose sign-in,
    then create a customer account in the browser. Read/check the technical-profile
-   disclosure. Browser code exchange uses Qt NetworkAuth S256 PKCE and a loopback
+   short disclosure/expandable details. Registration continues without a second
+   password prompt. Existing old-policy accounts must explicitly accept the
+   current policy; already-current acceptance does not prompt again. Browser
+   code exchange uses Qt NetworkAuth S256 PKCE and a loopback
    callback on 127.0.0.1:52891. Cancelling/timing out cannot activate a device.
 3. In a separate browser profile, sign in as Owner at https://localhost:7443/owner.
    Test grants register a version, 1–31 days and a SHA-256 digest. For commercial

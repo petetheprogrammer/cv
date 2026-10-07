@@ -145,7 +145,7 @@ void AccountClient::registerDevice(){
     signedPost("register","api/devices/register",{{"publicKeySpki",QString::fromLatin1(publicSpki_.toBase64())},{"displayName","Apollo Windows PC"},{"protection",protection_}},
         [this](int status,const QJsonObject& reply){
         if(status!=200){setStatus("Device registration failed: "+reply["error"].toString("network_unavailable"));return;}
-        device_=reply["id"].toString();sharing_=reply["sharingEnabled"].toBool() && reply["policyVersion"]==technicalProfilePolicy && !settings_.value("sharingWithdrawn/"+keyId_,false).toBool();
+        device_=reply["id"].toString();sharing_=profileSharingAllowed(reply["sharingEnabled"].toBool(),reply["policyVersion"].toString(),settings_.value("sharingWithdrawn/"+keyId_,false).toBool());
         setStatus("Signed in. Device ID: "+keyId_+" ("+protection_+", not attested). Activate this PC to request script access.");
         collectProfile();
     });
