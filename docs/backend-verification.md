@@ -594,8 +594,38 @@ Evidence: `artifacts/account-simplification/reviewed/backend.trx`, server-produc
 `build/account-full-final.xml`. The separate CMake-installed bundle is under
 `artifacts/account-simplification/bundle/`, not the user's open `dist/Apollo`.
 Its plugin files match the source and controller/internal-tool distribution
-checks passed. Versioned packaging and hosted CI are subsequent checks, not
-implied by local test success. The pre-existing hosted encrypted-backup failure
-above remains separate from this account UX change.
+checks passed. Versioned packaging, allowlist validation and the isolated bundle
+smoke test passed for code commit `8832ab9e0e12e385b301ea203588fd22e39cbbad`:
+`artifacts/release/Apollo-8832ab9e0e12e385b301ea203588fd22e39cbbad.zip`
+(SHA-256 `ce3bac43c5c8685330d5b5902d362cd60db193689bc7129413c27bbb75cfda86`).
+The matching checksum and metadata files are alongside it. Commands:
+
+```powershell
+cmake --install build --prefix artifacts/account-simplification/bundle
+# Deploy the existing pinned Qt runtime and notices as in the Windows build script.
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-ControllerDistribution.ps1 -BundleRoot artifacts/account-simplification/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-InternalToolsDistribution.ps1 -BundleRoot artifacts/account-simplification/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-verified.ps1 -Commit 8832ab9e0e12e385b301ea203588fd22e39cbbad -BundleRoot artifacts/account-simplification/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Publish-Server.ps1 -OutputPath <separate-candidate-directory> -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root <protected-staging-root> -CandidateDirectory <separate-candidate-directory>
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Upgrade-StagingService.ps1 -Root <protected-staging-root> -CandidateDirectory <separate-candidate-directory> -VerifiedBackup <newly-verified-backup> -CheckOnly
+```
+
+The separate self-contained backend publish succeeded. A new protected snapshot
+of current private staging restored into an isolated database; candidate
+migrations preserved the original rows and previous-binary rollback readiness
+passed. The guarded upgrade **CheckOnly** validated existing rows/keys, candidate,
+restore evidence and live service without changing them. No snapshot, secret
+configuration or signing material was added to Git or public artifacts.
+
+[PR 17](https://github.com/petetheprogrammer/cv/pull/17) is stacked on the existing
+public-licensing-readiness branch, not merged or deployed. At the last check,
+[hosted run 37653142283](https://github.com/petetheprogrammer/cv/actions/runs/37653142283)
+had passed backend/PostgreSQL migrations, restore and server publishing; Windows
+verification was still running, not passed. The pre-existing hosted
+encrypted-backup failure above remains separate from this account UX change.
+Installation still requires a closed Apollo desktop and owner-approved private
+backend restart. Revalidate the backup preflight at that time; do not
+bypass a stale-snapshot rejection.
 
 ---
