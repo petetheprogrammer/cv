@@ -1,8 +1,9 @@
 # Public licensing preparation and manual access keys
 
-October 7, 2026. **Prepared in source, not publicly deployed.** The Resend free
-account and sending-only domain are now configured; backend activation and real
-mailbox verification are separate steps. The owner still defers connecting the
+October 7, 2026. **Deployed privately, not publicly exposed.** The Resend free
+account and sending-only domain are configured, and mail is enabled on the
+loopback-only backend. Real mailbox verification remains a separate acceptance
+step. The owner still defers connecting the
 second Windows PC for backups.
 Do not create a public licensing route until the acceptance checklist below is
 complete. Website/update routes, live configuration, signing keys and databases
@@ -10,7 +11,7 @@ are not changed by a code push. The commercial native engine remains unshipped.
 
 ## Manual key workflow
 
-After deploying this version privately, the existing owner signs in at
+On the upgraded private deployment, the existing owner signs in at
 `https://localhost:7443/owner/keys`. Select a product and 1–366 access days, then
 generate one key. Keys contain 160 random bits, are displayed only in that POST
 response and are stored as SHA-256 digests plus an eight-character hint. Copy the
@@ -82,8 +83,22 @@ enable public hosting or regenerate keys. A reviewed private backend upgrade,
 protected activation of the pending credential and actual owner verification/reset
 mail acceptance remain necessary. DPAPI staging is local to the Windows account,
 not portable/off-PC backup. Cancelling before Save creates no credential or mail.
-`Test-AccountMailSetup.ps1` verifies 18 inert protection/preservation/rejection
+`Test-AccountMailSetup.ps1` verifies 24 inert protection/preservation/rejection
 checks with no network, real credentials or service access.
+
+Private activation subsequently passed after explicit owner approval: the current
+database was restored and migrated in isolation before the service upgrade. Both
+health endpoints and a controlled mail-enabled restart passed. Original records,
+signing keys, all non-mail settings and adjacent database/tunnel/update services
+were preserved. No public hostname or route was added. The provider simulation
+returned HTTP 200; actual owner verification/reset delivery is not yet claimed.
+
+The first mail activation exposed a Windows PowerShell null-string conversion in
+atomic file replacement. The backend was recovered with unchanged configuration;
+the helper now uses an explicit CLR null, cleans its own temporary file, and
+tests real replacement/restoration, ACL preservation and locked-target failure.
+After fresh recovery verification the corrected activation succeeded. See
+[verification evidence](backend-verification.md) for local and hosted results.
 
 For explicit owner-approved private activation, publish a new candidate and run
 `Backup-VerifyStaging.ps1` first. Then run `Enable-StagingMail.ps1` with the existing

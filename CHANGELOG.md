@@ -4,6 +4,12 @@
 
 ### Public-hosting preparation and manual keys - October 7, 2026
 
+- Enable Resend on the owner-approved private backend after isolated database
+  restore/migration verification. Preserve records, signing keys, non-mail settings
+  and neighboring services; verify genuine health and a controlled restart.
+- Fix Windows PowerShell atomic config replacement passing an empty backup path;
+  add real replacement/rollback/ACL/locked-target coverage and temporary-file
+  cleanup. Real inbox delivery and public deployment remain separate acceptance.
 - Fix successful PowerShell safety suites leaking expected rejection exit codes
   into GitHub Actions. Add Windows runner-epilogue and assertion-failure regression
   coverage without relaxing any preflight checks.

@@ -10,12 +10,7 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot\AccountMailSetup.Common.ps1"
 $stage='preflight';$stopped=$false;$changed=$false;$configPath=$null;$before=$null;$after=$null
 function Replace-ProtectedConfig([string]$Json) {
-    $temporary=Join-Path $Root ('mail-config-'+[guid]::NewGuid().ToString('N')+'.tmp')
-    $stream=[IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);$stream.Dispose()
-    Set-Acl -LiteralPath $temporary -AclObject $configAcl
-    [IO.File]::WriteAllText($temporary,$Json)
-    [IO.File]::Replace($temporary,$configPath,$null)
-    if((Get-Acl -LiteralPath $configPath).Sddl -cne $configAcl.Sddl){throw 'Configuration ACL changed unexpectedly.'}
+    Set-PrivateMailConfigurationFile $configPath $Json
 }
 function Wait-MailHealth {
     for($attempt=0;$attempt -lt 40;$attempt++){
@@ -76,8 +71,11 @@ try {
     [IO.File]::WriteAllText((Join-Path $PendingDirectory 'activation.json'),(@{success=$true;restartVerified=$true;keysPreserved=$true;adjacentServicesUnchanged=$true;loopbackOnly=$true;realMailboxDeliveryVerified=$false;publicHostingEnabled=$false}|ConvertTo-Json))
     Write-Output 'SUCCESS: Private backend upgraded, mail enabled and controlled restart verified. Keys and adjacent services preserved. Real owner inbox verification is still required.'
 } catch {
+    $failure=@{success=$false;stage=$stage;exceptionType=$_.Exception.GetType().FullName;recoveryHealthy=$false}
     Write-Output "FAILED during $stage. Credentials/error details are not printed; protected evidence retained."
-    if($stopped){try{Stop-Service ApolloLicensingStaging -ErrorAction SilentlyContinue;if($changed){Replace-ProtectedConfig $before};Start-Service ApolloLicensingStaging;Wait-MailHealth;Write-Output 'Previous mail configuration restored; private backend is healthy.'}catch{Write-Output 'Inspect protected service state locally. Do not reset data or regenerate keys.'}}
+    if($stopped){try{Stop-Service ApolloLicensingStaging -ErrorAction SilentlyContinue;if($changed -and [IO.File]::ReadAllText($configPath) -cne $before){Replace-ProtectedConfig $before};Start-Service ApolloLicensingStaging;Wait-MailHealth;$failure.recoveryHealthy=$true;Write-Output 'Previous mail configuration restored; private backend is healthy.'}catch{Write-Output 'Inspect protected service state locally. Do not reset data or regenerate keys.'}}
+    # No exception text, configuration, account details or provider credentials.
+    if($stopped){[IO.File]::WriteAllText((Join-Path $PendingDirectory 'activation-failure.json'),($failure|ConvertTo-Json))}
     exit 1
 } finally {$before=$null;$after=$null;$pending=$null;$provider=$null}
 exit 0

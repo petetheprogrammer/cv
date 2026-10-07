@@ -2,9 +2,10 @@
 
 Public hosting/manual-key preparation now has its own
 [deployment and acceptance guide](public-licensing-hosting.md). New source supports
-Identity email/recovery/MFA and manual redemption, but this is not deployed or
-externally accepted. The free sending domain is verified; actual protected mail
-activation/delivery and the deferred second-PC backups remain unfinished. Preserve
+Identity email/recovery/MFA and manual redemption, now upgraded on the private
+loopback-only deployment, not externally accepted. The free sending domain is
+verified and protected mail activation/restart passed; real inbox delivery,
+owner MFA acceptance and deferred second-PC backups remain unfinished. Preserve
 the private deployment. Private-only service scripts must not be
 used to bypass the new public-hosting transition checks.
 

@@ -483,4 +483,56 @@ including a foreign-module-path regression and the asserted failure-path check.
 No path-security or other assertion was removed. A subsequent hosted run is still
 required; the desktop build/contract/packaging stages did not run in that failed run.
 
+### Private mail activation and recovery (same date)
+
+The owner explicitly approved private upgrade/mail activation and reopening the
+Windows administrator prompt. A verified current snapshot passed isolated restore,
+candidate migrations, original-row checks and previous-binary readiness. The
+guarded backend upgrade succeeded. The following mail step initially failed:
+Windows PowerShell converted `File.Replace(..., $null)` into an empty backup
+pathname. An inert reproduction raised `ArgumentException`; an explicit
+`[NullString]::Value` succeeded. The original configuration and keys had not been
+changed. The backend was restarted with that configuration; live/ready recovered.
+
+The helper now uses the tested atomic replacement, removes only its own temporary
+file, avoids rewriting an already-unchanged configuration during recovery and
+records only a stage/type/recovery-status failure receipt. No exception text or
+secret configuration is emitted. Six additional inert assertions cover actual
+replacement, restoration, preserved private ACLs, locked-target rejection and
+temporary-file cleanup. Local commands:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-AccountMailSetup.ps1
+./.deps/ApolloPython/Scripts/python.exe -m pytest tests/unit/ci_policy_tests.py -q -p no:cacheprovider --junitxml=artifacts/verification/mail-setup-ci-policy.xml
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\20261007-account-mail
+# Use the exact newly verified protected backup/pending folders, never secrets:
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Enable-StagingMail.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\20261007-account-mail -VerifiedBackup <verified-folder> -PendingDirectory <pending-folder> -CheckOnly
+# Same activation command elevated, without -CheckOnly, after owner approval.
+```
+
+Results: mail fixtures **24 passed / 0 failed / 0 skipped**; focused Python policy
+tests **7 passed / 0 failed / 0 skipped** (11.39 seconds). Fixture evidence remains
+in `artifacts/verification/mail-setup/summary.json` and
+`artifacts/verification/mail-setup-ci-policy.xml`. A fresh snapshot and CheckOnly
+passed, then corrected elevated activation exited **0**. Protected upgrade and
+activation receipts verify original rows/keys, genuine live/ready HTTP 200, a
+controlled mail-enabled restart and loopback-only 7443/15432 listeners. Independent
+comparison confirmed every non-mail config setting was unchanged. Database,
+Cloudflared and update services retained their running PIDs; update readiness
+returned **204**. Two obsolete protected temporary config files from the failed
+attempt were removed after verifying their exact paths/access controls. Existing
+database, signing material, backups and DPAPI pending credential were retained.
+
+No public route, off-PC transfer, password reset, owner MFA enrollment or hardware
+action occurred. Inbox verification was handed to the owner in the browser; API
+acceptance of a simulation is not evidence of actual receipt. No full desktop
+suite was rerun locally for this PowerShell-only activation fix.
+
+Hosted run [37591800690](https://github.com/petetheprogrammer/cv/actions/runs/37591800690)
+passed backend/migrations and Python (**754 passed / 0 failed / 3 skipped**, 757
+total), confirming the module-path fix. It subsequently failed in the inert
+encrypted-backup step (`Backup archiving failed`). Its desktop build, native
+contract and packaging stages did not run; release gate was skipped. That separate
+Windows-runner archive failure remains unresolved, not a passing release check.
+
 ---

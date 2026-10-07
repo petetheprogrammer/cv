@@ -45,6 +45,20 @@ try {
     $configFixture.Kestrel.Endpoints.Extra=@{Url='https://127.0.0.1:7444'};Reject {New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data};$configFixture.Kestrel.Endpoints.Remove('Extra')
     $configFixture.ConnectionStrings.Apollo='Host=remote.invalid;Database=fixture';Reject {New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data}
     $configFixture.ConnectionStrings.Apollo='Host=127.0.0.1;Port=15432;Database=apollo_staging';$configFixture.AccountMail=@{Enabled=$true};Reject {New-PrivateMailConfiguration ($configFixture|ConvertTo-Json -Depth 8) $data}
+    # Exercise the actual .NET atomic replacement on Windows PowerShell 5.1,
+    # including restoration of original bytes and preservation of private ACLs.
+    $protectedConfig=Join-Path $directory 'apollo-staging.json'
+    [IO.File]::WriteAllText($protectedConfig,'original inert settings')
+    $originalAcl=(Get-Acl -LiteralPath $protectedConfig).Sddl
+    Set-PrivateMailConfigurationFile $protectedConfig 'updated inert settings'
+    Check ([IO.File]::ReadAllText($protectedConfig) -ceq 'updated inert settings') 'Atomic configuration replacement failed.'
+    Check ((Get-Acl -LiteralPath $protectedConfig).Sddl -ceq $originalAcl) 'Replacement changed the private ACL.'
+    Check (@(Get-ChildItem -LiteralPath $directory -Filter 'mail-config-*.tmp').Count -eq 0) 'Replacement left temporary configuration files.'
+    Set-PrivateMailConfigurationFile $protectedConfig 'original inert settings'
+    Check ([IO.File]::ReadAllText($protectedConfig) -ceq 'original inert settings' -and (Get-Acl -LiteralPath $protectedConfig).Sddl -ceq $originalAcl) 'Recovery did not restore bytes and ACL.'
+    $locked=[IO.File]::Open($protectedConfig,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
+    try {Reject {Set-PrivateMailConfigurationFile $protectedConfig 'must not replace locked file'}} finally {$locked.Dispose()}
+    Check ([IO.File]::ReadAllText($protectedConfig) -ceq 'original inert settings' -and @(Get-ChildItem -LiteralPath $directory -Filter 'mail-config-*.tmp').Count -eq 0) 'Failed replacement changed the target or left a temporary file.'
     $null=New-Item -ItemType Directory -Path $Results -Force
     [IO.File]::WriteAllText((Join-Path ([IO.Path]::GetFullPath($Results)) 'summary.json'),(@{passed=$count;failed=0;skipped=0;inertFixturesOnly=$true;networkRequests=0;servicesChanged=0}|ConvertTo-Json))
     Write-Output "Mail credential staging: $count passed; no network, real credential or live service access."

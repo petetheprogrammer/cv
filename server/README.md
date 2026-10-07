@@ -5,9 +5,10 @@ owner-granted licensing/support **staging milestone**, not a public paid launch.
 
 New source preparation: [manual keys and public HTTPS](../docs/public-licensing-hosting.md)
 adds one-use redemption, owner key management, email verification/recovery, owner
-authenticator protection and guarded public ingress. This version is not deployed;
-the sending domain is verified but protected mail activation/real delivery,
-off-PC backups and external/native HTTPS acceptance remain unfinished. The owner
+authenticator protection and guarded public ingress. This version is deployed
+privately with Resend mail enabled and a verified controlled restart. Real inbox
+delivery, owner MFA, off-PC backups and external/native HTTPS acceptance remain
+unfinished. The owner
 chose to defer second-PC backup setup. No public licensing route was added.
 
 Implemented: ASP.NET Identity + OpenIddict browser/PKCE sign-in, device-key proof

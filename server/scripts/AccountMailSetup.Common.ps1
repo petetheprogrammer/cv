@@ -79,3 +79,22 @@ function New-PrivateMailConfiguration([string]$ConfigJson,[object]$Pending) {
         return ($config|ConvertTo-Json -Depth 32)
     } finally {$plain=$null;$credential=$null;$secure.Dispose();$connection=$null;$config=$null}
 }
+
+function Set-PrivateMailConfigurationFile([string]$ConfigPath,[string]$Json) {
+    $directory=Assert-MailSetupRoot (Split-Path -Parent $ConfigPath)
+    if([IO.Path]::GetFullPath($ConfigPath) -ine (Join-Path $directory 'apollo-staging.json')){throw 'Unexpected configuration target.'}
+    $originalAcl=Get-Acl -LiteralPath $ConfigPath
+    $temporary=Join-Path $directory ('mail-config-'+[guid]::NewGuid().ToString('N')+'.tmp')
+    try {
+        $stream=[IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);$stream.Dispose()
+        Set-Acl -LiteralPath $temporary -AclObject $originalAcl
+        [IO.File]::WriteAllText($temporary,$Json)
+        # Windows PowerShell converts $null to an empty string for this overload.
+        # File.Replace requires a CLR null to omit the backup pathname.
+        [IO.File]::Replace($temporary,$ConfigPath,[NullString]::Value)
+        if((Get-Acl -LiteralPath $ConfigPath).Sddl -cne $originalAcl.Sddl){throw 'Configuration ACL changed unexpectedly.'}
+    } finally {
+        # Only our exact temporary file; never enumerate/delete deployment files.
+        if([IO.File]::Exists($temporary)){[IO.File]::Delete($temporary)}
+    }
+}
