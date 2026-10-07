@@ -212,6 +212,20 @@ Crash/reboot acceptance, off-machine recovery and real-PC profile upload remain
 unverified; the owner must explicitly accept the current policy during sign-in.
 See the current verification section rather than the historical adoption results.
 
+The later owner-approved account-UI installation deploys code `8832ab9` to the
+private `8832ab9-account-ui` backend release and replaces only the local generated
+desktop bundle. Guarded preflight and controlled backend restart passed; original
+rows/configuration/keys and adjacent service PIDs were preserved. Desktop settings
+were unchanged, every installed bundle file matched the tested package, and
+isolated installed startup/layout-restart checks passed without hardware/output.
+The previous desktop bundle remains under ignored `artifacts/previous-bundles/`.
+The existing Apollo desktop shortcut still targets `dist/Apollo/Apollo.exe`.
+Open Account / Support and start sign-in from Apollo, then return after the browser
+completes it; the desktop should show the account email. Native tokens are not
+persisted, so signing in again after replacing/restarting the app is expected.
+This is an explicit private test installation, not a passed hosted release gate
+or automatic customer update. Commercial execution remains blocked.
+
 ## Test customer sign-in and tickets
 
 1. Read the public issuer and lease SPKI printed by New-Staging. Configure the

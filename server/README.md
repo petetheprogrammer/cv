@@ -10,9 +10,10 @@ privately with Resend mail enabled and a verified controlled restart. Real inbox
 delivery, owner MFA, off-PC backups and external/native HTTPS acceptance remain
 unfinished. The owner
 chose to defer second-PC backup setup. No public licensing route was added.
-The subsequent simplified-account UI/atomic key-activation revision is prepared
-in source and must be deployed privately alongside its desktop before use; the
-running mail-enabled release is not automatically updated by editing these files.
+The simplified-account UI/atomic key-activation revision at `8832ab9` is now
+installed on the hosting PC with its matching private backend. The owner approved
+the guarded upgrade; original records, configuration, keys and desktop settings
+were preserved. This local installation is not a public rollout or CI promotion.
 
 Implemented: ASP.NET Identity + OpenIddict browser/PKCE sign-in, device-key proof
 of possession, one active PC, self-service transfer, signed expiring Auto Swing

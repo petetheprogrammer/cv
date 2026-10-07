@@ -539,8 +539,9 @@ Windows-runner archive failure remains unresolved, not a passing release check.
 
 Started from clean `feat/public-licensing-readiness` at
 `3728df0697730b758207d273960224b4bd18283f`. No applicable AGENTS.md was present.
-The open desktop and private services were left running; this UI revision is not
-yet installed into them. Existing mail credentials, accounts, databases, signing
+During implementation the open desktop and private services were left running;
+the later approved installation is recorded below. Existing mail credentials,
+accounts, databases, signing
 keys, settings, DNS and Cloudflare configuration were not changed.
 
 Baseline: licensing/desktop smoke/layout restart **3/3 suites passed**
@@ -624,8 +625,56 @@ public-licensing-readiness branch, not merged or deployed. At the last check,
 had passed backend/PostgreSQL migrations, restore and server publishing; Windows
 verification was still running, not passed. The pre-existing hosted
 encrypted-backup failure above remains separate from this account UX change.
-Installation still requires a closed Apollo desktop and owner-approved private
-backend restart. Revalidate the backup preflight at that time; do not
-bypass a stale-snapshot rejection.
+At that point installation still required a closed desktop and owner-approved
+private restart. Revalidate backup preflight before every upgrade; never bypass
+a stale-snapshot rejection.
+
+### Owner-approved private account-UI installation (October 7)
+
+After the owner said ready to install and closed Apollo, the guarded upgrade
+CheckOnly passed again against the same protected restore-verified snapshot.
+The owner approved Windows elevation. `Upgrade-StagingService.ps1` for candidate
+`8832ab9-account-ui` exited **0**; its protected receipt confirms original rows,
+configuration/key preservation, controlled backend restart, loopback-only
+listeners and unchanged database/Cloudflare/update service PIDs. No reset,
+new account, key regeneration, public route or off-PC backup was performed.
+
+The locally tested `8832ab9` ZIP checksum was revalidated before installation.
+All **112** extracted files matched the tested candidate, then the previous
+generated `dist/Apollo` was moved to a uniquely named ignored
+`artifacts/previous-bundles/Apollo-before-account-8832ab9-*` folder. All 112
+installed file hashes matched; all **5** existing desktop settings files retained
+their hashes. The desktop shortcut still targets the same installed executable.
+No old bundle or customer data was deleted.
+
+Installed no-hardware checks used isolated settings:
+
+```powershell
+$env:APOLLO_TEST_NO_HARDWARE = '1'
+$env:CUDA_VISIBLE_DEVICES = ''
+# Each process was started hidden, waited for up to 30 seconds, and exited 0:
+./dist/Apollo/Apollo.exe --smoke-test artifacts/account-simplification/installed-smoke
+./dist/Apollo/Apollo.exe --verify-layout artifacts/account-simplification/installed-smoke
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-ControllerDistribution.ps1 -BundleRoot dist/Apollo
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-InternalToolsDistribution.ps1 -BundleRoot dist/Apollo
+```
+
+Both installed-process checks passed; evidence is `results.json`,
+`restart-results.json` and `apollo.png` in that isolated directory. Distribution
+checks passed with no loose controller sources/bytecode and no internal tools.
+The unchanged full source suites above were not rerun for this installation.
+Independent live checks returned **200** with exact live/ready JSON bodies,
+update readiness **204**, expected backend executable/automatic startup, and
+only `127.0.0.1` bindings on 7443/15432. A combined extra verification command was
+blocked before execution; no live account-mutation probe was performed. The
+separate read-only health and isolated installed-desktop checks above did run.
+
+Real browser/native sign-in, visible email confirmation and license-key entry
+remain owner acceptance checks. The full hosted gate has not passed: the first
+implementation run was cancelled by the subsequent documentation push after its
+backend job passed; run 37653898105 was still running at the installation check.
+The pre-existing hosted encrypted-backup issue remains unresolved. This private
+installation is not a customer release or evidence that the commercial engine,
+hardware, public HTTPS acceptance or off-machine recovery are complete.
 
 ---

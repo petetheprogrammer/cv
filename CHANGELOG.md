@@ -13,8 +13,10 @@
   confirmed device move only when another PC is linked. Preserve consent policy.
 - Refresh account display every 30 minutes via asynchronous HTTPS, independently
   of unchanged short-lived signed leases, expiry shutdown and output cancellation.
-- This revision is prepared/tested separately from the open desktop and running
-  private backend; no public rollout or finished commercial engine is claimed.
+- Install the matched, locally tested desktop/private backend after owner approval;
+  verify controlled backend restart, unchanged records/keys/settings, installed
+  bundle integrity and isolated desktop startup/restart. Retain the old bundle
+  for rollback. No public rollout or finished commercial engine is claimed.
 
 ### Public-hosting preparation and manual keys - October 7, 2026
 

@@ -41,7 +41,7 @@ owner access decision, not proof of an automated payment. Discord configuration,
 linking, bot permissions and live role acceptance must separately be completed.
 Do not promise paid Auto Swing execution: the protected engine is still blocked.
 
-### Simplified account experience (prepared; private upgrade still needed)
+### Simplified account experience (installed privately)
 
 The new desktop separates **My account** from **Support**. Browser pages show a
 prominent signed-in account/email banner and Sign out rather than continuing to
@@ -72,8 +72,10 @@ The developer package/execution buttons are removed, not the protected execution
 boundary. The native commercial engine remains unavailable. Privacy withdrawal,
 report deletion, explicit reacceptance and Device ID remain in **Privacy & device
 details**, away from routine key entry. No collection permission was weakened.
-This revision requires both the new backend and desktop; the existing running
-mail-enabled backend and open desktop have not yet been replaced by this UI change.
+This revision requires both the new backend and desktop. The owner-approved
+hosting-PC installation now has both at `8832ab9`, with the existing mail
+configuration retained. It does not update customer copies or add public routes.
+Real browser-to-desktop sign-in and key-entry acceptance remain owner checks.
 
 ## Account email and owner authenticator
 
