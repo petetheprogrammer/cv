@@ -81,7 +81,7 @@ if(APOLLO_INTERNAL_TOOLS)
   target_compile_definitions(Apollo PRIVATE $<$<CONFIG:Debug>:APOLLO_INTERNAL_TOOLS=1>)
   target_link_libraries(Apollo PRIVATE apollo_network)
 endif()
-target_sources(Apollo PRIVATE src/app/update_dialog.cpp)
+target_sources(Apollo PRIVATE src/app/update_dialog.cpp src/app/account_dialog.cpp)
 qt_add_resources(Apollo app_branding
   PREFIX "/branding"
   BASE "assets/branding"
@@ -184,6 +184,9 @@ if(BUILD_TESTING)
   add_dependencies(licensing_tests apollo_protected_worker)
   target_link_libraries(licensing_tests PRIVATE apollo_licensing)
   add_test(NAME licensing COMMAND licensing_tests)
+  add_executable(account_dialog_tests tests/unit/account_dialog_tests.cpp src/app/account_dialog.cpp)
+  target_link_libraries(account_dialog_tests PRIVATE apollo_licensing Qt6::Widgets)
+  add_test(NAME account_dialog COMMAND account_dialog_tests)
   add_executable(model_library_tests tests/unit/model_library_tests.cpp src/app/model_library.cpp)
   target_include_directories(model_library_tests PRIVATE src)
   target_link_libraries(model_library_tests PRIVATE Qt6::Widgets)

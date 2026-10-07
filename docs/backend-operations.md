@@ -233,8 +233,10 @@ See the current verification section rather than the historical adoption results
    hash. Package publishing/native Auto Swing execution are unfinished: customer
    execution is blocked even for a valid grant. The automated suite issues real
    signed leases using disposable fixtures, without claiming a working engine.
-4. In the desktop choose **Activate this PC**. It should display access status
-   and its account-linked Device ID/HWID. No Titan connection or output is started.
+4. In the revised desktop use **My account → Use license key**. Redemption and PC
+   assignment are atomic; an existing active account license is linked on sign-in.
+   It displays the signed-in email and license status. Device ID/HWID lives under
+   **Privacy & device details**. No Titan connection or output is started.
    The same Device ID appears in the customer's support portal.
 5. Submit a ticket from Apollo. It refreshes the technical profile in the
    background first, then attaches the latest successful report. If collection
@@ -247,7 +249,9 @@ See the current verification section rather than the historical adoption results
    customer explicitly accepts policy apollo-profile/2 again. Issued leases keep
    their original expiry; upload failures do not withdraw acceptance.
 7. To test transfer, sign in on another Windows user/PC with its own protected
-   key. Choose Transfer and confirm. The account's default cooldown is 24 hours;
+   key. In **Privacy & device details**, choose the contextual **Move my license
+   to this PC** and confirm. It only appears when another PC is linked. The
+   account's default cooldown is 24 hours;
    new paid execution waits until all outstanding old-PC leases expire (at most
    15 minutes). No exact-IP, RAM, GPU, or driver match is used for licensing.
 

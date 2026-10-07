@@ -152,6 +152,7 @@ api.MapPost("/devices/activate", (HttpContext http, SignedOperation body, Licens
 api.MapPost("/devices/transfer", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, true));
 api.MapPost("/leases", (HttpContext http, SignedOperation body, LicenseService service) => service.Lease(http, body));
 api.MapPost("/keys/redeem", (HttpContext http, SignedOperation body, RedemptionService service) => service.Redeem(http, body)).RequireRateLimiting("redeem");
+api.MapPost("/keys/activate", (HttpContext http, SignedOperation body, RedemptionService service) => service.Activate(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/support/profiles", (HttpContext http, SignedOperation body, SupportService service) => service.Upload(http, body));
 api.MapPost("/support/tickets", (HttpContext http, SignedOperation body, SupportService service) => service.Ticket(http, body));
 api.MapPost("/support/revoke-sharing", (HttpContext http, SignedOperation body, SupportService service) => service.Sharing(http, body, "revoke-sharing"));
@@ -162,9 +163,16 @@ api.MapGet("/account", async (HttpContext http, ApolloDbContext db, TimeProvider
     var id = DeviceProof.AccountId(http.User);
     var account = await db.Accounts.SingleOrDefaultAsync(x => x.Id == id && x.DisabledAt == null) ?? throw new ApiFault(403, "account_unavailable");
     var now = clock.GetUtcNow();
-    var entitlements = await db.Entitlements.Where(x => x.AccountId == id && x.RevokedAt == null && x.StartsAt <= now && (x.ExpiresAt == null || x.ExpiresAt > now))
+    var entitlements = await db.Entitlements.Where(x => x.AccountId == id && x.Product.IsActive && x.RevokedAt == null && x.StartsAt <= now && (x.ExpiresAt == null || x.ExpiresAt > now))
         .Select(x => new { product = x.Product.Key, x.ExpiresAt }).ToListAsync();
-    return Results.Ok(new { account.Id, deviceId = DeviceProof.KeyClaim(http.User), sharingEnabled = ProfilePolicy.Accepted(account), policyVersion = ProfilePolicy.Version, entitlements, serverTime = now });
+    var key = DeviceProof.KeyClaim(http.User);
+    var device = await db.DeviceRegistrations.SingleOrDefaultAsync(x => x.AccountId == id && x.KeyThumbprint == key && x.RevokedAt == null);
+    var assignment = await db.DeviceAssignments.SingleOrDefaultAsync(x => x.AccountId == id);
+    return Results.Ok(new { account.Id, account.Email, deviceId = key,
+        activeHere = device != null && assignment?.DeviceRegistrationId == device.Id,
+        needsTransfer = assignment != null && (device == null || assignment.DeviceRegistrationId != device.Id),
+        executableAfter = assignment?.ExecutableAfter,
+        sharingEnabled = ProfilePolicy.Accepted(account), policyVersion = ProfilePolicy.Version, entitlements, serverTime = now });
 });
 app.MapGet("/.well-known/apollo-lease-key", (LeaseSigner signer) => signer.PublicKey());
 

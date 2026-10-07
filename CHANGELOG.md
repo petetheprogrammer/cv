@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Simplified account and license setup - October 7, 2026
+
+- Separate My account and Support; replace manual activation with license-key
+  entry and atomic server redemption/device assignment. Retain proof of possession,
+  one-PC rules, recent sign-in, rate limits and non-consuming conflict failures.
+- Show the signed-in email clearly in Apollo and the browser, with return-to-app
+  guidance and visible Sign out. Remove unfinished package/execution buttons.
+- Move privacy withdrawal/deletion and Device ID to secondary details; show a
+  confirmed device move only when another PC is linked. Preserve consent policy.
+- Refresh account display every 30 minutes via asynchronous HTTPS, independently
+  of unchanged short-lived signed leases, expiry shutdown and output cancellation.
+- This revision is prepared/tested separately from the open desktop and running
+  private backend; no public rollout or finished commercial engine is claimed.
+
 ### Public-hosting preparation and manual keys - October 7, 2026
 
 - Enable Resend on the owner-approved private backend after isolated database

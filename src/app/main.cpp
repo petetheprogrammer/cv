@@ -15,6 +15,7 @@
 #include "workspace_dock.h"
 #include "branding.h"
 #include "update_dialog.h"
+#include "account_dialog.h"
 #include "updates/controller.h"
 #include "licensing/account_client.h"
 #include "devices/device_discovery.h"
@@ -117,42 +118,7 @@ int main(int argc,char** argv) {
 #endif
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
-    QDialog accountDialog(&window);accountDialog.setWindowTitle("Apollo Account / Support");accountDialog.resize(620,500);
-    auto accountLayout=new QVBoxLayout(&accountDialog);
-    auto accountStatus=new QLabel(&accountDialog);accountStatus->setWordWrap(true);accountStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto deviceId=new QLabel(&accountDialog);deviceId->setWordWrap(true);deviceId->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    accountLayout->addWidget(accountStatus);accountLayout->addWidget(deviceId);
-#ifdef APOLLO_DEVELOPMENT
-    accountLayout->addWidget(new QLabel("OWNER DEVELOPMENT BUILD: source prototypes are not protected commercial packages. Not for customer distribution.",&accountDialog));
-#endif
-    const auto accountButton=[&](const QString& label,auto action){auto b=new QPushButton(label,&accountDialog);accountLayout->addWidget(b);QObject::connect(b,&QPushButton::clicked,&accountDialog,action);return b;};
-    accountButton("Sign in / create account in browser",[&]{account.signIn();});
-    auto accessKey=new QLineEdit(&accountDialog);accessKey->setPlaceholderText("Single-use access key");accessKey->setMaxLength(80);accessKey->setEchoMode(QLineEdit::Password);
-    accountLayout->addWidget(accessKey);
-    accountButton("Redeem access key",[&]{const auto key=accessKey->text();accessKey->clear();account.redeemKey(key);});
-    accountButton("View script access in browser",[&]{if(account.serverUrl().startsWith("https://"))QDesktopServices::openUrl(QUrl(account.serverUrl()+"account/redeem"));});
-    accountButton("Select signed commercial package",[&]{const auto path=QFileDialog::getOpenFileName(&accountDialog,"Select signed native commercial package",{},"Apollo packages (*.apkg);;All files (*)");if(!path.isEmpty())account.selectPackage(path);});
-    accountButton("Check commercial execution",[&]{account.startPackage();});
-    accountButton("Activate this PC",[&]{account.activate();});
-    accountButton("Transfer access to this PC",[&]{
-        if(QMessageBox::question(&accountDialog,"Transfer device","Stop renewals on the previous PC and move access here? Existing offline leases must expire first (up to 15 minutes); transfers normally have a 24-hour cooldown.")==QMessageBox::Yes)account.activate(true);
-    });
-    accountButton("Open support portal",[&]{if(account.serverUrl().startsWith("https://"))QDesktopServices::openUrl(QUrl(account.serverUrl()+"support"));});
-    auto acceptProfileButton=accountButton("Review and enable technical-profile sharing",[&]{
-        const auto disclosure=QString("Policy apollo-profile/2 collects Windows/build/architecture; CPU/RAM/GPU and driver; relevant runtime/dependency versions; Apollo/script/model identifiers; capture configuration/driver; available Titan status/firmware; bounded error codes and selected script/model paths with the Windows username redacted. The server records your account-linked public-key Device ID and observed IP. Unknown fields are allowed. No recordings or file contents. Reports refresh at activation/startup changes/daily/tickets and expire after 30 days by default. Withdrawal deletes reports, stops sharing and blocks new paid leases; existing leases expire within 15 minutes. Upload outages do not cancel valid access. Remote access/system changes need separate approval. Accept this policy now?");
-        QMessageBox consent(QMessageBox::Question,"Technical-profile sharing","Enable the disclosed PC/software diagnostics, device ID and connection IP for licensing and support? No recordings or file contents. You can withdraw and delete reports in Account / Support.",QMessageBox::Yes|QMessageBox::No,&accountDialog);
-        consent.setDefaultButton(QMessageBox::No);consent.setDetailedText(disclosure);
-        if(consent.exec()==QMessageBox::Yes)account.acceptSharing();
-    });
-    auto ticketSubject=new QLineEdit(&accountDialog);ticketSubject->setPlaceholderText("Ticket subject (no passwords or tokens)");ticketSubject->setMaxLength(160);
-    auto ticketMessage=new QPlainTextEdit(&accountDialog);ticketMessage->setPlaceholderText("Describe the issue. Latest technical profile will be refreshed and attached; no recordings are collected.");
-    accountLayout->addWidget(ticketSubject);accountLayout->addWidget(ticketMessage);
-    accountButton("Submit support ticket",[&]{account.ticket(ticketSubject->text(),ticketMessage->toPlainText());});
-    accountButton("Revoke diagnostics sharing and delete uploaded reports",[&]{
-        if(QMessageBox::question(&accountDialog,"Withdraw technical-profile acceptance","Stop sharing and delete uploaded reports? Ticket text/security records remain. New paid activation and leases will be blocked until you explicitly accept again. Already-issued leases expire at their original deadline (at most 15 minutes).",QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)account.revokeSharing();
-    });
-    accountButton("Sign out",[&]{account.signOut();});
-    account.changed=[&]{accountStatus->setText(account.status());deviceId->setText("Device ID / HWID: "+account.deviceId());acceptProfileButton->setVisible(account.profileAcceptanceNeeded());};account.changed();
+    apollo::app::AccountDialog accountDialog(account,&window);
     QObject::connect(window.menuBar()->addAction("Account / Support"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
     // Custom Python is trusted owner/user code, never a commercial package.
     // Commercial execution has its own mandatory native boundary and is blocked

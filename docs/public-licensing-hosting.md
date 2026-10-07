@@ -19,7 +19,7 @@ key privately once. No key plaintext is stored in TempData, logs or desktop sett
 An unused key must be redeemed within 90 days. A lost key can be revoked and replaced.
 
 The customer signs in, accepts the current disclosed technical-profile policy,
-then uses **Account / Support → Redeem access key** in Apollo, or the browser's
+then uses **Account / Support → My account → Use license key** in Apollo, or the browser's
 **Script access / redeem key** page. Browser forms require antiforgery; native
 redemption additionally requires a device-key proof bound to a single-use challenge
 and token. Redemption locks the account and key transactionally, including across
@@ -40,6 +40,40 @@ and the product is enabled; owner test grants still do not. This is an explicit
 owner access decision, not proof of an automated payment. Discord configuration,
 linking, bot permissions and live role acceptance must separately be completed.
 Do not promise paid Auto Swing execution: the protected engine is still blocked.
+
+### Simplified account experience (prepared; private upgrade still needed)
+
+The new desktop separates **My account** from **Support**. Browser pages show a
+prominent signed-in account/email banner and Sign out rather than continuing to
+advertise Sign in. The PKCE callback tells the user to return to Apollo; only the
+verified desktop session displays the signed-in email. Browser login alone does
+not attach to an app whose sign-in timed out. No password or license key is saved
+in desktop settings.
+
+**Put your license key here → Use license key** checks the key and links this PC
+in one signed server transaction (`POST /api/keys/activate`, purpose
+`redeem-activate`). Invalid keys, another-PC conflicts, stale authentication or
+invalid device proof cannot consume the key or leave a partial entitlement.
+Existing account licenses are checked at sign-in and the current PC is linked
+without a separate activation button. A move is never automatic: when another
+PC owns access, **Privacy & device details** offers a contextual confirmed move,
+subject to the same cooldown and old-lease wait. Lost responses are resolved by
+**Check license status**, not by issuing another key.
+
+Account/license display refreshes over bounded asynchronous HTTPS requests every
+30 minutes, at sign-in, and after key/PC changes, with one-minute network retry.
+There is no permanent socket or capture/USB-thread network call. This account
+summary is **not execution authorization**: paid execution still needs a signed,
+package/device-bound lease, renewed at most every five minutes and expiring within
+15 minutes. Outages never extend a lease. Unavailable status is labeled last-known;
+expired cached grants are not presented as active. Exact IP matching is not used.
+
+The developer package/execution buttons are removed, not the protected execution
+boundary. The native commercial engine remains unavailable. Privacy withdrawal,
+report deletion, explicit reacceptance and Device ID remain in **Privacy & device
+details**, away from routine key entry. No collection permission was weakened.
+This revision requires both the new backend and desktop; the existing running
+mail-enabled backend and open desktop have not yet been replaced by this UI change.
 
 ## Account email and owner authenticator
 

@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Apollo.Server.Licensing;
 
 public sealed record RedeemRequest(string Key);
-public sealed class RedemptionService(ApolloDbContext db, DeviceProof proof, TimeProvider clock)
+public sealed record ActivateKeyRequest(string Key, Guid DeviceId);
+public sealed class RedemptionService(ApolloDbContext db, DeviceProof proof, TimeProvider clock, LicenseService licensing)
 {
     public async Task<string> Issue(Account owner, string product, int days)
     {
@@ -29,6 +30,16 @@ public sealed class RedemptionService(ApolloDbContext db, DeviceProof proof, Tim
 
     public Task<object> Redeem(HttpContext http, SignedOperation operation) => proof.Execute<object>(http, "redeem", operation,
         account => RedeemLocked(account, DeviceProof.Read<RedeemRequest>(operation.Payload).Key));
+
+    public Task<object> Activate(HttpContext http, SignedOperation operation) => proof.Execute<object>(http, "redeem-activate", operation, async account =>
+    {
+        var request = DeviceProof.Read<ActivateKeyRequest>(operation.Payload);
+        var access = await RedeemLocked(account, request.Key);
+        var device = await licensing.AssignLocked(http, account, request.DeviceId, false);
+        // Both writes commit together. A conflict/stale login/invalid device rolls
+        // back the key and grant too. This is not an execution lease.
+        return new { access, device };
+    });
 
     // Caller must hold the account row lock/transaction (same order as DeviceProof).
     public async Task<object> RedeemLocked(Account account, string? supplied)

@@ -30,11 +30,18 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
 
     public Task<object> Assign(HttpContext http, SignedOperation operation, bool transfer) => proof.Execute<object>(http, transfer ? "transfer" : "activate", operation, async account =>
     {
+        var request = DeviceProof.Read<DeviceAction>(operation.Payload);
+        return await AssignLocked(http, account, request.DeviceId, transfer);
+    });
+
+    // The caller holds the same account lock/transaction used by DeviceProof.
+    // Key redemption can therefore activate a PC without consuming a key on failure.
+    internal async Task<object> AssignLocked(HttpContext http, Account account, Guid deviceId, bool transfer)
+    {
         var now = clock.GetUtcNow();
         DeviceProof.RequireRecentLogin(http.User, now);
         ProfilePolicy.RequireAcceptance(account);
-        var request = DeviceProof.Read<DeviceAction>(operation.Payload);
-        var device = await GetDevice(http, account.Id, request.DeviceId);
+        var device = await GetDevice(http, account.Id, deviceId);
         var assignment = await db.DeviceAssignments.SingleOrDefaultAsync(x => x.AccountId == account.Id);
         if (assignment is null)
         {
@@ -55,7 +62,7 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
             db.AdminAuditEvents.Add(new AdminAuditEvent { ActorAccountId = account.Id, Action = "device.transfer", SubjectType = "device", SubjectId = device.Id.ToString(), OccurredAt = now });
         }
         return new { assignment.DeviceRegistrationId, assignment.Generation, assignment.ExecutableAfter };
-    });
+    }
 
     public Task<object> Lease(HttpContext http, SignedOperation operation) => proof.Execute<object>(http, "lease", operation, async account =>
     {

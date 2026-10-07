@@ -69,7 +69,10 @@ minute retry); restart recollects instead of persisting diagnostic content. A
 collection timeout stops only the collector. Licensing renewal uses its own timer;
 an upload failure does not invalidate a signed lease or interrupt capture.
 
-Customer portal or native Account/Support can revoke sharing and delete reports.
+Customer portal or native **Account / Support → Privacy & device details** can
+revoke sharing and delete reports. These remain accessible secondary controls,
+not part of the everyday license-key form; removing the old primary buttons does
+not remove withdrawal/deletion or change acceptance.
 Both operations revoke future uploads and remove current attachments transactionally,
 including reports referenced by tickets (ticket attachment becomes null). Existing
 device identities remain usable for support and reacceptance, but activation,
@@ -80,7 +83,8 @@ execution/output. Temporary network/upload failures are not withdrawal.
 
 Native withdrawal stops collection immediately, drops pending profiles, and stores
 a local withdrawn flag, including when server deletion cannot be confirmed. It
-never silently clears that flag at sign-in: use the native Review and enable button to
+never silently clears that flag at sign-in: use **Review and enable sharing** in
+the native privacy dialog to
 explicitly reaccept. The portal also supports explicit policy-version acceptance.
 Portal-side withdrawal is observed at the next upload/lease response; the server
 rejects uploads/new leases immediately under the account lock. No collection

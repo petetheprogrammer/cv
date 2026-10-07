@@ -10,6 +10,9 @@ privately with Resend mail enabled and a verified controlled restart. Real inbox
 delivery, owner MFA, off-PC backups and external/native HTTPS acceptance remain
 unfinished. The owner
 chose to defer second-PC backup setup. No public licensing route was added.
+The subsequent simplified-account UI/atomic key-activation revision is prepared
+in source and must be deployed privately alongside its desktop before use; the
+running mail-enabled release is not automatically updated by editing these files.
 
 Implemented: ASP.NET Identity + OpenIddict browser/PKCE sign-in, device-key proof
 of possession, one active PC, self-service transfer, signed expiring Auto Swing
@@ -49,7 +52,12 @@ Account creation uses a compact technical-profile disclosure and one unchecked
 acceptance checkbox, then signs in automatically. Existing accounts accept an
 updated/withdrawn policy explicitly during native browser sign-in. Already accepted
 users do not get repeated prompts. Discord/download notices do not silently
-authorize collection; withdrawal/deletion remain available in Account / Support.
+authorize collection; withdrawal/deletion remain available under
+**Account / Support → Privacy & device details** in the revised UI. Everyday use
+is sign in, then **Put your license key here → Use license key**. Server validation
+and device assignment happen together; no separate Activate PC button is needed.
+Account status refreshes every 30 minutes, but that display never substitutes for
+short-lived signed execution leases. See the deployment guide for exact behavior.
 
 - [Setup, test-account walkthrough, CI, deployment and recovery](../docs/backend-operations.md)
 - [Exact diagnostic data and retention policy](../docs/technical-profile-policy.md)

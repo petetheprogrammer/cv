@@ -535,4 +535,67 @@ encrypted-backup step (`Backup archiving failed`). Its desktop build, native
 contract and packaging stages did not run; release gate was skipped. That separate
 Windows-runner archive failure remains unresolved, not a passing release check.
 
+### Simplified account and key activation (October 7)
+
+Started from clean `feat/public-licensing-readiness` at
+`3728df0697730b758207d273960224b4bd18283f`. No applicable AGENTS.md was present.
+The open desktop and private services were left running; this UI revision is not
+yet installed into them. Existing mail credentials, accounts, databases, signing
+keys, settings, DNS and Cloudflare configuration were not changed.
+
+Baseline: licensing/desktop smoke/layout restart **3/3 suites passed**
+(`build/account-baseline.xml`); existing backend **117 passed / 0 failed / 0
+skipped**, plus three-row disposable PostgreSQL backup/restore. Evidence:
+`artifacts/account-simplification/baseline/`.
+
+New isolated backend coverage verifies atomic key redemption plus PC assignment,
+rollback on another-PC conflict/wrong device/stale login, invalid/expired/revoked
+keys, deliberate policy withdrawal, copied tokens, replay, simultaneous PCs,
+rate limits, account-status isolation and signed-in browser identity. Existing
+PKCE, consent, migration and controller-safety checks remain enabled.
+
+Two intermediate runs failed one new expiry fixture: the first attempted an
+expiry equal to its start, correctly rejected by the database time-range
+constraint; advancing the whole clock instead correctly expired authentication.
+The final fixture creates a valid past-start/now-expiry grant while keeping the
+session current, and separately asserts expired-session HTTP 401. No constraint,
+authentication check or assertion was disabled. Final backend: **126 passed / 0
+failed / 0 skipped**, including disposable backup/restore. No pending EF model
+change; no new database migration needed.
+
+Commands from the repository root (Qt/MinGW and `.tools/bootstrap/Scripts` on
+PATH for desktop commands; `APOLLO_TEST_NO_HARDWARE=1`, `CUDA_VISIBLE_DEVICES=''`):
+
+```powershell
+ctest --test-dir build -R '^(licensing|desktop_smoke|layout_restart)$' --output-on-failure --parallel 2 --output-junit account-baseline.xml
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/account-simplification/baseline -MaxBuildJobs 2
+cmake --preset windows-local
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit account-full-final.xml
+./build/account_dialog_tests.exe artifacts/account-simplification/account-preview.png
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/account-simplification/python
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/account-simplification/reviewed -MaxBuildJobs 2
+./build/licensing_tests.exe --contract artifacts/account-simplification/reviewed/lease-contract.json
+# From server, with the existing pinned dotnet executable:
+dotnet tool restore
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+Final native CTest: **61/61 suites passed** (90.84 seconds). New account dialog:
+**31 checks passed**, without login, network calls, device-key provisioning or
+controller output; isolated screenshot reviewed. Python: **754 passed / 0 failed /
+3 skipped**, 757 total; the same optional green-meter image fixtures are missing.
+The desktop verified the actual ASP.NET-issued lease: **6 checks passed**.
+CTest's aggregate pass does not erase Python fixture skips. Hardware/GPU/Titan
+acceptance and a real customer browser-to-desktop session are not claimed.
+
+Evidence: `artifacts/account-simplification/reviewed/backend.trx`, server-produced
+`lease-contract.json`, `python/summary.json`, `account-preview.png`, and
+`build/account-full-final.xml`. The separate CMake-installed bundle is under
+`artifacts/account-simplification/bundle/`, not the user's open `dist/Apollo`.
+Its plugin files match the source and controller/internal-tool distribution
+checks passed. Versioned packaging and hosted CI are subsequent checks, not
+implied by local test success. The pre-existing hosted encrypted-backup failure
+above remains separate from this account UX change.
+
 ---

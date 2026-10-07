@@ -18,11 +18,17 @@ public:
     ~AccountClient() override;
     void signIn(); void signOut(); void activate(bool transfer=false);
     void redeemKey(const QString& key);
+    void refreshAccount(bool activateIfEligible=false);
     void ticket(const QString& subject,const QString& message);
     void revokeSharing(); void acceptSharing(); void collectProfile(bool ticketRefresh=false);
     void selectPackage(const QString& path);
     void startPackage();
     QString status() const{return status_;}
+    QString accountEmail() const{return email_;}
+    QString licenseStatus() const;
+    bool signedIn() const{return !device_.isEmpty() && !oauth_.token().isEmpty();}
+    bool busy() const{return signingIn_ || redeeming_ || activating_;}
+    bool transferNeeded() const{return overview_["needsTransfer"].toBool();}
     QString deviceId() const{return keyReady_?keyId_:QString("Not initialized");}
     QString serverUrl() const;
     QString scriptVersion() const;
@@ -35,21 +41,23 @@ public:
 private:
     using Done=std::function<void(int,const QJsonObject&)>;
     void post(const QString& path,const QJsonObject& value,Done done);
+    void request(const QString& path,const QJsonObject& value,Done done,bool get);
     void signedPost(const QString& purpose,const QString& path,const QJsonObject& value,Done done);
     void registerDevice();void renew();void tick();void setStatus(const QString& value);
     void uploadProfile();void sendTicket();void stopSharing();
     std::shared_ptr<DeviceKey> key_=std::make_shared<DeviceKey>();
     bool keyReady_{},renewing_{},sharing_{},uploading_{},wasValid_{};
-    bool scannedThisSession_{};
-    QString device_,status_{"Sign in to activate paid scripts."},subject_,message_;
+    bool scannedThisSession_{},signingIn_{},redeeming_{},activating_{},checkingAccount_{},accountOffline_{};
+    bool accountRefreshQueued_{},accountActivateQueued_{};
+    QString device_,status_{"Sign in, then enter your license key."},subject_,message_,email_;
     QString keyId_,protection_;
     QString packagePath_,packageHash_;
     QByteArray publicSpki_;
     quint64 epoch_{};
     quint64 collectorEpoch_{};
     QString profileFingerprint_;
-    qint64 renewAt_{},profileRetryAt_{};
-    QJsonObject pendingProfile_;
+    qint64 renewAt_{},profileRetryAt_{},accountRefreshAt_{};
+    QJsonObject pendingProfile_,overview_;
     QNetworkAccessManager network_;
     QOAuth2AuthorizationCodeFlow oauth_;
     QOAuthHttpServerReplyHandler callback_;
