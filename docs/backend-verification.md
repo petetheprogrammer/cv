@@ -341,14 +341,14 @@ Local commands (repository root unless noted; builds limited to two jobs):
 
 ```powershell
 ./server/scripts/Test-Backend.ps1 -Results artifacts/https-manual-keys/baseline -MaxBuildJobs 2
-./server/scripts/Test-Backend.ps1 -Results artifacts/https-manual-keys/verified -MaxBuildJobs 2
+./server/scripts/Test-Backend.ps1 -Results artifacts/https-manual-keys/reviewed -MaxBuildJobs 2
 # From server/, with the installed .NET SDK on PATH:
 dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release
 # From root, with .tools/bootstrap/Scripts and project Qt/MinGW bins on PATH:
 cmake --build build --parallel 2
 # APOLLO_TEST_NO_HARDWARE=1; CUDA_VISIBLE_DEVICES empty:
 ctest --test-dir build --output-on-failure --parallel 2 --output-junit https-manual-keys.xml
-./build/licensing_tests.exe --contract artifacts/https-manual-keys/verified/lease-contract.json
+./build/licensing_tests.exe --contract artifacts/https-manual-keys/reviewed/lease-contract.json
 ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/https-manual-keys/python
 ./tools/Get-AgeTestTool.ps1
 ./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age
@@ -378,9 +378,10 @@ C++ build succeeded. CTest **60 passed / 0 failed suites**. Python **751 passed 
 CTest's aggregate pass does not erase those Python skips. No physical Titan,
 capture-card, GPU inference or TPM provisioning acceptance was performed.
 
-Encrypted-backup tests use only inert files/throwaway test identity: 11 checks,
+Encrypted-backup tests use only inert files/throwaway test identity: 13 checks,
 including encryption/decryption, exact archive allowlist, no overwrite, changed
-dump/tool rejection and junction rejection. The first implementation encountered
+dump/tool rejection, junction rejection, and an actual Windows short-path alias
+producing the same archive members. The first implementation encountered
 a Windows PowerShell/.NET Framework nonseekable ZIP-stream error; the exporter
 now streams Windows tar directly into pinned age without a plaintext archive.
 No real backup was transferred, and off-PC disaster recovery is not claimed.
@@ -397,12 +398,41 @@ Do not upload generated test identity files, any real snapshot, or service confi
 GitHub results and final local command results are recorded separately below.
 
 Final local results for this source revision: backend **117 passed / 0 failed /
-0 skipped** (`verified/backend.trx`), PostgreSQL fixture backup/restore passed,
-native server-issued lease contract **6 checks passed**, encrypted export **11
+0 skipped** (`reviewed/backend.trx`), PostgreSQL fixture backup/restore passed,
+native server-issued lease contract **6 checks passed**, encrypted export **13
 passed / 0 failed / 0 skipped**, public-host preflight **8/0/0**, existing staging
 service safety **10/0/0**, existing upgrade safety **4/0/0**. Locked restore and EF
 pending-model check passed. The initial preflight harness stopped on expected
 child-process stderr; it now checks a sanitized status plus exit code, with all
 rejection assertions retained. GitHub-hosted CI is a separate subsequent check.
+
+Review follow-up preserves verification/logout access for a pre-rollout unverified
+browser session without allowing protected support/API access. Backup member names
+are built from directory entries, not offsets across 8.3/full path spellings.
+
+Additional local packaging/recovery evidence for code commit
+`f0770e3a6c6d2a1c91570aedb7ec99b8d2b8de9c` (before that small review follow-up):
+
+```powershell
+cmake --install build --prefix artifacts/https-manual-keys/bundle
+# Run project windeployqt against that isolated bundle, then:
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-verified.ps1 -Commit f0770e3a6c6d2a1c91570aedb7ec99b8d2b8de9c -BundleRoot artifacts/https-manual-keys/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Publish-Server.ps1 -OutputPath artifacts/https-manual-keys/server-f0770e3 -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory C:\Users\kaitl\Desktop\Apollo\artifacts\https-manual-keys\server-f0770e3
+```
+
+Allowlisted desktop packaging/smoke passed; archive, metadata and SHA-256 are in
+`artifacts/release/Apollo-f0770e3a6c6d2a1c91570aedb7ec99b8d2b8de9c.*`.
+Self-contained backend publish passed. The actual existing staging snapshot was
+restored into an isolated PostgreSQL cluster: original rows matched; candidate
+migrations preserved them; candidate and previous binary both passed readiness on
+the migrated copy. The source database/keys/service remained unchanged. Sensitive
+backup/config/logs stay inside the protected staging backup directory, not Git/CI.
+This verifies local recovery, **not transfer or restoration on the second PC**.
+
+PR: https://github.com/petetheprogrammer/cv/pull/16 (stacked on #15). Initial GitHub
+run https://github.com/petetheprogrammer/cv/actions/runs/37584039959 passed the
+backend/migration job; Windows verification was still running when the review
+follow-up was prepared. Do not treat that as final head-commit CI success.
 
 ---

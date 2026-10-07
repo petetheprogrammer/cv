@@ -123,7 +123,8 @@ app.UseAuthorization();
 // sessions. Existing signed run leases still follow their bounded expiry.
 app.Use(async (http, next) =>
 {
-    if (hosting.RequireVerifiedEmail && http.User.Identity?.IsAuthenticated == true)
+    if (hosting.RequireVerifiedEmail && http.User.Identity?.IsAuthenticated == true &&
+        (http.User.FindFirst("sub") != null || http.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>() != null))
     {
         var idText = http.User.FindFirst("sub")?.Value ?? http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         var db = http.RequestServices.GetRequiredService<ApolloDbContext>();

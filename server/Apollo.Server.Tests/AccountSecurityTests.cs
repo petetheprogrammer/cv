@@ -47,7 +47,9 @@ public sealed class AccountSecurityTests : IAsyncLifetime
         var token=await MailToken(c,"confirm");
         server.Services.GetRequiredService<PublicHosting>().RequireVerifiedEmail=true;
         Assert.Equal(HttpStatusCode.Forbidden,(await c.Api.GetAsync("/api/account")).StatusCode);
-        using var browser=server.Browser();
+        var browser=c.Browser; // A pre-rollout, unverified cookie must not block verification/logout.
+        Assert.Equal(HttpStatusCode.OK,(await browser.GetAsync("/account/request-email")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await browser.GetAsync("/support")).StatusCode);
         Assert.Equal(HttpStatusCode.OK,(await browser.GetAsync(token.Path)).StatusCode);
         await server.WithDb(async db=>Assert.False((await db.Users.FindAsync(c.AccountId))!.EmailConfirmed));
         var response=await TestServer.Form(browser,"/account/confirm-email",new(){["userId"]=token.UserId,["code"]=token.Code},token.Path);

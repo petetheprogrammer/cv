@@ -29,15 +29,18 @@ if($receipt.restoreVerified -ne $true -or $receipt.candidateMigrationsVerified -
 if((Get-FileHash -LiteralPath (Join-Path $source 'database.dump')).Hash -ine $receipt.databaseDumpSha256){throw 'Verified database dump changed.'}
 $names=@('database.dump','verification.json','before.snapshot','apollo-staging.json','sign.pfx','encrypt.pfx','https.pfx','lease.pem','https-public.pem','https-public.cer','postgres-admin.dpapi')
 $files=New-Object 'System.Collections.Generic.List[string]'
-foreach($name in $names){$path=LocalPath (Join-Path $source $name);if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw 'A required backup component is missing.'};$files.Add($path)}
+foreach($name in $names){$path=LocalPath (Join-Path $source $name);if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw 'A required backup component is missing.'};$files.Add($name)}
 foreach($name in @('cookie-keys','packages')){
     $directory=LocalPath (Join-Path $source $name)
     if(!(Test-Path -LiteralPath $directory -PathType Container)){throw 'A required backup directory is missing.'}
     # Walk one level at a time; reject junctions before considering recursion.
-    $pending=New-Object 'System.Collections.Generic.Queue[string]';$pending.Enqueue($directory)
-    while($pending.Count){foreach($item in Get-ChildItem -LiteralPath $pending.Dequeue() -Force){
+    $pending=New-Object 'System.Collections.Generic.Queue[object]';$pending.Enqueue(@{Full=$directory;Relative=$name})
+    while($pending.Count){$parent=$pending.Dequeue();foreach($item in Get-ChildItem -LiteralPath $parent.Full -Force){
         $checked=LocalPath $item.FullName
-        if($item.PSIsContainer){$pending.Enqueue($checked)}else{$files.Add($checked)}
+        # Build member names from directory entries, not substring offsets across
+        # possibly different Windows 8.3/full-path representations.
+        $relative=$parent.Relative+'/'+$item.Name
+        if($item.PSIsContainer){$pending.Enqueue(@{Full=$checked;Relative=$relative})}else{$files.Add($relative)}
     }}
 }
 $info=New-Object Diagnostics.ProcessStartInfo
@@ -61,7 +64,7 @@ try{
     $null=$tar.Start();$tarStarted=$true
     $tarErrors=$tar.StandardError.ReadToEndAsync()
     $archiveCopy=$tar.StandardOutput.BaseStream.CopyToAsync($process.StandardInput.BaseStream)
-    $list=($files | ForEach-Object {$_.Substring($source.Length+1).Replace('\','/')}) -join [char]0
+    $list=$files -join [char]0
     $listBytes=[Text.Encoding]::UTF8.GetBytes($list+[char]0)
     $tar.StandardInput.BaseStream.Write($listBytes,0,$listBytes.Length);$tar.StandardInput.Close()
     if(!$tar.WaitForExit(300000)){throw 'Backup archiving timed out.'}

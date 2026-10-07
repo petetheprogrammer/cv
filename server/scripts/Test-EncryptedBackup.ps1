@@ -29,6 +29,26 @@ Check ($LASTEXITCODE -eq 0 -and $entries.Count -eq 13) 'Unexpected archive allow
 Check ($entries -notcontains 'must-not-export.log') 'Excluded log leaked into backup.'
 $fixture=& "$env:SystemRoot\System32\tar.exe" -xOf $zipPath database.dump
 Check ($LASTEXITCODE -eq 0 -and $fixture -ceq 'inert fixture: database.dump') 'Roundtrip bytes changed.'
+Add-Type -TypeDefinition @'
+using System.Text;
+using System.Runtime.InteropServices;
+public static class ApolloBackupFixturePaths {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    public static extern uint GetShortPathName(string path, StringBuilder value, uint capacity);
+}
+'@
+$shortBuffer=New-Object Text.StringBuilder 32768
+$shortLength=[ApolloBackupFixturePaths]::GetShortPathName($source,$shortBuffer,32768)
+$aliasVerified=$false;$skipped=0
+if($shortLength -gt 0 -and $shortBuffer.ToString() -cne $source){
+    $aliasOutput=Join-Path $root 'short-alias.tar.age'
+    & "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $shortBuffer.ToString() -Recipient $recipient -AgeExecutable $age -AgeSha256 $hash -OutputFile $aliasOutput
+    $aliasTar=Join-Path $root 'alias.tar'; & $age -d -i $identity -o $aliasTar $aliasOutput
+    Check ($LASTEXITCODE -eq 0) 'Short-path export did not decrypt.'
+    $aliasEntries=@(& "$env:SystemRoot\System32\tar.exe" -tf $aliasTar)
+    Check (($entries -join "`n") -ceq ($aliasEntries -join "`n")) 'Short/full paths produced different archive members.'
+    $aliasVerified=$true
+}else{$skipped=1;Write-Output 'SKIP: This filesystem did not provide a distinct Windows short-path alias.'}
 Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 $hash -OutputFile $output}
 Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient 'not-a-public-recipient' -AgeExecutable $age -AgeSha256 $hash -OutputFile (Join-Path $root 'invalid.age')}
 Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 ('0'*64) -OutputFile (Join-Path $root 'wrong-tool.age')}
@@ -40,5 +60,5 @@ $outside=Join-Path $root 'outside';$null=New-Item -ItemType Directory -Path $out
 $null=New-Item -ItemType Junction -Path (Join-Path $source 'packages\redirected') -Target $outside
 Refused {& "$PSScriptRoot\Export-EncryptedBackup.ps1" -VerifiedBackup $source -Recipient $recipient -AgeExecutable $age -AgeSha256 $hash -OutputFile (Join-Path $root 'redirected.age')}
 $null=New-Item -ItemType Directory -Force -Path $Results
-[IO.File]::WriteAllText((Join-Path ([IO.Path]::GetFullPath($Results)) 'summary.json'),(@{passed=$count;failed=0;skipped=0;inertFixturesOnly=$true;offPcRecoveryVerified=$false}|ConvertTo-Json))
+[IO.File]::WriteAllText((Join-Path ([IO.Path]::GetFullPath($Results)) 'summary.json'),(@{passed=$count;failed=0;skipped=$skipped;shortAliasVerified=$aliasVerified;inertFixturesOnly=$true;offPcRecoveryVerified=$false}|ConvertTo-Json))
 Write-Output "Encrypted backup fixtures: $count passed; no real backup or external transfer performed."
