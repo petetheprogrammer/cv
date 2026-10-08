@@ -1,5 +1,56 @@
 # Backend, licensing and support verification
 
+## Browser/native sign-in handoff correction (October 7, 2026)
+
+Clean baseline: `c7b9f2d52aae59bf396a12163f191114a247a111` on
+`feat/mlb-licensed-menu`. The existing website cookie caused the shared layout
+to claim sign-in was complete even above a fresh `prompt=login` password form
+or unfinished MFA/profile step. That banner was not evidence of a native token
+exchange. Pending pages now suppress it and unrelated navigation; normal pages
+identify only the website session. Desktop progress distinguishes waiting,
+verification and device registration. Authentication/authorization decisions,
+callback/state/PKCE handling and key redemption are unchanged.
+
+Baseline: **139 backend tests passed, 0 failed/skipped**, plus **2/2** native
+account/licensing suites. Final commands (existing Qt/MinGW on PATH):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/signin-handoff/backend-verified -MaxBuildJobs 2
+$env:APOLLO_TEST_NO_HARDWARE='1'
+cmake --build build --parallel 2 --target Apollo account_dialog_tests licensing_tests
+ctest --test-dir build -R '^(account_dialog|licensing|app_updates|app_update_access|desktop_smoke|layout_restart|internal_tools_boundary)$' --output-on-failure --parallel 1 --output-junit signin-handoff-final.xml
+./build/account_dialog_tests.exe
+./build/licensing_tests.exe
+./build/licensing_tests.exe --contract artifacts/signin-handoff/backend-verified/lease-contract.json
+```
+
+- Backend: **145 passed, 0 failed, 0 skipped** (1m31s); migrations and a three-row
+  backup/restore roundtrip passed in disposable PostgreSQL. Six added cases
+  exercise existing-cookie native login, wrong-password retry preserving the
+  rendered form, real authorization-code/PKCE exchange and device proof, replay
+  rejection, four incomplete pages and website-only status. Synthetic accounts,
+  keys and mail transport only; no production data or real email submission.
+- Initial post-edit backend run: **144 passed, 1 failed**, because one existing
+  account-experience assertion expected the old banner. Replaced that expectation
+  with explicit website-only wording; retained account identity/logout assertions
+  and added the no-desktop-confirmation assertion. No security check was relaxed.
+- Desktop: **7/7 suites passed**, zero failures/skips; **53 account UI checks**
+  and **65 licensing checks** passed. Pending state, cancellation and timeout are
+  UI-state fixtures, not claims of an automated real-browser login. Offscreen
+  clipboard/temporary settings; no persistent device provisioning or output.
+- Cross-language contract: **14 checks passed** using the real ASP.NET-issued
+  lease/menu fixtures from this final backend run in the desktop verifier.
+- Python, GPU, capture and physical Titan acceptance were not rerun for this
+  presentation/progress-only change. The real Windows browser-to-installed-app
+  sign-in remains a user acceptance check after installation. Tests do not
+  guarantee absence of all regressions or finish commercial release protection.
+
+Reports: `artifacts/signin-handoff/baseline/backend.trx`,
+`artifacts/signin-handoff/backend-final/backend.trx` (intermediate failure),
+`artifacts/signin-handoff/backend-verified/backend.trx`, and
+`build/signin-handoff-final.xml`. CI and installation evidence are recorded
+separately; local passing tests alone are not a release promotion.
+
 ## License-key paste correction (October 7, 2026)
 
 Clean starting revision: `7b3fdbe4c31250787163daa18666a1bf6fc9863a`. The account UI

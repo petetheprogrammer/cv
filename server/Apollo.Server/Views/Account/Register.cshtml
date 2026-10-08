@@ -1,5 +1,7 @@
 @model string
+@{ ViewData["SignInPending"] = true; }
 <h1>Create your Apollo account</h1>
+<p>Complete the form below. If you started from Apollo, keep the app open and finish all steps until the browser shows Return to Apollo. Account creation alone is not confirmation that the app is connected.</p>
 <p role="alert">@ViewData["Error"]</p>
 <form action="/account/register" method="post">
 @Html.AntiForgeryToken()

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Browser-to-desktop sign-in clarification - October 7, 2026
+
+- Stop showing website-cookie success above an unfinished native login, account
+  creation, authenticator or technical-profile step. Native login now clearly
+  asks the user to finish connecting Apollo; website-only sessions are labeled
+  separately and never claim the desktop has authenticated.
+- Show a pending sign-in heading and verification/PC-connection progress in the
+  desktop. Preserve masked license drafts, cancellation, timeouts and all existing
+  PKCE, state, recent-password, policy, device-proof and licensing checks.
+- Add isolated regression coverage for an already-authenticated browser, wrong
+  password retry, the full rendered-form/PKCE/device-registration handoff, code
+  replay rejection and pending UI states. No database migration or key rotation.
+
 ### License-key paste fix - October 7, 2026
 
 - Keep the masked key field editable before/during browser sign-in and add an

@@ -28,6 +28,7 @@ public:
     QString accountEmail() const{return email_;}
     QString licenseStatus() const;
     bool signedIn() const{return !device_.isEmpty() && !oauth_.token().isEmpty();}
+    bool signingIn() const{return signingIn_;}
     bool busy() const{return signingIn_ || redeeming_ || activating_;}
     bool transferNeeded() const{return overview_["needsTransfer"].toBool();}
     QString deviceId() const{return keyReady_?keyId_:QString("Not initialized");}
@@ -43,6 +44,7 @@ public:
     std::function<void()> authorizationLost;
     std::function<QJsonObject()> profileContext;
 private:
+    friend struct AccountClientTestAccess;
     using Done=std::function<void(int,const QJsonObject&)>;
     void post(const QString& path,const QJsonObject& value,Done done);
     void request(const QString& path,const QJsonObject& value,Done done,bool get);

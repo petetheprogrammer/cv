@@ -238,6 +238,31 @@ or automatic customer update. Commercial execution remains blocked.
 
 ## Test customer sign-in and tickets
 
+### Browser sign-in versus desktop connection
+
+The website cookie and Apollo's in-memory native session are separate. A native
+sign-in deliberately requests `prompt=login` so device actions have recent
+authentication. Even with an existing website cookie, the user must submit the
+new password form and finish any authenticator/profile step. Do not remove this
+check to work around a confusing success message.
+
+Pending login, registration, MFA and policy pages suppress the website-account
+banner/navigation. Native login says **Connect the Apollo app**, not that sign-in
+has completed. Normal account pages say **Signed in to the website** and do not
+claim the desktop is connected. These messages are presentation only; validated
+return URLs, state, PKCE, antiforgery, MFA and device proofs remain unchanged.
+
+To connect: open Account / Support in Apollo, choose Sign in / create account,
+submit **Sign in and connect Apollo**, and finish any remaining browser step.
+Keep Apollo open. The browser should reach **Return to Apollo**; the app first
+verifies the response and registers its protected device key, then shows the
+signed-in account. Only then can Use license key submit a draft. A browser
+response alone is not authorization and never starts scripts or controller output.
+If the three-minute sign-in times out or a standalone website tab was used,
+start a fresh sign-in from Apollo; do not reuse the old browser tab. Cancel
+sign-in clears the pending draft. No credentials or native tokens are persisted
+by this UI correction.
+
 ### Owner user directory
 
 Open `https://localhost:7443/owner/users` (or **Owner dashboard → Users & accounts**)

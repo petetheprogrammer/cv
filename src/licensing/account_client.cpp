@@ -36,9 +36,14 @@ AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(p
     network_.setTransferTimeout(15000);
     oauth_.setNetworkRequestModifier(this,[](QNetworkRequest& request,QAbstractOAuth::Stage){request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);});
     connect(&oauth_,&QAbstractOAuth::authorizeWithBrowser,this,[this](const QUrl& url){if(!QDesktopServices::openUrl(url)){signOut();setStatus("Could not open your browser. Try sign-in again.");}});
+    connect(&oauth_,&QAbstractOAuth::statusChanged,this,[this](QAbstractOAuth::Status status){
+        if(signingIn_ && status==QAbstractOAuth::Status::TemporaryCredentialsReceived)
+            setStatus("Browser response received. Verifying secure sign-in...");
+    });
     connect(&oauth_,&QAbstractOAuth::granted,this,[this]{
         if(device_.isEmpty() && !loginTimeout_.isActive()){oauth_.setToken({});oauth_.setRefreshToken({});return;}
-        loginTimeout_.stop();callback_.close();if(device_.isEmpty())registerDevice();else renew();
+        loginTimeout_.stop();callback_.close();
+        if(device_.isEmpty()){setStatus("Browser verified. Connecting this PC to your account...");registerDevice();}else renew();
     });
     connect(&oauth_,&QAbstractOAuth::requestFailed,this,[this](QAbstractOAuth::Error){callback_.close();loginTimeout_.stop();signingIn_=false;setStatus("Sign-in failed or cancelled. Try again from Apollo.");});
     loginTimeout_.setSingleShot(true);loginTimeout_.setInterval(180000);
@@ -101,7 +106,7 @@ void AccountClient::signIn(){
         keyReady_=ready;if(!ready){signingIn_=false;setStatus("Protected device key unavailable. No elevation is required; contact support.");return;}
         publicSpki_=key_->publicSpki();keyId_=key_->id();protection_=key_->protection();
         if(!callback_.listen(QHostAddress::LocalHost,52891)){signingIn_=false;setStatus("Sign-in callback port is busy. Close another Apollo sign-in and retry.");return;}
-        setStatus("Waiting for browser sign-in. Return here after entering your email and password.");loginTimeout_.start();oauth_.grant();
+        setStatus("Waiting for the browser. Complete the email/password form and any remaining steps until it says Return to Apollo. A website-only sign-in does not connect the app.");loginTimeout_.start();oauth_.grant();
     });
     watcher->setFuture(QtConcurrent::run([key]{return key->open("Apollo.DeviceIdentity.v1");}));
 }

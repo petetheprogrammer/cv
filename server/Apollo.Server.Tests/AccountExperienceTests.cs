@@ -88,12 +88,13 @@ public sealed class AccountExperienceTests : IAsyncLifetime
     }
     [Fact] public async Task Browser_login_and_registration_show_account_identity_and_sign_out() {
         using var c=await New();var html=await c.Browser.GetStringAsync("/support");
-        Assert.Contains("You're signed in",html);Assert.Contains(c.Email,html);Assert.Contains("Return",html,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Signed in to the website",html);Assert.Contains(c.Email,html);Assert.Contains("Return",html,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("does not confirm that the Apollo app is connected",html);
         Assert.Contains("action=\"/account/logout\"",html);Assert.DoesNotContain("href=\"/account/login\">Sign in</a>",html);
         using var fresh=server.Browser();var email="fresh-success@example.test";
         var result=await TestServer.Form(fresh,"/account/register",new(){["email"]=email,["password"]=Customer.Password,["acceptDiagnostics"]="true",["policyVersion"]=Apollo.Server.Diagnostics.ProfilePolicy.Version});
-        Assert.Equal(HttpStatusCode.Redirect,result.StatusCode);html=await fresh.GetStringAsync(result.Headers.Location!);Assert.Contains(email,html);Assert.Contains("You're signed in",html);
-        await TestServer.Form(fresh,"/account/logout",new(),"/support");html=await fresh.GetStringAsync("/account/login");Assert.DoesNotContain("You're signed in",html);Assert.DoesNotContain(email,html);
+        Assert.Equal(HttpStatusCode.Redirect,result.StatusCode);html=await fresh.GetStringAsync(result.Headers.Location!);Assert.Contains(email,html);Assert.Contains("Signed in to the website",html);
+        await TestServer.Form(fresh,"/account/logout",new(),"/support");html=await fresh.GetStringAsync("/account/login");Assert.DoesNotContain("account-confirmation",html);Assert.DoesNotContain(email,html);
     }
     [Fact] public async Task Combined_activation_keeps_key_guessing_rate_limits() {
         using var c=await New();

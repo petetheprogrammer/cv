@@ -1,13 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Apollo account and support</title><link rel="stylesheet" href="/site.css"></head>
 <body><main>
-@if (User.Identity?.IsAuthenticated == true) {
+@if (User.Identity?.IsAuthenticated == true && ViewData["SignInPending"] is not true) {
 <section class="account-confirmation" role="status" aria-label="Signed-in account">
-<strong>You're signed in</strong><p>Account: <strong>@User.Identity.Name</strong></p>
-<p>Browser sign-in is complete. If you started from Apollo, return to the app to see your account and enter your license key. Signing in here alone does not connect a closed or timed-out desktop sign-in.</p>
+<strong>Signed in to the website</strong><p>Account: <strong>@User.Identity.Name</strong></p>
+<p>This website session does not confirm that the Apollo app is connected. If the app is waiting, finish its browser sign-in until you see Return to Apollo. If you opened this website separately or the app timed out, start sign-in again from Apollo.</p>
 <form action="/account/logout" method="post">@Html.AntiForgeryToken()<button>Sign out</button></form>
 </section>
 }
+@if (ViewData["SignInPending"] is not true) {
 <nav><a href="/support">Support</a> · <a href="/account/redeem">My licenses</a> · <a href="/community">Discord community</a> · <a href="/owner">Owner dashboard</a>
 @if (User.Identity?.IsAuthenticated != true) { <span> · <a href="/account/login">Sign in</a></span> }
-</nav>@RenderBody()</main></body></html>
+</nav>
+}
+@RenderBody()</main></body></html>

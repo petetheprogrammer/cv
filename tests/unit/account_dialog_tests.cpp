@@ -13,6 +13,14 @@
 #include <iostream>
 #include <cstdlib>
 namespace {int checks;void check(bool ok,const char* message){++checks;if(!ok){std::cerr<<message<<'\n';std::exit(1);}}}
+namespace apollo::licensing {
+// UI state fixture only: no grant(), browser, token, device key or server request.
+struct AccountClientTestAccess {
+    static void waiting(AccountClient& client){client.timer_.stop();client.signingIn_=true;client.setStatus("Waiting for the browser.");}
+    static void response(AccountClient& client){client.oauth_.statusChanged(QAbstractOAuth::Status::TemporaryCredentialsReceived);}
+    static void timeout(AccountClient& client){check(QMetaObject::invokeMethod(&client.loginTimeout_,"timeout",Qt::DirectConnection),"invoke isolated timeout");}
+};
+}
 int main(int argc,char** argv){
     // Keep synthetic paste data in the offscreen plugin's clipboard, never the
     // user's Windows clipboard. No login, server or protected key is needed.
@@ -47,7 +55,22 @@ int main(int argc,char** argv){
     QApplication::clipboard()->setText("SV-SECOND-INERT-FIXTURE");
     if(client.changed)client.changed();
     check(key->text()==fixture,"refresh never imports clipboard data without an explicit paste");
+    auto identity=dialog.findChild<QLabel*>("accountIdentity");
+    check(identity&&identity->text()=="Not signed in","idle sign-out is not shown as pending");
+    using Access=apollo::licensing::AccountClientTestAccess;
+    Access::waiting(client);
+    check(client.signingIn()&&client.busy()&&!client.signedIn(),"pending browser sign-in is not authentication");
+    check(identity->text()=="Signing in - finish in your browser","waiting state has a clear pending heading");
+    check(!dialog.findChild<QPushButton*>("accountSignIn")->isEnabled()&&!use->isEnabled(),"pending flow cannot duplicate login or redeem");
+    check(key->text()==fixture&&key->isEnabled(),"pending browser flow preserves the editable key draft");
+    Access::response(client);
+    check(client.status().contains("Verifying secure sign-in")&&!client.signedIn()&&!use->isEnabled(),"browser response is not presented as completed authentication");
+    Access::timeout(client);
+    check(!client.signingIn()&&!client.busy()&&!client.signedIn()&&identity->text()=="Not signed in","timeout resets the pending state without authentication");
+    check(client.status().contains("timed out")&&dialog.findChild<QPushButton*>("accountSignIn")->isEnabled(),"timeout gives an actionable retry");
+    Access::waiting(client);
     dialog.findChild<QPushButton*>("accountSignOut")->click();
+    check(!client.signingIn()&&!client.signedIn()&&identity->text()=="Not signed in","cancel clears pending state without authenticating");
     check(key->text().isEmpty(),"explicit sign-out/cancel clears the pending key");
     paste->click();check(!key->text().isEmpty(),"draft can be entered again after sign-out");
     dialog.close();app.processEvents();check(key->text().isEmpty(),"closing account dialog clears the in-memory draft");
