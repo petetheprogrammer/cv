@@ -11,7 +11,13 @@ function New-PublicLicensingConfiguration([string]$Json) {
     $admin=$endpoints[0].Value
     $ingress=($admin|ConvertTo-Json -Depth 32)|ConvertFrom-Json
     $ingress.Url='https://127.0.0.1:7444'
-    $config.Kestrel.Endpoints=[pscustomobject]@{Admin=$admin;Ingress=$ingress}
+    # ASP.NET merges endpoint names across JSON providers; renaming LocalHttp
+    # to Admin would leave the bundled default HTTP listener in the merged tree.
+    $listeners=[ordered]@{}
+    $listeners[$endpoints[0].Name]=$admin
+    if($listeners.Contains('Ingress')){throw 'Source endpoint name conflicts with ingress.'}
+    $listeners['Ingress']=$ingress
+    $config.Kestrel.Endpoints=[pscustomobject]$listeners
     $config.Security.Issuer='https://api.sleetvision.com/'
     $config|Add-Member -Force -NotePropertyName AllowedHosts -NotePropertyValue 'api.sleetvision.com;localhost;127.0.0.1'
     $config|Add-Member -Force -NotePropertyName PublicHosting -NotePropertyValue ([pscustomobject]@{Enabled=$true;Host='api.sleetvision.com';IngressPort=7444;RequireVerifiedEmail=$true;RequireOwnerMfa=$true})

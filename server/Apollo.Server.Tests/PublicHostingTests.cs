@@ -79,4 +79,20 @@ public sealed class PublicHostingTests
             ["Kestrel:Endpoints:Admin:Url"]="https://127.0.0.1:7443",["Kestrel:Endpoints:Ingress:Url"]=ingress}).Build();
         Assert.Throws<InvalidOperationException>(()=>options.ValidateListeners(config));
     }
+    [Theory]
+    [InlineData("Admin", false)]
+    [InlineData("LocalHttp", true)]
+    public void Protected_configuration_must_override_the_bundled_listener_name(string adminName, bool accepted)
+    {
+        // Read the actual shipped default, rather than a replacement in-memory
+        // fixture that hides JSON-provider dictionary merging.
+        var config = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: false)
+            .AddInMemoryCollection(new Dictionary<string, string?> {
+                [$"Kestrel:Endpoints:{adminName}:Url"] = "https://127.0.0.1:7443",
+                ["Kestrel:Endpoints:Ingress:Url"] = "https://127.0.0.1:7444"
+            }).Build();
+        if (accepted) options.ValidateListeners(config);
+        else Assert.Throws<InvalidOperationException>(() => options.ValidateListeners(config));
+    }
 }

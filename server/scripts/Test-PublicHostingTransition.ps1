@@ -16,8 +16,8 @@ $json=$source|ConvertTo-Json -Depth 32
 $candidate=New-PublicLicensingConfiguration $json|ConvertFrom-Json
 Check ($candidate.Security.Issuer -ceq 'https://api.sleetvision.com/' -and $candidate.AllowedHosts -ceq 'api.sleetvision.com;localhost;127.0.0.1') 'Issuer/host boundary changed.'
 Check ($candidate.PublicHosting.Enabled -and $candidate.PublicHosting.RequireOwnerMfa -and $candidate.PublicHosting.RequireVerifiedEmail -and $candidate.PublicHosting.IngressPort -eq 7444) 'Required protections absent.'
-Check ($candidate.Kestrel.Endpoints.Admin.Url -ceq 'https://127.0.0.1:7443' -and $candidate.Kestrel.Endpoints.Ingress.Url -ceq 'https://127.0.0.1:7444') 'Listener exposure or missing separation.'
-foreach($endpoint in @($candidate.Kestrel.Endpoints.Admin,$candidate.Kestrel.Endpoints.Ingress)){
+Check ($candidate.Kestrel.Endpoints.Https.Url -ceq 'https://127.0.0.1:7443' -and $candidate.Kestrel.Endpoints.Ingress.Url -ceq 'https://127.0.0.1:7444') 'Listener exposure, source name changed or missing separation.'
+foreach($endpoint in @($candidate.Kestrel.Endpoints.Https,$candidate.Kestrel.Endpoints.Ingress)){
     Check (($endpoint.Certificate|ConvertTo-Json -Compress) -ceq (($json|ConvertFrom-Json).Kestrel.Endpoints.Https.Certificate|ConvertTo-Json -Compress)) 'Origin TLS material changed.'
 }
 foreach($name in @('AccountMail','ConnectionStrings','Storage','Discord','Logging')){
@@ -32,6 +32,7 @@ foreach($mutation in @(
     {$args[0].Kestrel.Endpoints.Https.Url='https://0.0.0.0:7443'},
     {$args[0].Security.Issuer='https://other.invalid/'},
     {$args[0].Kestrel.Endpoints.Https.Certificate.Path=''},
+    {$args[0].Kestrel.Endpoints=[pscustomobject]@{Ingress=$args[0].Kestrel.Endpoints.Https}},
     {$args[0].ConnectionStrings.Apollo='Host=remote;Port=15432;Database=apollo_staging'}
 )){
     $fixture=$json|ConvertFrom-Json;& $mutation $fixture;$rejected=$false

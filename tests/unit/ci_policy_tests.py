@@ -34,8 +34,8 @@ class WorkflowPolicyTests(unittest.TestCase):
             for name, argument, expected in (
                 ('Test-StagingServiceSetup.ps1', 'OutputDirectory', 10),
                 ('Test-StagingUpgradeSafety.ps1', 'OutputDirectory', 4),
-                ('Test-PublicHostingSafety.ps1', 'Results', 8),
-                ('Test-PublicHostingTransition.ps1', 'Results', 18),
+                ('Test-PublicHostingSafety.ps1', 'Results', 11),
+                ('Test-PublicHostingTransition.ps1', 'Results', 19),
                 ('Test-AccountMailSetup.ps1', 'Results', 24),
             ):
                 with self.subTest(script=name):
@@ -59,8 +59,8 @@ class WorkflowPolicyTests(unittest.TestCase):
             # Invert the known valid-fixture assertion only in a disposable copy.
             # The new successful epilogue must never hide an earlier assertion.
             original = source.read_text(encoding='utf-8')
-            self.assertEqual(original.count('CheckConfig $true'), 1)
-            (fixture / source.name).write_text(original.replace('CheckConfig $true', 'CheckConfig $false'),
+            self.assertEqual(original.count('CheckConfig $true'), 2)
+            (fixture / source.name).write_text(original.replace('CheckConfig $true', 'CheckConfig $false', 1),
                                               encoding='utf-8')
             shutil.copy2(ROOT / 'server/scripts/Test-PublicHostingPreflight.ps1', fixture)
             command = ("$ErrorActionPreference='Stop'; & '" + str(fixture / source.name).replace("'", "''") +

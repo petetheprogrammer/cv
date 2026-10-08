@@ -40,7 +40,7 @@ try {
     $candidateConfig=Join-Path $VerifiedBackup 'public-candidate.json'
     if(Test-Path -LiteralPath $candidateConfig){if([IO.File]::ReadAllText($candidateConfig) -cne $after){throw 'A different public candidate already exists.'}}
     else {[IO.File]::WriteAllText($candidateConfig,$after)}
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\Test-PublicHostingPreflight.ps1" -ConfigPath $candidateConfig
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\Test-PublicHostingPreflight.ps1" -ConfigPath $candidateConfig -CandidateDirectory $CandidateDirectory
     if($LASTEXITCODE){throw 'Public candidate preflight failed.'}
     if(@(Get-NetTCPConnection -State Listen -LocalPort 7444 -ErrorAction SilentlyContinue).Count){throw 'Ingress port is already in use.'}
     $keys=@{};foreach($name in @('sign.pfx','encrypt.pfx','https.pfx','lease.pem')){$keys[$name]=(Get-FileHash -LiteralPath (Join-Path $Root $name)).Hash}

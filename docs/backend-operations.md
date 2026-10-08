@@ -30,6 +30,14 @@ updater's Access rule and catch-all 404. Use HTTPS origin 127.0.0.1:7444, verifi
 localhost TLS and a copy of the public certificate as connector `caPool`; never
 give the connector the PFX. Keep owner/admin on 7443 and PostgreSQL on loopback.
 
+Preserve the existing endpoint **name**, not just its URL: the host uses
+`LocalHttp` for its HTTPS admin listener because it overrides the bundled
+default of that name. Renaming it to `Admin` leaves the default in ASP.NET's
+merged configuration. Public startup correctly rejects that third listener.
+The transition now retains the name and checks the candidate's shipped
+`appsettings.json`; unreviewed environment-specific JSON is rejected. No
+listener/security guard is relaxed.
+
 If public tests fail, remove/disable only the new hostname rule first, then
 restore the protected private config and compatible binary. Do not reverse
 schema migrations destructively, rotate signing keys, or remove the existing

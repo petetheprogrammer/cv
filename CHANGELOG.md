@@ -4,6 +4,9 @@
 
 ### Public-host rollout checks - October 8, 2026
 
+- Preserve the existing Kestrel endpoint name during the public transition and
+  preflight merged published defaults. A rejected activation recovered privately;
+  regressions keep the two-loopback-listener guard intact.
 - Add actual Qt/Chromium/ASP.NET PKCE token exchange and Windows CNG registration
   verification with disposable PostgreSQL, certificates, callback ports and
   settings; require it in Windows CI. No customer device key or diagnostics used.

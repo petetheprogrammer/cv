@@ -1,5 +1,44 @@
 # Backend, licensing and support verification
 
+## Public-mode configuration merge correction (October 8)
+
+Candidate `59eb98f` passed hosted verification in
+[run 37836360286](https://github.com/petetheprogrammer/cv/actions/runs/37836360286).
+The PR merge tree was checked byte-for-byte against the candidate source tree.
+Hosted backend: 162 passed, 0 failed, 1 Windows-only native test not executed;
+the separate Windows native test executed and passed (1/1). Windows CTest:
+61/61; encrypted backup: 21/21; packaging and actual lease/menu contract passed.
+Full local Python: 755 passed, 0 failed, 3 existing optional-fixture skips.
+Exact-commit local backend: 163/163 plus isolated three-row restore; actual
+ASP.NET lease/menu contract: 14/14. Local versioned ZIP and checksum are under
+`artifacts/release/Apollo-59eb98f58d222063673f5c8daf4fabdad427ed6a.*`.
+
+A fresh host-local database/key backup restored correctly. The guarded private
+upgrade and restart succeeded, preserving original records/keys and adjacent
+service PIDs. The subsequent public-mode activation failed safely: Windows
+recorded `Public hosting requires exactly two loopback HTTPS endpoints`.
+The helper restored private configuration and genuine readiness. No DNS or
+tunnel mutation had occurred. Do not describe this attempt as a public success.
+
+Cause: ASP.NET merges endpoint dictionaries. Renaming the protected `LocalHttp`
+listener to `Admin` retained the bundled default `LocalHttp` HTTP endpoint.
+Fix: preserve the existing endpoint name; preflight the actual published
+defaults as well as protected JSON. New regressions exercise the real shipped
+JSON through ASP.NET configuration merging and reject unreviewed environment
+settings. The exact-two-loopback-listener guard remains unchanged. The updated
+PowerShell preflight has 11 checks and transition construction has 19 checks.
+The PostgreSQL download also suppresses PowerShell's progress rendering and has
+a ten-minute timeout; the official version/checksum checks remain unchanged.
+Local correction verification: backend **165 passed / 0 failed / 0 skipped**,
+isolated three-row restore passed, preflight **11/11**, transition **19/19**,
+and CI-policy tests **8/8**. Evidence is under
+`artifacts/public-host-20261008/config-merge/`. This does not count the rejected
+live activation as successful; a fresh snapshot and controlled retry are needed.
+
+Off-PC recovery remains owner-deferred. The earlier foundation port was absent
+in this turn's pre-change checks; that deployment was not started or modified.
+Public deployment and live PROX acceptance still require their own evidence.
+
 ## Public rollout preflight and actual native sign-in (October 8)
 
 Started from clean `39beea7d7f1894d71c8f45c74f1d26122eef6211`, on

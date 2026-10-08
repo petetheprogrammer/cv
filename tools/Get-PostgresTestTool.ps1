@@ -8,7 +8,11 @@ $destination=Join-Path $root '17.11'
 $expected='6eabdf00d2893713b75db4336a23c3fdf505f056e217ec6e2e95d901750cfea3'
 $null=New-Item -ItemType Directory -Force -Path $root
 if(!(Test-Path -LiteralPath $archive)){
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://get.enterprisedb.com/postgresql/postgresql-17.11-1-windows-x64-binaries.zip' -OutFile $archive
+    $priorProgress=$ProgressPreference
+    try {
+        $ProgressPreference='SilentlyContinue'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://get.enterprisedb.com/postgresql/postgresql-17.11-1-windows-x64-binaries.zip' -OutFile $archive -TimeoutSec 600
+    } finally {$ProgressPreference=$priorProgress}
 }
 if((Get-FileHash -LiteralPath $archive).Hash -ine $expected){throw 'Pinned official PostgreSQL archive checksum mismatch.'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem

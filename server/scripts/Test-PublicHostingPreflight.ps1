@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$ConfigPath)
+param([Parameter(Mandatory=$true)][string]$ConfigPath,[string]$CandidateDirectory='')
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 # Read only; never print configuration, credentials, key bytes, or customer data.
@@ -12,6 +12,16 @@ try {
     if($hosting.IngressPort -ne 7444){throw 'This deployment uses ingress 7444 and admin 7443.'}
     $urls=@($config.Kestrel.Endpoints.PSObject.Properties | ForEach-Object {$_.Value.Url})
     if($urls.Count -ne 2 -or $urls -cnotcontains 'https://127.0.0.1:7443' -or $urls -cnotcontains 'https://127.0.0.1:7444'){throw 'Require exactly two loopback HTTPS endpoints.'}
+    if($CandidateDirectory){
+        # Check shipped defaults as well as protected JSON. ASP.NET merges keys,
+        # it does not replace a whole endpoint dictionary with a later provider.
+        $defaults=Get-Content -LiteralPath (Join-Path $CandidateDirectory 'appsettings.json') -Raw|ConvertFrom-Json
+        $names=@($config.Kestrel.Endpoints.PSObject.Properties.Name)
+        foreach($endpoint in $defaults.Kestrel.Endpoints.PSObject.Properties){
+            if($endpoint.Name -notin $names){throw 'Bundled endpoint would survive configuration merging.'}
+        }
+        if(@(Get-ChildItem -LiteralPath $CandidateDirectory -Filter 'appsettings.*.json' -File).Count){throw 'Review environment-specific published settings before transition.'}
+    }
     $allowed=@($config.AllowedHosts.Split(';'))
     if($allowed -contains '*' -or $allowed -cnotcontains $hosting.Host -or $allowed -cnotcontains 'localhost'){throw 'Allow only the explicit public hostname and local administration hosts.'}
     if(!$config.AccountMail.Enabled -or !$config.AccountMail.ApiKey -or $config.AccountMail.DailyLimit -notin (1..90)){throw 'Configured bounded email delivery is required.'}
