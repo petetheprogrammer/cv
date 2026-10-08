@@ -2,6 +2,33 @@
 
 ## Browser/native sign-in handoff correction (October 7, 2026)
 
+Installation, October 8: the owner closed Apollo and explicitly requested the
+private installation of `166857a639d03f3af627eb2c27deee8736acd7a0`. Rechecked the
+candidate/backup hashes, original database rows and configuration/key material
+against the successful isolated full restore. Guarded preflight passed. Windows
+elevation completed, the backend upgrade and controlled restart succeeded, and
+both real HTTPS health endpoints returned their expected success bodies. The
+installed website and native-login pages returned 200 with the corrected text.
+Database/Cloudflare/update service PIDs were unchanged; database/backend listeners
+remain loopback-only. The update origin's `/health/ready` returned 204.
+
+Rebuilt with `--parallel 2` (no source recompilation needed) and reran the seven
+listed CTest suites: **7 passed, 0 failed/skipped**, plus **14 contract checks**.
+Only `dist/Apollo/Apollo.exe` was replaced; its SHA-256 matches the tested build,
+and all four existing user INI files retained their hashes. Rollback executable:
+`artifacts/previous-bundles/Apollo-before-signin-handoff-c7b9f2d.exe`.
+Installed `--smoke-test` and `--verify-layout` both exited 0 using
+`artifacts/signin-handoff/installed-smoke-20261008` and
+`APOLLO_TEST_NO_HARDWARE=1`; no real settings, capture, sign-in or output used.
+The actual customer's browser-to-app login remains the manual acceptance step.
+
+Hosted [verification for the installed code](https://github.com/petetheprogrammer/cv/actions/runs/37721972585)
+completed with backend/PostgreSQL **success**, Windows **failure** at
+`Encrypted backup roundtrip (inert fixtures only)`, and release gate **skipped**.
+The same step failed on the preceding `c7b9f2d` run. It remains unresolved and is
+not counted as passing. This owner-approved local private installation is not
+a customer-release promotion or a successful full CI run.
+
 Clean baseline: `c7b9f2d52aae59bf396a12163f191114a247a111` on
 `feat/mlb-licensed-menu`. The existing website cookie caused the shared layout
 to claim sign-in was complete even above a fresh `prompt=login` password form

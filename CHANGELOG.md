@@ -14,6 +14,10 @@
 - Add isolated regression coverage for an already-authenticated browser, wrong
   password retry, the full rendered-form/PKCE/device-registration handoff, code
   replay rejection and pending UI states. No database migration or key rotation.
+- October 8: install the tested desktop/private backend with owner approval,
+  verified recovery backup and controlled restart. Preserve records, keys, settings
+  and adjacent services. Installed startup/layout checks pass; real user sign-in
+  acceptance and the existing hosted encrypted-backup test failure remain open.
 
 ### License-key paste fix - October 7, 2026
 
