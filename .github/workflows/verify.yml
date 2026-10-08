@@ -46,6 +46,7 @@ jobs:
           ./server/scripts/Test-PublicHostingSafety.ps1 -Results artifacts/verification/public-preflight
           ./server/scripts/Test-PublicHostingTransition.ps1 -Results artifacts/verification/public-transition
           ./server/scripts/Test-AccountMailSetup.ps1 -Results artifacts/verification/mail-setup
+          ./server/scripts/deployment/Test-Deployment.ps1
       - name: Python regression suite
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python
@@ -163,6 +164,9 @@ jobs:
           cd artifacts
           zip -qr server-${GITHUB_SHA}.zip server-${GITHUB_SHA}
           sha256sum server-${GITHUB_SHA}.zip > server-${GITHUB_SHA}.sha256
+      - name: Inventory the exact published backend
+        shell: pwsh
+        run: ./server/scripts/deployment/New-BackendManifest.ps1 -Commit $env:GITHUB_SHA -Directory "artifacts/server-$env:GITHUB_SHA" -Archive "artifacts/server-$env:GITHUB_SHA.zip" -Output "artifacts/server-$env:GITHUB_SHA.json"
       - name: Upload backend evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -177,6 +181,7 @@ jobs:
           path: |
             artifacts/server-*.zip
             artifacts/server-*.sha256
+            artifacts/server-*.json
           if-no-files-found: error
           retention-days: 30
   release-gate:

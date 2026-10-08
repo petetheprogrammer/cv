@@ -2,6 +2,11 @@
 
 ## Account forms update (prepared for host deployment)
 
+Development/builds stay on PROX or hosted CI. The new
+[approved deployment workflow](backend-deployments.md) provides maintenance
+windows, dated updates, pause/resume/cancel and deploy-now controls. Its one-time
+host installation and live deployment acceptance are still pending.
+
 With verified email required, a correct-password login for an unverified account
 automatically requests verification mail and shows **Please verify your email**.
 Verified accounts continue normal sign-in, including existing MFA requirements.

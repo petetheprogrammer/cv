@@ -37,6 +37,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 ('Test-PublicHostingSafety.ps1', 'Results', 11),
                 ('Test-PublicHostingTransition.ps1', 'Results', 19),
                 ('Test-AccountMailSetup.ps1', 'Results', 24),
+                ('deployment/Test-Deployment.ps1', 'Results', 29),
             ):
                 with self.subTest(script=name):
                     output = Path(folder) / name
@@ -89,6 +90,34 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(job['env']['APOLLO_TEST_DATABASE_IS_DISPOSABLE'], 'true')
         self.assertRegex(job['services']['postgres']['image'], r'@sha256:[a-f0-9]{64}$')
         self.assertNotIn('self-hosted', str(data))
+
+    def test_backend_deployment_requires_owner_exact_main_and_hosted_checks(self):
+        path = ROOT / '.github/workflows/backend-deployment.yml'
+        data = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(set(data['on']), {'workflow_dispatch'})
+        job = data['jobs']['approve']
+        self.assertEqual(job['runs-on'], 'windows-2022')
+        self.assertIn("github.ref == 'refs/heads/main'", job['if'])
+        self.assertIn('github.actor == github.repository_owner', job['if'])
+        self.assertIn('github.triggering_actor == github.repository_owner', job['if'])
+        self.assertNotIn('self-hosted', path.read_text())
+        steps = job['steps']
+        gate = next(i for i, step in enumerate(steps) if step.get('name', '').startswith('Validate exact source'))
+        download = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('actions/download-artifact@'))
+        upload = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('actions/upload-artifact@'))
+        self.assertLess(gate, download)
+        self.assertLess(download, upload)
+        source = (ROOT / 'server/scripts/deployment/New-BackendRequest.ps1').read_text()
+        self.assertIn('Assert-VerificationRun', source)
+        self.assertIn('$env:GITHUB_SHA -cne $request.commit', source)
+        host = (ROOT / 'server/scripts/deployment/Host.Common.ps1').read_text()
+        self.assertIn('AUTO_SCHEMA_CHANGE_BLOCKED', host)
+        self.assertNotIn('--initialize', host)
+        self.assertNotIn('dotnet publish', host)
+        self.assertNotIn('dotnet build', host)
+        agent = (ROOT / 'server/scripts/deployment/Invoke-BackendAgent.ps1').read_text()
+        self.assertLess(agent.index('Restore-BackendTransaction'), agent.index('ProtectedData]::Unprotect'))
+        self.assertIn('Test-DeploymentDue $state.pending.request $state.paused', agent)
 
     def test_release_bypass_is_debug_only(self):
         source = (ROOT / 'CMakeLists.txt').read_text()
