@@ -2,6 +2,7 @@
 #include "licensing/account_client.h"
 #include <QApplication>
 #include <QDesktopServices>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -18,7 +19,7 @@ QLabel* label(const QString& text,QVBoxLayout* layout) {
     result->setTextInteractionFlags(Qt::TextSelectableByMouse);layout->addWidget(result);return result;
 }
 QPushButton* button(const QString& text,const QString& name,QVBoxLayout* layout) {
-    auto result=new QPushButton(text);result->setObjectName(name);layout->addWidget(result);return result;
+    auto result=new QPushButton(text);result->setObjectName(name);result->setAutoDefault(false);layout->addWidget(result);return result;
 }
 }
 AccountDialog::AccountDialog(licensing::AccountClient& account,QWidget* parent):QDialog(parent),account_(account) {
@@ -35,7 +36,12 @@ AccountDialog::AccountDialog(licensing::AccountClient& account,QWidget* parent):
     license_=label({},accountLayout);license_->setObjectName("licenseStatus");
     auto keyLabel=label("Put your license key here",accountLayout);
     key_=new QLineEdit(accountPage);key_->setObjectName("licenseKey");key_->setPlaceholderText("SV-...");key_->setMaxLength(80);key_->setEchoMode(QLineEdit::Password);keyLabel->setBuddy(key_);
-    accountLayout->addWidget(key_);redeem_=button("Use license key","useLicenseKey",accountLayout);
+    auto keyRow=new QHBoxLayout;keyRow->addWidget(key_,1);
+    auto paste=new QPushButton("Paste key",accountPage);paste->setObjectName("pasteLicenseKey");paste->setAutoDefault(false);
+    keyRow->addWidget(paste);accountLayout->addLayout(keyRow);
+    connect(paste,&QPushButton::clicked,this,[this]{key_->setFocus();key_->selectAll();key_->paste();});
+    label("Paste your key, then sign in if needed. Use license key becomes available when you're signed in.",accountLayout);
+    redeem_=button("Use license key","useLicenseKey",accountLayout);
     const auto redeem=[this]{const auto value=key_->text();key_->clear();account_.redeemKey(value);};
     connect(redeem_,&QPushButton::clicked,this,redeem);
     connect(key_,&QLineEdit::returnPressed,this,[this,redeem]{if(redeem_->isEnabled())redeem();});
@@ -45,7 +51,8 @@ AccountDialog::AccountDialog(licensing::AccountClient& account,QWidget* parent):
     connect(refresh_,&QPushButton::clicked,this,[this]{account_.refreshAccount();});
     accountLayout->addStretch();
     signOut_=button("Sign out","accountSignOut",accountLayout);
-    connect(signOut_,&QPushButton::clicked,this,[this]{account_.signOut();});
+    connect(signOut_,&QPushButton::clicked,this,[this]{key_->clear();account_.signOut();});
+    connect(this,&QDialog::finished,key_,&QLineEdit::clear);
     auto support=new QWidget;auto supportLayout=new QVBoxLayout(support);tabs->addTab(support,"Support");
     auto subject=new QLineEdit;subject->setObjectName("supportSubject");subject->setPlaceholderText("Subject (no passwords or keys)");subject->setMaxLength(160);supportLayout->addWidget(subject);
     auto message=new QPlainTextEdit;message->setObjectName("supportMessage");message->setPlaceholderText("Describe the problem.");supportLayout->addWidget(message);
@@ -81,8 +88,11 @@ void AccountDialog::refresh(){
     status_->setText(account_.status());license_->setText(account_.licenseStatus());
     device_->setText("Device ID / HWID: "+account_.deviceId()+"\nA protected device key identifies this PC, not its RAM, GPU or IP address. Hardware attestation is not claimed.");
     signIn_->setVisible(!signedIn);signIn_->setEnabled(!account_.busy());signOut_->setVisible(signedIn||account_.busy());
-    signOut_->setText(signedIn?"Sign out":"Cancel sign-in");key_->setEnabled(signedIn&&!account_.busy());
-    if(!signedIn)key_->clear();redeem_->setEnabled(signedIn&&!account_.busy()&&!key_->text().trimmed().isEmpty());
+    signOut_->setText(signedIn?"Sign out":"Cancel sign-in");
+    // Editing a masked draft needs no authorization. Only submission does.
+    // Preserve it across browser sign-in/status refresh, but clear on session loss.
+    if(wasSignedIn_&&!signedIn)key_->clear();
+    redeem_->setEnabled(signedIn&&!account_.busy()&&!key_->text().trimmed().isEmpty());
     refresh_->setEnabled(signedIn&&!account_.busy());accept_->setVisible(account_.profileAcceptanceNeeded());withdraw_->setEnabled(signedIn);
     move_->setVisible(signedIn&&account_.transferNeeded());move_->setEnabled(!account_.busy());
     if(signedIn&&!wasSignedIn_){raise();QApplication::alert(this);}

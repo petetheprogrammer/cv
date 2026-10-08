@@ -1,5 +1,36 @@
 # Backend, licensing and support verification
 
+## License-key paste correction (October 7, 2026)
+
+Clean starting revision: `7b3fdbe4c31250787163daa18666a1bf6fc9863a`. The account UI
+disabled the key field while signed out/busy and cleared it on signed-out
+refreshes. The masked draft is now editable independently of authorization, with
+an explicit Paste key button. Submission still requires sign-in and the existing
+device-bound server checks. Refreshes preserve the draft; submission, dialog
+closure, explicit cancel/sign-out and authenticated session loss clear it.
+Enter cannot accidentally trigger the dialog's default sign-in button.
+
+Baseline account/licensing CTest: **2 passed, 0 failed**. After the fix:
+
+```powershell
+# Existing Qt/MinGW on PATH; APOLLO_TEST_NO_HARDWARE=1.
+cmake --build build --parallel 2 --target Apollo account_dialog_tests
+ctest --test-dir build -R '^(account_dialog|licensing|app_updates|app_update_access|desktop_smoke|layout_restart|internal_tools_boundary)$' --output-on-failure --parallel 1 --output-junit license-paste-final.xml
+./build/account_dialog_tests.exe
+```
+
+**7/7 suites passed**, zero failures/skips; **43 account UI checks passed**.
+Paste tests use synthetic strings and an offscreen clipboard, never the user's
+Windows clipboard, real keys, sign-in, database, device provisioning or output.
+Report: `build/license-paste-final.xml`. Backend/Python suites were not rerun for
+this UI-only correction. Real Windows clipboard paste remains a user acceptance
+check; the automated checks exercise Qt Ctrl+V and explicit paste behavior.
+
+After the user closed Apollo, only `dist/Apollo/Apollo.exe` was replaced with the
+hash-matching tested build. Four existing settings files retained their hashes.
+Rollback executable: `artifacts/previous-bundles/Apollo-before-license-paste-7b3fdbe.exe`.
+No backend/database/service, public route, key-validation rule or dependency changed.
+
 ## Licensed MLB menu (October 7, 2026)
 
 Started with a clean tree at `375a5818d7a85217cc8b5185f5dca574a3b141fd`;

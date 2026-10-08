@@ -2,6 +2,8 @@
 #include "licensing/account_client.h"
 #include "licensing/account_overview.h"
 #include <QApplication>
+#include <QClipboard>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -12,11 +14,27 @@
 #include <cstdlib>
 namespace {int checks;void check(bool ok,const char* message){++checks;if(!ok){std::cerr<<message<<'\n';std::exit(1);}}}
 int main(int argc,char** argv){
+    // Keep synthetic paste data in the offscreen plugin's clipboard, never the
+    // user's Windows clipboard. No login, server or protected key is needed.
+    qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication app(argc,argv);QTemporaryDir settings;check(settings.isValid(),"isolated settings");
     apollo::licensing::AccountClient client(settings.path());apollo::app::AccountDialog dialog(client);dialog.show();app.processEvents();
     auto key=dialog.findChild<QLineEdit*>("licenseKey");auto use=dialog.findChild<QPushButton*>("useLicenseKey");
-    check(key&&!key->isEnabled()&&key->echoMode()==QLineEdit::Password,"license entry is masked and requires sign-in");
+    check(key&&key->isEnabled()&&key->echoMode()==QLineEdit::Password,"masked license draft is editable before sign-in");
     check(use&&!use->isEnabled(),"cannot submit a key before sign-in");
+    auto paste=dialog.findChild<QPushButton*>("pasteLicenseKey");
+    check(paste&&paste->isEnabled(),"explicit paste action is available before sign-in");
+    const QString fixture="SV-INERT-PASTE-FIXTURE";
+    QApplication::clipboard()->setText(fixture);key->setFocus();
+    QKeyEvent ctrlV(QEvent::KeyPress,Qt::Key_V,Qt::ControlModifier);
+    QApplication::sendEvent(key,&ctrlV);
+    check(key->text()==fixture,"Ctrl+V pastes into masked license field");
+    key->setText("old draft");paste->click();
+    check(key->text()==fixture,"Paste key replaces a previous draft instead of appending");
+    check(!use->isEnabled(),"pasting never enables anonymous redemption");
+    use->click();check(key->text()==fixture,"disabled submission does not discard the draft");
+    QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(key,&enter);
+    check(!client.signedIn()&&!client.busy()&&key->text()==fixture,"Enter cannot redeem or accidentally start browser sign-in while signed out");
     auto tabs=dialog.findChild<QTabWidget*>("accountTabs");check(tabs&&tabs->count()==2&&tabs->tabText(0)=="My account"&&tabs->tabText(1)=="Support","account and support separated");
     const auto buttons=dialog.findChildren<QPushButton*>();
     for(const auto button:buttons)check(!button->text().contains("commercial",Qt::CaseInsensitive)&&button->text()!="Activate this PC"&&button->text()!="Transfer access to this PC","unfinished developer/activation controls absent");
@@ -25,6 +43,15 @@ int main(int argc,char** argv){
     check(!dialog.findChild<QPushButton*>("moveLicense")->isVisible(),"transfer recovery hidden unless needed");
     dialog.findChild<QPushButton*>("accountPrivacy")->click();app.processEvents();check(privacy->isVisible(),"privacy controls accessible without hidden menu tricks");privacy->close();
     client.redeemKey("SV-inert-test-key");check(client.status().startsWith("Sign in first"),"no anonymous key submission");
+    check(key->text()==fixture,"status refresh while signed out preserves the pending key");
+    QApplication::clipboard()->setText("SV-SECOND-INERT-FIXTURE");
+    if(client.changed)client.changed();
+    check(key->text()==fixture,"refresh never imports clipboard data without an explicit paste");
+    dialog.findChild<QPushButton*>("accountSignOut")->click();
+    check(key->text().isEmpty(),"explicit sign-out/cancel clears the pending key");
+    paste->click();check(!key->text().isEmpty(),"draft can be entered again after sign-out");
+    dialog.close();app.processEvents();check(key->text().isEmpty(),"closing account dialog clears the in-memory draft");
+    dialog.show();app.processEvents();check(key->text().isEmpty(),"reopening does not restore a key");
     check(!client.executionAllowed()&&client.deviceId()=="Not initialized","opening account never provisions a key or authorizes execution");
     QFile ini(settings.path()+"/account.ini");check(!ini.exists(),"viewing dialog does not change existing settings or persist keys");
     using namespace apollo::licensing;

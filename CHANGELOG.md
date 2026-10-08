@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### License-key paste fix - October 7, 2026
+
+- Keep the masked key field editable before/during browser sign-in and add an
+  explicit Paste key button. Refreshes no longer erase a pending signed-out draft.
+- Redemption still requires authenticated device-bound server validation. Drafts
+  stay in memory only and clear on submission, explicit sign-out/cancel, session
+  loss or closing the account dialog. Clipboard data is read only on user paste.
+- Cover Ctrl+V, button paste, refresh preservation, anonymous submission denial
+  and draft cleanup using synthetic data in an isolated test clipboard.
+
 ### Licensed MLB menu - October 7, 2026
 
 - Add a compact modeless Auto Swing menu with General, Detection, Batting and PCI
