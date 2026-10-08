@@ -13,7 +13,11 @@ function Assert-LocalDeploymentPath([string]$Path, [string]$Within = '') {
     if (![IO.Path]::IsPathRooted($Path) -or $Path.StartsWith('\\')) { throw 'An absolute local path is required.' }
     if ($env:OS -eq 'Windows_NT' -and $Path -notmatch '^[A-Za-z]:[\\/]') { throw 'A fully qualified drive path is required.' }
     $full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
-    if ($Within -and !$full.StartsWith($Within.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Path escaped the deployment root.' }
+    if ($Within) {
+        # Both sides must use canonical Windows separators before containment.
+        $withinRoot = Assert-LocalDeploymentPath $Within
+        if (!$full.StartsWith($withinRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Path escaped the deployment root.' }
+    }
     for ($part = $full; $part; $part = Split-Path -Parent $part) {
         if ((Test-Path -LiteralPath $part) -and ((Get-Item -LiteralPath $part -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Redirected deployment paths are forbidden.' }
     }

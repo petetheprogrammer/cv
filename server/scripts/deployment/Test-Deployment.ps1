@@ -137,6 +137,18 @@ Check 'Windows paths, alternate streams, devices and case duplicates are rejecte
     try {$null=$archive.CreateEntry('ONE.txt')} finally {$archive.Dispose()}
     Reject {Expand-DeploymentArchive $zip (Join-Path $fixture 'duplicate')}
 }
+Check 'Mixed-separator extraction roots preserve containment' {
+    $zip=ZipFixture mixed @{'runtime/file.txt'='valid'}
+    # Match the Actions workflow's "$PWD/unpacked" destination on Windows.
+    $mixed="$fixture/mixed"
+    Expand-DeploymentArchive $zip $mixed
+    Require ([IO.File]::ReadAllText((Join-Path $mixed 'runtime/file.txt')) -ceq 'valid')
+    $normalized=Assert-LocalDeploymentPath (Join-Path $mixed 'runtime/file.txt') "$mixed/./"
+    Require ($normalized -ceq [IO.Path]::GetFullPath((Join-Path $mixed 'runtime/file.txt')))
+    Reject {Assert-LocalDeploymentPath "$mixed/../escaped.txt" $mixed}
+    Reject {Assert-LocalDeploymentPath "$fixture/mixed-sibling/file.txt" $mixed}
+    Reject {Assert-LocalDeploymentPath $mixed $mixed}
+}
 Check 'Archive symlinks are rejected before extraction' {
     $zip=ZipFixture symlink @{'link'='target'}
     $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Update)
