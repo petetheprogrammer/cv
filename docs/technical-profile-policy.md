@@ -19,6 +19,16 @@ not a licensing prerequisite; unavailable hardware fields remain unknown.
 
 ## Exact allowlist
 
+Sign-in troubleshooting is separate from the uploaded technical profile. Apollo
+keeps a random per-attempt support reference and at most eight fixed
+stage/HTTP/network result codes in app memory. The server keeps only reference,
+stage, HTTP status and timestamp for up to 20 minutes / 128 outcomes in memory;
+restart clears them. There are no account IDs, IPs, passwords, codes, tokens,
+full URLs, request bodies or exception text in this buffer. Only the private,
+authorized owner interface can view it, and owner reads are audited. These
+minimal operational outcomes do not initiate hardware collection or re-enable
+withdrawn profile sharing, and a reference is not an authentication credential.
+
 | Field | Source / handling |
 | --- | --- |
 | Windows version/build, architecture | Win32_OperatingSystem selected properties |

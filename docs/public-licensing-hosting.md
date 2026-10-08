@@ -1,5 +1,67 @@
 # Public licensing preparation and manual access keys
 
+## October 8 public testing authorization
+
+The owner explicitly authorizes `https://api.sleetvision.com/` through the
+existing tunnel for production testing, without owner bypass. This supersedes
+the earlier private-only preference; it does not declare paid commercial
+execution ready. The owner reports successful verification/reset email delivery
+and authenticator enrollment; host read-only checks confirm a verified,
+MFA-enabled active owner. A host-local full backup has passed isolated restore.
+Off-PC recovery is **explicitly deferred again by the owner** for this testing
+rollout, is not verified, and remains a paying-customer readiness requirement.
+
+Actual publication is separate from authorization. Until a recorded deployment
+receipt and external checks exist, the hostname is a target, not a working
+service. Keep the existing private PROX relay/trust until native public testing
+succeeds. No router port or PostgreSQL listener is opened.
+
+The one-time `Enable-PublicLicensing.ps1` requires an exact published candidate
+and current verified backup. It constructs a protected concrete configuration,
+uses the unchanged private upgrade helper *while configuration is still private*,
+then separately activates the two loopback HTTPS listeners. It verifies genuine
+health, issuer, unchanged lease authority, anonymous denial, owner/health denial,
+spoofed forwarding denial, controlled restart and adjacent services. Its
+`-CheckOnly` writes only the candidate under the protected backup; no service,
+live configuration, DNS or tunnel change occurs. It does not create a public
+route itself. Existing install/upgrade guards have not been relaxed.
+
+If activation fails, restore the private config and retain the compatible
+upgraded binary; the previous binary and original config remain in recovery
+evidence for manual rollback. Never run destructive Down migrations. For later
+public-to-public upgrades, do not reuse this one-time/private transition helper.
+A dedicated reviewed public upgrade procedure is still required.
+
+### Native sign-in diagnosis
+
+The new Windows test drives Apollo's actual Qt OAuth/client and CNG device proof
+against disposable ASP.NET/PostgreSQL, using Chromium for the browser form. It
+verifies `/connect/token`, `/api/devices/challenge`, `/api/devices/register`, and
+`/api/account`, then the signed-in email/device state. Synthetic credentials and
+tokens remain in process memory; no customer configuration or diagnostics are
+used. This is stronger than the previous C# token-exchange fixture, but does not
+prove a particular PROX/customer session succeeded.
+
+The desktop's Privacy & device details shows a random support reference and up
+to eight fixed request-stage/HTTP/network result codes. The private owner page
+`/owner/sign-in-checks` holds at most 128 matching request outcomes in memory for
+20 minutes; a restart clears them. No account ID/email, IP, password, code, token,
+full URL, request body or exception text is retained there. Owner access is
+audited and remains blocked through public ingress. A reference grants no access.
+No entry may mean TLS/callback/network failure before reaching the server.
+Never infer desktop success merely from the browser's Return to Apollo page.
+
+Build `native_signin_fixture` with at most two jobs, put Qt/MinGW on PATH, then
+set `APOLLO_TEST_NATIVE_CLIENT` to its absolute path before `Test-Backend.ps1`.
+Without that Windows-only helper the backend-only run explicitly skips that
+check. CI requires a separate successful, non-skipped Windows run using pinned
+PostgreSQL 17.11; its native fixture is never included in customer packages.
+
+The missing `/Account/AccessDenied` destination is also handled with a real 403
+page. A rejected authenticator password/code never disables MFA/lockout checks.
+
+---
+
 October 7, 2026. **Deployed privately, not publicly exposed.** The Resend free
 account and sending-only domain are configured, and mail is enabled on the
 loopback-only backend. Real mailbox verification remains a separate acceptance

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -31,6 +32,95 @@ public sealed class NativeBrowserTests : IAsyncLifetime
     private readonly BrowserServer server = new();
     public Task InitializeAsync() => server.InitializeAsync();
     public Task DisposeAsync() => ((IAsyncLifetime)server).DisposeAsync();
+
+    [QtNativeFact]
+    public async Task Actual_Qt_client_exchanges_code_and_registers_Cng_device()
+    {
+        var executable = Environment.GetEnvironmentVariable("APOLLO_TEST_NATIVE_CLIENT");
+        Assert.True(!string.IsNullOrEmpty(executable) && File.Exists(executable), "Build and select the native_signin_fixture test executable.");
+        using var customer = new Customer(server); await customer.Create();
+        var origin = server.ClientOptions.BaseAddress.GetLeftPart(UriPartial.Authority);
+        using var certificate = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(server.Root, "browser-tls.pfx"), null);
+        using var process = new Process { StartInfo = new ProcessStartInfo(executable!) {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        }};
+        Assert.True(process.Start());
+        var errors = process.StandardError.ReadToEndAsync(); // Never publish raw library network diagnostics.
+        try
+        {
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { origin = origin + "/", certificate = certificate.ExportCertificatePem() }));
+            process.StandardInput.Close();
+            var first = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(string.IsNullOrEmpty(first), "Qt did not initialize its isolated device key and callback.");
+            var authorize = JsonDocument.Parse(first!).RootElement.GetProperty("authorize").GetString()!;
+            var authorization = new Uri(authorize);
+            Assert.True(authorization.GetLeftPart(UriPartial.Authority) == origin, "Qt authorization must remain on the disposable origin.");
+            var query = QueryHelpers.ParseQuery(authorization.Query);
+            var callback = new Uri(query["redirect_uri"].ToString());
+            Assert.True(callback.Scheme == "http" && callback.Host == "127.0.0.1" && callback.Port > 1024 && callback.AbsolutePath == "/callback");
+            Assert.Equal("S256", query["code_challenge_method"].ToString());
+            Assert.False(string.IsNullOrEmpty(query["state"]));
+            using (var scope = server.Services.CreateScope())
+            {
+                var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+                var application = (await manager.FindByClientIdAsync("apollo-desktop"))!;
+                var descriptor = new OpenIddictApplicationDescriptor();
+                await manager.PopulateAsync(descriptor, application);
+                descriptor.RedirectUris.Clear(); descriptor.RedirectUris.Add(callback);
+                await manager.UpdateAsync(application, descriptor);
+            }
+            using var playwright = await Playwright.CreateAsync();
+            await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+            await using var context = await browser.NewContextAsync(new() { ServiceWorkers = ServiceWorkerPolicy.Block, IgnoreHTTPSErrors = true });
+            await context.RouteAsync("**/*", async route => {
+                var uri = new Uri(route.Request.Url);
+                if (uri.GetLeftPart(UriPartial.Authority) == origin || uri.GetLeftPart(UriPartial.Path) == callback.GetLeftPart(UriPartial.Path)) await route.ContinueAsync();
+                else await route.AbortAsync();
+            });
+            var page = await context.NewPageAsync();
+            try
+            {
+                await page.GotoAsync(authorize);
+                await page.Locator("input[name=email]").FillAsync(customer.Email);
+                await page.Locator("input[name=password]").FillAsync(Customer.Password);
+                await page.GetByRole(AriaRole.Button, new() { Name = "Sign in and connect Apollo", Exact = true }).ClickAsync();
+            }
+            catch (PlaywrightException) { throw new Xunit.Sdk.XunitException("Native fixture browser submission failed; URLs and form data withheld."); }
+            var observations = new List<(string Path, int Http, int Error)>();
+            JsonElement? result = null;
+            while (await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(45)) is { } line)
+            {
+                var value = JsonDocument.Parse(line).RootElement;
+                if (value.TryGetProperty("path", out var path)) observations.Add((path.GetString()!, value.GetProperty("http").GetInt32(), value.GetProperty("networkError").GetInt32()));
+                if (value.TryGetProperty("signedIn", out _)) result = value.Clone();
+            }
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            var stages = string.Join(", ", observations.Select(o => $"{o.Path}:{o.Http}/network-{o.Error}"));
+            Assert.True(process.ExitCode == 0 && result?.GetProperty("signedIn").GetBoolean() == true, "Actual Qt sign-in failed. Safe request stages: " + stages);
+            foreach (var path in new[] { "/connect/token", "/api/devices/challenge", "/api/devices/register", "/api/account" })
+                Assert.Contains(observations, o => o.Path == path && o.Http == 200 && o.Error == 0);
+            Assert.Equal(customer.Email, result!.Value.GetProperty("email").GetString());
+            Assert.False(result.Value.GetProperty("executionAllowed").GetBoolean());
+            var statuses = server.Services.GetRequiredService<Apollo.Server.Diagnostics.NativeSignInChecks>().Snapshot();
+            foreach (var stage in new[] { "token", "challenge", "registration", "account" })
+                Assert.Contains(statuses, s => s.Stage == stage && s.Status == 200);
+            Assert.Single(statuses.Select(s => s.Reference).Distinct());
+            var deviceKey = result.Value.GetProperty("deviceId").GetString();
+            Assert.True(deviceKey == query["device_key"].ToString());
+            await server.WithDb(async db => {
+                var device = await db.DeviceRegistrations.SingleAsync();
+                Assert.Equal(customer.AccountId, device.AccountId);
+                Assert.Equal(deviceKey, device.KeyThumbprint);
+                Assert.Empty(await db.DiagnosticReports.ToListAsync());
+            });
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(); _ = await errors;
+        }
+    }
 
     [Theory]
     [InlineData("login")]
@@ -160,14 +250,25 @@ public sealed class NativeBrowserTests : IAsyncLifetime
 
     private sealed class BrowserServer : TestServer
     {
-        public BrowserServer() => UseKestrel(options =>
+        public BrowserServer()
         {
-            options.Configure(new ConfigurationBuilder().Build());
-            options.Listen(IPAddress.Loopback, 0, listener => listener.UseHttps(Path.Combine(Root, "sign.pfx")));
-        });
+            Directory.CreateDirectory(Root);
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            var names = new SubjectAlternativeNameBuilder(); names.AddDnsName("localhost"); names.AddIpAddress(IPAddress.Loopback);
+            request.CertificateExtensions.Add(names.Build());
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyCertSign, true));
+            using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            File.WriteAllBytes(Path.Combine(Root, "browser-tls.pfx"), cert.Export(X509ContentType.Pfx));
+            UseKestrel(options => {
+                options.Configure(new ConfigurationBuilder().Build());
+                options.Listen(IPAddress.Loopback, 0, listener => listener.UseHttps(Path.Combine(Root, "browser-tls.pfx")));
+            });
+        }
         public override HttpClient Browser()
         {
-            using var certificate = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(Root, "sign.pfx"), null);
+            using var certificate = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(Root, "browser-tls.pfx"), null);
             var expected = certificate.GetCertHashString(HashAlgorithmName.SHA256);
             return new HttpClient(new HttpClientHandler
             {
@@ -175,5 +276,15 @@ public sealed class NativeBrowserTests : IAsyncLifetime
                 ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert?.GetCertHashString(HashAlgorithmName.SHA256) == expected
             }) { BaseAddress = ClientOptions.BaseAddress };
         }
+    }
+}
+
+public sealed class QtNativeFactAttribute : FactAttribute
+{
+    public QtNativeFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows()) Skip = "Actual Windows CNG/Qt integration runs in the Windows job.";
+        else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APOLLO_TEST_NATIVE_CLIENT")))
+            Skip = "Requires built native_signin_fixture and APOLLO_TEST_NATIVE_CLIENT; not verified by a backend-only run.";
     }
 }

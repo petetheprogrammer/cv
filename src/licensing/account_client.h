@@ -26,6 +26,7 @@ public:
     void startPackage();
     QString status() const{return status_;}
     QString accountEmail() const{return email_;}
+    QString connectionDiagnostics() const;
     QString licenseStatus() const;
     bool signedIn() const{return !device_.isEmpty() && !oauth_.token().isEmpty();}
     bool signingIn() const{return signingIn_;}
@@ -64,6 +65,11 @@ private:
     QString profileFingerprint_;
     qint64 renewAt_{},profileRetryAt_{},accountRefreshAt_{};
     QJsonObject pendingProfile_,overview_;
+    // Compiled-in trust endpoint. Only the isolated test friend can replace it;
+    // no settings/environment/server response can redirect customer credentials.
+    QString issuer_;
+    QString signInReference_;
+    QStringList signInChecks_;
     QNetworkAccessManager network_;
     QOAuth2AuthorizationCodeFlow oauth_;
     QOAuthHttpServerReplyHandler callback_;

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Public-host rollout checks - October 8, 2026
+
+- Add actual Qt/Chromium/ASP.NET PKCE token exchange and Windows CNG registration
+  verification with disposable PostgreSQL, certificates, callback ports and
+  settings; require it in Windows CI. No customer device key or diagnostics used.
+- Add bounded owner-only sign-in request outcomes and a desktop support reference;
+  retain only stage/status/time/random reference in memory for 20 minutes. Keep
+  owner/MFA/ingress controls, and never retain credentials, full URLs or bodies.
+- Replace the missing authenticator access-denied destination with a real 403
+  page and clearer setup instructions; no password, MFA or lockout bypass.
+- Fix BOM-bearing Windows console encodings corrupting binary tar/age input;
+  test UTF-8/UTF-16 alongside allowlisting, short aliases and redirection rejection.
+- Add a separate guarded public-origin transition using existing keys/accounts,
+  restore evidence, unchanged private-upgrade guards and rollback. Public DNS and
+  tunnel routing remain distinct owner-authorized operations. Off-PC backup is
+  explicitly deferred again for production testing, not marked verified.
+
 ### Native sign-in browser redirect repair - October 8, 2026
 
 - Fix Chromium blocking successful password/signup/MFA/profile POST redirects

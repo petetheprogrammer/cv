@@ -44,6 +44,7 @@ jobs:
           ./server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/verification/staging-service
           ./server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/verification/staging-upgrade
           ./server/scripts/Test-PublicHostingSafety.ps1 -Results artifacts/verification/public-preflight
+          ./server/scripts/Test-PublicHostingTransition.ps1 -Results artifacts/verification/public-transition
           ./server/scripts/Test-AccountMailSetup.ps1 -Results artifacts/verification/mail-setup
       - name: Python regression suite
         shell: pwsh
@@ -67,6 +68,17 @@ jobs:
       - name: Real isolated Windows update and restart
         shell: pwsh
         run: ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater
+      - name: Actual Qt browser PKCE and device registration (disposable PostgreSQL)
+        shell: powershell
+        run: |
+          ./tools/Get-PostgresTestTool.ps1
+          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
+          $env:APOLLO_TEST_NATIVE_CLIENT = "$PWD/build/native_signin_fixture.exe"
+          if (!(Test-Path -LiteralPath $env:APOLLO_TEST_NATIVE_CLIENT -PathType Leaf)) { throw 'Actual native sign-in fixture is required.' }
+          ./server/scripts/Test-Backend.ps1 -PostgresRoot "$PWD/.tools/postgres-test/17.11/pgsql" -Dotnet (Get-Command dotnet).Source -Results artifacts/verification/native-signin -Filter FullyQualifiedName~Actual_Qt_client -MaxBuildJobs 2
+          if ($LASTEXITCODE) { throw 'Actual Qt / ASP.NET sign-in and registration failed.' }
+          [xml]$evidence = Get-Content -LiteralPath artifacts/verification/native-signin/backend.trx
+          if ($evidence.TestRun.ResultSummary.Counters.passed -ne '1' -or $evidence.TestRun.ResultSummary.Counters.notExecuted -ne '0') { throw 'Native sign-in evidence missing or skipped.' }
       - name: Private update staging build boundary (no login credentials)
         shell: powershell
         run: ./tools/Test-UpdateAccessBuild.ps1 -OutputDirectory artifacts/verification/update-access-build
@@ -93,6 +105,7 @@ jobs:
           path: |
             artifacts/verification/**/*.xml
             artifacts/verification/**/summary.json
+            artifacts/verification/native-signin/*.trx
             artifacts/verification/updater/*.png
             artifacts/verification/updater/apply.json
             build/test-results.xml

@@ -18,6 +18,15 @@ function LocalPath([string]$path) {
     }
     return $full
 }
+function StartBinaryPipe([Diagnostics.Process]$child) {
+    # .NET Framework / Windows PowerShell 5.1 has no StandardInputEncoding
+    # property. Process.Start constructs an auto-flushing StreamWriter using
+    # Console.InputEncoding; a BOM can be emitted before our first raw write.
+    # Change only this process while creating that writer, restoring even on error.
+    $previous=[Console]::InputEncoding
+    try { [Console]::InputEncoding=New-Object Text.UTF8Encoding($false); return $child.Start() }
+    finally { [Console]::InputEncoding=$previous }
+}
 $source=(LocalPath $VerifiedBackup).TrimEnd('\')
 $age=LocalPath $AgeExecutable
 $output=LocalPath $OutputFile
@@ -57,19 +66,24 @@ $tar=New-Object Diagnostics.Process;$tar.StartInfo=$tarInfo
 $stream=$null;$success=$false;$started=$false;$tarStarted=$false
 try{
     $stream=[IO.File]::Open($output,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
-    $null=$process.Start()
+    $null=StartBinaryPipe $process
     $started=$true
     $copy=$process.StandardOutput.BaseStream.CopyToAsync($stream)
     $errors=$process.StandardError.ReadToEndAsync()
-    $null=$tar.Start();$tarStarted=$true
+    $null=StartBinaryPipe $tar;$tarStarted=$true
     $tarErrors=$tar.StandardError.ReadToEndAsync()
     $archiveCopy=$tar.StandardOutput.BaseStream.CopyToAsync($process.StandardInput.BaseStream)
     $list=$files -join [char]0
     $listBytes=[Text.Encoding]::UTF8.GetBytes($list+[char]0)
-    $tar.StandardInput.BaseStream.Write($listBytes,0,$listBytes.Length);$tar.StandardInput.Close()
+    # We write binary bytes, never the StreamWriter. Closing the writer can
+    # emit its console-encoding BOM (GitHub Windows uses UTF-8 with a BOM),
+    # making tar treat the preamble as part of an allowlisted filename. Explicit
+    # no-BOM input encoding at startup also prevents the initial AutoFlush preamble.
+    $tar.StandardInput.BaseStream.Write($listBytes,0,$listBytes.Length);$tar.StandardInput.BaseStream.Close()
     if(!$tar.WaitForExit(300000)){throw 'Backup archiving timed out.'}
     $null=$archiveCopy.GetAwaiter().GetResult();$null=$tarErrors.GetAwaiter().GetResult()
-    $process.StandardInput.Close()
+    # Likewise, do not append a text preamble to the tar stream passed to age.
+    $process.StandardInput.BaseStream.Close()
     if($tar.ExitCode -ne 0){throw 'Backup archiving failed.'}
     if(!$process.WaitForExit(300000)){throw 'Backup encryption timed out.'}
     $null=$copy.GetAwaiter().GetResult();$null=$errors.GetAwaiter().GetResult()

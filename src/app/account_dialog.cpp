@@ -86,7 +86,7 @@ void AccountDialog::refresh(){
     const bool signedIn=account_.signedIn();
     identity_->setText(signedIn?(account_.accountEmail().isEmpty()?QString("Signed in to Apollo"):QString("Signed in as ")+account_.accountEmail()):account_.signingIn()?QString("Signing in - finish in your browser"):QString("Not signed in"));
     status_->setText(account_.status());license_->setText(account_.licenseStatus());
-    device_->setText("Device ID / HWID: "+account_.deviceId()+"\nA protected device key identifies this PC, not its RAM, GPU or IP address. Hardware attestation is not claimed.");
+    device_->setText("Device ID / HWID: "+account_.deviceId()+"\nA protected device key identifies this PC, not its RAM, GPU or IP address. Hardware attestation is not claimed.\n\n"+account_.connectionDiagnostics());
     signIn_->setVisible(!signedIn);signIn_->setEnabled(!account_.busy());signOut_->setVisible(signedIn||account_.busy());
     signOut_->setText(signedIn?"Sign out":"Cancel sign-in");
     // Editing a masked draft needs no authorization. Only submission does.

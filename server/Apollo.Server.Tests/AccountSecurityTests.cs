@@ -123,6 +123,32 @@ public sealed class AccountSecurityTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK,(await TestServer.Form(browser,"/account/two-factor",new(){["code"]=recovery,["recovery"]="true"})).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect,(await browser.GetAsync("/owner")).StatusCode);
     }
+    [Fact] public async Task Rejected_authenticator_password_has_a_real_denial_page_without_enabling_mfa()
+    {
+        using var c = await New(true);
+        var setup = await TestServer.Form(c.Browser, "/account/authenticator/start", new() { ["password"] = Customer.Password }, "/account/authenticator");
+        Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
+        var enable = await TestServer.Form(c.Browser, "/account/authenticator/enable", new() { ["password"] = "Incorrect-test-password-1!", ["code"] = "000000" }, "/account/authenticator");
+        Assert.Equal(HttpStatusCode.Redirect, enable.StatusCode);
+        Assert.Contains("/account/access-denied", enable.Headers.Location!.OriginalString);
+        var denial = await c.Browser.GetAsync(enable.Headers.Location);
+        Assert.Equal(HttpStatusCode.Forbidden, denial.StatusCode);
+        Assert.Contains("Action not completed", await denial.Content.ReadAsStringAsync());
+        Assert.True(denial.Headers.CacheControl!.NoStore);
+        await server.WithDb(async db => Assert.False((await db.Users.SingleAsync()).TwoFactorEnabled));
+    }
+    [Theory]
+    [InlineData("/Account/AccessDenied")]
+    [InlineData("/account/access-denied")]
+    public async Task Denial_page_handles_existing_bookmarks_without_reflecting_return_urls(string path)
+    {
+        using var browser = server.Browser();
+        var response = await browser.GetAsync(path + "?ReturnUrl=https%3A%2F%2Fnot-apollo.example%2Fsecret-marker");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("not-apollo", html); Assert.DoesNotContain("secret-marker", html);
+    }
     internal static string Totp(string key)
     {
         const string alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";int bits=0,value=0;var bytes=new List<byte>();

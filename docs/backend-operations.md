@@ -1,5 +1,50 @@
 # Licensing/support staging, CI and recovery
 
+## Public testing transition (October 8)
+
+The owner now authorizes the customer-authenticated `api.sleetvision.com` route
+and reports real email verification/reset plus authenticator enrollment. The
+current rollout status/evidence must be read in
+[public licensing hosting](public-licensing-hosting.md); authorization alone does
+not mean deployment succeeded. Off-PC backup is explicitly deferred again for
+this production-testing rollout, despite the usual launch checklist. Retain
+fresh restore-tested host-local backups and flag the single-PC recovery risk.
+
+After all candidate CI checks pass, publish to a new versioned directory, then
+run `Backup-VerifyStaging.ps1` for that exact candidate. Do not reuse a snapshot
+after accounts/MFA/keys/configuration change. Prepare the public origin with:
+
+```powershell
+./server/scripts/Enable-PublicLicensing.ps1 -Root <protected-root> -CandidateDirectory <new-published-candidate> -VerifiedBackup <fresh-verified-backup> -CheckOnly
+# Review protected candidate and backup evidence. Run the same command elevated
+# without -CheckOnly for the explicit owner-approved service transition.
+```
+
+This uses the unchanged private upgrade helper first, then a separate guarded
+public configuration transition. It preserves existing database/signing material
+and verifies loopback health, public issuer, ingress rejection, controlled
+restart and neighboring services. Its receipt is `public-origin.json` under the
+protected backup. It changes neither DNS nor tunnel rules. Add only the approved
+hostname to the existing tunnel *after* origin verification, preserving the
+updater's Access rule and catch-all 404. Use HTTPS origin 127.0.0.1:7444, verified
+localhost TLS and a copy of the public certificate as connector `caPool`; never
+give the connector the PFX. Keep owner/admin on 7443 and PostgreSQL on loopback.
+
+If public tests fail, remove/disable only the new hostname rule first, then
+restore the protected private config and compatible binary. Do not reverse
+schema migrations destructively, rotate signing keys, or remove the existing
+private PROX relay until public native testing succeeds. New native builds need
+the final issuer and unchanged lease SPKI; production mode never enables owner
+bypass. The commercial native engine remains a separate release blocker.
+
+Sign-in support: ask the user only for the random support reference and fixed
+result codes in Privacy & device details, never credentials or callback URLs.
+Match it at local `/owner/sign-in-checks` (owner/MFA required when configured,
+public ingress denied). Its transient buffer is not an account/profile database.
+It expires after 20 minutes and holds at most 128 outcomes; restarts clear it.
+
+---
+
 MLB menu update: deploy the matched desktop/backend to private staging before
 testing Auto Swing. No migration, key rotation or public route is required.
 Use the guarded backup/restore and staging upgrade procedures below; an older

@@ -25,6 +25,7 @@ builder.Services.AddControllersWithViews().AddJsonOptions(options => options.Jso
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 100 * 1024);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<NativeSignInChecks>();
 var security = builder.Configuration.GetSection("Security").Get<SecurityOptions>() ?? new();
 if (security.LeaseSeconds is < 30 or > 900 || security.RetentionDays is < 1 or > 365 || security.TransferCooldownSeconds < 0 || security.ReportLimitPerDay is < 1 or > 100)
     throw new InvalidOperationException("Security policy bounds are invalid.");
@@ -98,6 +99,18 @@ if (hosting.Enabled)
 }
 
 app.UseExceptionHandler();
+app.Use(async (http, next) =>
+{
+    var checks = http.RequestServices.GetRequiredService<NativeSignInChecks>();
+    var method = http.Request.Method;
+    var path = http.Request.Path.Value;
+    var reference = http.Request.Headers["X-Apollo-SignIn-Reference"].ToString();
+    http.Response.OnCompleted(() => {
+        checks.Record(method, path, reference, http.Response.StatusCode);
+        return Task.CompletedTask;
+    });
+    await next();
+});
 app.Use(async (http, next) =>
 {
     if (!hosting.Accept(http)) { http.Response.StatusCode = 404; return; }

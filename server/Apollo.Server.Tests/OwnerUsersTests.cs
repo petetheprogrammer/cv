@@ -22,7 +22,7 @@ public sealed class OwnerUsersTests : IAsyncLifetime
     [Fact] public async Task Anonymous_and_customer_cookies_cannot_enumerate_or_read_any_account()
     {
         using var owner = await New(true); using var customer = await New(); using var anonymous = server.Browser();
-        foreach (var path in new[] { "/owner/users", $"/owner/users/{owner.AccountId}", $"/owner/users/{customer.AccountId}" })
+        foreach (var path in new[] { "/owner/users", $"/owner/users/{owner.AccountId}", $"/owner/users/{customer.AccountId}", "/owner/sign-in-checks" })
         {
             Assert.Equal(HttpStatusCode.Redirect, (await anonymous.GetAsync(path)).StatusCode);
             var denied = await customer.Browser.GetAsync(path);
@@ -145,12 +145,12 @@ public sealed class OwnerUsersTests : IAsyncLifetime
     {
         using var owner = await New(true);
         var hosting = server.Services.GetRequiredService<PublicHosting>(); hosting.RequireOwnerMfa = true;
-        async Task Denied() { foreach (var path in new[] { "/owner/users", $"/owner/users/{owner.AccountId}" }) Assert.Equal(HttpStatusCode.Forbidden, (await owner.Browser.GetAsync(path)).StatusCode); }
+        async Task Denied() { foreach (var path in new[] { "/owner/users", $"/owner/users/{owner.AccountId}", "/owner/sign-in-checks" }) Assert.Equal(HttpStatusCode.Forbidden, (await owner.Browser.GetAsync(path)).StatusCode); }
         await Denied();
         var setup = await TestServer.Form(owner.Browser, "/account/authenticator/start", new() { ["password"] = Customer.Password }, "/account/authenticator");
         var key = Regex.Match(await setup.Content.ReadAsStringAsync(), "<code>([^<]+)</code>").Groups[1].Value; Assert.NotEmpty(key);
         await TestServer.Form(owner.Browser, "/account/authenticator/enable", new() { ["password"] = Customer.Password, ["code"] = AccountSecurityTests.Totp(key) }, "/account/authenticator");
-        foreach (var path in new[] { "/owner/users", $"/owner/users/{owner.AccountId}" }) Assert.Equal(HttpStatusCode.OK, (await owner.Browser.GetAsync(path)).StatusCode);
+        foreach (var path in new[] { "/owner/users", $"/owner/users/{owner.AccountId}", "/owner/sign-in-checks" }) Assert.Equal(HttpStatusCode.OK, (await owner.Browser.GetAsync(path)).StatusCode);
         await server.WithDb(async db => { (await db.Accounts.FindAsync(owner.AccountId))!.Role = AccountRole.Customer; await db.SaveChangesAsync(); }); await Denied();
         await server.WithDb(async db => { var a = (await db.Accounts.FindAsync(owner.AccountId))!; a.Role = AccountRole.Owner; a.DisabledAt = server.Clock.Now; await db.SaveChangesAsync(); }); await Denied();
     }
@@ -164,6 +164,7 @@ public sealed class OwnerUsersTests : IAsyncLifetime
         var controller = new OwnerUsersController(db, server.Clock, server.Services.GetRequiredService<PublicHosting>()) { ControllerContext = new ControllerContext { HttpContext = http } };
         var list = await Assert.ThrowsAsync<ApiFault>(() => controller.Index(null)); Assert.Equal(404, list.Status);
         var detail = await Assert.ThrowsAsync<ApiFault>(() => controller.Details(owner.AccountId)); Assert.Equal(404, detail.Status);
+        var checks = await Assert.ThrowsAsync<ApiFault>(() => controller.SignInChecks(new Apollo.Server.Diagnostics.NativeSignInChecks(server.Clock))); Assert.Equal(404, checks.Status);
         Assert.False(await db.AdminAuditEvents.AnyAsync(x => x.Action.StartsWith("users.")));
     }
 }

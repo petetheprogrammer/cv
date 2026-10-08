@@ -35,6 +35,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 ('Test-StagingServiceSetup.ps1', 'OutputDirectory', 10),
                 ('Test-StagingUpgradeSafety.ps1', 'OutputDirectory', 4),
                 ('Test-PublicHostingSafety.ps1', 'Results', 8),
+                ('Test-PublicHostingTransition.ps1', 'Results', 18),
                 ('Test-AccountMailSetup.ps1', 'Results', 24),
             ):
                 with self.subTest(script=name):
@@ -109,6 +110,15 @@ class WorkflowPolicyTests(unittest.TestCase):
         download = next(s for s in data['jobs']['windows']['steps'] if s.get('uses', '').startswith('actions/download-artifact@'))
         self.assertEqual(download['with']['name'], upload['with']['name'])
         self.assertEqual(download['with']['path'], 'artifacts/backend-contract')
+
+    def test_real_native_signin_is_required_and_cannot_pass_by_skipping(self):
+        data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
+        step = next(s for s in data['jobs']['windows']['steps'] if s.get('name', '').startswith('Actual Qt browser'))
+        self.assertIn('APOLLO_TEST_NATIVE_CLIENT', step['run'])
+        self.assertIn('Get-PostgresTestTool.ps1', step['run'])
+        self.assertIn('Counters.passed', step['run'])
+        self.assertIn('Counters.notExecuted', step['run'])
+        self.assertIn("throw 'Native sign-in evidence missing or skipped.'", step['run'])
 
 
 if __name__ == '__main__':

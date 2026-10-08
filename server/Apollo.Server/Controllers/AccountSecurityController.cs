@@ -11,6 +11,13 @@ namespace Apollo.Server.Controllers;
 
 public sealed partial class AccountController
 {
+    [HttpGet("/account/access-denied"), HttpGet("/Account/AccessDenied")]
+    public IActionResult AccessDenied()
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return View("AccessDenied"); // Never reflect arbitrary ReturnUrl or request details.
+    }
+
     private string MailLink(string path, AuthUser user, string code) => QueryHelpers.AddQueryString(
         security.Issuer.TrimEnd('/') + path, new Dictionary<string, string?>
         { ["userId"] = user.Id.ToString(), ["code"] = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code)) });

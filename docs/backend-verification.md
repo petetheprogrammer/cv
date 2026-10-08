@@ -1,5 +1,72 @@
 # Backend, licensing and support verification
 
+## Public rollout preflight and actual native sign-in (October 8)
+
+Started from clean `39beea7d7f1894d71c8f45c74f1d26122eef6211`, on
+`feat/mlb-licensed-menu`; work branch `fix/public-host-native-preflight`.
+No applicable AGENTS.md was present. Host-local live/ready returned genuine
+success; existing sign/encrypt/lease files matched the pre-task backup. A full
+protected backup restored successfully in isolation and preserved original row
+fingerprints, candidate migration compatibility and prior-binary readiness.
+Owner enrollment was initially absent, then the owner completed it; a read-only
+query confirmed one active verified/MFA-enabled owner. Real verification/reset
+mail success is **owner-reported**, not an automated mailbox check. Off-PC
+recovery was explicitly deferred again and is not passed.
+
+Baseline: backend **156 passed / 0 failed / 0 skipped** plus disposable three-row
+backup/restore; focused licensing/account CTest **2/2**; local encrypted fixtures
+**13/0/0**. Existing hosted run 37810843470 failed encrypted backup archiving.
+Setting Console.InputEncoding to BOM-bearing UTF-8 reproduced that failure
+locally. Windows PowerShell's Process stdin text wrapper emits an encoding
+preamble even when callers write through its BaseStream. The fix sets no-BOM
+encoding only while starting each child and closes binary streams directly.
+Both UTF-8 and UTF-16 regression cases now pass with existing allowlist,
+short-alias, overwrite, hash, changed-dump and redirected-path assertions.
+
+The new real Qt/Chromium/ASP.NET/CNG test passed even before sign-in behavior
+changes: the reported PROX failure was **not reproduced**, and its exact cause
+must not be inferred from browser callback success. The new bounded diagnostic
+reference/status view prepares a safe fresh-session investigation. It is not a
+claim that the affected live PROX session now works.
+
+Intermediate failures: the first new outcome callback accessed a disposed
+request service provider (96 test failures); capture the singleton before
+response completion instead. One subsequent fixture incorrectly demanded an
+exact `no-store` header although MVC also correctly adds `no-cache`; assert the
+required NoStore directive while preserving stronger caching restrictions.
+No authentication/authorization assertions were removed.
+
+Latest completed local checks at this entry: backend **163/0/0**, native CTest
+**61/61** (104.09 seconds), actual ASP.NET-issued lease/menu contract **14 passed**,
+encrypted backup **21/0/0**, public candidate construction **18/0/0**, public
+preflight **8/0/0**, focused CI-policy Python **8/0/0**. Hardware/GPU/Titan and
+live PROX acceptance are not passed by these isolated tests. Full Python,
+packaging, final candidate CI and actual public deployment evidence are recorded
+separately when completed; no public route is claimed by this entry.
+
+Commands (repository root, Qt/MinGW and `.tools/bootstrap/Scripts` on PATH;
+`APOLLO_TEST_NO_HARDWARE=1`, `CUDA_VISIBLE_DEVICES=''` for desktop checks):
+
+```powershell
+./tools/Get-PostgresTestTool.ps1
+cmake --preset windows-local
+cmake --build build --parallel 2
+$env:APOLLO_TEST_NATIVE_CLIENT = "$PWD/build/native_signin_fixture.exe"
+./server/scripts/Test-Backend.ps1 -PostgresRoot "$PWD/.tools/postgres-test/17.11/pgsql" -Results artifacts/public-host-20261008/verified/backend -MaxBuildJobs 2
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit public-host-full.xml
+./build/licensing_tests.exe --contract artifacts/public-host-20261008/verified/backend/lease-contract.json
+./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age -Results artifacts/public-host-20261008/final/encrypted-backup
+./server/scripts/Test-PublicHostingTransition.ps1 -Results artifacts/public-host-20261008/verified/public-transition
+./server/scripts/Test-PublicHostingSafety.ps1 -Results artifacts/public-host-20261008/final/preflight
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/public-host-20261008/verified/python
+```
+
+Evidence is under those ignored artifact paths and `build/public-host-full.xml`.
+The full backup, private candidate configuration, restore logs and signing keys
+remain in protected deployment storage, never in Git or uploaded CI artifacts.
+
+---
+
 ## Chromium POST-to-loopback repair (October 8, 2026)
 
 Starting clean commit: `5eff35b07cacdbb7a6703fc7e6c7713fb176fe84`.

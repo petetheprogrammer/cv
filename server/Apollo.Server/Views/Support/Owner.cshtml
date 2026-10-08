@@ -1,6 +1,7 @@
 @model List<Apollo.Server.Data.DiagnosticReport>
 @{ var tickets = (List<Apollo.Server.Data.SupportTicket>)ViewData["Tickets"]!; }
 <h1>Owner dashboard</h1>
+<p><a href="/owner/sign-in-checks">Recent native sign-in checks</a></p>
 <section class="owner-users-link"><h2><a href="/owner/users">Users &amp; accounts</a></h2><p>@ViewData["UserCount"] registered account(s). View emails, verification status, licenses, linked PCs and tickets, including users without support reports.</p></section>
 <h2>Support reports</h2><p>Profile access is audited. Each row shows a collected version for comparison; results are limited to 100.</p>
 <p><a href="/owner/keys">Generate and manage access keys</a> · <a href="/account/authenticator">Owner authenticator setup</a></p>

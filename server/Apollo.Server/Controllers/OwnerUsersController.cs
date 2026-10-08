@@ -14,6 +14,13 @@ namespace Apollo.Server.Controllers;
 public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock, PublicHosting hosting) : Controller
 {
     private const int PageSize = 50;
+    [HttpGet("/owner/sign-in-checks")]
+    public async Task<IActionResult> SignInChecks([FromServices] NativeSignInChecks checks)
+    {
+        var owner = await Owner();
+        await Audit(owner, "signin.checks.read", "recent-statuses");
+        return View("SignInChecks", checks.Snapshot());
+    }
     private async Task<Guid> Owner()
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) throw new ApiFault(401, "sign_in_required");
