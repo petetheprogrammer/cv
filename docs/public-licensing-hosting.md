@@ -1,5 +1,48 @@
 # Public licensing preparation and manual access keys
 
+## Live public testing status - October 8, 2026
+
+`https://api.sleetvision.com/` is now connected through the existing tunnel for
+owner-authorized production testing. Start browser account access at
+`https://api.sleetvision.com/account/login`; the root intentionally returns 404.
+The owner dashboard remains at `https://localhost:7443/owner`, never the public
+hostname. PostgreSQL and both backend sockets remain loopback-only. The existing
+private PROX relay remains unchanged pending successful native public acceptance.
+
+Backend binary revision: `59eb98f58d222063673f5c8daf4fabdad427ed6a`.
+Transition tooling revision: `cde924c1e889b0855de47c8d7447e603ee31780b`.
+Both revisions passed hosted verification before publication. A fresh host-local
+backup restored all 30 source tables in isolation and passed migration/rollback
+readiness checks. Original records and sign/encrypt/lease/origin-TLS keys were
+preserved; no owner bootstrap or development bypass was enabled.
+
+The owner enabled Always Use HTTPS; an external HTTP request now receives a 301
+to the exact HTTPS URL. Only the API DNS record and API ingress rule were added.
+The connector validates the existing localhost origin certificate using a
+public-only trust file; TLS verification is not disabled. Seventeen public-edge
+checks passed, plus five encoded/traversal owner-path denials. Owner/health routes
+return 404, anonymous account/device requests return 401, and invalid token
+exchange returns 400. Public discovery and the unchanged ES256 lease key match.
+The website remains 200 and the private updater still redirects to Access.
+
+This is not completed customer acceptance. The isolated real Qt/Chromium/native
+device-registration test passed locally and in CI, but the affected PROX session
+has not yet been retested against the public issuer. Rebuild that client with the
+public issuer and existing pinned SPKI, keep `APOLLO_DEVELOPMENT=OFF`, and start a
+fresh sign-in from Apollo. Cloudflare edge HTTPS requires no custom certificate
+import on PROX. Do not remove its private relay/trust or overwrite its local
+Dataset Studio work yet. See [the public client handoff](PROX-PUBLIC-LICENSING-HANDOFF.txt).
+
+Off-PC recovery remains explicitly owner-deferred. Origin TLS renewal before
+December 31, 2026, monitoring, real public native flows, and observed client-IP
+chain/rate-limit acceptance remain open; spoofed-header denial does not prove
+per-client rate-limit attribution. No certificate renewal or disaster-recovery
+automation is claimed. Commercial native execution/customer release remains blocked.
+
+Earlier dated entries below are historical; their private-only status and pending
+email/MFA checks do not override this live testing receipt. The full customer
+acceptance checklist remains applicable before admitting paying customers.
+
 ## October 8 public testing authorization
 
 The owner explicitly authorizes `https://api.sleetvision.com/` through the
@@ -327,7 +370,11 @@ the diagnostic retention/deletion ledger when restoring; old backups must not
 silently resurrect deleted reports. Off-PC scheduling/transfer/restoration are
 **not configured or verified** while the owner defers the destination.
 
-## Acceptance before a customer route
+## Acceptance before paying-customer promotion
+
+The October 8 testing route is an explicit owner-authorized exception to the
+previous private-only rollout preference. It is not a pass for deferred recovery
+or unperformed real-client checks below.
 
 1. CI and complete local checks pass for the exact candidate; restore current data
    into isolation and compare rows/keys. Retain the previous binary/config.

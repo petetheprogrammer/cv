@@ -1,0 +1,94 @@
+APOLLO PUBLIC LICENSING - PROX DEVELOPMENT-PC HANDOFF
+October 8, 2026
+
+Public customer-authenticated testing is now connected. This is not a paying-
+customer release, and the protected native Auto Swing engine remains unfinished.
+
+PUBLIC CLIENT CONFIGURATION (not secrets)
+APOLLO_AUTH_ISSUER=https://api.sleetvision.com/
+APOLLO_LEASE_SPKI=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYwRNLkMyUfwBNgjZ7pWRGCZVsufR2qwKB0kjOU6zfiUktzmwjEnnrGjqgFj8IdznAE5betpraFX74FZkJpivww==
+APOLLO_DEVELOPMENT=OFF
+
+Cloudflare edge HTTPS uses normal Windows trust/hostname verification. No custom
+public TLS certificate import, private key, tunnel token or Access service token
+is required on PROX. Do not disable certificate validation. Public root and
+health/owner paths intentionally return 404. Browser login:
+https://api.sleetvision.com/account/login
+
+HOST REVISIONS AND EVIDENCE
+Backend binary: 59eb98f58d222063673f5c8daf4fabdad427ed6a
+Transition tooling: cde924c1e889b0855de47c8d7447e603ee31780b
+Branch: fix/public-host-native-preflight
+PR: https://github.com/petetheprogrammer/cv/pull/20
+Verified code CI: https://github.com/petetheprogrammer/cv/actions/runs/37841760445
+An accompanying documentation-only commit records this live deployment afterward;
+its run is separate from the verified code run above.
+
+Host-local backup restored 30 source tables in isolation; migration compatibility,
+rollback readiness, original rows and existing key bytes were verified. Corrected
+origin activation, backend restart and tunnel restart passed. Both local health
+endpoints report genuine success. Backend and PostgreSQL remain loopback-only.
+Website and private updater Access protection remain unchanged. No router opening.
+Owner MFA/verified-email requirements remain on; no owner bootstrap or bypass.
+
+Public edge: 17 checks passed (normal TLS, HTTP-to-HTTPS redirect, exact issuer and
+lease key, invalid token denial, unauthorized account/device denial, owner/health
+denial including spoofed headers) plus five encoded/traversal owner denials.
+Hosted backend: 164 passed, 0 failed, 1 Windows-only test not executed on Linux.
+Separate actual Qt/Chromium/device-registration Windows test: 1 passed, no skips.
+Hosted CTest: 61 passed. Python: 755 passed, 0 failed, 3 optional-fixture skips.
+Hosted packaging, actual signed lease/menu contract and updater restart passed.
+Local full backend: 165 passed, 0 failed, 0 skipped; actual signed contract: 14
+passed. These are isolated tests, not proof of a live PROX customer session.
+
+PROX SESSION WORK
+1. Inspect branch/AGENTS and preserve all local Dataset Studio filters/deletion
+   changes and unrelated work. Do not reset the working tree or blindly pull main.
+   Review/integrate the PR's safe native sign-in diagnostics as appropriate.
+2. Configure the customer build with the PUBLIC settings above, keeping development
+   bypass OFF. Example, adapted to the existing local preset/build configuration:
+   cmake --preset windows-local -DAPOLLO_AUTH_ISSUER=https://api.sleetvision.com/ -DAPOLLO_LEASE_SPKI=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYwRNLkMyUfwBNgjZ7pWRGCZVsufR2qwKB0kjOU6zfiUktzmwjEnnrGjqgFj8IdznAE5betpraFX74FZkJpivww== -DAPOLLO_DEVELOPMENT=OFF
+   cmake --build build --parallel 2
+   Do not copy the hosting PC's older localhost-issuer ZIP as a public client.
+   Verify the effective cache/build pin; a copied public key is not a private key.
+3. Run relevant isolated tests/package smoke, close Apollo normally before updating
+   its bundle, and preserve settings/data. Do not connect Titan or generate output.
+4. Start a FRESH sign-in from Apollo's Account / Support, not a standalone website
+   login. Keep Apollo open, finish password/MFA/current-policy steps in the browser,
+   and verify the desktop actually shows the signed-in email and registered Device
+   ID. Enter existing account credentials only in the browser, never chat/tools.
+5. If the browser says Return to Apollo but the app remains signed out, record only
+   the random sign-in support reference and fixed stage/HTTP/network status from
+   Privacy & device details. Correlate within 20 minutes with the host owner's
+   PRIVATE https://localhost:7443/owner/sign-in-checks page. Its bounded in-memory
+   evidence is cleared on restart. Never collect codes/tokens/passwords/key text,
+   browser callback URLs or full request/response bodies.
+6. Distinguish token exchange, device challenge, signed registration and account
+   refresh outcomes. The isolated Qt test verified HTTP 200 for all four stages;
+   the real PROX failure was not reproduced and its root cause is still unknown.
+7. Test key redemption/access only with an intended test grant. Do not silently
+   transfer/revoke an existing PC, reset accounts or bypass the one-PC policy.
+   Paid menu access is not proof of commercial engine execution authorization.
+8. Keep the existing private relay/certificate trust until public native sign-in
+   and key flow actually work. Remove them only through a separately reviewed
+   cleanup; never alter the private owner dashboard or expose it publicly.
+
+REMAINING LIMITATIONS
+- Real PROX public sign-in, key redemption and live renewal/transfer/outage
+  acceptance are pending. Browser callback success is insufficient evidence.
+- Client-IP chain/per-client rate-limit attribution has not been observed end to
+  end; spoofed-header admin denial is tested but is a different assertion.
+- Off-PC encrypted backup/recovery was explicitly deferred by the owner. A backup
+  on the hosting PC alone cannot protect against losing that PC.
+- Origin TLS expires December 31, 2026; controlled renewal/monitoring remains
+  required. No automatic certificate renewal or crash/reboot acceptance claimed.
+- Public-to-public upgrade automation, protected native commercial engine and
+  customer-installer acceptance remain unfinished. Windows publisher signing was
+  deferred. No hardware/GPU/Titan acceptance is implied by the isolated suite.
+
+HOST SIGN-IN/ACTIVATION FINDINGS
+The earlier authenticator AccessDenied 404 now has a real 403 destination; password
+and MFA checks remain intact. The public transition initially failed because an
+endpoint rename left the bundled default HTTP listener after ASP.NET configuration
+merging. The guard rejected it and recovered privately. Preserving the endpoint
+name and testing merged defaults fixed the transition; no security guard was removed.

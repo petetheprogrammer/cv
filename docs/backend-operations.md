@@ -1,5 +1,43 @@
 # Licensing/support staging, CI and recovery
 
+## Current host operation - October 8 public testing
+
+Customer testing now uses `https://api.sleetvision.com/`; browser login is
+`/account/login`. The owner dashboard remains private at
+`https://localhost:7443/owner`, including the bounded `/owner/sign-in-checks`
+diagnostic page. Public owner/health routes intentionally return 404.
+Backend/admin, ingress and PostgreSQL still bind only to loopback; no firewall or
+router exposure was added. The separate pre-existing private relay is retained
+until the PROX native flow passes. The older foundation deployment was not changed.
+
+The backend, database and tunnel have automatic Windows startup and restart
+recovery (10/30/60 seconds, reset after 24 hours). A normal maintenance restart
+from an elevated PowerShell uses `Restart-Service ApolloLicensingStaging`, then
+checks `https://localhost:7443/health/live` and `/health/ready` for genuine
+`ok`/`ready`. Restart only `Cloudflared` when applying a reviewed tunnel change;
+check its loopback metrics `/ready`, the public account login/discovery, website,
+and updater Access redirect afterward. Do not restart PostgreSQL unnecessarily.
+Controlled backend and tunnel restarts passed; reboot/crash recovery is not claimed.
+
+For emergency public rollback, remove only the new API ingress rule by restoring
+the reviewed pre-change tunnel configuration, then restart Cloudflared and check
+the updater. Any remaining API DNS then reaches the preserved catch-all 404.
+The local reviewed `Apply-ReviewedTunnel.ps1 -Rollback` helper refuses to overwrite
+an intervening tunnel change. Retain the compatible backend binary/additive schema
+and existing keys; do not run Down migrations or restore an old database over
+new writes. Private configuration rollback is a separate reviewed operation.
+
+The one-time/private install and upgrade helpers must not be rerun against the
+now-public-mode configuration. A guarded public-to-public upgrade process remains
+to be implemented. Keep host-specific configuration, backup paths and keys out of
+Git. The current public trust certificate expires December 31, 2026: renew the
+origin TLS certificate/trust through a controlled operation before then; do not
+rotate lease or account-signing keys as a side effect.
+
+See [deployment evidence](backend-verification.md) and the
+[PROX handoff](PROX-PUBLIC-LICENSING-HANDOFF.txt). Off-PC recovery is owner-deferred;
+this is public testing, not approval to distribute an unfinished paid product.
+
 ## Public testing transition (October 8)
 
 The owner now authorizes the customer-authenticated `api.sleetvision.com` route

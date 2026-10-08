@@ -1,5 +1,57 @@
 # Backend, licensing and support verification
 
+## Public testing route connected - October 8, 2026
+
+Hosted [run 37841760445](https://github.com/petetheprogrammer/cv/actions/runs/37841760445)
+completed successfully for `cde924c1e889b0855de47c8d7447e603ee31780b`:
+backend **164 passed / 0 failed / 1 Windows-only test not executed**; the separate
+Windows actual Qt/native registration test **1 passed / 0 failed / 0 skipped**;
+CTest **61/61**; Python **755 passed / 0 failed / 3 optional-fixture skips**;
+preflight **11/11**, transition **19/19**, encrypted backup **21/21**, mail setup
+**24/24**, update Access build boundary **3/3**. Real updater/restart, package
+smoke, and real ASP.NET-to-desktop lease/menu contract steps also passed. All
+three jobs, including Release gate, succeeded. The skips were not counted as passes.
+
+Latest local correction checks: backend **165/0/0**, isolated three-row restore,
+Python **755/0/3**, preflight **11/11**, transition **19/19**, CI-policy **8/8**,
+actual signed contract **14 passed**, and no pending EF model changes. The full
+local CTest/packaging checks recorded below remain applicable: the correction
+changed configuration tooling and tests, not production C++ or C# app code.
+
+The fresh protected host backup restored all **30 source tables**, preserved row
+fingerprints, and passed candidate migration and rollback readiness. Corrected
+public origin activation and controlled backend restart succeeded. The running
+backend is `59eb98f58d222063673f5c8daf4fabdad427ed6a`; operational helper source is
+`cde924c1e889b0855de47c8d7447e603ee31780b`. Original records/signing/encryption/lease/
+TLS key bytes were preserved. No new empty database, destructive migration, or
+key regeneration was used.
+
+At **21:12 UTC**, the API route was connected after the owner enabled HTTPS
+redirects. Public verification: **17/17** checks plus **5/5** encoded/traversal
+owner denials, using normal certificate validation. OIDC endpoints/key matched,
+anonymous protected requests were denied, and owner/health/unknown routes were
+hidden. Cloudflared restarted successfully with four connected edges; automatic
+startup and 10/30/60-second recovery remain configured. Database/backend/updater
+PIDs were unchanged by tunnel restart. Website returned 200; updater remained
+Access-protected (302). Backend live/ready returned genuine ok/ready locally.
+
+Evidence: `artifacts/public-host-20261008/public-edge.json`,
+`artifacts/public-host-20261008/config-merge/ci-backend.zip` and `ci-desktop.zip`.
+The host-specific reviewed route helper, rollback copy, current database backup,
+configuration and detailed receipts stay local/protected, not in uploaded artifacts.
+Public checks were run with `powershell -NoProfile -ExecutionPolicy Bypass -File
+artifacts/public-host-20261008/Test-PublicEdge.ps1`; encoded paths used
+`curl.exe --path-as-is` with normal TLS validation. The safe client handoff is
+`docs/PROX-PUBLIC-LICENSING-HANDOFF.txt`.
+
+Unverified: the affected real PROX native session, observed forwarded-IP rate-limit
+attribution, reboot/crash and hardware acceptance, automated origin-TLS renewal,
+off-PC restore (owner-deferred), and paying-customer readiness. A denied normal-user
+read of the connector's protected public trust file was not counted as a hash
+verification; successful external origin access with the reviewed TLS-validating
+configuration verifies the operational TLS path. No claim of fixing the unknown
+PROX failure is made from the browser callback alone.
+
 ## Public-mode configuration merge correction (October 8)
 
 Candidate `59eb98f` passed hosted verification in

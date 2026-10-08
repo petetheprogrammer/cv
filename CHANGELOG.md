@@ -4,6 +4,11 @@
 
 ### Public-host rollout checks - October 8, 2026
 
+- Connect the explicitly authorized API testing hostname after successful hosted
+  checks, restored host-local backup, owner MFA/email acceptance and HTTPS redirect
+  verification. Preserve existing accounts/keys and updater Access; keep owner
+  routes/database private. Record 17 public checks plus five encoded-path denials
+  and provide the public PROX setup handoff. Real PROX acceptance remains pending.
 - Preserve the existing Kestrel endpoint name during the public transition and
   preflight merged published defaults. A rejected activation recovered privately;
   regressions keep the two-loopback-listener guard intact.
