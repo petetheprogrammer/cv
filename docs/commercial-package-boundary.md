@@ -6,7 +6,7 @@ does not undo that fact. We removed that classifier instead of extending it.
 
 ## Implemented containment and separation
 
-- Commercial selection is explicit in Account / Support. `ProtectedPackage`
+- Commercial execution uses an explicit native package identity. `ProtectedPackage`
   verifies a publisher signature, signed product/package/version identity and
   payload integrity. Filenames/extensions do not decide whether it is licensed.
 - `ProtectedExecution::start` and `switchPackage` reverify the immutable payload
@@ -67,3 +67,39 @@ and independent security review before changing either release-readiness flag.
 
 This is an intentional fail-closed milestone, not a finished native Auto Swing
 port, a Python sandbox, or a promise that native code is uncrackable.
+
+## Licensed MLB menu
+
+The Auto Swing catalog button opens a separately authorized modeless MLB menu
+with General, Detection, Batting and PCI pages using existing settings,
+calibration and model controls. Other script menus remain unchanged. Opening
+MLB never starts capture, vision, a Titan program or output, and does not switch
+away from an active custom/free script. Selecting another script cancels pending
+menu approval. The generic settings action for the legacy MLB prototype also
+routes through this gate; this is a UI choice, not a filename-based commercial
+execution boundary. Account / Support does not expose package execution controls.
+
+`POST /api/menus/authorize` requires an authenticated account, a single-use
+`menu-access` device proof, current technical-profile acceptance, the account's
+active non-revoked device, completed transfer waiting period and an active
+Auto Swing entitlement. Manual-key redemption/activation remains the existing
+atomic operation; the menu does not store or repeatedly send the license key.
+
+The response is signed by the existing lease authority but uses the distinct
+`apollo-menu+jwt` type and `apollo-settings` audience. It binds product, account,
+device key ID, registration ID and a per-request UUID nonce. Validity is at most
+five minutes, clipped to entitlement expiry. The desktop verifies the pinned
+authority and UTC/monotonic expiry and renews asynchronously every two minutes
+while interested in the menu (one-minute retry on failure). It does not hold a
+persistent HTTP connection or do network/key-store work in capture, vision or
+USB loops. Menu tokens cannot be used as run leases.
+
+Sign-out or a hard authorization denial locks the menu. Expiry also disarms swing
+controls and exits calibration editing. A network failure retains only remaining
+signed validity. Policy withdrawal prevents renewal locally and server-side
+without shortening existing validity. No environment-variable/release bypass was
+added. There is no exact-IP lock: the server observes the transport IP, with the
+existing trusted-proxy handling, rather than trusting client-supplied IP or using
+changing IP/specifications as device identity. This does not claim hardware
+attestation or make editable copies unusable outside Apollo. Protected commercial
+execution remains blocked pending the native engine and its acceptance checks.

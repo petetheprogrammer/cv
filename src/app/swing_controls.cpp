@@ -13,6 +13,9 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QScrollArea>
+#include <QStackedWidget>
 #include <QPushButton>
 #include <QSettings>
 #include <QSaveFile>
@@ -48,7 +51,31 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     setObjectName("swingControls");
     pitchBox_ = loadBox("swing/pitchBox", pitchBox_);
     zoneBox_ = loadBox("swing/zoneBox", zoneBox_);
-    auto* layout = new QVBoxLayout(this);
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(0,0,0,0);
+    auto* body = new QHBoxLayout;
+    body->setSpacing(18);root->addLayout(body);
+    auto* navigation = new QListWidget;
+    navigation->setObjectName("swingNavigation");
+    navigation->setAccessibleName("MLB settings sections");
+    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    navigation->addItems({"General", "Detection", "Batting", "PCI"});
+    navigation->setFixedWidth(120);body->addWidget(navigation);
+    auto* pages = new QStackedWidget;
+    pages->setObjectName("swingPages");body->addWidget(pages,1);
+    const auto page = [&] {
+        auto* scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auto* content = new QWidget;content->setObjectName("swingPage");auto* fields = new QVBoxLayout(content);
+        fields->setContentsMargins(0,0,12,0);fields->setSpacing(12);
+        fields->setAlignment(Qt::AlignTop);scroll->setWidget(content);pages->addWidget(scroll);
+        return fields;
+    };
+    auto* general = page();auto* detection = page();auto* batting = page();auto* pci = page();
+    connect(navigation,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);
+    navigation->setCurrentRow(0);
+    auto* layout = general;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
     layout->addWidget(label("MLB Auto Swing", "heading"));
@@ -68,6 +95,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     layout->addLayout(modelRow);
     modelValid_ = validateModel(model_->text(), &onnxPath_);
 
+    layout = detection;
     layout->addWidget(label("Set the tracking areas", "section"));
     auto* areas = new QHBoxLayout;
     editPitch_ = new QPushButton("Adjust pitching box");
@@ -98,6 +126,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     layout->addWidget(boxSummary_);
     updateBoxSummary();
 
+    layout = batting;
     layout->addWidget(label("Saved swing calibration", "section"));
     layout->addWidget(label("Apollo remembers calibration and timing for each ball model and swing button. A new button starts from the existing timing as an unverified baseline; tune it separately or import a measured calibration.", "hint"));
     contactBrowse_ = new QPushButton("Import / change calibration...");
@@ -144,8 +173,11 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         connect(spin, &QSpinBox::valueChanged, slider, &QSlider::setValue);
         return spin;
     };
+    auto* battingForm = form;
+    form = new QFormLayout;detection->addLayout(form);
     confidence_ = range("Detection confidence", "swingConfidence", "swing/confidence", 5, 95, 35, 1, " %",
         "Minimum confidence for a ball detection. Lower settings may see faint balls but can include false detections.");
+    form = battingForm;
     lead_ = range("Button-to-contact lead", "swingLead", "swing/leadMs", 0, 500, 120, 5, " ms",
         "Calibrated time from pressing the swing button until bat contact. This is a timing measurement, not the game's bat-speed rating.");
     timing_ = range("Timing adjustment", "swingTiming", "swing/timingMs", -300, 300, 0, 5, " ms",
@@ -166,12 +198,13 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     pitchWindow_->setObjectName("swingPitchWindow");
     pitchWindow_->setChecked(store_.value("swing/pitchWindow", true).toBool());
     layout->addWidget(strikesOnly_);
-    layout->addWidget(pitchWindow_);
+    detection->addWidget(pitchWindow_);
     focusDetection_ = new QCheckBox("Focus detection around pitcher and strike zone");
     focusDetection_->setObjectName("swingFocusDetection");
     focusDetection_->setChecked(store_.value("swing/focusDetection", false).toBool());
     focusDetection_->setToolTip("Enlarge the ball in the model input using one fixed area around both calibrated boxes. The muted outline shows the area being read. Test with your model and camera; turn off if detection gets worse. The pitching box still controls where a new track can start.");
-    layout->addWidget(focusDetection_);
+    detection->addWidget(focusDetection_);
+    layout = pci;
     layout->addWidget(label("PCI control", "section"));
     pciEnabled_ = new QCheckBox("Auto PCI (Zone hitting)");
     pciEnabled_->setObjectName("swingPciEnabled");
@@ -216,6 +249,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     layout->addWidget(pciFields);
     pciFields->setEnabled(pciEnabled_->isChecked());
     connect(pciEnabled_, &QCheckBox::toggled, pciFields, &QWidget::setEnabled);
+    layout = general;
     enable_ = new QCheckBox("Auto Swing");
     enable_->setObjectName("swingEnabled");
     enable_->setToolTip("Hold R2 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. Circle stops swing and PCI output; X, Square, and Triangle do not turn it off.");

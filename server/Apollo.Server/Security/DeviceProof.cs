@@ -19,6 +19,7 @@ public sealed record ChallengeRequest(string Purpose, string PayloadDigest);
 public sealed record RegisterDevice(string PublicKeySpki, string DisplayName, string Protection);
 public sealed record DeviceAction(Guid DeviceId);
 public sealed record LeaseRequest(Guid DeviceId, string Product, string PackageSha256);
+public sealed record MenuAccessRequest(Guid DeviceId, string Product, Guid Nonce);
 
 public sealed class DeviceProof(ApolloDbContext db, TimeProvider clock)
 {
@@ -27,7 +28,7 @@ public sealed class DeviceProof(ApolloDbContext db, TimeProvider clock)
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 8
     };
-    public static readonly HashSet<string> Purposes = ["register", "activate", "transfer", "lease", "profile", "ticket", "revoke-sharing", "delete-reports", "accept-sharing", "redeem", "redeem-activate"];
+    public static readonly HashSet<string> Purposes = ["register", "activate", "transfer", "lease", "menu-access", "profile", "ticket", "revoke-sharing", "delete-reports", "accept-sharing", "redeem", "redeem-activate"];
     public static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     public static string KeyId(byte[] spki) => Convert.ToHexStringLower(SHA256.HashData(spki));
     public static Guid AccountId(ClaimsPrincipal principal) => Guid.TryParse(principal.FindFirstValue("sub"), out var id) ? id : throw new ApiFault(401, "sign_in_required");

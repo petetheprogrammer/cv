@@ -1,5 +1,15 @@
 # Licensing/support staging, CI and recovery
 
+MLB menu update: deploy the matched desktop/backend to private staging before
+testing Auto Swing. No migration, key rotation or public route is required.
+Use the guarded backup/restore and staging upgrade procedures below; an older
+backend without `/api/menus/authorize` leaves the new menu locked. After sign-in,
+redeem an owner-issued Auto Swing key for this PC in Account / Support, then
+click Auto Swing. Existing active entitlements also work. Do not grant test
+access by changing real database rows or enabling a release bypass. Menu access
+is short-lived UI authorization, not permission to run the unfinished native
+engine; see [the exact contract](commercial-package-boundary.md#licensed-mlb-menu).
+
 Public hosting/manual-key preparation now has its own
 [deployment and acceptance guide](public-licensing-hosting.md). New source supports
 Identity email/recovery/MFA and manual redemption, now upgraded on the private

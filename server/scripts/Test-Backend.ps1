@@ -30,6 +30,11 @@ try {
     $env:APOLLO_TEST_CONTRACT_PATH = Join-Path $Results 'lease-contract.json'
     & $Dotnet test (Join-Path $repo 'server\Apollo.Server.Tests\Apollo.Server.Tests.csproj') -c Release "-maxcpucount:$MaxBuildJobs" --logger 'trx;LogFileName=backend.trx' --results-directory $Results
     $testExit = $LASTEXITCODE
+    if ($testExit -eq 0) {
+        foreach ($fixture in @('lease-contract.json', 'menu-contract.json')) {
+            if (!(Test-Path -LiteralPath (Join-Path $Results $fixture) -PathType Leaf) -or (Get-Item -LiteralPath (Join-Path $Results $fixture)).Length -eq 0) { throw "Missing contract evidence: $fixture" }
+        }
+    }
     if ($testExit -eq 0) { & (Join-Path $PSScriptRoot 'Test-BackupRestore.ps1') -PostgresBin (Join-Path $PostgresRoot 'bin') }
 } finally {
     $env:APOLLO_TEST_PG_CONNECTION = $prior

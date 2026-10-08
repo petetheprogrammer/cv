@@ -82,6 +82,7 @@ jobs:
         run: |
           $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
           if (!(Test-Path -LiteralPath artifacts/backend-contract/lease-contract.json -PathType Leaf)) { throw 'Backend contract evidence is missing.' }
+          if (!(Test-Path -LiteralPath artifacts/backend-contract/menu-contract.json -PathType Leaf)) { throw 'Backend menu contract evidence is missing.' }
           ./build/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json
           if ($LASTEXITCODE -ne 0) { throw 'ASP.NET / desktop contract verification failed.' }
       - name: Upload test evidence
@@ -133,6 +134,7 @@ jobs:
           dotnet restore server/Apollo.Server.Tests --locked-mode -maxcpucount:2
           dotnet test server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
           test -s "$APOLLO_TEST_CONTRACT_PATH"
+          test -s "$(dirname "$APOLLO_TEST_CONTRACT_PATH")/menu-contract.json"
           dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2
           cd server
           dotnet tool restore

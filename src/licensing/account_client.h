@@ -1,6 +1,7 @@
 #pragma once
 #include "device_key.h"
 #include "lease.h"
+#include "menu_lease.h"
 #include "protected_package.h"
 #include <QObject>
 #include <QNetworkAccessManager>
@@ -33,6 +34,9 @@ public:
     QString serverUrl() const;
     QString scriptVersion() const;
     bool executionAllowed() const;
+    void requestSwingMenu(bool openWhenReady=true);
+    bool swingMenuAllowed() const;
+    std::function<void(bool)> swingMenuAccessChanged;
     bool profileAcceptanceNeeded() const{return !device_.isEmpty() && !sharing_;}
     bool protectedExecutionRunning() const{return false;} // Native engine not shipped.
     std::function<void()> changed;
@@ -65,6 +69,9 @@ private:
     QSettings settings_;
     QProcess collector_;
     Lease lease_;
+    MenuLease menuLease_;
+    bool menuChecking_{},menuWanted_{},menuOpenRequested_{},menuWasValid_{};
+    qint64 menuRenewAt_{};
     QByteArray leaseToken_;
 };
 }

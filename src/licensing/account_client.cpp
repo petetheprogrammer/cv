@@ -14,6 +14,7 @@
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QtConcurrent/QtConcurrentRun>
+#include <utility>
 namespace apollo::licensing {
 namespace {
 qint64 mono(){return static_cast<qint64>(cv::WorkerHost::monotonicMs());}
@@ -74,7 +75,7 @@ AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(p
     connect(&collector_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError){if(collectorEpoch_==epoch_ && !subject_.isEmpty())sendTicket();});
 }
 AccountClient::~AccountClient(){
-    changed={};authorizationLost={};oauth_.disconnect(this);
+    changed={};authorizationLost={};swingMenuAccessChanged={};oauth_.disconnect(this);
     for(auto reply:network_.findChildren<QNetworkReply*>()){reply->disconnect(this);reply->abort();}
     collector_.disconnect(this);collector_.kill();collector_.waitForFinished(1000);
 }
@@ -111,6 +112,8 @@ void AccountClient::signOut(){
     signingIn_=redeeming_=activating_=checkingAccount_=accountOffline_=false;accountRefreshAt_=0;
     accountRefreshQueued_=accountActivateQueued_=false;
     scannedThisSession_=false;collector_.kill();
+    menuLease_.clear();menuChecking_=menuWanted_=menuOpenRequested_=menuWasValid_=false;
+    if(swingMenuAccessChanged)swingMenuAccessChanged(false);
     if(authorizationLost)authorizationLost();setStatus("Signed out. Paid execution is stopped.");
 }
 void AccountClient::post(const QString& path,const QJsonObject& value,Done done){
@@ -232,6 +235,37 @@ void AccountClient::renew(){
         else setStatus("Renewal unavailable. An existing valid lease remains usable until its expiry. "+reply["error"].toString());
     });
 }
+bool AccountClient::swingMenuAllowed() const{return signedIn() && menuLease_.valid(utc(),mono());}
+void AccountClient::requestSwingMenu(bool openWhenReady){
+    menuWanted_=true;menuOpenRequested_|=openWhenReady;
+    if(swingMenuAllowed() && openWhenReady){menuOpenRequested_=false;if(swingMenuAccessChanged)swingMenuAccessChanged(true);return;}
+    if(!signedIn()){menuOpenRequested_=false;setStatus("Sign in and redeem an Auto Swing key to open its menu.");if(swingMenuAccessChanged)swingMenuAccessChanged(false);return;}
+    if(settings_.value("sharingWithdrawn/"+keyId_,false).toBool()){
+        menuOpenRequested_=false;menuRenewAt_=mono()+60000;
+        if(openWhenReady)setStatus("Read and accept the technical-profile policy in My account before requesting new menu access.");
+        return;
+    }
+    if(menuChecking_)return;
+    menuChecking_=true;menuRenewAt_=mono()+60000;
+    const auto nonce=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if(openWhenReady)setStatus("Checking Auto Swing license and registered PC...");
+    signedPost("menu-access","api/menus/authorize",{{"deviceId",device_},{"product","auto-swing"},{"nonce",nonce}},[this,nonce](int status,const QJsonObject& reply){
+        menuChecking_=false;
+        if(settings_.value("sharingWithdrawn/"+keyId_,false).toBool()){menuOpenRequested_=false;return;}
+        if(status==200 && menuLease_.accept(reply["token"].toString().toUtf8(),authority,issuer,device_,keyId_,nonce,utc(),mono())){
+            menuWasValid_=true;menuRenewAt_=mono()+120000;
+            const bool open=std::exchange(menuOpenRequested_,false);
+            if(open)setStatus("Auto Swing menu unlocked for this PC. Commercial execution remains unavailable.");
+            if(swingMenuAccessChanged)swingMenuAccessChanged(open);
+            return;
+        }
+        if(acceptanceRequired(status,reply["error"].toString()))stopSharing();
+        if(status==200 || (status>=400 && status<500 && status!=429 && !acceptanceRequired(status,reply["error"].toString())))menuLease_.clear();
+        const bool opening=std::exchange(menuOpenRequested_,false);
+        if(opening)setStatus("Auto Swing menu locked: "+reply["error"].toString("could_not_verify_access")+". Check your key, sign-in and PC assignment in My account.");
+        if(!swingMenuAllowed() && swingMenuAccessChanged)swingMenuAccessChanged(false);
+    });
+}
 void AccountClient::selectPackage(const QString& path){
     // Explicit commercial selection. Renaming cannot change the signed product
     // or route this native payload to the unrestricted custom Python runner.
@@ -248,6 +282,8 @@ void AccountClient::startPackage(){
     setStatus("Commercial execution blocked: "+error+". No process, capture or controller output was started.");
 }
 void AccountClient::tick(){
+    if(menuWasValid_ && !swingMenuAllowed()) {menuWasValid_=false;if(swingMenuAccessChanged)swingMenuAccessChanged(false);}
+    if(menuWanted_ && signedIn() && mono()>=menuRenewAt_)requestSwingMenu(false);
     const bool valid=lease_.valid(packageHash_,utc(),mono());
     if(wasValid_ && !valid){wasValid_=false;if(authorizationLost)authorizationLost();setStatus("Script access expired. Paid execution and scheduled output have stopped.");}
     if(!device_.isEmpty() && mono()>=renewAt_)renew();

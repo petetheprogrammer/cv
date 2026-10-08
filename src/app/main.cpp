@@ -119,6 +119,15 @@ int main(int argc,char** argv) {
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
     apollo::app::AccountDialog accountDialog(account,&window);
+    cvWindow.swingMenuAccessValid=[&]{return account.swingMenuAllowed();};
+    cvWindow.onSwingMenuRequested=[&]{
+        account.requestSwingMenu();
+        if(!account.swingMenuAllowed()){accountDialog.show();accountDialog.raise();accountDialog.activateWindow();}
+    };
+    account.swingMenuAccessChanged=[&](bool open){
+        if(!account.swingMenuAllowed())cvWindow.lockSwingMenu();
+        else if(open)cvWindow.completeSwingMenuRequest();
+    };
     QObject::connect(window.menuBar()->addAction("Account / Support"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
     // Custom Python is trusted owner/user code, never a commercial package.
     // Commercial execution has its own mandatory native boundary and is blocked

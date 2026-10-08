@@ -147,9 +147,13 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         auto* button=new QPushButton(title); button->setObjectName("cvScript_"+QFileInfo(file).baseName());
         button->setProperty("scriptCard",true); button->setProperty("scriptFile",file);
         button->setCheckable(true); button->setMinimumHeight(38);
-        button->setToolTip("Equip "+title+". Capture stays live; Titan output stays off until you enable it.");
+        button->setToolTip(file=="mlb_auto_swing.py"?"Open your licensed MLB settings. Requires sign-in, a valid key and this PC's registration.":
+            "Equip "+title+". Capture stays live; Titan output stays off until you enable it.");
         builtInScripts_.append(button); layout->addWidget(button);
         connect(button,&QPushButton::clicked,this,[this,file] {
+            // This catalog action identifies a paid product, not an editable
+            // filename. Opening its menu does not equip or start Python.
+            if(file=="mlb_auto_swing.py"){requestSwingMenu();return;}
             const auto path=findResource("scripts/cv/"+file,"scripts/cv/"+file);
             if(path.isEmpty()) { localError_="This script is not installed. Reinstall the Apollo script bundle."; refreshStatus(); return; }
             selectScript(path); refreshStatus();
@@ -210,7 +214,34 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     tuningLayout->addWidget(fishingControls_);
     fishingControls_->onSettingsChanged=[this]{applyLiveFishingSettings();};
     swingControls_=new SwingControls(*settings_);
-    tuningLayout->addWidget(swingControls_);
+    swingSettingsDialog_=new QDialog(this);
+    swingSettingsDialog_->setObjectName("cvSwingSettingsWindow");
+    swingSettingsDialog_->setWindowTitle("Apollo | MLB Auto Swing");
+    swingSettingsDialog_->setModal(false);swingSettingsDialog_->resize(810,590);
+    swingSettingsDialog_->setMinimumSize(660,440);
+    swingSettingsDialog_->setStyleSheet(panelStyle+QStringLiteral(R"(
+        QDialog { background: #111925; color: #e7eef9; }
+        QListWidget { background: #0b1220; color: #9aaecb; border: 1px solid #27374e; border-radius: 8px; padding: 6px; }
+        QListWidget::item { padding: 13px 8px; border-radius: 5px; }
+        QListWidget::item:selected { background: #263f63; color: #ffffff; }
+        QScrollArea, QStackedWidget { border: none; background: transparent; }
+        QWidget#swingPage { background: #111925; }
+    )"));
+    auto* swingLayout=new QVBoxLayout(swingSettingsDialog_);
+    swingLayout->setContentsMargins(18,18,18,16);swingLayout->setSpacing(14);
+    auto* swingHeading=new QLabel("MLB / AUTO SWING");swingHeading->setProperty("role","heading");
+    swingLayout->addWidget(swingHeading);
+    auto* accessNote=new QLabel("Licensed settings for this PC. Protected commercial execution is not yet available.");
+    accessNote->setObjectName("swingMenuAccessStatus");accessNote->setWordWrap(true);accessNote->setProperty("role","hint");
+    swingLayout->addWidget(accessNote);swingLayout->addWidget(swingControls_,1);
+    auto* swingDone=new QPushButton("Done");swingDone->setObjectName("swingMenuDone");
+    swingDone->setAutoDefault(false);auto* swingFooter=new QHBoxLayout;
+    swingFooter->addStretch();swingFooter->addWidget(swingDone);swingLayout->addLayout(swingFooter);
+    connect(swingDone,&QPushButton::clicked,swingSettingsDialog_,&QDialog::close);
+    connect(swingSettingsDialog_,&QDialog::finished,this,[this]{
+        settings_->setValue("swingMenuGeometry",swingSettingsDialog_->saveGeometry());
+    });
+    swingSettingsDialog_->restoreGeometry(settings_->value("swingMenuGeometry").toByteArray());
     swingControls_->onSettingsChanged=[this]{applyLiveSwingSettings(); updatePreview();};
     genericSettingsNote_=new QLabel("This script has no custom tuning controls. Use the Advanced tab for its JSON settings.");
     genericSettingsNote_->setWordWrap(true); tuningLayout->addWidget(genericSettingsNote_); tuningLayout->addStretch();
@@ -454,6 +485,7 @@ QString CvWindow::selectedScriptPath() const { return script_->text(); }
 void CvWindow::selectScript(const QString& path) {
     const QFileInfo info(path);
     if (!info.isFile() || info.suffix().compare("py", Qt::CaseInsensitive) != 0) return;
+    swingMenuRequested_=false;swingSettingsDialog_->hide();
     if(pendingScript_.isEmpty() && info.absoluteFilePath()==QFileInfo(script_->text()).absoluteFilePath()) return;
     closing_=false;
     pendingModel_.clear(); resumeVisionAfterScript_=false;
@@ -624,7 +656,23 @@ void CvWindow::advanceCaptureRestart() {
     else if(state==cv::WorkerState::Fault) cancelCaptureRestart();
 }
 
+void CvWindow::requestSwingMenu() {
+    swingMenuRequested_=true;
+    if(swingMenuAccessValid && swingMenuAccessValid()){completeSwingMenuRequest();return;}
+    localError_="Auto Swing menu locked. Sign in and enter your license key in Account / Support.";
+    refreshStatus();if(onSwingMenuRequested)onSwingMenuRequested();
+}
+void CvWindow::completeSwingMenuRequest() {
+    if(!swingMenuRequested_ || !swingMenuAccessValid || !swingMenuAccessValid())return;
+    swingMenuRequested_=false;localError_.clear();settingsDialog_->hide();
+    swingControls_->show();swingSettingsDialog_->showNormal();
+    swingSettingsDialog_->raise();swingSettingsDialog_->activateWindow();
+}
+void CvWindow::lockSwingMenu() {
+    swingSettingsDialog_->hide();swingControls_->lockMenu();
+}
 void CvWindow::showScriptSettings(bool selectDefaultTab) {
+    if(isSwingScript()){requestSwingMenu();return;}
     settingsDialog_->setWindowTitle("Python settings - "+QFileInfo(script_->text()).fileName());
     if(selectDefaultTab) settingsDialog_->findChild<QTabWidget*>("cvSettingsTabs")->setCurrentWidget(
         isAimScript() || isMeterScript() || isFishingScript() || isSwingScript() ? aimScroll_ : advancedScroll_);
@@ -753,7 +801,8 @@ void CvWindow::refreshStatus() {
     selectedScript_->setToolTip(script_->text());
     aimControls_->setVisible(isAimScript());
     fishingControls_->setVisible(isFishingScript());
-    swingControls_->setVisible(isSwingScript());
+    // Separate modeless product menu; periodic refresh must not reopen it.
+    if(swingSettingsDialog_->isVisible() && (!swingMenuAccessValid || !swingMenuAccessValid()))lockSwingMenu();
     genericSettingsNote_->setVisible(!isAimScript() && !isMeterScript() && !isFishingScript() && !isSwingScript());
     if(changingMode || changingScript || !isSwingScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || !status.fresh || closing_) swingControls_->disarm();
     if(changingMode || changingScript || !isFishingScript() || !status.visionRunning || status.visionPending || status.state!=cv::WorkerState::Running || !status.fresh || closing_) {
@@ -956,6 +1005,7 @@ void CvWindow::stopForAuthorizationLoss() {
     refreshStatus();
 }
 void CvWindow::stopForClose() {
+    swingMenuRequested_=false;lockSwingMenu();
     pendingScript_.clear();
     pendingModel_.clear();resumeVisionAfterScript_=false;
     cancelCaptureRestart();

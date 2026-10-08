@@ -151,6 +151,7 @@ api.MapPost("/devices/register", (HttpContext http, SignedOperation body, Licens
 api.MapPost("/devices/activate", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, false));
 api.MapPost("/devices/transfer", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, true));
 api.MapPost("/leases", (HttpContext http, SignedOperation body, LicenseService service) => service.Lease(http, body));
+api.MapPost("/menus/authorize", (HttpContext http, SignedOperation body, LicenseService service) => service.Menu(http, body));
 api.MapPost("/keys/redeem", (HttpContext http, SignedOperation body, RedemptionService service) => service.Redeem(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/keys/activate", (HttpContext http, SignedOperation body, RedemptionService service) => service.Activate(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/support/profiles", (HttpContext http, SignedOperation body, SupportService service) => service.Upload(http, body));

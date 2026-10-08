@@ -35,6 +35,105 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Redirect, result.StatusCode);
     }
     private Task<HttpResponseMessage> Lease(Customer c) => c.Send("lease", "/api/leases", new LeaseRequest(c.DeviceId, "auto-swing", Hash));
+    private Task<HttpResponseMessage> Menu(Customer c) => c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "auto-swing", Guid.NewGuid()));
+
+    [Fact]
+    public async Task Menu_requires_entitlement_active_device_and_current_policy()
+    {
+        using var anonymous = server.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/menus/authorize", new { })).StatusCode);
+        using var c = await New();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+        await c.Activate();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+        await Grant(c);
+        Assert.Equal(HttpStatusCode.OK, (await Menu(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "custom", Guid.NewGuid()))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "auto-swing", Guid.Empty))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.Send("revoke-sharing", "/api/support/revoke-sharing", new { })).StatusCode);
+        var denied = await Menu(c);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Contains("profile_acceptance_required", await denied.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await c.Send("accept-sharing", "/api/support/accept-sharing", new { policyVersion = ProfilePolicy.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Menu(c)).StatusCode);
+        await server.WithDb(async db => { (await db.Entitlements.SingleAsync()).RevokedAt = server.Clock.Now; await db.SaveChangesAsync(); });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Menu_is_signed_short_lived_and_never_execution_authority()
+    {
+        using var c = await New(); await c.Activate(); await Grant(c);
+        var nonce = Guid.NewGuid();
+        var response = await c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "auto-swing", nonce));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var menu = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(menu.GetProperty("executionAllowed").GetBoolean());
+        var parts = menu.GetProperty("token").GetString()!.Split('.');
+        var key = await c.Api.GetFromJsonAsync<JsonElement>("/.well-known/apollo-lease-key");
+        using var verifier = ECDsa.Create();
+        verifier.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key.GetProperty("spki").GetString()!), out _);
+        Assert.True(verifier.VerifyData(System.Text.Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(parts[2]), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        var header = JsonSerializer.Deserialize<JsonElement>(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(parts[0]));
+        var claims = JsonSerializer.Deserialize<JsonElement>(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(parts[1]));
+        Assert.Equal("apollo-menu+jwt", header.GetProperty("typ").GetString());
+        Assert.Equal("apollo-settings", claims.GetProperty("aud").GetString());
+        Assert.Equal(nonce, claims.GetProperty("nonce").GetGuid());
+        Assert.Equal(c.AccountId, claims.GetProperty("sub").GetGuid());
+        Assert.Equal(c.DeviceId, claims.GetProperty("device").GetGuid());
+        Assert.Equal(server.Clock.Now.AddMinutes(5).ToUnixTimeSeconds(), claims.GetProperty("exp").GetInt64());
+        Assert.False(claims.TryGetProperty("package_sha256", out _));
+        await server.WithDb(async db => Assert.False(await db.RunLeases.AnyAsync()));
+        var contractPath = Environment.GetEnvironmentVariable("APOLLO_TEST_CONTRACT_PATH");
+        if (!string.IsNullOrEmpty(contractPath))
+        {
+            Assert.True(Path.IsPathFullyQualified(contractPath));
+            var folder = Path.GetDirectoryName(contractPath)!; Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, "menu-contract.json"), JsonSerializer.Serialize(new
+            {
+                token = menu.GetProperty("token").GetString(), spki = key.GetProperty("spki").GetString(), issuer = "https://localhost/",
+                device = c.DeviceId, deviceKey = DeviceProof.KeyId(c.Key.ExportSubjectPublicKeyInfo()), nonce, utc = server.Clock.Now.ToUnixTimeSeconds()
+            }));
+        }
+        await server.WithDb(async db => { (await db.Entitlements.SingleAsync()).ExpiresAt = server.Clock.Now.AddSeconds(20); await db.SaveChangesAsync(); });
+        var shortMenu = await (await Menu(c)).Content.ReadFromJsonAsync<JsonElement>();
+        // PostgreSQL timestamps have microsecond precision; signed expiry uses whole seconds.
+        Assert.Equal(server.Clock.Now.AddSeconds(20).ToUnixTimeSeconds(), shortMenu.GetProperty("expiresAt").GetDateTimeOffset().ToUnixTimeSeconds());
+        server.Clock.Now = server.Clock.Now.AddSeconds(21);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Menu_rejects_copied_tokens_wrong_devices_replay_and_transfer_wait()
+    {
+        using var c = await New(); await c.Activate(); await Grant(c);
+        var request = new MenuAccessRequest(c.DeviceId, "auto-swing", Guid.NewGuid());
+        using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Api.PostAsJsonAsync("/api/menus/authorize", await c.Proof("menu-access", request, otherKey))).StatusCode);
+        var proof = await c.Proof("menu-access", request);
+        Assert.Equal(HttpStatusCode.OK, (await c.Api.PostAsJsonAsync("/api/menus/authorize", proof)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Api.PostAsJsonAsync("/api/menus/authorize", proof)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Send("menu-access", "/api/menus/authorize", request with { DeviceId = Guid.NewGuid() })).StatusCode);
+        using var second = new Customer(server) { Email = c.Email }; await second.Login(); await second.Register();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(second)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Lease(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await second.Send("transfer", "/api/devices/transfer", new DeviceAction(second.DeviceId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Menu(second)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Menu_does_not_use_a_stale_or_client_supplied_ip_as_device_identity()
+    {
+        using var c = await New(); await c.Activate(); await Grant(c);
+        await server.WithDb(async db => { (await db.DeviceRegistrations.SingleAsync(x => x.Id == c.DeviceId)).LastIp = "192.0.2.123"; await db.SaveChangesAsync(); });
+        c.Api.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.99");
+        Assert.Equal(HttpStatusCode.OK, (await Menu(c)).StatusCode);
+        await server.WithDb(async db => {
+            var device = await db.DeviceRegistrations.SingleAsync(x => x.Id == c.DeviceId);
+            Assert.NotEqual("192.0.2.123", device.LastIp); Assert.NotEqual("198.51.100.99", device.LastIp);
+        });
+    }
     private TechnicalProfile Profile(Customer c) => new(1, c.DeviceId, server.Clock.Now,
         "Windows 11", "26100", "x64", "Test CPU", 16L << 30, "Test GPU", "123", "unknown", "test=1",
         "0.1-test", "auto-swing", "test-1", "unknown", "unknown", "unknown", "unknown", "unknown", "unknown", "disconnected",

@@ -92,6 +92,29 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
         return new { token, serverTime = now, expiresAt = expiry, renewAfterSeconds = Math.Min(300, options.LeaseSeconds / 3) };
     });
 
+    public Task<object> Menu(HttpContext http, SignedOperation operation) => proof.Execute<object>(http, "menu-access", operation, async account =>
+    {
+        ProfilePolicy.RequireAcceptance(account);
+        var request = DeviceProof.Read<MenuAccessRequest>(operation.Payload);
+        if (request.Product != "auto-swing" || request.Nonce == Guid.Empty) throw new ApiFault(400, "invalid_product_or_nonce");
+        var now = clock.GetUtcNow();
+        var device = await GetDevice(http, account.Id, request.DeviceId);
+        var assignment = await db.DeviceAssignments.SingleOrDefaultAsync(x => x.AccountId == account.Id);
+        if (assignment?.DeviceRegistrationId != device.Id) throw new ApiFault(403, "inactive_device");
+        if (assignment.ExecutableAfter > now) throw new ApiFault(409, "previous_lease_pending");
+        var grants = await db.Entitlements.Where(x => x.AccountId == account.Id && x.Product.Key == request.Product &&
+            x.Product.IsActive && x.RevokedAt == null && x.StartsAt <= now && (x.ExpiresAt == null || x.ExpiresAt > now)).ToListAsync();
+        if (grants.Count == 0) throw new ApiFault(403, "access_expired_or_missing");
+        var expires = now.AddMinutes(5);
+        if (grants.All(x => x.ExpiresAt.HasValue)) expires = new[] { expires, grants.Max(x => x.ExpiresAt!.Value) }.Min();
+        // Observe the transport IP, never a client-supplied address. IP changes
+        // are not an exact-match lock and cannot substitute for device proof.
+        device.LastIp = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        device.LastSeenAt = now;
+        return new { token = signer.SignMenu(account.Id, device.Id, device.KeyThumbprint, request.Product, request.Nonce, now, expires, options.Issuer),
+            expiresAt = expires, renewAfterSeconds = 120, executionAllowed = false };
+    });
+
     private async Task<DeviceRegistration> GetDevice(HttpContext http, Guid account, Guid deviceId) =>
         await db.DeviceRegistrations.SingleOrDefaultAsync(x => x.Id == deviceId && x.AccountId == account && x.KeyThumbprint == DeviceProof.KeyClaim(http.User) && x.RevokedAt == null)
         ?? throw new ApiFault(403, "wrong_device");

@@ -1,5 +1,10 @@
 # Apollo backend
 
+The MLB settings menu now uses a separate signed, device-bound UI authorization
+at `/api/menus/authorize`. It requires an active Auto Swing entitlement and PC
+assignment; it is not an execution lease. See
+[the menu contract and limitations](../docs/commercial-package-boundary.md#licensed-mlb-menu).
+
 ASP.NET Core 10 / PostgreSQL, retaining the C++/Qt and Python desktop. This is an
 owner-granted licensing/support **staging milestone**, not a public paid launch.
 

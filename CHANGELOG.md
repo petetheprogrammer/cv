@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Licensed MLB menu - October 7, 2026
+
+- Add a compact modeless Auto Swing menu with General, Detection, Batting and PCI
+  navigation, preserving existing settings and free/custom-script workflows.
+- Require a server-signed, short-lived menu permission tied to active entitlement,
+  account/device-key proof and current profile acceptance. Renew asynchronously;
+  lock on expiry/sign-out without starting hardware or granting execution.
+- Test denial, replay, device binding, withdrawal, expiry, UI navigation and real
+  ASP.NET-to-native menu signatures. CI requires both menu and execution fixtures.
+- Keep IP as a server-observed signal, not a fragile exact-match hardware lock.
+  Commercial native execution and customer-release readiness remain blocked.
+
 ### Owner user directory - October 7, 2026
 
 - Add a searchable, paginated owner-only Users & accounts directory, including
