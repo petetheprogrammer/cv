@@ -33,6 +33,86 @@ public sealed class NativeBrowserTests : IAsyncLifetime
     public Task InitializeAsync() => server.InitializeAsync();
     public Task DisposeAsync() => ((IAsyncLifetime)server).DisposeAsync();
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Registration_confirmations_and_password_visibility_work_in_the_browser(bool javaScript)
+    {
+        using var initialize = server.Browser(); // Starts the isolated HTTPS server.
+        var origin = server.ClientOptions.BaseAddress.GetLeftPart(UriPartial.Authority);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new()
+        {
+            IgnoreHTTPSErrors = true, JavaScriptEnabled = javaScript, ServiceWorkers = ServiceWorkerPolicy.Block,
+            ViewportSize = new() { Width = 390, Height = 844 }
+        });
+        await context.RouteAsync("**/*", async route =>
+        {
+            if (new Uri(route.Request.Url).GetLeftPart(UriPartial.Authority) == origin) await route.ContinueAsync();
+            else await route.AbortAsync();
+        });
+        var page = await context.NewPageAsync();
+        var cspBlocked = false;
+        page.Console += (_, message) => { if (message.Text.Contains("Content Security Policy", StringComparison.OrdinalIgnoreCase)) cspBlocked = true; };
+        var response = await page.GotoAsync(origin + "/account/register");
+        Assert.Contains("form-action 'self'", (await response!.AllHeadersAsync())["content-security-policy"]);
+        async Task Fill(string confirmEmail, string confirmPassword)
+        {
+            await page.GetByLabel("Email", new() { Exact = true }).FillAsync("forms@example.test");
+            await page.GetByLabel("Confirm email", new() { Exact = true }).FillAsync(confirmEmail);
+            await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Customer.Password);
+            await page.GetByLabel("Confirm password", new() { Exact = true }).FillAsync(confirmPassword);
+            await page.Locator("input[name=acceptDiagnostics]").CheckAsync();
+        }
+        await Fill("typo@example.test", "Wrong-confirmation-123!");
+        if (javaScript)
+        {
+            foreach (var field in new[] { ("Password", "password"), ("Confirm password", "confirmed password") })
+            {
+                var input = page.GetByLabel(field.Item1, new() { Exact = true });
+                var toggle = page.GetByRole(AriaRole.Button, new() { Name = "Show " + field.Item2, Exact = true });
+                var before = await input.InputValueAsync();
+                await toggle.ClickAsync();
+                Assert.Equal("text", await input.GetAttributeAsync("type"));
+                var hide = page.GetByRole(AriaRole.Button, new() { Name = "Hide " + field.Item2, Exact = true });
+                Assert.Equal("true", await hide.GetAttributeAsync("aria-pressed"));
+                Assert.Equal(before, await input.InputValueAsync());
+                await hide.ClickAsync();
+                Assert.Equal("password", await input.GetAttributeAsync("type"));
+            }
+            Assert.Equal("Email addresses must match.", await page.Locator("input[name=confirmEmail]").EvaluateAsync<string>("element => element.validationMessage"));
+            Assert.Equal("Passwords must match.", await page.Locator("input[name=confirmPassword]").EvaluateAsync<string>("element => element.validationMessage"));
+            Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= window.innerWidth"));
+            var screenshot = Environment.GetEnvironmentVariable("APOLLO_TEST_FORM_SCREENSHOT");
+            if (!string.IsNullOrEmpty(screenshot)) await page.ScreenshotAsync(new() { Path = screenshot, FullPage = true });
+        }
+        else Assert.False(await page.Locator("button[data-password-toggle]").First.IsVisibleAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Create account", Exact = true }).ClickAsync();
+        if (!javaScript) Assert.Contains("Email addresses must match", await page.ContentAsync());
+        await server.WithDb(async db => Assert.False(await db.Users.AnyAsync()));
+        await Fill("forms@example.test", "Wrong-confirmation-123!");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Create account", Exact = true }).ClickAsync();
+        if (!javaScript) Assert.Contains("Passwords must match", await page.ContentAsync());
+        await server.WithDb(async db => Assert.False(await db.Users.AnyAsync()));
+        await Fill("FORMS@example.test", Customer.Password);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Create account", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(origin + "/support");
+        await server.WithDb(async db => Assert.Equal("forms@example.test", (await db.Users.SingleAsync()).Email));
+        Assert.False(cspBlocked);
+        await page.GetByRole(AriaRole.Status, new() { Name = "Signed-in account" })
+            .GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(origin + "/account/login");
+        if (javaScript)
+        {
+            await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Customer.Password);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Show password", Exact = true }).ClickAsync();
+            Assert.Equal("text", await page.Locator("input[name=password]").GetAttributeAsync("type"));
+            await page.GetByRole(AriaRole.Button, new() { Name = "Hide password", Exact = true }).ClickAsync();
+            Assert.Equal("password", await page.Locator("input[name=password]").GetAttributeAsync("type"));
+        }
+    }
+
     [QtNativeFact]
     public async Task Actual_Qt_client_exchanges_code_and_registers_Cng_device()
     {
@@ -207,7 +287,12 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         if (register) await page.GetByRole(AriaRole.Link, new() { Name = "Create an account", Exact = true }).ClickAsync();
         await page.Locator("input[name=email]").FillAsync(c.Email);
         await page.Locator("input[name=password]").FillAsync(Customer.Password);
-        if (register) await page.Locator("input[name=acceptDiagnostics]").CheckAsync();
+        if (register)
+        {
+            await page.Locator("input[name=confirmEmail]").FillAsync(c.Email);
+            await page.Locator("input[name=confirmPassword]").FillAsync(Customer.Password);
+            await page.Locator("input[name=acceptDiagnostics]").CheckAsync();
+        }
         await page.GetByRole(AriaRole.Button, new() { Name = register ? "Create account" : "Sign in and connect Apollo", Exact = true }).ClickAsync();
         if (flow == "mfa")
         {

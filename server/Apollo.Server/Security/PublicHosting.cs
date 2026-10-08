@@ -65,7 +65,8 @@ public sealed class PublicHosting
                 || path.StartsWithSegments("/community", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWithSegments("/.well-known", StringComparison.OrdinalIgnoreCase)
                 || path.Equals(new PathString("/site.css"))
-                || path.Equals(new PathString("/native-signin.js"));
+                || path.Equals(new PathString("/native-signin.js"))
+                || path.Equals(new PathString("/account-forms.js"));
         }
         // Public hostname on the local/admin socket is not an alternative route.
         return http.Connection.LocalPort == 7443 && http.Request.IsHttps &&

@@ -68,7 +68,7 @@ public sealed class NativeSignInTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
         var invalidHtml = await invalid.Content.ReadAsStringAsync();
         AssertPending(invalidHtml);
-        Assert.Contains("Sign-in failed", invalidHtml);
+        Assert.Contains("Email or password is incorrect", invalidHtml);
         Assert.Equal(destination, Hidden(invalidHtml, "returnUrl"));
         fields["password"] = Customer.Password;
         fields["__RequestVerificationToken"] = Hidden(invalidHtml, "__RequestVerificationToken");

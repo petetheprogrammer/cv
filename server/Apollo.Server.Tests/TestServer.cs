@@ -143,7 +143,7 @@ public sealed class Customer : IDisposable
     public Customer(TestServer server) { this.server = server; Browser = server.Browser(); Api = server.Browser(); }
     public async Task Create(bool owner = false)
     {
-        var response = await TestServer.Form(Browser, "/account/register", new() { ["email"] = Email, ["password"] = Password, ["acceptDiagnostics"] = "true", ["policyVersion"] = Apollo.Server.Diagnostics.ProfilePolicy.Version });
+        var response = await TestServer.Form(Browser, "/account/register", new() { ["email"] = Email, ["confirmEmail"] = Email, ["password"] = Password, ["confirmPassword"] = Password, ["acceptDiagnostics"] = "true", ["policyVersion"] = Apollo.Server.Diagnostics.ProfilePolicy.Version });
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         if (owner) await server.WithDb(async db => { var a = await db.Accounts.SingleAsync(x => x.Email == Email); a.Role = AccountRole.Owner; await db.SaveChangesAsync(); });
         await Login();

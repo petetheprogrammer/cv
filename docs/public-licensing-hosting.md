@@ -1,5 +1,34 @@
 # Public licensing preparation and manual access keys
 
+## Account forms update (prepared for host deployment)
+
+With verified email required, a correct-password login for an unverified account
+automatically requests verification mail and shows **Please verify your email**.
+Verified accounts continue normal sign-in, including existing MFA requirements.
+Wrong credentials, unknown accounts and lockout retain the same generic error.
+Existing per-account two-minute cooldown and daily mail quota still apply. The
+notice distinguishes a queued message, a recent request and unavailable delivery;
+queuing does not prove inbox delivery. Manual recovery requests remain generic.
+
+Registration requires email and password confirmation. The server validates both
+pairs before creating records, including with JavaScript disabled. Email matching
+uses Identity normalization; passwords must match exactly and are never echoed
+back after a validation failure. Login and registration have show/hide controls
+that start masked and use the same-origin `/account-forms.js` script under the
+existing strict CSP. Only that exact additional asset is allowed through ingress.
+
+Deploy the backend and its static assets together on the hosting PC. No database
+migration, key rotation, issuer change, desktop rebuild or tunnel reconfiguration
+is needed. Preserve the public configuration and private administration boundary;
+the older private-only staging upgrade helper is not a public service updater.
+Source changes alone do not change `api.sleetvision.com`.
+
+PROX validation: Release build passed without warnings; all 183 backend tests
+passed with no skips, including the actual Windows Qt/CNG sign-in test and real
+Chromium form tests with and without JavaScript. The isolated backup/restore
+roundtrip passed. Tests use synthetic accounts and never send real mail. Live
+provider delivery and this version's host deployment are not claimed by those tests.
+
 ## Live public testing status - October 8, 2026
 
 `https://api.sleetvision.com/` is now connected through the existing tunnel for

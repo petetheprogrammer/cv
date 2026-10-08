@@ -168,7 +168,7 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.DoesNotMatch("<input[^>]*type=\"checkbox\"[^>]*checked", page);
         var response = await TestServer.Form(browser, "/account/register", new()
         {
-            ["email"] = "new-customer@example.test", ["password"] = Customer.Password,
+            ["email"] = "new-customer@example.test", ["confirmEmail"] = "new-customer@example.test", ["password"] = Customer.Password, ["confirmPassword"] = Customer.Password,
             ["acceptDiagnostics"] = "true", ["policyVersion"] = ProfilePolicy.Version,
             ["returnUrl"] = "https://outside.invalid/"
         });
@@ -265,12 +265,13 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Equal(authorize, ReturnUrl(registerHtml));
         var fields = new Dictionary<string, string>
         {
-            ["email"] = c.Email, ["password"] = "weak", ["acceptDiagnostics"] = "true", ["returnUrl"] = ReturnUrl(registerHtml), ["policyVersion"] = ProfilePolicy.Version
+            ["email"] = c.Email, ["confirmEmail"] = c.Email, ["password"] = "weak", ["confirmPassword"] = "weak", ["acceptDiagnostics"] = "true", ["returnUrl"] = ReturnUrl(registerHtml), ["policyVersion"] = ProfilePolicy.Version
         };
         var invalid = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
         Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
         Assert.Equal(authorize, ReturnUrl(await invalid.Content.ReadAsStringAsync()));
         fields["password"] = Customer.Password;
+        fields["confirmPassword"] = Customer.Password;
         var registered = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
         // Successful signup now establishes the authenticated session directly.
         // Preserve the original full PKCE destination, state and verifier checks.
@@ -300,7 +301,7 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Contains("name=\"returnUrl\" value=\"/support\"", await c.Browser.GetStringAsync(page));
         var registered = await TestServer.Form(c.Browser, "/account/register", new()
         {
-            ["email"] = c.Email, ["password"] = Customer.Password, ["acceptDiagnostics"] = "true", ["returnUrl"] = returnUrl, ["policyVersion"] = ProfilePolicy.Version
+            ["email"] = c.Email, ["confirmEmail"] = c.Email, ["password"] = Customer.Password, ["confirmPassword"] = Customer.Password, ["acceptDiagnostics"] = "true", ["returnUrl"] = returnUrl, ["policyVersion"] = ProfilePolicy.Version
         }, page);
         Assert.Equal(HttpStatusCode.Redirect, registered.StatusCode);
         var location = new Uri(c.Browser.BaseAddress!, registered.Headers.Location!);

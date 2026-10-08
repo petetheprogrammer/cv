@@ -32,24 +32,28 @@ public sealed class AccountMailEntry
     public int Attempts { get; set; }
 }
 public sealed record AccountMailMessage(string To, string Subject, string Text);
+public enum AccountMailQueueResult { Queued, RecentlyRequested, Unavailable }
 
 public sealed class AccountMail(ApolloDbContext db, IDataProtectionProvider protection, AccountMailOptions options, TimeProvider clock)
 {
     public const string Purpose = "Apollo.AccountMail.v1";
-    public async Task Queue(AuthUser user, string kind, string link)
+    public async Task<AccountMailQueueResult> Queue(AuthUser user, string kind, string link)
     {
-        if (!options.Enabled) return;
+        if (!options.Enabled) return AccountMailQueueResult.Unavailable;
         var now = clock.GetUtcNow();
         // Persisted global lock/quota also bounds distributed sign-up mail abuse.
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(710204911)");
-        if (await db.AccountMailEntries.CountAsync(x => x.CreatedAt > now.AddDays(-1)) >= options.DailyLimit ||
-            await db.AccountMailEntries.AnyAsync(x => x.AccountId == user.Id && x.CreatedAt > now.AddMinutes(-2))) return;
+        if (await db.AccountMailEntries.AnyAsync(x => x.AccountId == user.Id && x.CreatedAt > now.AddMinutes(-2)))
+            return AccountMailQueueResult.RecentlyRequested;
+        if (await db.AccountMailEntries.CountAsync(x => x.CreatedAt > now.AddDays(-1)) >= options.DailyLimit)
+            return AccountMailQueueResult.Unavailable;
         var message = new AccountMailMessage(user.Email!, kind == "confirm" ? "Verify your SleetVision email" : "Reset your SleetVision password",
             $"Use this link within one hour: {link}\n\nIf you did not request this, ignore this message. Never share this link or your password.");
         db.AccountMailEntries.Add(new() { AccountId = user.Id, Kind = kind, CreatedAt = now, NextAttempt = now,
             ProtectedMessage = protection.CreateProtector(Purpose).Protect(JsonSerializer.Serialize(message)) });
         await db.SaveChangesAsync(); await tx.CommitAsync();
+        return AccountMailQueueResult.Queued;
     }
 }
 

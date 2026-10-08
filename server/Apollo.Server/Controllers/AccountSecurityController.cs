@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using Apollo.Server.Data;
+using Apollo.Server.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -21,8 +22,7 @@ public sealed partial class AccountController
     private string MailLink(string path, AuthUser user, string code) => QueryHelpers.AddQueryString(
         security.Issuer.TrimEnd('/') + path, new Dictionary<string, string?>
         { ["userId"] = user.Id.ToString(), ["code"] = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code)) });
-    private Task QueueVerification(AuthUser user) => QueueVerificationCore(user);
-    private async Task QueueVerificationCore(AuthUser user)
+    private async Task<AccountMailQueueResult> QueueVerification(AuthUser user)
         => await mail.Queue(user, "confirm", MailLink("/account/confirm-email", user, await users.GenerateEmailConfirmationTokenAsync(user)));
     private static string Decode(string code)
     {

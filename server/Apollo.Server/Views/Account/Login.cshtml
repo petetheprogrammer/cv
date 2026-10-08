@@ -12,7 +12,10 @@
 @Html.AntiForgeryToken()
 <input type="hidden" name="returnUrl" value="@Model">
 <label>Email <input type="email" name="email" autocomplete="username" required maxlength="320"></label>
-<label>Password <input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>
+<label for="loginPassword">Password</label>
+<div class="password-entry"><input id="loginPassword" type="password" name="password" autocomplete="current-password" required maxlength="1024">
+<button type="button" data-password-toggle="loginPassword" data-show-label="Show password" data-hide-label="Hide password" aria-controls="loginPassword" aria-pressed="false" hidden>Show password</button></div>
 <button>@(Model.StartsWith("/connect/authorize?", StringComparison.Ordinal) ? "Sign in and connect Apollo" : "Sign in to website")</button>
 </form><p><a href="@Url.Action("Register", "Account", new { returnUrl = Model })">Create an account</a></p>
 <p><a href="/account/request-email">Verify email or reset password</a></p>
+<script src="/account-forms.js" defer></script>

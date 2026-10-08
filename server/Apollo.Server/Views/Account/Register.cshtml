@@ -3,12 +3,22 @@
 <h1>Create your Apollo account</h1>
 <p>Complete the form below. If you started from Apollo, keep the app open and finish all steps until the browser shows Return to Apollo. Account creation alone is not confirmation that the app is connected.</p>
 <p role="alert">@ViewData["Error"]</p>
-<form action="/account/register" method="post">
+<form action="/account/register" method="post" data-confirm-registration>
 @Html.AntiForgeryToken()
 <input type="hidden" name="returnUrl" value="@Model">
-<label>Email <input type="email" name="email" required maxlength="320" autocomplete="username"></label>
-<label>Password <input type="password" name="password" required minlength="12" maxlength="1024" autocomplete="new-password"></label>
+<label for="registerEmail">Email</label>
+<input id="registerEmail" type="email" name="email" value="@ViewData["Email"]" required maxlength="320" autocomplete="username">
+<label for="registerConfirmEmail">Confirm email</label>
+<input id="registerConfirmEmail" type="email" name="confirmEmail" value="@ViewData["ConfirmEmail"]" required maxlength="320" autocomplete="email">
+<label for="registerPassword">Password</label>
+<div class="password-entry"><input id="registerPassword" type="password" name="password" required minlength="12" maxlength="1024" autocomplete="new-password" aria-describedby="passwordRequirements">
+<button type="button" data-password-toggle="registerPassword" data-show-label="Show password" data-hide-label="Hide password" aria-controls="registerPassword" aria-pressed="false" hidden>Show password</button></div>
+<p id="passwordRequirements">Use at least 12 characters, including uppercase and lowercase letters, a number and a symbol.</p>
+<label for="registerConfirmPassword">Confirm password</label>
+<div class="password-entry"><input id="registerConfirmPassword" type="password" name="confirmPassword" required minlength="12" maxlength="1024" autocomplete="new-password">
+<button type="button" data-password-toggle="registerConfirmPassword" data-show-label="Show confirmed password" data-hide-label="Hide confirmed password" aria-controls="registerConfirmPassword" aria-pressed="false" hidden>Show confirmed password</button></div>
 @await Html.PartialAsync("_TechnicalProfileDisclosure")
 <input type="hidden" name="policyVersion" value="@Apollo.Server.Diagnostics.ProfilePolicy.Version">
 <label><input type="checkbox" name="acceptDiagnostics" value="true" required> I accept technical-profile policy @Apollo.Server.Diagnostics.ProfilePolicy.Version.</label>
 <button>Create account</button></form>
+<script src="/account-forms.js" defer></script>

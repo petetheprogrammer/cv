@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Apollo.Server.Data;
+using Apollo.Server.Models;
 using Apollo.Server.Security;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -28,15 +29,16 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
         var user = email?.Length <= 320 ? await users.FindByEmailAsync(email) : null;
         if (user is null || password?.Length > 1024 || !(await signIn.CheckPasswordSignInAsync(user, password ?? "", true)).Succeeded)
         {
-            ViewData["Error"] = "Sign-in failed. Check your credentials or try again later.";
+            ViewData["Error"] = "Email or password is incorrect. If sign-in is temporarily locked, try again later.";
             return View("Login", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
         }
         var account = await db.Accounts.FindAsync(user.Id);
         if (account is null || account.DisabledAt is not null) return Forbid();
         if (hosting.RequireVerifiedEmail && !user.EmailConfirmed)
         {
-            ViewData["Error"] = "Verify your email before signing in. Use the email verification link below to request a message.";
-            return View("Login", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
+            var delivery = await QueueVerification(user);
+            return View("VerificationRequired", new VerificationNotice(
+                Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support", delivery));
         }
         var login = await signIn.PasswordSignInAsync(user, password!, false, true);
         if (login.RequiresTwoFactor) return RedirectToAction(nameof(TwoFactor), new { returnUrl });
@@ -49,10 +51,27 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
     public IActionResult Register(string? returnUrl = null) => View("Register", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
 
     [HttpPost("/account/register"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> RegisterPost(string email, string password, bool acceptDiagnostics, string? returnUrl = null, string? policyVersion = null)
+    public async Task<IActionResult> RegisterPost(string email, string password, bool acceptDiagnostics, string? returnUrl = null,
+        string? policyVersion = null, string? confirmEmail = null, string? confirmPassword = null)
     {
         if (!acceptDiagnostics || policyVersion != Diagnostics.ProfilePolicy.Version || string.IsNullOrWhiteSpace(email) || email.Length > 320 || password?.Length > 1024)
             return BadRequest("A valid email, password and technical-profile acceptance are required.");
+        email = email.Trim();
+        confirmEmail = confirmEmail?.Trim();
+        ViewData["Email"] = email;
+        ViewData["ConfirmEmail"] = confirmEmail is { Length: <= 320 } ? confirmEmail : "";
+        if (string.IsNullOrWhiteSpace(confirmEmail) || confirmEmail.Length > 320 ||
+            users.NormalizeEmail(email) != users.NormalizeEmail(confirmEmail))
+        {
+            ViewData["Error"] = "Email addresses must match. Enter your email twice.";
+            return View("Register", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
+        }
+        if (string.IsNullOrEmpty(password) || string.IsNullOrEmpty(confirmPassword) || confirmPassword.Length > 1024 ||
+            !string.Equals(password, confirmPassword, StringComparison.Ordinal))
+        {
+            ViewData["Error"] = "Passwords must match. Enter your password twice.";
+            return View("Register", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
+        }
         await using var tx = await db.Database.BeginTransactionAsync();
         var user = new AuthUser { Id = Guid.NewGuid(), UserName = email, Email = email };
         var result = await users.CreateAsync(user, password ?? "");
@@ -67,8 +86,9 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
         await tx.CommitAsync();
         if (hosting.RequireVerifiedEmail)
         {
-            await QueueVerification(user);
-            return View("MailRequested");
+            var delivery = await QueueVerification(user);
+            return View("VerificationRequired", new VerificationNotice(
+                Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support", delivery));
         }
         // The password was just verified by Identity during creation. Continue the
         // existing local/PKCE flow without asking the user to enter it again.
