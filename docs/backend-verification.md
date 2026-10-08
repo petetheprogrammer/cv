@@ -1,5 +1,98 @@
 # Backend, licensing and support verification
 
+## Licensed MLB menu (October 7, 2026)
+
+Started with a clean tree at `375a5818d7a85217cc8b5185f5dca574a3b141fd`;
+implementation is `cb0f6c974c5288d5b9b86f126b860518317c4b07`, on
+`feat/mlb-licensed-menu`, stacked on the owner-directory branch. No AGENTS.md
+applied. Existing settings, source scripts, capture/vision processing and native
+Titan transport were not replaced. See the
+[menu authorization contract](commercial-package-boundary.md#licensed-mlb-menu).
+
+Commands (Qt/MinGW and the existing local SDK on PATH; hardware disabled):
+
+```powershell
+$env:APOLLO_TEST_NO_HARDWARE='1'
+$env:CUDA_VISIBLE_DEVICES=''
+cmake --preset windows-local
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit mlb-menu-baseline.xml
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/mlb-menu/baseline -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/mlb-menu/backend-final -MaxBuildJobs 2
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/mlb-menu/python
+ctest --test-dir build --output-on-failure --parallel 1 --output-junit mlb-menu-complete.xml
+./build/licensing_tests.exe
+./build/licensing_tests.exe --contract artifacts/mlb-menu/backend-final/lease-contract.json
+# From server:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+- Initial existing-test run: backend **135 passed, 0 failed, 0 skipped**;
+  desktop **60/61 passed**, Data Studio's initial playback-speed fixture failed.
+  Backend initialization/build overlapped additive endpoint implementation, so
+  this is not asserted to be a pristine pre-edit backend build.
+- Final backend: **139 passed, 0 failed, 0 skipped**, 1m53s. New disposable
+  PostgreSQL cluster, migration tests and three-row isolated backup/restore passed.
+  No pending model changes or new migration. First new-test run had two assertion
+  errors: nanosecond equality against PostgreSQL microsecond timestamps and
+  expecting 409 instead of the existing 403 replay rejection. Corrected those
+  test expectations; no server security checks were weakened.
+- Python: **754 passed, 0 failed/errors, 3 skipped** (757 total). Skips are
+  absent optional image fixtures, not successful GPU/hardware checks.
+- Final complete CTest: **61 passed, 0 failed, 0 skipped**, 194.07s. Intermediate
+  runs had one CV input-timing failure and one native smoke/internal-tools failure;
+  both passed unchanged on recheck and in the final full run. These intermittent
+  results are retained, not evidence of zero regressions or a diagnosed flake fix.
+- Native licensing: **65 checks passed**. Actual ASP.NET-generated execution and
+  menu contracts: **14 checks passed** using Windows CNG. CI now requires both
+  `lease-contract.json` and `menu-contract.json`; missing evidence is fatal.
+- Isolated encrypted-backup fixture: **13 passed, 0 failed, 0 skipped**, including
+  short/full Windows aliases, denied redirection and allowlist verification. This
+  does not verify an off-PC backup.
+
+Reports: `artifacts/mlb-menu/{baseline,backend-final}/backend.trx`,
+`artifacts/mlb-menu/python/summary.json`, `build/mlb-menu-*.xml`. The test-only
+authorized menu screenshot, `artifacts/mlb-menu/menu.png`, was visually reviewed.
+It uses temporary settings and a test callback, not a production bypass. The
+menu test also checks expiry/sign-out, denied/direct completion, all four sidebar
+pages, cancellation of late approval, and preservation of the existing capture
+process. No physical device or actual controller output was used.
+
+Packaging used `cmake --install build --prefix artifacts/mlb-menu/bundle`, the
+pinned `windeployqt` release flags from `tools/build.ps1`, bundled notices/licenses,
+and `tools/package-verified.ps1 -Commit cb0f6c974c5288d5b9b86f126b860518317c4b07
+-BundleRoot artifacts/mlb-menu/bundle`. Both distribution allowlists and the
+packaged no-hardware smoke test passed. The generated-plugin sync script correctly
+refused the artifact destination; the clean CMake-installed allowlist was used
+without broadening that guard. Artifact and checksum:
+`artifacts/release/Apollo-cb0f6c974c5288d5b9b86f126b860518317c4b07.zip{,.sha256}`.
+
+Private installation: publish to the separate `cb0f6c9-mlb-menu` backend release;
+`Backup-VerifyStaging.ps1` restored the full protected snapshot, verified candidate
+migrations/original rows and previous-binary readiness. Guarded CheckOnly passed;
+the owner-approved `Upgrade-StagingService.ps1` exited **0**. Its protected receipt
+confirms controlled restart, preserved keys/configuration/records, unchanged
+adjacent database/Cloudflare/update services and loopback bindings. Independent
+HTTPS checks returned exact live/ready bodies; update readiness remained **204**.
+No public route, key rotation, account reset or off-PC transfer occurred.
+
+After the user closed Apollo, the previous desktop was preserved at
+`artifacts/previous-bundles/Apollo-before-mlb-cb0f6c9`; the tested bundle replaced
+`dist/Apollo`. **112 installed files** match the verified bundle, and **four user
+settings files** retain their hashes. The additional post-copy smoke command was
+blocked by tool policy and was not run; the pre-copy package smoke succeeded.
+Normal launch, real-account sign-in/key redemption and visual menu acceptance
+remain manual checks. No production account/key was created merely to test this.
+
+[PR #19](https://github.com/petetheprogrammer/cv/pull/19) contains this change.
+At the recorded check, [code-run CI](https://github.com/petetheprogrammer/cv/actions/runs/37716098160)
+had a successful backend/migration job; Windows was still installing pinned tools.
+This is not a passing overall CI/release gate. Parent PR CI had already failed its
+encrypted-backup step even though that fixture passes locally. Consult the latest
+PR checks separately from local results. Commercial native execution, package
+publishing, customer-release readiness and physical/GPU acceptance remain blocked
+or unverified; unlocking settings does not remove those limitations.
+
 ## Private staging/onboarding synchronization (October 7, 2026)
 
 Started at `a70f6b2ada31dbb443dd6a650eeef2ffc32ec679` on
