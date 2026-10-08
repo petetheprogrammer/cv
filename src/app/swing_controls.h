@@ -24,6 +24,7 @@ public:
     QString statusText() const;
     quint32 revision() const { return revision_; }
     void disarm();
+    void lockMenu() { finishEdit(); disarm(); }
     bool acceptsModel(const QString& path) const { return validateModel(path); }
     bool selectModel(const QString& path);
     bool selectContactCalibration(const QString& path);

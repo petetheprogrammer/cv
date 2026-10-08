@@ -1,5 +1,10 @@
 # NetX network timing
 
+Availability: currently withheld from normal/customer builds. The instructions
+below apply only to explicitly enabled private Debug builds. See
+[internal tool availability](workspace-and-resources.md#internal-tools-withheld-for-now).
+Existing NetX settings are preserved; normal Apollo builds cannot start probes.
+
 Apollo's first NetX feature measures network conditions and **suggests** Green
 Meter timing to test. It does not change shot timing or send controller output.
 Open **Tools → NetX network timing**. The panel docks inside the main window;

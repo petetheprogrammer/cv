@@ -1,9 +1,16 @@
 # Technical profile disclosure — apollo-profile/2
 
 The technical compatibility profile is disclosed and accepted with an unchecked
-checkbox during account creation, before native device registration. A download
-alone is not consent. Acceptance time/policy version are stored on the account.
-Owner-created test accounts can accept through the support portal. No elevation
+checkbox during account creation, before native device registration. A compact
+summary remains visible; the full field/retention/withdrawal disclosure expands
+on that page and is available at `/account/technical-profile`. A Discord/download
+notice can link to it but is not recorded as acceptance. Acceptance time/policy
+version are stored on the account. Successful registration signs the user in and
+continues the existing local/PKCE return instead of requesting the password twice.
+Existing accounts with old or withdrawn acceptance get one explicit browser
+acceptance step during native sign-in. GET requests and sign-in alone never
+accept a policy. Already-current acceptance does not show another acceptance form.
+Owner-created test accounts can also accept through the support portal. No elevation
 is requested for collection; unavailable values are `unknown` (RAM may be null).
 Current acceptance is required for device activation/transfer and every new
 paid-script lease, not just registration. Version 1 acceptance does not authorize
@@ -11,6 +18,16 @@ version 2: customers must explicitly read/accept again. Actual upload success is
 not a licensing prerequisite; unavailable hardware fields remain unknown.
 
 ## Exact allowlist
+
+Sign-in troubleshooting is separate from the uploaded technical profile. Apollo
+keeps a random per-attempt support reference and at most eight fixed
+stage/HTTP/network result codes in app memory. The server keeps only reference,
+stage, HTTP status and timestamp for up to 20 minutes / 128 outcomes in memory;
+restart clears them. There are no account IDs, IPs, passwords, codes, tokens,
+full URLs, request bodies or exception text in this buffer. Only the private,
+authorized owner interface can view it, and owner reads are audited. These
+minimal operational outcomes do not initiate hardware collection or re-enable
+withdrawn profile sharing, and a reference is not an authentication credential.
 
 | Field | Source / handling |
 | --- | --- |
@@ -62,7 +79,10 @@ minute retry); restart recollects instead of persisting diagnostic content. A
 collection timeout stops only the collector. Licensing renewal uses its own timer;
 an upload failure does not invalidate a signed lease or interrupt capture.
 
-Customer portal or native Account/Support can revoke sharing and delete reports.
+Customer portal or native **Account / Support → Privacy & device details** can
+revoke sharing and delete reports. These remain accessible secondary controls,
+not part of the everyday license-key form; removing the old primary buttons does
+not remove withdrawal/deletion or change acceptance.
 Both operations revoke future uploads and remove current attachments transactionally,
 including reports referenced by tickets (ticket attachment becomes null). Existing
 device identities remain usable for support and reacceptance, but activation,
@@ -73,7 +93,8 @@ execution/output. Temporary network/upload failures are not withdrawal.
 
 Native withdrawal stops collection immediately, drops pending profiles, and stores
 a local withdrawn flag, including when server deletion cannot be confirmed. It
-never silently clears that flag at sign-in: use the native Read/accept button to
+never silently clears that flag at sign-in: use **Review and enable sharing** in
+the native privacy dialog to
 explicitly reaccept. The portal also supports explicit policy-version acceptance.
 Portal-side withdrawal is observed at the next upload/lease response; the server
 rejects uploads/new leases immediately under the account lock. No collection
@@ -92,4 +113,5 @@ in backend-operations.md; deletion from the primary database is not instantaneou
 erasure from old backups or storage media. Expanding telemetry requires a new
 disclosure/policy version and acceptance. This permission does not authorize
 remote desktop access, hidden control, driver installation or other system changes.
-No automatic updater is implemented; no promise of silent updates is made here.
+The separate signed-manifest updater has an explicit check/download/restart flow;
+accepting diagnostics does not authorize silent installations or Titan programming.

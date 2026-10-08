@@ -1,0 +1,245 @@
+# Changelog
+
+## Unreleased
+
+### Public-host rollout checks - October 8, 2026
+
+- Connect the explicitly authorized API testing hostname after successful hosted
+  checks, restored host-local backup, owner MFA/email acceptance and HTTPS redirect
+  verification. Preserve existing accounts/keys and updater Access; keep owner
+  routes/database private. Record 17 public checks plus five encoded-path denials
+  and provide the public PROX setup handoff. Real PROX acceptance remains pending.
+- Preserve the existing Kestrel endpoint name during the public transition and
+  preflight merged published defaults. A rejected activation recovered privately;
+  regressions keep the two-loopback-listener guard intact.
+- Add actual Qt/Chromium/ASP.NET PKCE token exchange and Windows CNG registration
+  verification with disposable PostgreSQL, certificates, callback ports and
+  settings; require it in Windows CI. No customer device key or diagnostics used.
+- Add bounded owner-only sign-in request outcomes and a desktop support reference;
+  retain only stage/status/time/random reference in memory for 20 minutes. Keep
+  owner/MFA/ingress controls, and never retain credentials, full URLs or bodies.
+- Replace the missing authenticator access-denied destination with a real 403
+  page and clearer setup instructions; no password, MFA or lockout bypass.
+- Fix BOM-bearing Windows console encodings corrupting binary tar/age input;
+  test UTF-8/UTF-16 alongside allowlisting, short aliases and redirection rejection.
+- Add a separate guarded public-origin transition using existing keys/accounts,
+  restore evidence, unchanged private-upgrade guards and rollback. Public DNS and
+  tunnel routing remain distinct owner-authorized operations. Off-PC backup is
+  explicitly deferred again for production testing, not marked verified.
+
+### Native sign-in browser redirect repair - October 8, 2026
+
+- Fix Chromium blocking successful password/signup/MFA/profile POST redirects
+  to Apollo's loopback callback. Return a same-origin continuation document and
+  start a separate authorization GET, with a manual link fallback. Keep strict
+  `form-action 'self'`, PKCE, state, antiforgery, device proof and account policy.
+- Add required real-Chromium regression tests with disposable accounts, databases,
+  certificates and callback ports, including JavaScript-disabled fallback. Pin
+  the browser-test package/lockfile and install its matching browser in local/CI
+  verification. No desktop binary, database schema or signing-key change.
+
+### Browser-to-desktop sign-in clarification - October 7, 2026
+
+- Stop showing website-cookie success above an unfinished native login, account
+  creation, authenticator or technical-profile step. Native login now clearly
+  asks the user to finish connecting Apollo; website-only sessions are labeled
+  separately and never claim the desktop has authenticated.
+- Show a pending sign-in heading and verification/PC-connection progress in the
+  desktop. Preserve masked license drafts, cancellation, timeouts and all existing
+  PKCE, state, recent-password, policy, device-proof and licensing checks.
+- Add isolated regression coverage for an already-authenticated browser, wrong
+  password retry, the full rendered-form/PKCE/device-registration handoff, code
+  replay rejection and pending UI states. No database migration or key rotation.
+- October 8: install the tested desktop/private backend with owner approval,
+  verified recovery backup and controlled restart. Preserve records, keys, settings
+  and adjacent services. Installed startup/layout checks pass; real user sign-in
+  acceptance and the existing hosted encrypted-backup test failure remain open.
+
+### License-key paste fix - October 7, 2026
+
+- Keep the masked key field editable before/during browser sign-in and add an
+  explicit Paste key button. Refreshes no longer erase a pending signed-out draft.
+- Redemption still requires authenticated device-bound server validation. Drafts
+  stay in memory only and clear on submission, explicit sign-out/cancel, session
+  loss or closing the account dialog. Clipboard data is read only on user paste.
+- Cover Ctrl+V, button paste, refresh preservation, anonymous submission denial
+  and draft cleanup using synthetic data in an isolated test clipboard.
+
+### Licensed MLB menu - October 7, 2026
+
+- Add a compact modeless Auto Swing menu with General, Detection, Batting and PCI
+  navigation, preserving existing settings and free/custom-script workflows.
+- Require a server-signed, short-lived menu permission tied to active entitlement,
+  account/device-key proof and current profile acceptance. Renew asynchronously;
+  lock on expiry/sign-out without starting hardware or granting execution.
+- Test denial, replay, device binding, withdrawal, expiry, UI navigation and real
+  ASP.NET-to-native menu signatures. CI requires both menu and execution fixtures.
+- Keep IP as a server-observed signal, not a fragile exact-match hardware lock.
+  Commercial native execution and customer-release readiness remain blocked.
+
+### Owner user directory - October 7, 2026
+
+- Add a searchable, paginated owner-only Users & accounts directory, including
+  accounts with no device registrations or support reports. Display account email,
+  verification, role/status, created time and license/PC counts.
+- Add individual account pages with license history, registered device IDs,
+  authenticator/lockout status, profile-policy acceptance, linked Discord ID and
+  support-ticket links. Use explicit display fields, audited reads, no-store
+  responses, bounded results and existing private-ingress/owner-MFA protections.
+- Never display passwords, hashes, stamps, reset tokens or full license keys;
+  explain the existing customer-controlled email verification/password-reset flow.
+  Viewing accounts sends no mail and changes no account credentials or permissions.
+- Install the directory on the private backend after protected restore verification
+  and Windows approval; preserve original records/keys and verify health/restart.
+  No desktop update, public route or customer-release promotion.
+
+### Simplified account and license setup - October 7, 2026
+
+- Separate My account and Support; replace manual activation with license-key
+  entry and atomic server redemption/device assignment. Retain proof of possession,
+  one-PC rules, recent sign-in, rate limits and non-consuming conflict failures.
+- Show the signed-in email clearly in Apollo and the browser, with return-to-app
+  guidance and visible Sign out. Remove unfinished package/execution buttons.
+- Move privacy withdrawal/deletion and Device ID to secondary details; show a
+  confirmed device move only when another PC is linked. Preserve consent policy.
+- Refresh account display every 30 minutes via asynchronous HTTPS, independently
+  of unchanged short-lived signed leases, expiry shutdown and output cancellation.
+- Install the matched, locally tested desktop/private backend after owner approval;
+  verify controlled backend restart, unchanged records/keys/settings, installed
+  bundle integrity and isolated desktop startup/restart. Retain the old bundle
+  for rollback. No public rollout or finished commercial engine is claimed.
+
+### Public-hosting preparation and manual keys - October 7, 2026
+
+- Enable Resend on the owner-approved private backend after isolated database
+  restore/migration verification. Preserve records, signing keys, non-mail settings
+  and neighboring services; verify genuine health and a controlled restart.
+- Fix Windows PowerShell atomic config replacement passing an empty backup path;
+  add real replacement/rollback/ACL/locked-target coverage and temporary-file
+  cleanup. Real inbox delivery and public deployment remain separate acceptance.
+- Fix successful PowerShell safety suites leaking expected rejection exit codes
+  into GitHub Actions. Add Windows runner-epilogue and assertion-failure regression
+  coverage without relaxing any preflight checks.
+- Isolate nested Windows PowerShell test processes from PowerShell 7 module paths;
+  retain built-in security checks and add a foreign-module-path regression.
+- Configure a verified sending-only Resend subdomain with owner-selected enforced
+  TLS; preserve existing forwarding/website/tunnel records. Add masked local key
+  entry, private DPAPI credential staging and an explicit simulated provider test.
+  Backend activation and actual inbox delivery are separate verification steps.
+- Add an owner-approved private mail activation helper using the guarded
+  restore-tested backend upgrade, preserved config ACL/keys, controlled restarts
+  and mail-config recovery. It never enables a public listener or route.
+- Add random single-use access keys, owner issuance/revocation, browser/native
+  redemption, account-bound expiry/extensions and shared Discord eligibility.
+  Keep existing device proof, policy acceptance, package and lease boundaries.
+- Prepare separate loopback HTTPS ingress/admin sockets, exact-host validation,
+  trusted-proxy handling and fail-closed public startup requirements.
+- Add Identity email verification/password recovery, encrypted bounded mail queue,
+  owner authenticator/recovery codes and security-stamp revocation of native sessions.
+- Add pinned age encrypted-backup export and inert roundtrip tests. No customer
+  routes/deployment, off-PC backup destination or customer readiness is claimed:
+  the owner deferred second-PC setup. See the sender-setup progress above.
+
+### Private staging synchronization and onboarding - October 7, 2026
+
+- Replace repetitive technical-profile text/prompts with a compact summary,
+  expandable disclosure and a public policy page. Keep explicit unchecked
+  acceptance, withdrawal/deletion and the exact field allowlist; a Discord
+  notice does not silently authorize collection.
+- Continue native PKCE sign-in immediately after account creation, and provide
+  explicit current-policy acceptance for older/withdrawn accounts. Hide redundant
+  desktop/portal acceptance controls without forgetting local withdrawal.
+- Add protected full-database backup/isolated restore, migration/previous-binary
+  compatibility checks and a guarded private staging-service upgrade. Preserve
+  existing accounts/keys and loopback-only hosting; never deploy from CI.
+- Fix verification shutdown hangs by keeping real HID discovery out of smoke,
+  layout and no-hardware test modes. Reject conflicting hardware CLI options;
+  normal device communication and controller behavior are unchanged.
+
+### Local staging availability - October 7, 2026
+
+- Restore the existing local licensing database/backend without replacing its
+  release, accounts, configuration or keys; install separate least-privilege
+  automatic Windows services with dependency ordering and restart-on-failure.
+- Add read-only deployment validation, ten isolated preflight checks, and a
+  readiness-gated Admin/Restart launcher for desktop shortcuts. Keep listeners
+  loopback-only and preserve Cloudflare and update hosting. The restart-test
+  elevation was cancelled; reboot/crash recovery remain unverified. This is not
+  customer-release promotion.
+
+### Private update integration — October 5, 2026
+
+- Add explicit staging-only browser authentication for native HTTPS updates using
+  the pinned official Cloudflare helper, protected throwaway credential profile,
+  memory-only session forwarding, same-origin restrictions and cancellation.
+- Prepare Microsoft Artifact Signing in private candidate packaging; verify final
+  publisher/timestamp signatures and preserve pinned vendor bytes. Keep enrollment,
+  live signing, clean-Windows installer acceptance and commercial promotion blocked
+  until their actual requirements are met; no automatic release on a main push.
+- Install the separate loopback update service and connect the owner-approved
+  staging hostname behind Cloudflare Access/JWT enforcement. Verify service
+  restart, exact fixture downloads and anonymous denial; customer installers
+  and authenticated native HTTPS acceptance remain unfinished. Wait for actual
+  HTTP readiness after service startup instead of relying on SCM state alone.
+- Fix packaging invoked through PowerShell 7/Python/Windows PowerShell: load the
+  running engine's inbox hashing/archive modules instead of resolving incompatible
+  inherited module paths. Retain archive and checksum assertions; add inherited-
+  environment and successful-extraction/distribution-guard regression coverage.
+- Integrate the signed Velopack updater with hidden Dataset Studio/NetX and
+  source-free controller distribution. Disarm/disconnect before replacement;
+  failed apply never re-arms controller output.
+- Require explicit private-test packaging while Windows signing is unavailable;
+  reject unsafe ZIP entries and owner/internal-tool/controller source bundles.
+  Separate stable/staging channels and retain all customer-readiness gates.
+- Add a standalone, read-only ASP.NET update origin with loopback-only binding,
+  immutable hash-checked allowlisted files, no directory/backend routes or
+  request/credential logs. Add an opt-in LocalService installation script and
+  isolated origin/restart/security tests. It is not deployed by CI.
+- Document owner-only Cloudflare staging setup and remaining installer/signing/
+  HTTPS acceptance. Only the approved update staging hostname is routed; no
+  licensing exposure, production release, signing-key replacement or installed
+  desktop update is made by this integration.
+
+- Withhold Dataset Studio and NetX from normal/customer builds: no panels,
+  menus, saved-layout reopening or CLI launch routes. Omit their implementations
+  and training/annotation helpers from customer bundles; reject stale helper
+  files at packaging. Keep private development tools behind an explicit Debug-only
+  build option, without changing licensing. Preserve existing data, models and
+  script settings, with regression tests for layout, startup and packaging.
+
+### Local application updater — October 3, 2026
+
+- Add **Apollo → Check for updates**, concise release notes, download progress,
+  cancellation and **Restart to update**. Save reviews and wait for active
+  training, annotation, pitch recording and Titan programming before restarting.
+- Verify signed, expiring release metadata and package SHA-256 before handing a
+  full update to the pinned Velopack launcher. Preserve settings and external
+  projects/models; refuse to overwrite development/ZIP copies.
+- Add signing/candidate-packaging tools and an isolated two-version Windows
+  update test in CI. Public HTTPS, Windows signing and customer runtime release
+  readiness remain separate unfinished deployment steps. See [updates](docs/app-updates.md).
+
+- Embed the four bundled Titan receivers as reproducibly compiled bytecode in
+  Apollo and its native installer. Remove bundled GPC source exports and reject
+  loose controller sources, includes, listings and bytecode during packaging.
+- Add an ID-only resource drag/install path with offline image/installer checks,
+  fresh slot review and existing safe cancellation. Preserve custom GPC imports
+  and original private sources; no Titan programming is performed by tests.
+  Source-free delivery is not encryption, paid-access enforcement or standalone
+  subscription revocation; commercial release readiness remains blocked.
+
+- Keep the verified setup bot visible in private Discord categories through a
+  bot-member View Channel override, without granting Administrator or Subscriber.
+  Add bounded, secret-free local failure diagnostics and expand setup coverage to
+  70 checks; document owner repair for an already-created private category.
+- Fix Discord setup to verify the selected Server ID and confirm its current
+  display name instead of requiring an exact name. Correct Windows PowerShell
+  REST-array handling for safe role/channel matching and idempotent retries;
+  expand offline setup coverage to 42 checks.
+- Prepare disabled-by-default SleetVision Discord linking and one shared
+  Subscriber role, using verified paid-through subscriptions (not owner test
+  grants). Preserve other roles; queue expiry/revocation/disconnect removals and
+  retry outages/rate limits asynchronously.
+- Use ASP.NET OAuth with account-bound one-use linking; persist no Discord tokens
+  or messages. Add isolated backend/migration/transport security tests and setup
+  documentation. No running deployment, payment launch or public-route change.

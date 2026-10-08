@@ -1,4 +1,4 @@
-param([switch]$Deploy)
+param([switch]$Deploy, [ValidateRange(1,2)][int]$MaxBuildJobs = 2)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $priorPath = $env:PATH
@@ -11,7 +11,7 @@ try {
     New-Item -ItemType Directory -Path $env:YOLO_CONFIG_DIR -Force | Out-Null
     cmake --preset windows-local
     if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
-    cmake --build --preset windows-local --parallel 6
+    cmake --build --preset windows-local --parallel $MaxBuildJobs
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     ctest --preset windows-local --output-junit test-results.xml
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
@@ -35,6 +35,8 @@ try {
         Copy-Item -LiteralPath README.md,SECURITY.md,THIRD_PARTY_NOTICES.md -Destination dist/Apollo
         Copy-Item -LiteralPath '.deps/Qt/6.10.3/mingw_64/sbom' -Destination dist/Apollo -Recurse -Force
         Copy-Item -LiteralPath '.deps/Qt/Tools/mingw1310_64/licenses' -Destination dist/Apollo -Recurse -Force
+        & ./tools/Assert-ControllerDistribution.ps1 -BundleRoot dist/Apollo
+        & ./tools/Assert-InternalToolsDistribution.ps1 -BundleRoot dist/Apollo
         Write-Output 'Local runnable bundle: dist/Apollo/Apollo.exe'
     }
 } finally { $env:PATH = $priorPath; Pop-Location }

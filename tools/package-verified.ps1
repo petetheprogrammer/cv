@@ -1,8 +1,10 @@
-param([Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{40}$')][string]$Commit)
+param([Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{40}$')][string]$Commit, [string]$BundleRoot)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$bundle = Join-Path $repo 'dist/Apollo'
+$bundle = if ($BundleRoot) { (Resolve-Path -LiteralPath $BundleRoot).Path } else { Join-Path $repo 'dist/Apollo' }
 if (!(Test-Path -LiteralPath "$bundle/Apollo.exe")) { throw 'Build and deploy the tested bundle first.' }
+& (Join-Path $PSScriptRoot 'Assert-ControllerDistribution.ps1') -BundleRoot $bundle
+& (Join-Path $PSScriptRoot 'Assert-InternalToolsDistribution.ps1') -BundleRoot $bundle
 $policy = Get-Content -Raw -LiteralPath "$bundle/distribution-policy.json" | ConvertFrom-Json
 if ($policy.ownerDevelopment -ne $false -or $policy.commercialEngineAvailable -ne $false -or $policy.customerReleaseReady -ne $false) { throw 'Only an explicitly non-commercial-ready, non-owner staging bundle may be packaged.' }
 # Fixed distribution inputs, not a filename-based runtime licensing classifier.
@@ -18,7 +20,7 @@ foreach ($script in $installedScripts) {
 }
 # Packaging the entire workspace is forbidden. Only CMake-installed allowlisted assets.
 $forbidden = @(Get-ChildItem -LiteralPath $bundle -Recurse -File | Where-Object {
-    $_.Extension -in @('.log','.pfx','.pem','.key','.pt','.onnx','.safetensors','.ini','.mp4','.avi') -or
+    $_.Extension -in @('.log','.pfx','.pem','.key','.pt','.onnx','.safetensors','.ini','.mp4','.avi','.gpc','.gph','.gps','.gbc') -or
     $_.Name -match '^(auth|credentials|apollo-staging)\.json$'
 })
 if ($forbidden.Count) { throw 'Bundle contains development, machine-specific or sensitive files. Use a clean install directory.' }

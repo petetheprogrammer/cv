@@ -6,6 +6,64 @@ Drag a panel title to move it. Open optional panels, including Controller,
 Custom files and Output, from **Panels**. **Apollo → Reset layout** restores
 the default arrangement.
 
+## Internal tools withheld for now
+
+Dataset Studio (including annotation, training, model history and pitch batches)
+and NetX network timing are not available in normal/customer Apollo builds.
+There are no navigation, Tools, View/Panels or dock-context-menu entries for them.
+Old saved layouts cannot recreate their panels, and `--show-datasets` and
+`--show-network-timing` fail before opening settings. Neither tool is constructed;
+their background jobs do not start and `annotation.ini`, `training.ini` and
+`netx.ini` remain untouched. Existing datasets, trained models and script settings
+are retained. Selecting an existing model in a script's settings still works.
+
+The source and isolated tests remain for development. To enable both tools in a
+private build, configure with `-DCMAKE_BUILD_TYPE=Debug -DAPOLLO_INTERNAL_TOOLS=ON`.
+This option defaults OFF and is rejected for non-Debug configurations. It is
+independent of `APOLLO_DEVELOPMENT` and does **not** enable a licensing bypass.
+Reset it to OFF before returning to the normal `windows-local` build preset.
+There is no customer setting, environment variable or runtime flag to enable it.
+
+Customer installs exclude the tools' C++ implementations and the `aim/` training
+and `annotation/` helper folders. Packaging requires `internalTools: false` in
+`distribution-policy.json` and rejects stale helper folders or `network_probe.exe`.
+`tools/build.ps1 -Deploy` preserves the previous bundle and creates a clean new
+one. It does not delete private source, user datasets or standalone older copies.
+This is a distribution/availability choice, not DRM for previously shared code.
+
+Regression coverage includes a real old layout with visible tool docks, reset
+and restart, all menu routes, real-executable CLI rejection (including attempted
+environment overrides), untouched tool settings, build-policy checks and stale
+bundle rejection. Run `tools/build.ps1 -Deploy -MaxBuildJobs 2` and
+`.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python`.
+These tests use isolated settings; they do not start capture, probe the network,
+program a Titan or generate controller input.
+
+Local verification on October 5, 2026 (baseline `f94bc42`, clean working tree):
+
+- Before edits: seven affected CTest targets passed.
+- Final: `cmake --build --preset windows-local --parallel 2` and
+  `ctest --test-dir build --output-on-failure --parallel 2 --output-junit hide-tools-final-ctest.xml`
+  succeeded: **58 passed, 0 failed**. This includes five real-executable/build-policy
+  cases in `internal_tools_boundary` and the saved-layout/menu regression checks.
+- Python: `./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/hide-tools/python`
+  returned **719 passed, 0 failed, 3 unchanged skips** (optional captured-frame
+  fixtures absent). These skips are not hardware acceptance passes.
+- An isolated Debug build with internal tools ON and licensing development mode
+  OFF compiled successfully with two jobs. Its smoke passed with both tools
+  present; the clean customer bundle's smoke passed with both tools absent.
+- Both distribution guards passed on the clean candidate at
+  `artifacts/hide-tools/customer-bundle`. Smoke evidence is in
+  `artifacts/hide-tools/{bundle-smoke,internal-debug-smoke}/results.json`.
+  The customer screenshot was inspected. No capture or physical output was started.
+- An initial new test used Qt's 800x800 offscreen display, which clamped the
+  existing 1400x850 geometry assertion. It now uses the same native display as
+  the existing desktop smoke test; the unchanged assertion passes.
+
+Reports are local; GitHub CI and live hardware acceptance were not run for this
+change. The staged bundle does not replace an open Apollo process. Close the
+desktop application before updating the normal `dist/Apollo` installation.
+
 ## Choose a vision script
 
 Click **Aim Engine**, **Auto Green**, **Auto Fishing**, or **Auto Swing** in Scripts. Your saved
@@ -33,38 +91,36 @@ no account or server and does not claim to be an online marketplace.
 - **Use script** equips the corresponding Python script.
 - **Program slot N** programs the Titan's currently active slot. The number
   follows the Titan's reported active slot; selecting a different table row
-  alone does not change it. Click the desired resource's button to compile,
+  alone does not change it. Click the desired resource's button to verify embedded bytecode,
   inspect, replace the current script, and verify the result. No file browser
   or second Program click is needed. The tooltip names the script being
   replaced. Apollo captures the displayed destination when you click and
   cancels if it observes a different active slot during preparation or the
   inspected contents no longer match. It never silently redirects the request.
-- **Get GPC** saves a complete receiver bundle under **Downloads / Apollo
-  Scripts**, including the `.gpc`, its required `include/` header, instructions
-  and a file-hash manifest. Each download creates a new directory and preserves
-  existing copies and edits.
-- **Open folder** opens that exported bundle.
+- Bundled controller source is no longer exported. The compiled receivers are
+  embedded in the desktop/native installer; resource drags carry only an ID.
+  No `.gpc`, `.gph`, assembly listing, or standalone `.gbc` is extracted.
 - Dragging the program button onto a specific memory-slot row remains an
   optional way to choose a different destination. Empty-slot drops install
   automatically; occupied-slot drops show a replacement review. Escape cancels
   the drag. **Browse GPC** remains available for custom source files.
 
-Gtuner's installed compiler/programmer still runs behind Apollo during import.
-Normal slot listing and activation use Apollo's direct Titan connection. Slots
-4–9 require a microSD card; the import checks actual availability before writing.
-If the three built-in slots are full, replace a selected slot or add microSD
-storage. Replacement records the old slot metadata; it cannot back up the old
-device bytecode, persistent configuration, or input translator. Keep the old
-source files if you will need to reinstall that script. Apollo's bundled GPC
-resources remain available in the library. Reinstalling the same reported
+Apollo uses its independent compiler for custom source and its native installer
+for both custom and embedded controllers; Gtuner is not required. Direct
+programming supports only internal slots 1–3 on firmware 1.12.3.1. SD-slot
+programming and translators remain unsupported. Replacement records the old slot
+metadata; it cannot back up old device bytecode or persistent configuration.
+Keep your original custom source if you will need to reinstall it. Embedded
+receivers remain available in the library. Reinstalling the same reported
 script/version is refused because a changed result cannot be verified by title.
 
 There are no script-specific slot suggestions for the Resources program button:
 it uses the active slot shown on the button. All four profiles recognize their
 matching receiver in any active slot,
 while checking its exact title, version and author. Only one receiver occupies
-a slot at a time. Installation does not switch the active slot. Double-click
-an installed receiver to activate it, then enable its Python controls as needed.
+a slot at a time. Replacing the active receiver through Resources reloads that slot after verification.
+Other installations do not select a new active slot. Enable automation separately.
+See [controller source protection](controller-source-protection.md) for limits.
 
 ## Saved layouts
 

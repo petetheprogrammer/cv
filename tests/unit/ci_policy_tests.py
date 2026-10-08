@@ -1,11 +1,77 @@
 from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def windows_powershell_environment():
+    # Python launched by pwsh inherits its PowerShell 7 module paths. Windows
+    # PowerShell 5.1 must construct its own defaults, including Utility (hashing).
+    return {key: value for key, value in os.environ.items() if key.upper() != 'PSMODULEPATH'}
+
+
 class WorkflowPolicyTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell runner contract')
+    def test_windows_powershell_gets_its_own_builtin_modules(self):
+        with tempfile.TemporaryDirectory(prefix='apollo-foreign-modules-') as folder:
+            with patch.dict(os.environ, {'PSModulePath': folder}):
+                environment = windows_powershell_environment()
+                self.assertFalse(any(key.upper() == 'PSMODULEPATH' for key in environment))
+                result = subprocess.run(['powershell.exe', '-NoProfile', '-Command',
+                                         "$ErrorActionPreference='Stop'; Get-Command Get-FileHash -ErrorAction Stop | Out-Null"],
+                                        env=environment, capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell runner contract')
+    def test_safety_suites_report_success_through_actions_epilogue(self):
+        with tempfile.TemporaryDirectory(prefix='apollo-ci-exit-') as folder:
+            for name, argument, expected in (
+                ('Test-StagingServiceSetup.ps1', 'OutputDirectory', 10),
+                ('Test-StagingUpgradeSafety.ps1', 'OutputDirectory', 4),
+                ('Test-PublicHostingSafety.ps1', 'Results', 11),
+                ('Test-PublicHostingTransition.ps1', 'Results', 19),
+                ('Test-AccountMailSetup.ps1', 'Results', 24),
+                ('deployment/Test-Deployment.ps1', 'Results', 29),
+            ):
+                with self.subTest(script=name):
+                    output = Path(folder) / name
+                    command = ("$ErrorActionPreference='Stop'; & '" +
+                               str(ROOT / 'server/scripts' / name).replace("'", "''") +
+                               "' -" + argument + " '" + str(output).replace("'", "''") +
+                               "'; if (Test-Path variable:\\LASTEXITCODE) { exit $LASTEXITCODE }")
+                    result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy',
+                                             'Bypass', '-Command', command], cwd=ROOT,
+                                            env=windows_powershell_environment(),
+                                            capture_output=True, text=True, timeout=90)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(f'{expected} passed', result.stdout)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows PowerShell runner contract')
+    def test_safety_assertion_failure_remains_a_failed_process(self):
+        with tempfile.TemporaryDirectory(prefix='apollo-ci-fail-') as folder:
+            fixture = Path(folder)
+            source = ROOT / 'server/scripts/Test-PublicHostingSafety.ps1'
+            # Invert the known valid-fixture assertion only in a disposable copy.
+            # The new successful epilogue must never hide an earlier assertion.
+            original = source.read_text(encoding='utf-8')
+            self.assertEqual(original.count('CheckConfig $true'), 2)
+            (fixture / source.name).write_text(original.replace('CheckConfig $true', 'CheckConfig $false', 1),
+                                              encoding='utf-8')
+            shutil.copy2(ROOT / 'server/scripts/Test-PublicHostingPreflight.ps1', fixture)
+            command = ("$ErrorActionPreference='Stop'; & '" + str(fixture / source.name).replace("'", "''") +
+                       "'; if (Test-Path variable:\\LASTEXITCODE) { exit $LASTEXITCODE }")
+            result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                                     '-Command', command], cwd=ROOT, env=windows_powershell_environment(),
+                                    capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('Public preflight failed', result.stderr)
+
     def test_actions_are_immutable_and_jobs_have_no_production_secrets(self):
         for path in (ROOT / '.github/workflows').glob('*.yml'):
             source = path.read_text(encoding='utf-8')
@@ -24,6 +90,34 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(job['env']['APOLLO_TEST_DATABASE_IS_DISPOSABLE'], 'true')
         self.assertRegex(job['services']['postgres']['image'], r'@sha256:[a-f0-9]{64}$')
         self.assertNotIn('self-hosted', str(data))
+
+    def test_backend_deployment_requires_owner_exact_main_and_hosted_checks(self):
+        path = ROOT / '.github/workflows/backend-deployment.yml'
+        data = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(set(data['on']), {'workflow_dispatch'})
+        job = data['jobs']['approve']
+        self.assertEqual(job['runs-on'], 'windows-2022')
+        self.assertIn("github.ref == 'refs/heads/main'", job['if'])
+        self.assertIn('github.actor == github.repository_owner', job['if'])
+        self.assertIn('github.triggering_actor == github.repository_owner', job['if'])
+        self.assertNotIn('self-hosted', path.read_text())
+        steps = job['steps']
+        gate = next(i for i, step in enumerate(steps) if step.get('name', '').startswith('Validate exact source'))
+        download = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('actions/download-artifact@'))
+        upload = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('actions/upload-artifact@'))
+        self.assertLess(gate, download)
+        self.assertLess(download, upload)
+        source = (ROOT / 'server/scripts/deployment/New-BackendRequest.ps1').read_text()
+        self.assertIn('Assert-VerificationRun', source)
+        self.assertIn('$env:GITHUB_SHA -cne $request.commit', source)
+        host = (ROOT / 'server/scripts/deployment/Host.Common.ps1').read_text()
+        self.assertIn('AUTO_SCHEMA_CHANGE_BLOCKED', host)
+        self.assertNotIn('--initialize', host)
+        self.assertNotIn('dotnet publish', host)
+        self.assertNotIn('dotnet build', host)
+        agent = (ROOT / 'server/scripts/deployment/Invoke-BackendAgent.ps1').read_text()
+        self.assertLess(agent.index('Restore-BackendTransaction'), agent.index('ProtectedData]::Unprotect'))
+        self.assertIn('Test-DeploymentDue $state.pending.request $state.paused', agent)
 
     def test_release_bypass_is_debug_only(self):
         source = (ROOT / 'CMakeLists.txt').read_text()
@@ -45,6 +139,15 @@ class WorkflowPolicyTests(unittest.TestCase):
         download = next(s for s in data['jobs']['windows']['steps'] if s.get('uses', '').startswith('actions/download-artifact@'))
         self.assertEqual(download['with']['name'], upload['with']['name'])
         self.assertEqual(download['with']['path'], 'artifacts/backend-contract')
+
+    def test_real_native_signin_is_required_and_cannot_pass_by_skipping(self):
+        data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
+        step = next(s for s in data['jobs']['windows']['steps'] if s.get('name', '').startswith('Actual Qt browser'))
+        self.assertIn('APOLLO_TEST_NATIVE_CLIENT', step['run'])
+        self.assertIn('Get-PostgresTestTool.ps1', step['run'])
+        self.assertIn('Counters.passed', step['run'])
+        self.assertIn('Counters.notExecuted', step['run'])
+        self.assertIn("throw 'Native sign-in evidence missing or skipped.'", step['run'])
 
 
 if __name__ == '__main__':

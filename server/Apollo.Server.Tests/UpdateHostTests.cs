@@ -1,0 +1,72 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Apollo.UpdateHost;
+using Microsoft.AspNetCore.Http;
+using Xunit;
+
+namespace Apollo.Server.Tests;
+
+public sealed class UpdateHostTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "apollo-update-host-test-" + Guid.NewGuid().ToString("N"));
+    public UpdateHostTests() { Directory.CreateDirectory(root); WriteIndex("manifest.json", "test signed envelope bytes"u8.ToArray()); }
+    private void WriteIndex(string name, byte[] bytes, bool privateTest = true) {
+        File.WriteAllBytes(Path.Combine(root, name), bytes);
+        var index = new PublicationIndex(1, privateTest, [new(name, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)))]);
+        File.WriteAllText(Path.Combine(root, "publication.json"), JsonSerializer.Serialize(index, Publication.Json));
+    }
+    private static DefaultHttpContext Context(string path, string method = "GET", string ip = "127.0.0.1") {
+        var context = new DefaultHttpContext(); context.Connection.RemoteIpAddress = IPAddress.Parse(ip);
+        context.Request.Path = path; context.Request.Method = method; context.Response.Body = new MemoryStream(); return context;
+    }
+    [Fact] public async Task AllowlistedBytesAndHeadAreExact() {
+        using var host = new Publication(root);
+        var get = Context("/manifest.json"); await host.Handle(get);
+        Assert.Equal(200, get.Response.StatusCode); Assert.Equal("private, no-store", get.Response.Headers.CacheControl);
+        Assert.Equal(File.ReadAllBytes(Path.Combine(root, "manifest.json")), ((MemoryStream)get.Response.Body).ToArray());
+        var head = Context("/manifest.json", "HEAD"); await host.Handle(head);
+        Assert.Equal(200, head.Response.StatusCode); Assert.Equal(get.Response.ContentLength, head.Response.ContentLength); Assert.Equal(0, head.Response.Body.Length);
+    }
+    [Theory] [InlineData("/", 404)] [InlineData("/publication.json", 404)] [InlineData("/../secret.key", 404)]
+    [InlineData("/owner", 404)] [InlineData("/MANIFEST.JSON", 404)] [InlineData("/health/ready", 204)]
+    public async Task NoDirectoryOrBackendExposure(string path, int status) { using var host = new Publication(root); var c = Context(path); await host.Handle(c); Assert.Equal(status, c.Response.StatusCode); }
+    [Fact] public async Task NonLoopbackAndWritesAreRejected() {
+        using var host = new Publication(root);
+        var remote = Context("/manifest.json", ip: "192.0.2.1"); await host.Handle(remote); Assert.Equal(403, remote.Response.StatusCode);
+        var post = Context("/manifest.json", "POST"); await host.Handle(post); Assert.Equal(405, post.Response.StatusCode);
+        var query = Context("/manifest.json"); query.Request.QueryString = new("?token=not-logged"); await host.Handle(query); Assert.Equal(404, query.Response.StatusCode);
+    }
+    [Fact] public void AlteredContentFailsStartup() { File.WriteAllText(Path.Combine(root, "manifest.json"), "changed"); Assert.Throws<InvalidDataException>(() => new Publication(root)); }
+    [Fact] public void PublicPromotionIsNotSupported() { WriteIndex("manifest.json", [1], false); Assert.Throws<InvalidDataException>(() => new Publication(root)); }
+    [Fact] public void UnapprovedFilesFailStartup() { WriteIndex("secret.key", [1]); Assert.Throws<InvalidDataException>(() => new Publication(root)); }
+    [Fact] public void RelativeRootFailsStartup() { Assert.Throws<InvalidDataException>(() => new Publication("relative")); }
+    [Fact] public void RedirectedPublicationRootIsRejected() {
+        var link = root + "-redirect";
+        try {
+            if (OperatingSystem.IsWindows()) {
+                var start = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var arg in new[] { "/c", "mklink", "/J", link, root }) start.ArgumentList.Add(arg);
+                using var process = System.Diagnostics.Process.Start(start)!; process.WaitForExit(); Assert.Equal(0, process.ExitCode);
+            } else Directory.CreateSymbolicLink(link, root);
+            Assert.Throws<InvalidDataException>(() => new Publication(link));
+        } finally { if (Directory.Exists(link)) Directory.Delete(link); }
+    }
+    [Fact] public void WindowsPublicationBytesCannotBeModifiedWhileServing() {
+        using var host = new Publication(root);
+        if (OperatingSystem.IsWindows()) Assert.Throws<IOException>(() => File.WriteAllText(Path.Combine(root, "manifest.json"), "changed"));
+        // Non-Windows CI still validates the checksum/startup boundary; Windows owns service deployment.
+    }
+    [Fact] public void UnknownIndexFieldsFailStartup() {
+        var path = Path.Combine(root, "publication.json"); File.WriteAllText(path, File.ReadAllText(path).Replace("\"schema\":1", "\"schema\":1,\"unexpected\":true"));
+        Assert.Throws<JsonException>(() => new Publication(root));
+    }
+    [Fact] public async Task ConcurrentReadsDoNotShareStreamPosition() {
+        var bytes = new byte[16000]; RandomNumberGenerator.Fill(bytes); WriteIndex("manifest.json", bytes);
+        using var host = new Publication(root);
+        var contexts = Enumerable.Range(0, 4).Select(_ => Context("/manifest.json")).ToArray();
+        await Task.WhenAll(contexts.Select(host.Handle));
+        foreach (var c in contexts) { Assert.Equal(200, c.Response.StatusCode); Assert.Equal(bytes, ((MemoryStream)c.Response.Body).ToArray()); }
+    }
+    public void Dispose() { Directory.Delete(root, true); }
+}

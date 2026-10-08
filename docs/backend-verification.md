@@ -1,5 +1,515 @@
 # Backend, licensing and support verification
 
+## Public testing route connected - October 8, 2026
+
+Hosted [run 37841760445](https://github.com/petetheprogrammer/cv/actions/runs/37841760445)
+completed successfully for `cde924c1e889b0855de47c8d7447e603ee31780b`:
+backend **164 passed / 0 failed / 1 Windows-only test not executed**; the separate
+Windows actual Qt/native registration test **1 passed / 0 failed / 0 skipped**;
+CTest **61/61**; Python **755 passed / 0 failed / 3 optional-fixture skips**;
+preflight **11/11**, transition **19/19**, encrypted backup **21/21**, mail setup
+**24/24**, update Access build boundary **3/3**. Real updater/restart, package
+smoke, and real ASP.NET-to-desktop lease/menu contract steps also passed. All
+three jobs, including Release gate, succeeded. The skips were not counted as passes.
+
+Latest local correction checks: backend **165/0/0**, isolated three-row restore,
+Python **755/0/3**, preflight **11/11**, transition **19/19**, CI-policy **8/8**,
+actual signed contract **14 passed**, and no pending EF model changes. The full
+local CTest/packaging checks recorded below remain applicable: the correction
+changed configuration tooling and tests, not production C++ or C# app code.
+
+The fresh protected host backup restored all **30 source tables**, preserved row
+fingerprints, and passed candidate migration and rollback readiness. Corrected
+public origin activation and controlled backend restart succeeded. The running
+backend is `59eb98f58d222063673f5c8daf4fabdad427ed6a`; operational helper source is
+`cde924c1e889b0855de47c8d7447e603ee31780b`. Original records/signing/encryption/lease/
+TLS key bytes were preserved. No new empty database, destructive migration, or
+key regeneration was used.
+
+At **21:12 UTC**, the API route was connected after the owner enabled HTTPS
+redirects. Public verification: **17/17** checks plus **5/5** encoded/traversal
+owner denials, using normal certificate validation. OIDC endpoints/key matched,
+anonymous protected requests were denied, and owner/health/unknown routes were
+hidden. Cloudflared restarted successfully with four connected edges; automatic
+startup and 10/30/60-second recovery remain configured. Database/backend/updater
+PIDs were unchanged by tunnel restart. Website returned 200; updater remained
+Access-protected (302). Backend live/ready returned genuine ok/ready locally.
+
+Evidence: `artifacts/public-host-20261008/public-edge.json`,
+`artifacts/public-host-20261008/config-merge/ci-backend.zip` and `ci-desktop.zip`.
+The host-specific reviewed route helper, rollback copy, current database backup,
+configuration and detailed receipts stay local/protected, not in uploaded artifacts.
+Public checks were run with `powershell -NoProfile -ExecutionPolicy Bypass -File
+artifacts/public-host-20261008/Test-PublicEdge.ps1`; encoded paths used
+`curl.exe --path-as-is` with normal TLS validation. The safe client handoff is
+`docs/PROX-PUBLIC-LICENSING-HANDOFF.txt`.
+
+Unverified: the affected real PROX native session, observed forwarded-IP rate-limit
+attribution, reboot/crash and hardware acceptance, automated origin-TLS renewal,
+off-PC restore (owner-deferred), and paying-customer readiness. A denied normal-user
+read of the connector's protected public trust file was not counted as a hash
+verification; successful external origin access with the reviewed TLS-validating
+configuration verifies the operational TLS path. No claim of fixing the unknown
+PROX failure is made from the browser callback alone.
+
+## Public-mode configuration merge correction (October 8)
+
+Candidate `59eb98f` passed hosted verification in
+[run 37836360286](https://github.com/petetheprogrammer/cv/actions/runs/37836360286).
+The PR merge tree was checked byte-for-byte against the candidate source tree.
+Hosted backend: 162 passed, 0 failed, 1 Windows-only native test not executed;
+the separate Windows native test executed and passed (1/1). Windows CTest:
+61/61; encrypted backup: 21/21; packaging and actual lease/menu contract passed.
+Full local Python: 755 passed, 0 failed, 3 existing optional-fixture skips.
+Exact-commit local backend: 163/163 plus isolated three-row restore; actual
+ASP.NET lease/menu contract: 14/14. Local versioned ZIP and checksum are under
+`artifacts/release/Apollo-59eb98f58d222063673f5c8daf4fabdad427ed6a.*`.
+
+A fresh host-local database/key backup restored correctly. The guarded private
+upgrade and restart succeeded, preserving original records/keys and adjacent
+service PIDs. The subsequent public-mode activation failed safely: Windows
+recorded `Public hosting requires exactly two loopback HTTPS endpoints`.
+The helper restored private configuration and genuine readiness. No DNS or
+tunnel mutation had occurred. Do not describe this attempt as a public success.
+
+Cause: ASP.NET merges endpoint dictionaries. Renaming the protected `LocalHttp`
+listener to `Admin` retained the bundled default `LocalHttp` HTTP endpoint.
+Fix: preserve the existing endpoint name; preflight the actual published
+defaults as well as protected JSON. New regressions exercise the real shipped
+JSON through ASP.NET configuration merging and reject unreviewed environment
+settings. The exact-two-loopback-listener guard remains unchanged. The updated
+PowerShell preflight has 11 checks and transition construction has 19 checks.
+The PostgreSQL download also suppresses PowerShell's progress rendering and has
+a ten-minute timeout; the official version/checksum checks remain unchanged.
+Local correction verification: backend **165 passed / 0 failed / 0 skipped**,
+isolated three-row restore passed, preflight **11/11**, transition **19/19**,
+and CI-policy tests **8/8**. Evidence is under
+`artifacts/public-host-20261008/config-merge/`. This does not count the rejected
+live activation as successful; a fresh snapshot and controlled retry are needed.
+
+Off-PC recovery remains owner-deferred. The earlier foundation port was absent
+in this turn's pre-change checks; that deployment was not started or modified.
+Public deployment and live PROX acceptance still require their own evidence.
+
+## Public rollout preflight and actual native sign-in (October 8)
+
+Started from clean `39beea7d7f1894d71c8f45c74f1d26122eef6211`, on
+`feat/mlb-licensed-menu`; work branch `fix/public-host-native-preflight`.
+No applicable AGENTS.md was present. Host-local live/ready returned genuine
+success; existing sign/encrypt/lease files matched the pre-task backup. A full
+protected backup restored successfully in isolation and preserved original row
+fingerprints, candidate migration compatibility and prior-binary readiness.
+Owner enrollment was initially absent, then the owner completed it; a read-only
+query confirmed one active verified/MFA-enabled owner. Real verification/reset
+mail success is **owner-reported**, not an automated mailbox check. Off-PC
+recovery was explicitly deferred again and is not passed.
+
+Baseline: backend **156 passed / 0 failed / 0 skipped** plus disposable three-row
+backup/restore; focused licensing/account CTest **2/2**; local encrypted fixtures
+**13/0/0**. Existing hosted run 37810843470 failed encrypted backup archiving.
+Setting Console.InputEncoding to BOM-bearing UTF-8 reproduced that failure
+locally. Windows PowerShell's Process stdin text wrapper emits an encoding
+preamble even when callers write through its BaseStream. The fix sets no-BOM
+encoding only while starting each child and closes binary streams directly.
+Both UTF-8 and UTF-16 regression cases now pass with existing allowlist,
+short-alias, overwrite, hash, changed-dump and redirected-path assertions.
+
+The new real Qt/Chromium/ASP.NET/CNG test passed even before sign-in behavior
+changes: the reported PROX failure was **not reproduced**, and its exact cause
+must not be inferred from browser callback success. The new bounded diagnostic
+reference/status view prepares a safe fresh-session investigation. It is not a
+claim that the affected live PROX session now works.
+
+Intermediate failures: the first new outcome callback accessed a disposed
+request service provider (96 test failures); capture the singleton before
+response completion instead. One subsequent fixture incorrectly demanded an
+exact `no-store` header although MVC also correctly adds `no-cache`; assert the
+required NoStore directive while preserving stronger caching restrictions.
+No authentication/authorization assertions were removed.
+
+Latest completed local checks at this entry: backend **163/0/0**, native CTest
+**61/61** (104.09 seconds), actual ASP.NET-issued lease/menu contract **14 passed**,
+encrypted backup **21/0/0**, public candidate construction **18/0/0**, public
+preflight **8/0/0**, focused CI-policy Python **8/0/0**. Hardware/GPU/Titan and
+live PROX acceptance are not passed by these isolated tests. Full Python,
+packaging, final candidate CI and actual public deployment evidence are recorded
+separately when completed; no public route is claimed by this entry.
+
+Commands (repository root, Qt/MinGW and `.tools/bootstrap/Scripts` on PATH;
+`APOLLO_TEST_NO_HARDWARE=1`, `CUDA_VISIBLE_DEVICES=''` for desktop checks):
+
+```powershell
+./tools/Get-PostgresTestTool.ps1
+cmake --preset windows-local
+cmake --build build --parallel 2
+$env:APOLLO_TEST_NATIVE_CLIENT = "$PWD/build/native_signin_fixture.exe"
+./server/scripts/Test-Backend.ps1 -PostgresRoot "$PWD/.tools/postgres-test/17.11/pgsql" -Results artifacts/public-host-20261008/verified/backend -MaxBuildJobs 2
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit public-host-full.xml
+./build/licensing_tests.exe --contract artifacts/public-host-20261008/verified/backend/lease-contract.json
+./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age -Results artifacts/public-host-20261008/final/encrypted-backup
+./server/scripts/Test-PublicHostingTransition.ps1 -Results artifacts/public-host-20261008/verified/public-transition
+./server/scripts/Test-PublicHostingSafety.ps1 -Results artifacts/public-host-20261008/final/preflight
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/public-host-20261008/verified/python
+```
+
+Evidence is under those ignored artifact paths and `build/public-host-full.xml`.
+The full backup, private candidate configuration, restore logs and signing keys
+remain in protected deployment storage, never in Git or uploaded CI artifacts.
+
+---
+
+## Chromium POST-to-loopback repair (October 8, 2026)
+
+Starting clean commit: `5eff35b07cacdbb7a6703fc7e6c7713fb176fe84`.
+The preceding banner/progress correction did **not** fix the actual Chromium
+redirect failure. HTTP-only tests followed redirects but did not enforce browser
+CSP. Real Chromium now reproduces the failure: successful password/registration
+POSTs followed by the loopback authorization redirect violate `form-action 'self'`
+and leave the form in place. This matches the user's observed unchanged page.
+See [browser form-action behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/form-action).
+
+The fix returns a normal 200 continuation document after successful native-flow
+POSTs, then a self-hosted script (or manual link) starts a separate local GET.
+No password POST is permitted off-origin; CSP, state, PKCE, recent authentication,
+MFA, consent, proof of possession and expiry rules remain enforced. Invalid
+external return URLs fall back to `/support`. Only the exact new static script
+path is added to the future public-ingress allowlist; hosting is not enabled.
+
+New tests run real Chromium against actual ASP.NET Kestrel responses and native
+callback capture on isolated ephemeral loopback listeners, followed by real
+OpenIddict code exchange and signed device registration. Five cases cover an
+existing website cookie, first registration, MFA, withdrawn-profile acceptance
+and JavaScript-disabled manual continuation. They use synthetic credentials,
+temporary browser profiles and test certificates only; no customer credentials,
+real desktop callback or real account/database is used. Test-only certificate
+handling does not change Windows trust or disable browser CSP. Browser package
+`Microsoft.Playwright 1.63.0` and its lockfile pin the required browser revision.
+
+Evidence under `artifacts/signin-csp/`:
+
+- Initial harness development: `baseline-browser` and `baseline-kestrel` each
+  had **145 passed, 2 failed**. Those were test-transport/endpoint setup errors,
+  not evidence of the CSP cause. The final harness uses explicitly isolated
+  Kestrel endpoints and does not mock redirect responses.
+- `old-redirect-reproduction`: temporarily restored the old POST redirect
+  behavior locally; **0 passed, 2 failed**, both explicitly reporting Chromium
+  `form-action` blocking the native callback. Restored the fix afterward. This
+  negative control is not a passing verification run.
+- `browser-focused`: corrected login/signup behavior **2 passed, 0 failed**.
+- `backend-final`: expanded suite **153 passed, 0 failed/skipped**, including all
+  five browser cases, migration tests and three-row disposable backup/restore.
+- `verified`: final suite including exact public-asset boundary checks:
+  **156 passed, 0 failed, 0 skipped** (2m07s), with migration and three-row
+  disposable restore verification. Locked build: zero warnings/errors.
+- Unchanged desktop account/licensing CTest: **2 passed, 0 failed/skipped**;
+  actual final ASP.NET lease/menu fixtures through native verification:
+  **14 checks passed**. No desktop source or installed binary changed.
+
+```powershell
+# Focused diagnosis only; not sufficient for complete verification:
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/signin-csp/browser-focused -Filter FullyQualifiedName~NativeBrowserTests -MaxBuildJobs 2
+# Full verification; browser is required, not conditionally skipped:
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/signin-csp/verified -MaxBuildJobs 2
+$env:APOLLO_TEST_NO_HARDWARE='1'
+ctest --test-dir build -R '^(account_dialog|licensing)$' --output-on-failure --parallel 1 --output-junit signin-csp-desktop.xml
+./build/licensing_tests.exe --contract artifacts/signin-csp/verified/lease-contract.json
+```
+
+The test runner and CI install the matching Chromium headless shell, with Linux
+system dependencies in CI. Missing browser support fails verification. No
+desktop/GPU/Titan/capture implementation changed. Existing hosted Windows
+encrypted-backup failures remain separate from this browser correction; no
+customer-release readiness is claimed.
+
+## Browser/native sign-in handoff correction (October 7, 2026)
+
+Installation, October 8: the owner closed Apollo and explicitly requested the
+private installation of `166857a639d03f3af627eb2c27deee8736acd7a0`. Rechecked the
+candidate/backup hashes, original database rows and configuration/key material
+against the successful isolated full restore. Guarded preflight passed. Windows
+elevation completed, the backend upgrade and controlled restart succeeded, and
+both real HTTPS health endpoints returned their expected success bodies. The
+installed website and native-login pages returned 200 with the corrected text.
+Database/Cloudflare/update service PIDs were unchanged; database/backend listeners
+remain loopback-only. The update origin's `/health/ready` returned 204.
+
+Rebuilt with `--parallel 2` (no source recompilation needed) and reran the seven
+listed CTest suites: **7 passed, 0 failed/skipped**, plus **14 contract checks**.
+Only `dist/Apollo/Apollo.exe` was replaced; its SHA-256 matches the tested build,
+and all four existing user INI files retained their hashes. Rollback executable:
+`artifacts/previous-bundles/Apollo-before-signin-handoff-c7b9f2d.exe`.
+Installed `--smoke-test` and `--verify-layout` both exited 0 using
+`artifacts/signin-handoff/installed-smoke-20261008` and
+`APOLLO_TEST_NO_HARDWARE=1`; no real settings, capture, sign-in or output used.
+The actual customer's browser-to-app login remains the manual acceptance step.
+
+Hosted [verification for the installed code](https://github.com/petetheprogrammer/cv/actions/runs/37721972585)
+completed with backend/PostgreSQL **success**, Windows **failure** at
+`Encrypted backup roundtrip (inert fixtures only)`, and release gate **skipped**.
+The same step failed on the preceding `c7b9f2d` run. It remains unresolved and is
+not counted as passing. This owner-approved local private installation is not
+a customer-release promotion or a successful full CI run.
+
+Clean baseline: `c7b9f2d52aae59bf396a12163f191114a247a111` on
+`feat/mlb-licensed-menu`. The existing website cookie caused the shared layout
+to claim sign-in was complete even above a fresh `prompt=login` password form
+or unfinished MFA/profile step. That banner was not evidence of a native token
+exchange. Pending pages now suppress it and unrelated navigation; normal pages
+identify only the website session. Desktop progress distinguishes waiting,
+verification and device registration. Authentication/authorization decisions,
+callback/state/PKCE handling and key redemption are unchanged.
+
+Baseline: **139 backend tests passed, 0 failed/skipped**, plus **2/2** native
+account/licensing suites. Final commands (existing Qt/MinGW on PATH):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/signin-handoff/backend-verified -MaxBuildJobs 2
+$env:APOLLO_TEST_NO_HARDWARE='1'
+cmake --build build --parallel 2 --target Apollo account_dialog_tests licensing_tests
+ctest --test-dir build -R '^(account_dialog|licensing|app_updates|app_update_access|desktop_smoke|layout_restart|internal_tools_boundary)$' --output-on-failure --parallel 1 --output-junit signin-handoff-final.xml
+./build/account_dialog_tests.exe
+./build/licensing_tests.exe
+./build/licensing_tests.exe --contract artifacts/signin-handoff/backend-verified/lease-contract.json
+```
+
+- Backend: **145 passed, 0 failed, 0 skipped** (1m31s); migrations and a three-row
+  backup/restore roundtrip passed in disposable PostgreSQL. Six added cases
+  exercise existing-cookie native login, wrong-password retry preserving the
+  rendered form, real authorization-code/PKCE exchange and device proof, replay
+  rejection, four incomplete pages and website-only status. Synthetic accounts,
+  keys and mail transport only; no production data or real email submission.
+- Initial post-edit backend run: **144 passed, 1 failed**, because one existing
+  account-experience assertion expected the old banner. Replaced that expectation
+  with explicit website-only wording; retained account identity/logout assertions
+  and added the no-desktop-confirmation assertion. No security check was relaxed.
+- Desktop: **7/7 suites passed**, zero failures/skips; **53 account UI checks**
+  and **65 licensing checks** passed. Pending state, cancellation and timeout are
+  UI-state fixtures, not claims of an automated real-browser login. Offscreen
+  clipboard/temporary settings; no persistent device provisioning or output.
+- Cross-language contract: **14 checks passed** using the real ASP.NET-issued
+  lease/menu fixtures from this final backend run in the desktop verifier.
+- Python, GPU, capture and physical Titan acceptance were not rerun for this
+  presentation/progress-only change. The real Windows browser-to-installed-app
+  sign-in remains a user acceptance check after installation. Tests do not
+  guarantee absence of all regressions or finish commercial release protection.
+
+Reports: `artifacts/signin-handoff/baseline/backend.trx`,
+`artifacts/signin-handoff/backend-final/backend.trx` (intermediate failure),
+`artifacts/signin-handoff/backend-verified/backend.trx`, and
+`build/signin-handoff-final.xml`. CI and installation evidence are recorded
+separately; local passing tests alone are not a release promotion.
+
+## License-key paste correction (October 7, 2026)
+
+Clean starting revision: `7b3fdbe4c31250787163daa18666a1bf6fc9863a`. The account UI
+disabled the key field while signed out/busy and cleared it on signed-out
+refreshes. The masked draft is now editable independently of authorization, with
+an explicit Paste key button. Submission still requires sign-in and the existing
+device-bound server checks. Refreshes preserve the draft; submission, dialog
+closure, explicit cancel/sign-out and authenticated session loss clear it.
+Enter cannot accidentally trigger the dialog's default sign-in button.
+
+Baseline account/licensing CTest: **2 passed, 0 failed**. After the fix:
+
+```powershell
+# Existing Qt/MinGW on PATH; APOLLO_TEST_NO_HARDWARE=1.
+cmake --build build --parallel 2 --target Apollo account_dialog_tests
+ctest --test-dir build -R '^(account_dialog|licensing|app_updates|app_update_access|desktop_smoke|layout_restart|internal_tools_boundary)$' --output-on-failure --parallel 1 --output-junit license-paste-final.xml
+./build/account_dialog_tests.exe
+```
+
+**7/7 suites passed**, zero failures/skips; **43 account UI checks passed**.
+Paste tests use synthetic strings and an offscreen clipboard, never the user's
+Windows clipboard, real keys, sign-in, database, device provisioning or output.
+Report: `build/license-paste-final.xml`. Backend/Python suites were not rerun for
+this UI-only correction. Real Windows clipboard paste remains a user acceptance
+check; the automated checks exercise Qt Ctrl+V and explicit paste behavior.
+
+After the user closed Apollo, only `dist/Apollo/Apollo.exe` was replaced with the
+hash-matching tested build. Four existing settings files retained their hashes.
+Rollback executable: `artifacts/previous-bundles/Apollo-before-license-paste-7b3fdbe.exe`.
+No backend/database/service, public route, key-validation rule or dependency changed.
+
+## Licensed MLB menu (October 7, 2026)
+
+Started with a clean tree at `375a5818d7a85217cc8b5185f5dca574a3b141fd`;
+implementation is `cb0f6c974c5288d5b9b86f126b860518317c4b07`, on
+`feat/mlb-licensed-menu`, stacked on the owner-directory branch. No AGENTS.md
+applied. Existing settings, source scripts, capture/vision processing and native
+Titan transport were not replaced. See the
+[menu authorization contract](commercial-package-boundary.md#licensed-mlb-menu).
+
+Commands (Qt/MinGW and the existing local SDK on PATH; hardware disabled):
+
+```powershell
+$env:APOLLO_TEST_NO_HARDWARE='1'
+$env:CUDA_VISIBLE_DEVICES=''
+cmake --preset windows-local
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit mlb-menu-baseline.xml
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/mlb-menu/baseline -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/mlb-menu/backend-final -MaxBuildJobs 2
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/mlb-menu/python
+ctest --test-dir build --output-on-failure --parallel 1 --output-junit mlb-menu-complete.xml
+./build/licensing_tests.exe
+./build/licensing_tests.exe --contract artifacts/mlb-menu/backend-final/lease-contract.json
+# From server:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+- Initial existing-test run: backend **135 passed, 0 failed, 0 skipped**;
+  desktop **60/61 passed**, Data Studio's initial playback-speed fixture failed.
+  Backend initialization/build overlapped additive endpoint implementation, so
+  this is not asserted to be a pristine pre-edit backend build.
+- Final backend: **139 passed, 0 failed, 0 skipped**, 1m53s. New disposable
+  PostgreSQL cluster, migration tests and three-row isolated backup/restore passed.
+  No pending model changes or new migration. First new-test run had two assertion
+  errors: nanosecond equality against PostgreSQL microsecond timestamps and
+  expecting 409 instead of the existing 403 replay rejection. Corrected those
+  test expectations; no server security checks were weakened.
+- Python: **754 passed, 0 failed/errors, 3 skipped** (757 total). Skips are
+  absent optional image fixtures, not successful GPU/hardware checks.
+- Final complete CTest: **61 passed, 0 failed, 0 skipped**, 194.07s. Intermediate
+  runs had one CV input-timing failure and one native smoke/internal-tools failure;
+  both passed unchanged on recheck and in the final full run. These intermittent
+  results are retained, not evidence of zero regressions or a diagnosed flake fix.
+- Native licensing: **65 checks passed**. Actual ASP.NET-generated execution and
+  menu contracts: **14 checks passed** using Windows CNG. CI now requires both
+  `lease-contract.json` and `menu-contract.json`; missing evidence is fatal.
+- Isolated encrypted-backup fixture: **13 passed, 0 failed, 0 skipped**, including
+  short/full Windows aliases, denied redirection and allowlist verification. This
+  does not verify an off-PC backup.
+
+Reports: `artifacts/mlb-menu/{baseline,backend-final}/backend.trx`,
+`artifacts/mlb-menu/python/summary.json`, `build/mlb-menu-*.xml`. The test-only
+authorized menu screenshot, `artifacts/mlb-menu/menu.png`, was visually reviewed.
+It uses temporary settings and a test callback, not a production bypass. The
+menu test also checks expiry/sign-out, denied/direct completion, all four sidebar
+pages, cancellation of late approval, and preservation of the existing capture
+process. No physical device or actual controller output was used.
+
+Packaging used `cmake --install build --prefix artifacts/mlb-menu/bundle`, the
+pinned `windeployqt` release flags from `tools/build.ps1`, bundled notices/licenses,
+and `tools/package-verified.ps1 -Commit cb0f6c974c5288d5b9b86f126b860518317c4b07
+-BundleRoot artifacts/mlb-menu/bundle`. Both distribution allowlists and the
+packaged no-hardware smoke test passed. The generated-plugin sync script correctly
+refused the artifact destination; the clean CMake-installed allowlist was used
+without broadening that guard. Artifact and checksum:
+`artifacts/release/Apollo-cb0f6c974c5288d5b9b86f126b860518317c4b07.zip{,.sha256}`.
+
+Private installation: publish to the separate `cb0f6c9-mlb-menu` backend release;
+`Backup-VerifyStaging.ps1` restored the full protected snapshot, verified candidate
+migrations/original rows and previous-binary readiness. Guarded CheckOnly passed;
+the owner-approved `Upgrade-StagingService.ps1` exited **0**. Its protected receipt
+confirms controlled restart, preserved keys/configuration/records, unchanged
+adjacent database/Cloudflare/update services and loopback bindings. Independent
+HTTPS checks returned exact live/ready bodies; update readiness remained **204**.
+No public route, key rotation, account reset or off-PC transfer occurred.
+
+After the user closed Apollo, the previous desktop was preserved at
+`artifacts/previous-bundles/Apollo-before-mlb-cb0f6c9`; the tested bundle replaced
+`dist/Apollo`. **112 installed files** match the verified bundle, and **four user
+settings files** retain their hashes. The additional post-copy smoke command was
+blocked by tool policy and was not run; the pre-copy package smoke succeeded.
+Normal launch, real-account sign-in/key redemption and visual menu acceptance
+remain manual checks. No production account/key was created merely to test this.
+
+[PR #19](https://github.com/petetheprogrammer/cv/pull/19) contains this change.
+At the recorded check, [code-run CI](https://github.com/petetheprogrammer/cv/actions/runs/37716098160)
+had a successful backend/migration job; Windows was still installing pinned tools.
+This is not a passing overall CI/release gate. Parent PR CI had already failed its
+encrypted-backup step even though that fixture passes locally. Consult the latest
+PR checks separately from local results. Commercial native execution, package
+publishing, customer-release readiness and physical/GPU acceptance remain blocked
+or unverified; unlocking settings does not remove those limitations.
+
+## Private staging/onboarding synchronization (October 7, 2026)
+
+Started at `a70f6b2ada31dbb443dd6a650eeef2ffc32ec679` on
+`feat/customer-update-integration`, with existing uncommitted staging-service
+scripts/docs preserved. No applicable AGENTS.md was found. The installed desktop
+expected policy v2 but the running dd49e35 backend still supplied policy v1.
+This work streamlines the disclosed acceptance flow; it does not remove consent,
+silently enroll existing accounts, publish a customer release or route the backend.
+
+Baseline: backend **81 passed**, Python **751 passed / 0 failed / 3 optional
+image-fixture skips** (754 total). Initial CTest had **57 passed / 2 failed /
+1 dependency not run**. Desktop smoke/internal-tool subprocesses timed out at
+shutdown: a read-only debugger trace showed the discovery future waiting in
+`HidD_GetProductString`. Smoke/layout/no-hardware modes now omit real HID discovery
+and reject `--connect`/`--hardware-report` before settings are created. This is a
+test-isolation fix, not evidence that the actual hardware driver's behavior changed.
+
+Post-change local results:
+
+- **84 backend passed / 0 failed / 0 skipped**, including real PostgreSQL migrations,
+  browser/PKCE signup, old/withdrawn-policy gating, CSRF, local-return protection,
+  report isolation/deletion/redaction and expiry/outage tests. The three-row
+  disposable backup/restore check passed. EF reports no pending model changes.
+- **60/60 CTest targets passed**, both the parallel verification run and the later
+  complete build/deploy run. The local desktop bundle was refreshed; the previous
+  generated bundle remains recoverable under `artifacts/previous-bundles/`.
+- **3/3 real ASP.NET-issued lease contract checks passed** in the desktop verifier.
+- Full Python rerun: **751 passed / 0 failed / 3 unchanged optional-fixture skips**
+  (754 total), `artifacts/sync-final-python/summary.json` and per-file reports.
+- **10/10 inert service-preflight tests** and **4/4 upgrade safety checks** passed;
+  no real service/database is touched by these fixture tests.
+- A protected snapshot of the actual staging database restored into an isolated
+  cluster with every original table's contents/count matching. Candidate migrations
+  preserved original rows; candidate and previous binaries both became ready on
+  that migrated copy. Read-only upgrade preflight passed against the live service.
+  The first backup attempt hit inherited process-pipe waiting; it was stopped only
+  for its exact isolated cluster and corrected, not reported as a successful restore.
+
+The first new backend test run was **79 passed / 5 failed**: old tests expected a
+second login after signup, and one new old-policy fixture omitted SaveChanges.
+Expectations were updated for direct signup sign-in while retaining local-URL,
+state/verifier and authorization checks; the fixture now saves its intended state.
+The failed TRX is retained separately from the passing final run.
+
+Commands from the repository root (local Qt/MinGW/bootstrap paths on PATH,
+`QT_QPA_PLATFORM=windows`, `APOLLO_TEST_NO_HARDWARE=1`, `CUDA_VISIBLE_DEVICES=''`):
+
+```powershell
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/sync-baseline-python
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/sync-final-python
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/sync-backend-final -MaxBuildJobs 2
+cmake --preset windows-local
+cmake --build --preset windows-local --parallel 2
+ctest --preset windows-local --parallel 2 --output-junit ../artifacts/sync-final-ctest.xml --output-on-failure
+./build/licensing_tests.exe --contract artifacts/sync-backend-final/lease-contract.json
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1 -Deploy -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/sync-staging-preflight
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/sync-upgrade-safety
+# In server/ with the per-user .NET SDK on PATH:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+Reports: `artifacts/sync-backend-final/backend.trx`, its `lease-contract.json`,
+`artifacts/sync-final-ctest.xml`, `build/test-results.xml`, Python summary/per-file
+reports, and the two staging-safety `results.json` files. Real backup snapshots,
+logs and verification receipts contain private account data and remain **only**
+under protected staging storage, never uploaded as CI evidence.
+
+The first upgrade administrator prompt was cancelled. After renewed owner
+approval, the stale-backup check correctly refused an added dashboard audit row;
+a fresh backup/restore preserved that row too. The owner-approved upgrade then
+**succeeded**, including the additive Discord schema migration (integration stays
+disabled), actual health bodies and a controlled backend-service restart. The
+database, Cloudflare and update service retained their running PIDs. Configuration,
+all original key bytes and pre-existing account/application rows were preserved
+(apart from the documented public OAuth upsert/migration history). No new public
+route, owner/account reset, customer promotion or physical hardware operation.
+
+The running private candidate is `20261007-onboarding-candidate`, published from
+the locally tested source in this change; its DLL hash is in the protected restore
+receipt. It is not a signed, promoted or GitHub-CI-produced customer artifact.
+Genuine desktop sign-in, explicit acceptance and ticket/report upload are still
+required to verify the real-PC collection flow. No diagnostic profile was silently
+uploaded for the user. Hosted CI is separate from these local results. Hardware/TPM,
+public hosting, installer acceptance, signing and commercial-engine limitations
+remain applicable.
+
 ## Review corrections after dd49e35 (October 2, 2026)
 
 Started from clean main at dd49e35d01b246c90a8e534905a0abac464cd423;
@@ -241,3 +751,414 @@ not passed**. Existing-directory refusal is tested. Billing, hardened paid packa
 marketplace/updater, email verification/recovery/MFA and automatic remote-control
 tools are not implemented. Tests reduce regression risk; they do not prove zero
 regressions, hardware compatibility, or an uncrackable client.
+# Public-hosting/manual-key preparation, October 7, 2026
+
+Baseline: `5a88c3d1891e62e76a349551915bd062c0f1bd50`, clean working tree on
+`fix/frictionless-private-onboarding`. New work is isolated on
+`feat/public-licensing-readiness`; no live service/configuration/key or DNS changes.
+The owner deferred Resend enrollment and second-PC backup connectivity. Public
+hosting and customer rollout remain unverified/disabled; see
+[actual setup and remaining gates](public-licensing-hosting.md).
+
+Local commands (repository root unless noted; builds limited to two jobs):
+
+```powershell
+./server/scripts/Test-Backend.ps1 -Results artifacts/https-manual-keys/baseline -MaxBuildJobs 2
+./server/scripts/Test-Backend.ps1 -Results artifacts/https-manual-keys/reviewed -MaxBuildJobs 2
+# From server/, with the installed .NET SDK on PATH:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release
+# From root, with .tools/bootstrap/Scripts and project Qt/MinGW bins on PATH:
+cmake --build build --parallel 2
+# APOLLO_TEST_NO_HARDWARE=1; CUDA_VISIBLE_DEVICES empty:
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit https-manual-keys.xml
+./build/licensing_tests.exe --contract artifacts/https-manual-keys/reviewed/lease-contract.json
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/https-manual-keys/python
+./tools/Get-AgeTestTool.ps1
+./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age
+./server/scripts/Test-PublicHostingSafety.ps1
+./server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/https-manual-keys/staging-service
+./server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/https-manual-keys/staging-upgrade
+```
+
+Baseline backend: **84 passed / 0 failed / 0 skipped**, plus PostgreSQL fixture
+backup/restore of all three rows. Baseline native licensing CTest passed (1/1).
+New coverage includes concurrent/replayed redemption, expiry/revocation, account
+isolation, rate limits, CSRF, additive migrations, trusted-proxy/socket boundaries,
+mail encryption/retries/idempotency, verified-email enforcement, password-reset
+session invalidation and owner MFA/recovery. Backend verification uses uniquely
+named isolated clusters, never the live database.
+
+The first expanded backend run had **104 passed / 5 failed / 0 skipped**: a new
+email-test parser was wrong, authenticator setup invalidated its own cookie, and
+the existing Discord migration test assumed it was the last migration. Fixed the
+parser; refreshed the correctly password-authenticated setup session after Identity
+changed its stamp; selected the named migration/predecessor while preserving its
+data-preservation assertions. The next run passed all 109 tests. Additional public
+boundary/redemption tests expanded this to 117 (final results below).
+
+C++ build succeeded. CTest **60 passed / 0 failed suites**. Python **751 passed /
+0 failed / 3 skipped** (754 total); optional captured/reference images absent.
+CTest's aggregate pass does not erase those Python skips. No physical Titan,
+capture-card, GPU inference or TPM provisioning acceptance was performed.
+
+Encrypted-backup tests use only inert files/throwaway test identity: 13 checks,
+including encryption/decryption, exact archive allowlist, no overwrite, changed
+dump/tool rejection, junction rejection, and an actual Windows short-path alias
+producing the same archive members. The first implementation encountered
+a Windows PowerShell/.NET Framework nonseekable ZIP-stream error; the exporter
+now streams Windows tar directly into pinned age without a plaintext archive.
+No real backup was transferred, and off-PC disaster recovery is not claimed.
+
+Live read-only observations: existing licensing live/ready returned their genuine
+200 JSON bodies, the update origin returned 204, and licensing/database/cloudflared/
+update Windows services were Running/Automatic. No service restart, Cloudflare
+dashboard health check, public hostname creation, certificate replacement or live
+database migration was performed for this change.
+
+Evidence stays under ignored `artifacts/https-manual-keys/` and
+`build/https-manual-keys.xml`; only fixture test reports belong in CI artifacts.
+Do not upload generated test identity files, any real snapshot, or service config.
+GitHub results and final local command results are recorded separately below.
+
+Final local results for this source revision: backend **117 passed / 0 failed /
+0 skipped** (`reviewed/backend.trx`), PostgreSQL fixture backup/restore passed,
+native server-issued lease contract **6 checks passed**, encrypted export **13
+passed / 0 failed / 0 skipped**, public-host preflight **8/0/0**, existing staging
+service safety **10/0/0**, existing upgrade safety **4/0/0**. Locked restore and EF
+pending-model check passed. The initial preflight harness stopped on expected
+child-process stderr; it now checks a sanitized status plus exit code, with all
+rejection assertions retained. GitHub-hosted CI is a separate subsequent check.
+
+Review follow-up preserves verification/logout access for a pre-rollout unverified
+browser session without allowing protected support/API access. Backup member names
+are built from directory entries, not offsets across 8.3/full path spellings.
+
+Additional local packaging/recovery evidence for code commit
+`f0770e3a6c6d2a1c91570aedb7ec99b8d2b8de9c` (before that small review follow-up):
+
+```powershell
+cmake --install build --prefix artifacts/https-manual-keys/bundle
+# Run project windeployqt against that isolated bundle, then:
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-verified.ps1 -Commit f0770e3a6c6d2a1c91570aedb7ec99b8d2b8de9c -BundleRoot artifacts/https-manual-keys/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Publish-Server.ps1 -OutputPath artifacts/https-manual-keys/server-f0770e3 -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory C:\Users\kaitl\Desktop\Apollo\artifacts\https-manual-keys\server-f0770e3
+```
+
+Allowlisted desktop packaging/smoke passed; archive, metadata and SHA-256 are in
+`artifacts/release/Apollo-f0770e3a6c6d2a1c91570aedb7ec99b8d2b8de9c.*`.
+Self-contained backend publish passed. The actual existing staging snapshot was
+restored into an isolated PostgreSQL cluster: original rows matched; candidate
+migrations preserved them; candidate and previous binary both passed readiness on
+the migrated copy. The source database/keys/service remained unchanged. Sensitive
+backup/config/logs stay inside the protected staging backup directory, not Git/CI.
+This verifies local recovery, **not transfer or restoration on the second PC**.
+
+PR: https://github.com/petetheprogrammer/cv/pull/16 (stacked on #15). Initial GitHub
+run https://github.com/petetheprogrammer/cv/actions/runs/37584039959 passed the
+backend/migration job; Windows verification was still running when the review
+follow-up was prepared. Do not treat that as final head-commit CI success.
+
+The follow-up run [37584630084](https://github.com/petetheprogrammer/cv/actions/runs/37584630084)
+passed all 117 backend tests, migrations, fixture restore and server publish.
+Windows failed after its safety suites reported 10/4/8 passing cases: the final
+expected rejected child process left `LASTEXITCODE=1`, which Actions propagated.
+The safety harnesses now explicitly return success only after every assertion.
+Six focused CI-policy tests pass locally, including execution through the actual
+PowerShell runner epilogue and an intentionally inverted fixture assertion that
+must still produce a failing process. This does not claim the rest of that failed
+Windows run executed; a new hosted run is required.
+
+### Resend sender preparation (same date, after provider signup)
+
+The owner subsequently created a free Resend account and approved the sending-only
+subdomain `mail.sleetvision.com`. Its three exact DKIM/sending records were added
+without changing the nine existing DNS records. Public DNS resolution matches the
+provider values, Resend reports Verified, and the owner selected Enforced TLS.
+Receiving remains disabled; tracking was not configured. No key or private message
+is recorded in this repository. Off-PC backup setup is still explicitly deferred.
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-AccountMailSetup.ps1`
+passed **12/0/0** inert checks: DPAPI roundtrip/no plaintext, owner/SYSTEM-only ACL,
+unchanged existing config, no credential overwrite, and invalid/redirected path or
+key rejection. Evidence: `artifacts/verification/mail-setup/summary.json`. The six
+CI-policy tests also pass with this harness included in the Actions-epilogue check.
+These tests send nothing and touch no live services; the interactive helper stages
+a credential and offers an explicit provider simulation, not mailbox acceptance.
+Real mail activation/verification/reset and public HTTPS remain separate checks.
+The owner subsequently entered the key in the masked local helper; its protected
+receipt records provider HTTP **200 / accepted** for `delivered@resend.dev` only.
+No real customer/owner message or backend configuration was used in that test.
+
+The optional owner-approved private activation helper adds six configuration
+preservation/rejection checks: the mail fixture suite now passes **18/0/0**.
+An additional local snapshot of current staging restored/migrated successfully;
+the guarded upgrade and mail-activation **CheckOnly** passed without changing
+services/configuration. The first administrator launch did not complete, so this
+is not yet live activation evidence.
+
+Hosted run [37590404567](https://github.com/petetheprogrammer/cv/actions/runs/37590404567)
+passed backend and Windows safety suites, confirming the exit-code fix. Python
+reported **752 passed / 1 failed / 3 skipped**: the new nested PowerShell test
+inherited PowerShell 7's `PSModulePath` through Python, so Windows PowerShell could
+not find its built-in `Get-FileHash`. Child test processes now let Windows
+PowerShell construct its own module path. Seven focused policy tests pass locally,
+including a foreign-module-path regression and the asserted failure-path check.
+No path-security or other assertion was removed. A subsequent hosted run is still
+required; the desktop build/contract/packaging stages did not run in that failed run.
+
+### Private mail activation and recovery (same date)
+
+The owner explicitly approved private upgrade/mail activation and reopening the
+Windows administrator prompt. A verified current snapshot passed isolated restore,
+candidate migrations, original-row checks and previous-binary readiness. The
+guarded backend upgrade succeeded. The following mail step initially failed:
+Windows PowerShell converted `File.Replace(..., $null)` into an empty backup
+pathname. An inert reproduction raised `ArgumentException`; an explicit
+`[NullString]::Value` succeeded. The original configuration and keys had not been
+changed. The backend was restarted with that configuration; live/ready recovered.
+
+The helper now uses the tested atomic replacement, removes only its own temporary
+file, avoids rewriting an already-unchanged configuration during recovery and
+records only a stage/type/recovery-status failure receipt. No exception text or
+secret configuration is emitted. Six additional inert assertions cover actual
+replacement, restoration, preserved private ACLs, locked-target rejection and
+temporary-file cleanup. Local commands:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-AccountMailSetup.ps1
+./.deps/ApolloPython/Scripts/python.exe -m pytest tests/unit/ci_policy_tests.py -q -p no:cacheprovider --junitxml=artifacts/verification/mail-setup-ci-policy.xml
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\20261007-account-mail
+# Use the exact newly verified protected backup/pending folders, never secrets:
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Enable-StagingMail.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\20261007-account-mail -VerifiedBackup <verified-folder> -PendingDirectory <pending-folder> -CheckOnly
+# Same activation command elevated, without -CheckOnly, after owner approval.
+```
+
+Results: mail fixtures **24 passed / 0 failed / 0 skipped**; focused Python policy
+tests **7 passed / 0 failed / 0 skipped** (11.39 seconds). Fixture evidence remains
+in `artifacts/verification/mail-setup/summary.json` and
+`artifacts/verification/mail-setup-ci-policy.xml`. A fresh snapshot and CheckOnly
+passed, then corrected elevated activation exited **0**. Protected upgrade and
+activation receipts verify original rows/keys, genuine live/ready HTTP 200, a
+controlled mail-enabled restart and loopback-only 7443/15432 listeners. Independent
+comparison confirmed every non-mail config setting was unchanged. Database,
+Cloudflared and update services retained their running PIDs; update readiness
+returned **204**. Two obsolete protected temporary config files from the failed
+attempt were removed after verifying their exact paths/access controls. Existing
+database, signing material, backups and DPAPI pending credential were retained.
+
+No public route, off-PC transfer, password reset, owner MFA enrollment or hardware
+action occurred. Inbox verification was handed to the owner in the browser; API
+acceptance of a simulation is not evidence of actual receipt. No full desktop
+suite was rerun locally for this PowerShell-only activation fix.
+
+Hosted run [37591800690](https://github.com/petetheprogrammer/cv/actions/runs/37591800690)
+passed backend/migrations and Python (**754 passed / 0 failed / 3 skipped**, 757
+total), confirming the module-path fix. It subsequently failed in the inert
+encrypted-backup step (`Backup archiving failed`). Its desktop build, native
+contract and packaging stages did not run; release gate was skipped. That separate
+Windows-runner archive failure remains unresolved, not a passing release check.
+
+### Simplified account and key activation (October 7)
+
+Started from clean `feat/public-licensing-readiness` at
+`3728df0697730b758207d273960224b4bd18283f`. No applicable AGENTS.md was present.
+During implementation the open desktop and private services were left running;
+the later approved installation is recorded below. Existing mail credentials,
+accounts, databases, signing
+keys, settings, DNS and Cloudflare configuration were not changed.
+
+Baseline: licensing/desktop smoke/layout restart **3/3 suites passed**
+(`build/account-baseline.xml`); existing backend **117 passed / 0 failed / 0
+skipped**, plus three-row disposable PostgreSQL backup/restore. Evidence:
+`artifacts/account-simplification/baseline/`.
+
+New isolated backend coverage verifies atomic key redemption plus PC assignment,
+rollback on another-PC conflict/wrong device/stale login, invalid/expired/revoked
+keys, deliberate policy withdrawal, copied tokens, replay, simultaneous PCs,
+rate limits, account-status isolation and signed-in browser identity. Existing
+PKCE, consent, migration and controller-safety checks remain enabled.
+
+Two intermediate runs failed one new expiry fixture: the first attempted an
+expiry equal to its start, correctly rejected by the database time-range
+constraint; advancing the whole clock instead correctly expired authentication.
+The final fixture creates a valid past-start/now-expiry grant while keeping the
+session current, and separately asserts expired-session HTTP 401. No constraint,
+authentication check or assertion was disabled. Final backend: **126 passed / 0
+failed / 0 skipped**, including disposable backup/restore. No pending EF model
+change; no new database migration needed.
+
+Commands from the repository root (Qt/MinGW and `.tools/bootstrap/Scripts` on
+PATH for desktop commands; `APOLLO_TEST_NO_HARDWARE=1`, `CUDA_VISIBLE_DEVICES=''`):
+
+```powershell
+ctest --test-dir build -R '^(licensing|desktop_smoke|layout_restart)$' --output-on-failure --parallel 2 --output-junit account-baseline.xml
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/account-simplification/baseline -MaxBuildJobs 2
+cmake --preset windows-local
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure --parallel 2 --output-junit account-full-final.xml
+./build/account_dialog_tests.exe artifacts/account-simplification/account-preview.png
+./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/account-simplification/python
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/account-simplification/reviewed -MaxBuildJobs 2
+./build/licensing_tests.exe --contract artifacts/account-simplification/reviewed/lease-contract.json
+# From server, with the existing pinned dotnet executable:
+dotnet tool restore
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+Final native CTest: **61/61 suites passed** (90.84 seconds). New account dialog:
+**31 checks passed**, without login, network calls, device-key provisioning or
+controller output; isolated screenshot reviewed. Python: **754 passed / 0 failed /
+3 skipped**, 757 total; the same optional green-meter image fixtures are missing.
+The desktop verified the actual ASP.NET-issued lease: **6 checks passed**.
+CTest's aggregate pass does not erase Python fixture skips. Hardware/GPU/Titan
+acceptance and a real customer browser-to-desktop session are not claimed.
+
+Evidence: `artifacts/account-simplification/reviewed/backend.trx`, server-produced
+`lease-contract.json`, `python/summary.json`, `account-preview.png`, and
+`build/account-full-final.xml`. The separate CMake-installed bundle is under
+`artifacts/account-simplification/bundle/`, not the user's open `dist/Apollo`.
+Its plugin files match the source and controller/internal-tool distribution
+checks passed. Versioned packaging, allowlist validation and the isolated bundle
+smoke test passed for code commit `8832ab9e0e12e385b301ea203588fd22e39cbbad`:
+`artifacts/release/Apollo-8832ab9e0e12e385b301ea203588fd22e39cbbad.zip`
+(SHA-256 `ce3bac43c5c8685330d5b5902d362cd60db193689bc7129413c27bbb75cfda86`).
+The matching checksum and metadata files are alongside it. Commands:
+
+```powershell
+cmake --install build --prefix artifacts/account-simplification/bundle
+# Deploy the existing pinned Qt runtime and notices as in the Windows build script.
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-ControllerDistribution.ps1 -BundleRoot artifacts/account-simplification/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-InternalToolsDistribution.ps1 -BundleRoot artifacts/account-simplification/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-verified.ps1 -Commit 8832ab9e0e12e385b301ea203588fd22e39cbbad -BundleRoot artifacts/account-simplification/bundle
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Publish-Server.ps1 -OutputPath <separate-candidate-directory> -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root <protected-staging-root> -CandidateDirectory <separate-candidate-directory>
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Upgrade-StagingService.ps1 -Root <protected-staging-root> -CandidateDirectory <separate-candidate-directory> -VerifiedBackup <newly-verified-backup> -CheckOnly
+```
+
+The separate self-contained backend publish succeeded. A new protected snapshot
+of current private staging restored into an isolated database; candidate
+migrations preserved the original rows and previous-binary rollback readiness
+passed. The guarded upgrade **CheckOnly** validated existing rows/keys, candidate,
+restore evidence and live service without changing them. No snapshot, secret
+configuration or signing material was added to Git or public artifacts.
+
+[PR 17](https://github.com/petetheprogrammer/cv/pull/17) is stacked on the existing
+public-licensing-readiness branch, not merged or deployed. At the last check,
+[hosted run 37653142283](https://github.com/petetheprogrammer/cv/actions/runs/37653142283)
+had passed backend/PostgreSQL migrations, restore and server publishing; Windows
+verification was still running, not passed. The pre-existing hosted
+encrypted-backup failure above remains separate from this account UX change.
+At that point installation still required a closed desktop and owner-approved
+private restart. Revalidate backup preflight before every upgrade; never bypass
+a stale-snapshot rejection.
+
+### Owner-approved private account-UI installation (October 7)
+
+After the owner said ready to install and closed Apollo, the guarded upgrade
+CheckOnly passed again against the same protected restore-verified snapshot.
+The owner approved Windows elevation. `Upgrade-StagingService.ps1` for candidate
+`8832ab9-account-ui` exited **0**; its protected receipt confirms original rows,
+configuration/key preservation, controlled backend restart, loopback-only
+listeners and unchanged database/Cloudflare/update service PIDs. No reset,
+new account, key regeneration, public route or off-PC backup was performed.
+
+The locally tested `8832ab9` ZIP checksum was revalidated before installation.
+All **112** extracted files matched the tested candidate, then the previous
+generated `dist/Apollo` was moved to a uniquely named ignored
+`artifacts/previous-bundles/Apollo-before-account-8832ab9-*` folder. All 112
+installed file hashes matched; all **5** existing desktop settings files retained
+their hashes. The desktop shortcut still targets the same installed executable.
+No old bundle or customer data was deleted.
+
+Installed no-hardware checks used isolated settings:
+
+```powershell
+$env:APOLLO_TEST_NO_HARDWARE = '1'
+$env:CUDA_VISIBLE_DEVICES = ''
+# Each process was started hidden, waited for up to 30 seconds, and exited 0:
+./dist/Apollo/Apollo.exe --smoke-test artifacts/account-simplification/installed-smoke
+./dist/Apollo/Apollo.exe --verify-layout artifacts/account-simplification/installed-smoke
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-ControllerDistribution.ps1 -BundleRoot dist/Apollo
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Assert-InternalToolsDistribution.ps1 -BundleRoot dist/Apollo
+```
+
+Both installed-process checks passed; evidence is `results.json`,
+`restart-results.json` and `apollo.png` in that isolated directory. Distribution
+checks passed with no loose controller sources/bytecode and no internal tools.
+The unchanged full source suites above were not rerun for this installation.
+Independent live checks returned **200** with exact live/ready JSON bodies,
+update readiness **204**, expected backend executable/automatic startup, and
+only `127.0.0.1` bindings on 7443/15432. A combined extra verification command was
+blocked before execution; no live account-mutation probe was performed. The
+separate read-only health and isolated installed-desktop checks above did run.
+
+Real browser/native sign-in, visible email confirmation and license-key entry
+remain owner acceptance checks. The full hosted gate has not passed: the first
+implementation run was cancelled by the subsequent documentation push after its
+backend job passed; run 37653898105 was still running at the installation check.
+The pre-existing hosted encrypted-backup issue remains unresolved. This private
+installation is not a customer release or evidence that the commercial engine,
+hardware, public HTTPS acceptance or off-machine recovery are complete.
+
+### Owner user directory (October 7)
+
+Started from clean `feat/simplify-account-licensing` at
+`8b31e82e0decedc73e1ec60a30d56be8e44a9cae`; development branch
+`feat/owner-user-directory`. This is an ASP.NET/Razor-only change, not desktop,
+capture, GPU, script-settings or Titan work. No applicable AGENTS.md was present.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/owner-users/baseline -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/owner-users/final -MaxBuildJobs 2
+# With existing Qt/MinGW runtime paths and APOLLO_TEST_NO_HARDWARE=1:
+./build/licensing_tests.exe --contract artifacts/owner-users/final/lease-contract.json
+# From server, with the existing pinned SDK:
+dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+```
+
+Baseline: **126 passed / 0 failed / 0 skipped**, 1m19s. Final: **135 passed / 0
+failed / 0 skipped**, 1m21s. Both backend runs used new disposable PostgreSQL
+clusters and passed the three-row isolated backup/restore check; the suite also
+retains migration compatibility checks. The actual ASP.NET-issued lease passed
+**6** desktop verifier checks. No pending model changes; no new migration.
+Evidence: `artifacts/owner-users/{baseline,final}/backend.trx` and the final
+server-generated `lease-contract.json`. No desktop/Python/hardware suite was
+rerun for this backend-only revision.
+
+New checks cover anonymous/customer denial, current owner-role/disabled-state
+rechecks, genuine owner MFA, public-ingress rejection (middleware and controller),
+accounts without reports or Identity logins, case-insensitive literal search,
+stable pagination across 104 fixture accounts, input/result bounds, HTML escaping,
+expired/revoked/future/disabled-product grants, selected-account detail isolation,
+no-store responses and audit events without search/email content. The rendered
+views exclude actual fixture password hashes, security stamps, passwords,
+access/refresh tokens and full device public keys. Viewing accounts preserves
+credentials and creates neither email messages nor run leases. These checks use
+synthetic accounts only, not live user passwords, resets or license redemption.
+
+Code commit `43faf9f0b7f35a73b8a30a6ab64d13fe60184815` was published as a separate
+private `43faf9f-owner-users` release. Commands:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Publish-Server.ps1 -OutputPath D:\ApolloLicensingStaging\releases\43faf9f-owner-users -MaxBuildJobs 2
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Backup-VerifyStaging.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\43faf9f-owner-users
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Upgrade-StagingService.ps1 -Root D:\ApolloLicensingStaging -CandidateDirectory D:\ApolloLicensingStaging\releases\43faf9f-owner-users -VerifiedBackup <fresh-verified-protected-backup> -CheckOnly
+# Same guarded upgrade elevated without CheckOnly, after Windows approval.
+```
+
+Publish, full protected restore/candidate migration/original-row comparison and
+previous-binary readiness passed. CheckOnly passed; the approved elevated upgrade
+exited **0**. Its protected receipt confirms original rows/keys/configuration,
+controlled backend restart, unchanged database/Cloudflare/update service PIDs and
+loopback-only bindings. Independent live/ready checks returned **200** with exact
+expected bodies; update readiness returned **204**. The service is automatic and
+runs the expected new binary; 7443 and 15432 remain bound only to `127.0.0.1`.
+Anonymous GETs to both new user-list/detail routes return **302** to login. No
+customer password/account/reset/key operation was performed to test the live
+deployment, and no desktop bundle/settings or public route was changed.
+
+Real-owner visual/browser acceptance remains a user check. Local tests and this
+private installation are not evidence of hosted CI success or customer-release
+readiness. No commercial-execution, billing or off-PC backup blocker was removed.
+
+---

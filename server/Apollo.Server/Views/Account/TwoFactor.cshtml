@@ -1,0 +1,7 @@
+@model string
+@{ ViewData["SignInPending"] = true; }
+<h1>Authenticator check</h1><p role="alert">@ViewData["Error"]</p>
+<p>Sign-in is not finished. Enter your authenticator code below to continue.</p>
+<form method="post">@Html.AntiForgeryToken()<input type="hidden" name="returnUrl" value="@Model">
+<label>Code <input name="code" maxlength="100" autocomplete="one-time-code" required></label>
+<label><input type="checkbox" name="recovery" value="true"> Use a saved one-time recovery code instead</label><button>Verify</button></form>

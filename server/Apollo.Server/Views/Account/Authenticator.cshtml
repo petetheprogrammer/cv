@@ -1,0 +1,11 @@
+<h1>Authenticator protection</h1>
+@if (ViewData["Enabled"] is true) { <p>Your authenticator is enabled. Store your recovery codes securely away from this PC.</p> }
+else if (ViewData["Key"] is string key) {
+<p>On your phone, open your authenticator app and add a time-based account named SleetVision using this setup key. The app will then generate a changing six-digit code. The setup key and an email code are not that six-digit code. Do not share the key or screenshot this page.</p><code>@key</code>
+<form action="/account/authenticator/enable" method="post">@Html.AntiForgeryToken()
+<label>Current Apollo account password <input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label>
+<label>Six-digit authenticator code <input name="code" maxlength="20" autocomplete="one-time-code" required></label><button>Enable authenticator</button></form>
+} else {
+<p>Owner actions require an authenticator after public hosting is enabled. No change is made until you verify a code.</p>
+<form action="/account/authenticator/start" method="post">@Html.AntiForgeryToken()<label>Current password <input type="password" name="password" autocomplete="current-password" maxlength="1024" required></label><button>Set up authenticator</button></form>
+}

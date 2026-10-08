@@ -48,3 +48,22 @@ The **optional Gtuner fallback** requires the following separate local dependenc
 - **opencv-python 4.2.0.34 / OpenCV 4.2**, used by Gtuner's GCV host even though Apollo selects null video input. Package release: [opencv-python 4.2.0.34](https://pypi.org/project/opencv-python/4.2.0.34/). The installed wheel's packaging license is MIT; its OpenCV and bundled third-party notices are retained in `cv2/LICENSE.txt` and `cv2/LICENSE-3RD-PARTY.txt` under that same site-packages directory. Component terms are not interchangeable.
 
 Gtuner's older compatibility Python/OpenCV stack is separate from Apollo's modern Python CV runtime. Helios binaries and assets are not dependencies. Apollo's adapter and local JSON framing are original project code. Its native Titan input protocol implementation derives from authorized USB observations. The local build script retains the Qt SBOM and compiler licenses with the desktop bundle; complete release notices, vendor distribution permissions, and source delivery remain release work.
+## Velopack update runtime
+
+Apollo's updater uses **Velopack 1.2.161**, MIT licensed. The unchanged generated
+native C header and upstream license are retained at `third_party/velopack`.
+`tools/prepare-updater.ps1` downloads the official SDK and optional `vpk` tool with
+pinned SHA-256 verification. Only the Windows x64 native DLL ships with the
+desktop; the packaging tool is development/CI tooling. Installed packages retain
+the MIT notice at `licenses/Velopack.txt`.
+Source/release: https://github.com/velopack/velopack/releases/tag/1.2.161.
+
+## Private staging authentication helper
+
+Configured private staging builds additionally carry Cloudflare's official
+**cloudflared 2026.9.3** Windows x64 executable for interactive Access login,
+renamed `cloudflared-access.exe`. It is not installed as a service. The binary
+and Apache-2.0 license are SHA-256-pinned by `tools/prepare-update-access.ps1`;
+CMake retains the upstream license as `licenses/Cloudflared.txt`. Stable builds
+do not bundle this optional helper. Source and component notices:
+https://github.com/cloudflare/cloudflared/tree/2026.9.3.

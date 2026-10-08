@@ -1,0 +1,5 @@
+<h1>Email verification or password recovery</h1>
+<form method="post">@Html.AntiForgeryToken()
+<label>Email <input type="email" name="email" maxlength="320" autocomplete="email" required></label>
+<label>Purpose <select name="purpose"><option value="confirm">Verify my email</option><option value="reset">Reset my password</option></select></label>
+<button>Send email</button></form>

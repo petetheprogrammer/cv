@@ -1,0 +1,3 @@
+@model Apollo.Server.Controllers.MailToken
+<h1>Confirm your email</h1><p>Only continue if you requested this for your own Apollo account.</p>
+<form method="post">@Html.AntiForgeryToken()<input type="hidden" name="userId" value="@Model.UserId"><input type="hidden" name="code" value="@Model.Code"><button>Confirm email</button></form>

@@ -1,0 +1,14 @@
+@model Apollo.Server.Models.VerificationNotice
+@using Apollo.Server.Security
+@{ ViewData["SignInPending"] = true; }
+<h1>Please verify your email</h1>
+@if (Model.Delivery == AccountMailQueueResult.Queued) {
+<p role="status">A verification email is on its way. Check your inbox and spam folder, then follow the link to verify your email.</p>
+} else if (Model.Delivery == AccountMailQueueResult.RecentlyRequested) {
+<p role="status">A verification email was recently requested. Check your inbox and spam folder. Please wait two minutes before requesting another.</p>
+} else {
+<p role="alert">We couldn't send a verification email right now. Please try again later or contact support.</p>
+}
+<p>You need to verify your email before signing in. Verification links expire after one hour.</p>
+<p><a href="/account/request-email">Request another verification email</a> · <a href="@Url.Action("Login", "Account", new { returnUrl = Model.ReturnUrl })">Back to sign in</a></p>
+<p>If you started from Apollo, return to the app after verifying and choose Sign in again to finish connecting your PC.</p>

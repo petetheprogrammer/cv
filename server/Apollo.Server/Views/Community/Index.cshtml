@@ -1,0 +1,32 @@
+@model Apollo.Server.Controllers.CommunityPage
+<h1>SleetVision Discord</h1>
+<p>One shared Subscriber role unlocks announcements, main chat, script discussion, help and voice chat while any script subscription is paid and active.</p>
+<p>Subscription access: <strong>@(Model.Paid ? "Active paid subscription" : "No active paid subscription")</strong>. Owner script-test grants do not count as a payment.</p>
+@if (!Model.Enabled)
+{
+    <p>Discord linking is not enabled on this server yet. Payments and customer launch are still being prepared.</p>
+}
+else
+{
+    <p><a href="@Model.InviteUrl" rel="noreferrer">Join SleetVision in Discord</a>, accept the server rules, then link the same Discord account below. Linking does not buy a subscription.</p>
+    @if (Model.Result == "link_failed") { <p role="alert">Linking was cancelled or could not be completed. Sign in again and retry. A Discord account can belong to only one Apollo account; disconnect the old link first.</p> }
+    @if (Model.Result == "linked") { <p>Account linked. Subscriber access is checked in the background.</p> }
+}
+@if (Model.Link is not null)
+{
+    <p>Linked Discord ID: <code>@Model.Link.DiscordUserId</code></p>
+    <p>Role-sync status: <strong>@Model.Link.Status</strong>. Last attempt: @(Model.Link.LastCheckedAt?.ToString("u") ?? "not checked yet").</p>
+    <p>join_server: use the invitation above. accept_server_rules: complete Discord's rules screen. bot_permissions, unsafe_subscriber_role, or configuration_error: contact the owner.</p>
+    <form action="/community/disconnect" method="post">@Html.AntiForgeryToken()<button>Disconnect Discord and remove subscriber access</button></form>
+    @if (Model.Link.DisconnectRequestedAt is not null) { <p>Removal is queued. The Discord ID is retained only until role removal succeeds; then the link is deleted. You cannot move this link while cleanup is pending.</p> }
+}
+else if (Model.Enabled)
+{
+    <form action="/community/link" method="post">
+        @Html.AntiForgeryToken()
+        <label><input type="checkbox" name="acceptLinking" value="true" required>I agree to link my Discord ID to this account and let SleetVision manage its Subscriber role.</label>
+        <button>Link my Discord account</button>
+    </form>
+}
+<p>We retain only your Discord ID, server/role IDs and synchronization timestamps/status. Discord authorization tokens are used once in memory, not stored. We do not request your Discord email, messages, friends or other servers; no PC diagnostics are shared with Discord.</p>
+<p>Cancellation at the end of a paid period keeps access until that period ends. Expiry or revocation removes the Subscriber role, not your server membership. A small welcome/renewal area remains available. Checks normally run about once a minute; outages can delay changes. Disconnecting does not cancel billing. This does not affect Apollo's device licensing or controller behavior.</p>

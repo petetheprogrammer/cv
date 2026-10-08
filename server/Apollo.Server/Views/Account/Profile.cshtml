@@ -1,0 +1,14 @@
+@model string
+@{ ViewData["SignInPending"] = true; }
+<h1>One step before continuing to Apollo</h1>
+<p>Connection to the Apollo app is not finished. After accepting below, continue until the browser shows Return to Apollo. Choosing Not now leaves the app unconnected.</p>
+<p>Please review the current technical-profile policy. This step appears only when it has not been accepted or sharing was withdrawn.</p>
+@await Html.PartialAsync("_TechnicalProfileDisclosure")
+<form method="post" action="/account/profile">
+@Html.AntiForgeryToken()
+<input type="hidden" name="returnUrl" value="@Model">
+<input type="hidden" name="policyVersion" value="@Apollo.Server.Diagnostics.ProfilePolicy.Version">
+<label><input type="checkbox" name="acceptDiagnostics" value="true" required> I accept technical-profile policy @Apollo.Server.Diagnostics.ProfilePolicy.Version.</label>
+<button>Accept and continue</button>
+</form>
+<p><a href="/support">Not now - manage my account</a></p>

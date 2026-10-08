@@ -3,12 +3,20 @@
 #include "aim_controls.h"
 #include "fishing_controls.h"
 #include "swing_controls.h"
+#ifdef APOLLO_INTERNAL_TOOLS
+#ifdef NDEBUG
+#error Internal tools must never be enabled in a release build
+#endif
 #include "dataset_studio.h"
 #include "network_timing_panel.h"
+#endif
 #include "resource_library.h"
 #include "titan_slots_window.h"
 #include "workspace_dock.h"
 #include "branding.h"
+#include "update_dialog.h"
+#include "account_dialog.h"
+#include "updates/controller.h"
 #include "licensing/account_client.h"
 #include "devices/device_discovery.h"
 #include "titan/bridge.h"
@@ -44,7 +52,10 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QPointer>
 #include <future>
+#include <cstdio>
 #include <utility>
 
 namespace {
@@ -54,6 +65,7 @@ bool writeJson(const QString& path,const QJsonObject& value) {
 }
 }
 int main(int argc,char** argv) {
+    apollo::updates::Installer::startup(); // Velopack install/update hooks precede Qt and hardware startup.
     QApplication app(argc,argv);
     app.setApplicationName(apollo::branding::name);
     app.setOrganizationName(apollo::branding::organization);
@@ -69,11 +81,24 @@ int main(int argc,char** argv) {
     parser.addOption({"hardware-report","Write real-connection evidence after ten seconds.","path"});
     parser.addOption({"show-cv","Show the docked Computer Vision panel without starting capture."});
     parser.addOption({"show-slots","Open the Titan memory-slot manager without programming."});
+#ifdef APOLLO_INTERNAL_TOOLS
     parser.addOption({"show-datasets","Open Dataset Studio without starting capture."});
     parser.addOption({"show-network-timing","Open NetX network timing without starting probes."});
+#endif
     parser.addOption({"show-resources","Open the built-in script resource library."});
+    // Reject unavailable/invalid entry points before constructing any panels or
+    // opening settings. Do not turn CLI errors into blocking GUI dialogs.
+    if(!parser.parse(app.arguments())) {
+        std::fprintf(stderr,"%s\n",qPrintable(parser.errorText()));
+        return 2;
+    }
     parser.process(app);
     const auto smoke=parser.value("smoke-test"), verify=parser.value("verify-layout");
+    const bool noHardware=!smoke.isEmpty()||!verify.isEmpty()||qEnvironmentVariableIntValue("APOLLO_TEST_NO_HARDWARE")==1;
+    if(noHardware && (parser.isSet("connect")||parser.isSet("hardware-report"))) {
+        std::fprintf(stderr,"Hardware connection/report options are forbidden in no-hardware verification.\n");
+        return 2;
+    }
     QString dataDirectory=parser.value("settings-dir");
     if(!smoke.isEmpty()) dataDirectory=smoke+"/settings";
     if(!verify.isEmpty()) dataDirectory=verify+"/settings";
@@ -87,40 +112,22 @@ int main(int argc,char** argv) {
     apollo::titan::SwingFeedbackRouter swingRouter;
     apollo::app::CvWindow cvWindow(dataDirectory,&window);
     apollo::app::TitanSlotsWindow slotsWindow(dataDirectory,&window);
+#ifdef APOLLO_INTERNAL_TOOLS
     apollo::app::DatasetStudio datasetStudio(dataDirectory,&window);
     apollo::app::NetworkTimingPanel networkTiming(dataDirectory,&window);
+#endif
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
-    QDialog accountDialog(&window);accountDialog.setWindowTitle("Apollo Account / Support");accountDialog.resize(620,500);
-    auto accountLayout=new QVBoxLayout(&accountDialog);
-    auto accountStatus=new QLabel(&accountDialog);accountStatus->setWordWrap(true);accountStatus->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto deviceId=new QLabel(&accountDialog);deviceId->setWordWrap(true);deviceId->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    accountLayout->addWidget(accountStatus);accountLayout->addWidget(deviceId);
-#ifdef APOLLO_DEVELOPMENT
-    accountLayout->addWidget(new QLabel("OWNER DEVELOPMENT BUILD: source prototypes are not protected commercial packages. Not for customer distribution.",&accountDialog));
-#endif
-    const auto accountButton=[&](const QString& label,auto action){auto b=new QPushButton(label,&accountDialog);accountLayout->addWidget(b);QObject::connect(b,&QPushButton::clicked,&accountDialog,action);};
-    accountButton("Sign in / create account in browser",[&]{account.signIn();});
-    accountButton("Select signed commercial package",[&]{const auto path=QFileDialog::getOpenFileName(&accountDialog,"Select signed native commercial package",{},"Apollo packages (*.apkg);;All files (*)");if(!path.isEmpty())account.selectPackage(path);});
-    accountButton("Check commercial execution",[&]{account.startPackage();});
-    accountButton("Activate this PC",[&]{account.activate();});
-    accountButton("Transfer access to this PC",[&]{
-        if(QMessageBox::question(&accountDialog,"Transfer device","Stop renewals on the previous PC and move access here? Existing offline leases must expire first (up to 15 minutes); transfers normally have a 24-hour cooldown.")==QMessageBox::Yes)account.activate(true);
-    });
-    accountButton("Open support portal",[&]{if(account.serverUrl().startsWith("https://"))QDesktopServices::openUrl(QUrl(account.serverUrl()+"support"));});
-    accountButton("Read and accept required technical profile",[&]{
-        const auto disclosure=QString("Policy apollo-profile/2 collects Windows/build/architecture; CPU/RAM/GPU and driver; relevant runtime/dependency versions; Apollo/script/model identifiers; capture configuration/driver; available Titan status/firmware; bounded error codes and selected script/model paths with the Windows username redacted. The server records your account-linked public-key Device ID and observed IP. Unknown fields are allowed. No recordings or file contents. Reports refresh at activation/startup changes/daily/tickets and expire after 30 days by default. Withdrawal deletes reports, stops sharing and blocks new paid leases; existing leases expire within 15 minutes. Upload outages do not cancel valid access. Remote access/system changes need separate approval. Accept this policy now?");
-        if(QMessageBox::question(&accountDialog,"Required technical profile",disclosure,QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)account.acceptSharing();
-    });
-    auto ticketSubject=new QLineEdit(&accountDialog);ticketSubject->setPlaceholderText("Ticket subject (no passwords or tokens)");ticketSubject->setMaxLength(160);
-    auto ticketMessage=new QPlainTextEdit(&accountDialog);ticketMessage->setPlaceholderText("Describe the issue. Latest technical profile will be refreshed and attached; no recordings are collected.");
-    accountLayout->addWidget(ticketSubject);accountLayout->addWidget(ticketMessage);
-    accountButton("Submit support ticket",[&]{account.ticket(ticketSubject->text(),ticketMessage->toPlainText());});
-    accountButton("Revoke diagnostics sharing and delete uploaded reports",[&]{
-        if(QMessageBox::question(&accountDialog,"Withdraw technical-profile acceptance","Stop sharing and delete uploaded reports? Ticket text/security records remain. New paid activation and leases will be blocked until you explicitly accept again. Already-issued leases expire at their original deadline (at most 15 minutes).",QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes)account.revokeSharing();
-    });
-    accountButton("Sign out",[&]{account.signOut();});
-    account.changed=[&]{accountStatus->setText(account.status());deviceId->setText("Device ID / HWID: "+account.deviceId());};account.changed();
+    apollo::app::AccountDialog accountDialog(account,&window);
+    cvWindow.swingMenuAccessValid=[&]{return account.swingMenuAllowed();};
+    cvWindow.onSwingMenuRequested=[&]{
+        account.requestSwingMenu();
+        if(!account.swingMenuAllowed()){accountDialog.show();accountDialog.raise();accountDialog.activateWindow();}
+    };
+    account.swingMenuAccessChanged=[&](bool open){
+        if(!account.swingMenuAllowed())cvWindow.lockSwingMenu();
+        else if(open)cvWindow.completeSwingMenuRequest();
+    };
     QObject::connect(window.menuBar()->addAction("Account / Support"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
     // Custom Python is trusted owner/user code, never a commercial package.
     // Commercial execution has its own mandatory native boundary and is blocked
@@ -136,6 +143,7 @@ int main(int argc,char** argv) {
             {"paths",QJsonArray{config.scriptPath,model}},
             {"events",status.state==apollo::cv::WorkerState::Fault?QJsonArray{QJsonObject{{"code","WORKER_FAULT"},{"component","vision"},{"at",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}}}:QJsonArray{}}};
     };
+#ifdef APOLLO_INTERNAL_TOOLS
     networkTiming.meterContext=[&]() -> std::optional<apollo::app::MeterTimingContext> {
         const auto context=cvWindow.meterCalibrationContext();
         if(context.isEmpty())return {};
@@ -148,6 +156,11 @@ int main(int argc,char** argv) {
     datasetStudio.onLoadSwingModel=[&](const QString& path){return cvWindow.selectSwingModel(path);};
     datasetStudio.onPitchCapture=[&](const QJsonObject& settings){return cvWindow.workerHost().setPitchCapture(settings);};
     cvWindow.visionStartBlockReason=[&]{if(datasetStudio.busy())return QString("Wait for Dataset Studio processing to finish, or stop its job before starting vision.");return datasetStudio.releaseIdleModels()?QString{}:QString("Could not release the annotation model yet. Retry Start vision.");};
+#else
+    // No widgets, background jobs or settings access for withheld tools. Old
+    // dock-layout entries and command-line arguments cannot resurrect them.
+    window.installPanels(&cvWindow,&slotsWindow,cvWindow.videoPanel(),cvWindow.capturePanel(),nullptr,nullptr,&resources);
+#endif
     window.onPythonScriptSelected = [&](const QString& path) {
         cvWindow.selectScript(path);
     };
@@ -336,7 +349,9 @@ int main(int argc,char** argv) {
     cvWindow.onFrame=[&](const apollo::cv::FrameResult& frame) {
         // In-memory signature-verified lease snapshot only; no networking or disk access here.
         if(account.protectedExecutionRunning() && !account.executionAllowed()){account.authorizationLost();return;}
+#ifdef APOLLO_INTERNAL_TOOLS
         datasetStudio.offerPitchFrame(frame);
+#endif
         if(cvWindow.isSwingScript()) {
             if(swingTrace.isOpen()) {
                 const auto now=nativeBridge.monotonicNs();
@@ -495,6 +510,9 @@ int main(int argc,char** argv) {
             physicalInput.squareHeld?"Auto-release armed. Looking for the meter.":"Hold Square to look for your shot meter.");
     };
     auto refreshDevices=[&]{
+        // Disconnected verification must not query real HID devices. A driver
+        // can block synchronous product-string reads even without a connection.
+        if(noHardware){discoveryComplete=true;devicePresent=false;return;}
         if(!discovery.valid()) discovery=std::async(std::launch::async,[]{return apollo::devices::discoverDevices();});
     };
     auto disconnect=[&]{
@@ -528,8 +546,58 @@ int main(int argc,char** argv) {
     };
     window.canClose=[&]{
         if(slotsWindow.busy()){window.onTitanSlotsRequested();return false;}
-        networkTiming.stop();datasetStudio.stopForClose();cvWindow.stopForClose();return true;
+#ifdef APOLLO_INTERNAL_TOOLS
+        networkTiming.stop();datasetStudio.stopForClose();
+#endif
+        cvWindow.stopForClose();return true;
     };
+    apollo::updates::Controller updates(apollo::updates::productionConfig(dataDirectory));
+    apollo::app::UpdateDialog updateDialog(updates,&window);
+    window.onUpdatesRequested=[&]{updateDialog.openUpdates();};
+    updates.restartBlockReason=[&]() -> QString {
+        if(slotsWindow.busy()||deviceMaintenance) return "Finish Titan programming before restarting.";
+#ifdef APOLLO_INTERNAL_TOOLS
+        if(datasetStudio.updateBlocked()) return "Finish training, annotation or pitch recording before restarting.";
+#endif
+        return {};
+    };
+    bool preparingUpdate=false;
+    const auto ordinaryClose=window.canClose;
+    window.canClose=[&]{return !preparingUpdate&&ordinaryClose();};
+    updates.restartRequested=[&]{
+        if(preparingUpdate||!updates.restartBlockReason().isEmpty())return;
+#ifdef APOLLO_INTERNAL_TOOLS
+        if(!datasetStudio.saveForUpdate()){
+            QMessageBox::warning(&updateDialog,"Update postponed","Apollo could not save the current annotations. Finish or save your review before restarting.");return;
+        }
+#endif
+        preparingUpdate=true;
+        QList<QPointer<QWidget>> disabled;
+        for(auto* widget:QApplication::topLevelWidgets())if(widget->isEnabled()){widget->setEnabled(false);disabled<<widget;}
+#ifdef APOLLO_INTERNAL_TOOLS
+        networkTiming.stop();
+#endif
+        cvWindow.stopForClose();
+        auto* timer=new QTimer(&updates);auto elapsed=std::make_shared<QElapsedTimer>();elapsed->start();timer->setInterval(100);
+        QObject::connect(timer,&QTimer::timeout,&updates,[&,timer,elapsed,disabled]{
+            const auto state=cvWindow.workerHost().state();
+            if(state!=apollo::cv::WorkerState::Stopped&&state!=apollo::cv::WorkerState::Fault&&elapsed->elapsed()<10000)return;
+            timer->stop();timer->deleteLater();preparingUpdate=false;
+            // Flush/disarm feedback before handing off replacement. A failed
+            // update remains disconnected; it never restores controller output.
+            disconnect();window.saveLayout();
+            if((state==apollo::cv::WorkerState::Stopped||state==apollo::cv::WorkerState::Fault)&&updates.apply()){
+                window.close();QApplication::quit();return;
+            }
+            for(const auto& widget:disabled)if(widget)widget->setEnabled(true);
+            QMessageBox::warning(&updateDialog,"Update postponed","Apollo could not safely restart. Your installed version is unchanged. Stop active work and try again.");
+        });timer->start();
+    };
+    QObject::connect(&updates,&apollo::updates::Controller::changed,&window,[&]{
+        if(updates.state()==apollo::updates::Controller::State::Available)updateDialog.openUpdates();
+    });
+    if(smoke.isEmpty()&&verify.isEmpty()&&updates.configured()&&apollo::updates::Installer::installed(QCoreApplication::applicationDirPath()))
+        QTimer::singleShot(5000,&updates,[&]{updates.check();});
     slotsWindow.onSuspendTitan=[&]{
         resumeAfterMaintenance=sourceStatus().receiverActive;deviceMaintenance=true;disconnect();
         window.appendEvent("titan.import_started","Temporarily releasing PROG for the Titan import task.");
@@ -670,8 +738,10 @@ int main(int argc,char** argv) {
     enumeration.start(); refreshDevices(); window.show();
     if(parser.isSet("show-cv")) window.onComputerVisionRequested();
     if(parser.isSet("show-slots")) window.onTitanSlotsRequested();
+#ifdef APOLLO_INTERNAL_TOOLS
     if(parser.isSet("show-datasets")){auto* dock=window.panel("datasetStudioDock");dock->show();dock->raise();}
     if(parser.isSet("show-network-timing")){auto* dock=window.panel("networkTimingDock");dock->show();dock->raise();}
+#endif
     if(parser.isSet("show-resources")){auto* dock=window.panel("resourceLibraryDock");dock->show();dock->raise();}
     if(parser.isSet("connect")) QTimer::singleShot(300,&window,connect);
     const auto hardwareReport=parser.value("hardware-report");
@@ -699,8 +769,14 @@ int main(int argc,char** argv) {
                 {"minimumWidth", dock->minimumSizeHint().width()}, {"minimumHeight", dock->minimumSizeHint().height()}});
         }
         QDir().mkpath(smoke); const bool screenshot=window.grab().save(smoke+"/apollo.png");
-        const bool pass=clean&&noData&&restored&&screenshot&&!sourceStatus().receiverActive;
-        writeJson(smoke+"/results.json",{{"passed",pass},{"noSimulatedData",noData},{"workspaceVisibleAndIdle",clean},{"layoutRoundTrip",restored},{"unavailableAxisText",before},{"screenshotSaved",screenshot},{"panels",panelGeometry}});
+        const bool internalToolsPresent=window.panel("datasetStudioDock")||window.panel("networkTimingDock")||window.findChild<QAction*>("openDatasetStudio")||window.findChild<QAction*>("openNetworkTiming");
+#ifdef APOLLO_INTERNAL_TOOLS
+        const bool toolsPolicy=internalToolsPresent;
+#else
+        const bool toolsPolicy=!internalToolsPresent;
+#endif
+        const bool pass=clean&&noData&&restored&&screenshot&&!sourceStatus().receiverActive&&toolsPolicy;
+        writeJson(smoke+"/results.json",{{"passed",pass},{"internalToolsPresent",internalToolsPresent},{"noSimulatedData",noData},{"workspaceVisibleAndIdle",clean},{"layoutRoundTrip",restored},{"unavailableAxisText",before},{"screenshotSaved",screenshot},{"panels",panelGeometry}});
         window.close(); app.exit(pass?0:1);
     });
     if(!verify.isEmpty()) QTimer::singleShot(300,&window,[&]{

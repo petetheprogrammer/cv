@@ -404,6 +404,74 @@ namespace Apollo.Server.Data.Migrations
                     b.ToTable("DiagnosticReports");
                 });
 
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLink", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DisconnectRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DiscordUserId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("GuildId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("LastCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RoleId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("DiscordUserId")
+                        .IsUnique();
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.ToTable("DiscordLinks");
+                });
+
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLinkAttempt", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("NonceDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("AccountId");
+
+                    b.ToTable("DiscordLinkAttempts");
+                });
+
             modelBuilder.Entity("Apollo.Server.Data.Entitlement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -515,6 +583,63 @@ namespace Apollo.Server.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Products");
+                });
+
+            modelBuilder.Entity("Apollo.Server.Data.RedemptionKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Days")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("EntitlementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Hint")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RedeemBefore")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RedeemedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RedeemedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Digest")
+                        .IsUnique();
+
+                    b.HasIndex("EntitlementId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("RedeemedBy");
+
+                    b.ToTable("RedemptionKeys", t =>
+                        {
+                            t.HasCheckConstraint("CK_RedemptionKeys_Days", "\"Days\" BETWEEN 1 AND 366");
+                        });
                 });
 
             modelBuilder.Entity("Apollo.Server.Data.ResourceRelease", b =>
@@ -702,6 +827,45 @@ namespace Apollo.Server.Data.Migrations
                     b.HasIndex("AccountId", "CreatedAt");
 
                     b.ToTable("SupportTickets");
+                });
+
+            modelBuilder.Entity("Apollo.Server.Security.AccountMailEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("NextAttempt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProtectedMessage")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("AccountId", "CreatedAt");
+
+                    b.ToTable("AccountMailEntries");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -1102,6 +1266,24 @@ namespace Apollo.Server.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLink", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Account", null)
+                        .WithOne()
+                        .HasForeignKey("Apollo.Server.Data.DiscordLink", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Apollo.Server.Data.DiscordLinkAttempt", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Account", null)
+                        .WithOne()
+                        .HasForeignKey("Apollo.Server.Data.DiscordLinkAttempt", "AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Apollo.Server.Data.Entitlement", b =>
                 {
                     b.HasOne("Apollo.Server.Data.Account", "Account")
@@ -1125,6 +1307,27 @@ namespace Apollo.Server.Data.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("Subscription");
+                });
+
+            modelBuilder.Entity("Apollo.Server.Data.RedemptionKey", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Entitlement", null)
+                        .WithMany()
+                        .HasForeignKey("EntitlementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Apollo.Server.Data.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Apollo.Server.Data.Account", null)
+                        .WithMany()
+                        .HasForeignKey("RedeemedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("Apollo.Server.Data.ResourceRelease", b =>
@@ -1196,6 +1399,15 @@ namespace Apollo.Server.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ReportId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Apollo.Server.Security.AccountMailEntry", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

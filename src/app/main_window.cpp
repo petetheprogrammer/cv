@@ -198,6 +198,7 @@ MainWindow::MainWindow(QString directory) {
     const bool logAvailable = logFile_.open(QIODevice::WriteOnly | QIODevice::Append);
     auto* file = menuBar()->addMenu("Apollo");
     file->addAction("Reset layout", this, [this] { resetLayout(); })->setObjectName("resetWorkspaceLayout");
+    file->addAction("Check for updates…", this, [this] { if(onUpdatesRequested)onUpdatesRequested(); })->setObjectName("checkForUpdates");
     file->addSeparator();
     file->addAction("Exit", this, &QWidget::close);
     panelsMenu_ = menuBar()->addMenu("View");
@@ -210,15 +211,14 @@ MainWindow::MainWindow(QString directory) {
     auto* tools = menuBar()->addMenu("Tools");
     tools->addAction("Computer Vision", this, [this] { if(onComputerVisionRequested) onComputerVisionRequested(); })->setObjectName("openComputerVision");
     tools->addAction("Titan memory slots", this, [this] { if(onTitanSlotsRequested) onTitanSlotsRequested(); })->setObjectName("openTitanSlots");
-    tools->addAction("NetX network timing",this,[this]{showPanel("networkTimingDock");})->setObjectName("openNetworkTiming");
+    tools->setObjectName("workspaceTools");
     auto* navigation = addToolBar("Workspace"); navigation->setObjectName("workspaceNavigation");
     navigation->setMovable(false); navigation->setFloatable(false);
     auto* brand = new QLabel("Apollo"); brand->setObjectName("workspaceBrand"); navigation->addWidget(brand);
     navigation->addAction("Live view",this,[this]{if(onComputerVisionRequested)onComputerVisionRequested();})->setObjectName("openLiveWorkspace");
     auto* resourcesAction=navigation->addAction("Resources",this,[this]{showPanel("resourceLibraryDock");});
     resourcesAction->setObjectName("openResourceLibrary"); tools->addAction(resourcesAction);
-    navigation->addAction("Dataset Studio",this,[this]{showPanel("datasetStudioDock");})->setObjectName("openDatasetStudio");
-    auto* spacer=new QWidget;spacer->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);navigation->addWidget(spacer);
+    auto* spacer=new QWidget;spacer->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);navigation->addWidget(spacer)->setObjectName("navigationSpacer");
     auto* panels=new QToolButton;panels->setText("Panels");panels->setPopupMode(QToolButton::InstantPopup);panels->setMenu(panelsMenu_);navigation->addWidget(panels);
 
     auto* files = new QWidget; files->setObjectName("scriptBrowser"); files->setMinimumWidth(180);
@@ -432,6 +432,10 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
     for(auto* dock : {filesDock_,monitorDock_,detailsDock_}) dock->hide();
     cvDock_->raise();slotsDock_->raise();
     if(datasetStudio) {
+        auto* navigation=findChild<QToolBar*>("workspaceNavigation");
+        auto* action=new QAction("Dataset Studio",this);action->setObjectName("openDatasetStudio");
+        connect(action,&QAction::triggered,this,[this]{showPanel("datasetStudioDock");});
+        navigation->insertAction(findChild<QAction*>("navigationSpacer"),action);
         datasetDock_=new WorkspaceDock("Dataset Studio","datasetStudioDock",this);
         auto* scroll=new QScrollArea;scroll->setFrameShape(QFrame::NoFrame);scroll->setWidgetResizable(true);scroll->setMinimumSize(330,240);
         scroll->setWidget(datasetStudio);datasetDock_->setWidget(scroll);
@@ -439,6 +443,7 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
         panelsMenu_->addAction(datasetDock_->panelAction());datasetDock_->hide();
     }
     if(networkTiming) {
+        findChild<QMenu*>("workspaceTools")->addAction("NetX network timing",this,[this]{showPanel("networkTimingDock");})->setObjectName("openNetworkTiming");
         networkDock_=new WorkspaceDock("NetX network timing","networkTimingDock",this);
         auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);scroll->setWidget(networkTiming);networkDock_->setWidget(scroll);

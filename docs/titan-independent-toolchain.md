@@ -10,14 +10,18 @@ for an explicit subset of GPC2, not a complete replacement for every GPC2 librar
 In Resources, select a script and click **Program slot N**. The button names
 the currently active Titan slot and replaces the displayed program. Dropping
 a `.gpc` onto a numbered memory slot also works; an occupied slot requires a
-replacement review. Apollo stages source/includes, compiles them, reads the
-actual device, and checks the reviewed hashes again immediately before writing.
+replacement review. For custom sources, Apollo stages source/includes and compiles them. Bundled
+Resources receivers are compiled at build time into the desktop and native
+installer; neither source nor a standalone bytecode file is extracted. Both
+paths read the actual device and check the reviewed hashes before writing.
 The direct monitor temporarily releases PROG for the native installer. Existing
 monitoring reconnects afterward; automatic gameplay output stays disarmed.
 When replacing the active slot through Resources, Apollo reloads that slot after
 confirming the new directory. Installation itself does not enable automation.
 
-The private Python runtime already used by Apollo runs `titan/import_gpc.py`.
+For custom imports, the private Python runtime runs `titan/import_gpc.py`.
+Embedded-controller installation calls the native installer directly and does
+not require Python. See [source-free distribution](controller-source-protection.md).
 The compiler uses only Python's standard library. `apollo_titan_program.exe`
 handles native Windows HID; the UI never shares an open PROG interface with it.
 Gtuner launch/fallback paths and its helper files are removed from new builds.

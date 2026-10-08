@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QFile>
+#include <QMenu>
 #include <QSettings>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -306,6 +307,39 @@ void datasetPanel(const QString& directory) {
     check(restored.dockWidgetArea(restored.panel("networkTimingDock"))==Qt::LeftDockWidgetArea && !restored.panel("networkTimingDock")->isHidden(),"NetX placement and visibility survive restart");
 }
 
+void withheldPanels(const QString& directory) {
+    // A genuine old layout with both tools visible, not an invented layout blob.
+    datasetPanel(directory);
+    class CustomerWindow : public MainWindow {
+    public:
+        using MainWindow::MainWindow;
+        using MainWindow::createPopupMenu;
+    };
+    for(int restart=0;restart<2;++restart) {
+        CustomerWindow window(directory);
+        window.installPanels(new QWidget,new QWidget,new QWidget,new QWidget,nullptr,nullptr,new QWidget);
+        window.show();events();
+        check(window.layoutRestored(),"Customer workspace still restores normal geometry from an internal-tools layout");
+        const auto absent=[&] {
+            for(const auto* id:{"datasetStudioDock","networkTimingDock"})
+                check(!window.panel(id)&&!window.findChild<QDockWidget*>(id),"Old visible dock entries cannot create withheld tools");
+            for(const auto* id:{"openDatasetStudio","openNetworkTiming"})
+                check(!window.findChild<QAction*>(id),"No menu/navigation launch action for a withheld tool");
+            auto* popup=window.createPopupMenu();
+            for(const auto* action:popup->actions())
+                check(!action->text().contains("Dataset Studio")&&!action->text().contains("NetX"),"Context menu cannot reopen withheld tools");
+            delete popup;
+            for(const auto* action:window.findChildren<QAction*>())
+                check(!action->text().contains("Dataset Studio")&&!action->text().contains("NetX"),"No hidden menu or toolbar entry for withheld tools");
+        };
+        absent();
+        window.findChild<QAction*>("resetWorkspaceLayout")->trigger();events();absent();
+        for(const auto* id:{"computerVisionDock","captureDock","videoDisplayDock","titanSlotsDock"})
+            check(window.panel(id)&&!window.panel(id)->isHidden(),"Normal capture, script and controller panels remain available");
+        window.close();
+    }
+}
+
 void resourcePanel(const QString& directory) {
     MainWindow window(directory);
     window.installPanels(new QWidget, new QWidget, new QWidget, new QWidget,
@@ -437,6 +471,7 @@ int main(int argc, char** argv) {
     }
     defaultsAndMovement(temporary.path() + "/defaults");
     datasetPanel(temporary.path()+"/dataset-panel");
+    withheldPanels(temporary.path()+"/withheld-panels");
     resourcePanel(temporary.path()+"/resource-panel");
     guardedCloseAndTabs(temporary.path() + "/close");
     guardedReset(temporary.path() + "/reset");

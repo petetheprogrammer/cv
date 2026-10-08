@@ -26,20 +26,63 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12.10'
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '10.0.401'
       - name: Install pinned test/build tools and Qt
         shell: pwsh
         run: ./tools/prepare-ci-windows.ps1
       - name: Prepare native test display (hosted runner only)
         shell: pwsh
         run: ./tools/prepare-ci-display.ps1
+      - name: Discord setup safety checks (no credentials or network)
+        shell: powershell
+        run: ./server/scripts/discord/Test-DiscordSetup.ps1
+      - name: Staging service preflight safety (inert fixtures only)
+        shell: powershell
+        run: |
+          ./server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/verification/staging-service
+          ./server/scripts/Test-StagingUpgradeSafety.ps1 -OutputDirectory artifacts/verification/staging-upgrade
+          ./server/scripts/Test-PublicHostingSafety.ps1 -Results artifacts/verification/public-preflight
+          ./server/scripts/Test-PublicHostingTransition.ps1 -Results artifacts/verification/public-transition
+          ./server/scripts/Test-AccountMailSetup.ps1 -Results artifacts/verification/mail-setup
+          ./server/scripts/deployment/Test-Deployment.ps1
       - name: Python regression suite
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python
+      - name: Encrypted backup roundtrip (inert fixtures only)
+        shell: powershell
+        run: |
+          ./tools/Get-AgeTestTool.ps1
+          ./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age -Results artifacts/verification/encrypted-backup
+      - name: Isolated loopback update origin and restart
+        shell: powershell
+        run: |
+          dotnet build server/Apollo.UpdateHost -c Release -maxcpucount:2 -p:RestoreLockedMode=true
+          if ($LASTEXITCODE) { throw 'Update origin build failed.' }
+          ./server/scripts/Test-UpdateHostLaunch.ps1 -OutputDirectory artifacts/verification/update-host
       - name: C++ build and complete CTest suite
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
           ./tools/build.ps1 -Deploy
+      - name: Real isolated Windows update and restart
+        shell: pwsh
+        run: ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater
+      - name: Actual Qt browser PKCE and device registration (disposable PostgreSQL)
+        shell: powershell
+        run: |
+          ./tools/Get-PostgresTestTool.ps1
+          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
+          $env:APOLLO_TEST_NATIVE_CLIENT = "$PWD/build/native_signin_fixture.exe"
+          if (!(Test-Path -LiteralPath $env:APOLLO_TEST_NATIVE_CLIENT -PathType Leaf)) { throw 'Actual native sign-in fixture is required.' }
+          ./server/scripts/Test-Backend.ps1 -PostgresRoot "$PWD/.tools/postgres-test/17.11/pgsql" -Dotnet (Get-Command dotnet).Source -Results artifacts/verification/native-signin -Filter FullyQualifiedName~Actual_Qt_client -MaxBuildJobs 2
+          if ($LASTEXITCODE) { throw 'Actual Qt / ASP.NET sign-in and registration failed.' }
+          [xml]$evidence = Get-Content -LiteralPath artifacts/verification/native-signin/backend.trx
+          if ($evidence.TestRun.ResultSummary.Counters.passed -ne '1' -or $evidence.TestRun.ResultSummary.Counters.notExecuted -ne '0') { throw 'Native sign-in evidence missing or skipped.' }
+      - name: Private update staging build boundary (no login credentials)
+        shell: powershell
+        run: ./tools/Test-UpdateAccessBuild.ps1 -OutputDirectory artifacts/verification/update-access-build
       - name: Package allowlisted desktop and run bundle smoke test
         shell: pwsh
         run: ./tools/package-verified.ps1 -Commit $env:GITHUB_SHA
@@ -52,6 +95,7 @@ jobs:
         run: |
           $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
           if (!(Test-Path -LiteralPath artifacts/backend-contract/lease-contract.json -PathType Leaf)) { throw 'Backend contract evidence is missing.' }
+          if (!(Test-Path -LiteralPath artifacts/backend-contract/menu-contract.json -PathType Leaf)) { throw 'Backend menu contract evidence is missing.' }
           ./build/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json
           if ($LASTEXITCODE -ne 0) { throw 'ASP.NET / desktop contract verification failed.' }
       - name: Upload test evidence
@@ -62,6 +106,9 @@ jobs:
           path: |
             artifacts/verification/**/*.xml
             artifacts/verification/**/summary.json
+            artifacts/verification/native-signin/*.trx
+            artifacts/verification/updater/*.png
+            artifacts/verification/updater/apply.json
             build/test-results.xml
             build/smoke/*.json
             build/smoke/*.png
@@ -86,6 +133,7 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       APOLLO_TEST_DATABASE_IS_DISPOSABLE: 'true'
+      DOTNET_PROCESSOR_COUNT: '2'
       APOLLO_TEST_PG_CONNECTION: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=disposable-ci-only
       APOLLO_TEST_CONTRACT_PATH: ${{ github.workspace }}/artifacts/verification/backend/lease-contract.json
     steps:
@@ -97,10 +145,13 @@ jobs:
           dotnet-version: '10.0.401'
       - name: Locked restore, build, integration and migration tests
         run: |
-          dotnet restore server/Apollo.Server.Tests --locked-mode
-          dotnet test server/Apollo.Server.Tests -c Release --no-restore --logger trx --results-directory artifacts/verification/backend
+          dotnet restore server/Apollo.Server.Tests --locked-mode -maxcpucount:2
+          dotnet build server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2
+          pwsh server/Apollo.Server.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium --only-shell
+          dotnet test server/Apollo.Server.Tests -c Release --no-build --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
           test -s "$APOLLO_TEST_CONTRACT_PATH"
-          dotnet build server/Apollo.Server.Setup -c Release
+          test -s "$(dirname "$APOLLO_TEST_CONTRACT_PATH")/menu-contract.json"
+          dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2
           cd server
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
@@ -109,10 +160,13 @@ jobs:
         run: ./server/scripts/Test-BackupRestore.ps1 -Container '${{ job.services.postgres.id }}'
       - name: Publish versioned server
         run: |
-          dotnet publish server/Apollo.Server -c Release -r win-x64 --self-contained true -o artifacts/server-${GITHUB_SHA} -p:RestoreLockedMode=true -p:SourceRevisionId=${GITHUB_SHA} -p:DebugType=None
+          dotnet publish server/Apollo.Server -c Release -r win-x64 --self-contained true -maxcpucount:2 -o artifacts/server-${GITHUB_SHA} -p:RestoreLockedMode=true -p:SourceRevisionId=${GITHUB_SHA} -p:DebugType=None
           cd artifacts
           zip -qr server-${GITHUB_SHA}.zip server-${GITHUB_SHA}
           sha256sum server-${GITHUB_SHA}.zip > server-${GITHUB_SHA}.sha256
+      - name: Inventory the exact published backend
+        shell: pwsh
+        run: ./server/scripts/deployment/New-BackendManifest.ps1 -Commit $env:GITHUB_SHA -Directory "artifacts/server-$env:GITHUB_SHA" -Archive "artifacts/server-$env:GITHUB_SHA.zip" -Output "artifacts/server-$env:GITHUB_SHA.json"
       - name: Upload backend evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -127,6 +181,7 @@ jobs:
           path: |
             artifacts/server-*.zip
             artifacts/server-*.sha256
+            artifacts/server-*.json
           if-no-files-found: error
           retention-days: 30
   release-gate:

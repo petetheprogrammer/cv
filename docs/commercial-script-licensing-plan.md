@@ -28,8 +28,8 @@ features. No production promotion or Windows-service registration has been made.
 
 ## Evidence and current state
 
-Apollo's current Resources page is a local library of bundled scripts and GPC
-exports. It is not an authenticated online marketplace. Paid runtime licensing,
+Apollo's current Resources page is a local library of bundled scripts and embedded
+compiled controller receivers (no bundled GPC source export). It is not an authenticated online marketplace. Paid runtime licensing,
 billing, device activation and remote update delivery remain new work.
 
 Helios publicly documents account-based restricted-resource grants, expiration

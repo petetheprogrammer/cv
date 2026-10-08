@@ -46,6 +46,11 @@ public:
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
     std::function<QString()> visionStartBlockReason;
+    // UI permission only. No callback means deny; it is never execution authority.
+    std::function<bool()> swingMenuAccessValid;
+    std::function<void()> onSwingMenuRequested;
+    void completeSwingMenuRequest();
+    void lockSwingMenu();
     // These remain child widgets for standalone use; the workspace docks them
     // separately without creating another worker or changing its lifecycle.
     QWidget* videoPanel() const { return videoPanel_; }
@@ -77,6 +82,7 @@ private:
     void startWorker();
     void startVision();
     void showScriptSettings(bool selectDefaultTab = false);
+    void requestSwingMenu();
     void changeCaptureMode();
     void advanceCaptureRestart();
     void cancelCaptureRestart();
@@ -117,6 +123,8 @@ private:
     QPushButton *startCapture_{}, *stopCapture_{};
     QPushButton *settingsStart_{}, *settingsStop_{};
     QDialog* settingsDialog_{};
+    QDialog* swingSettingsDialog_{};
+    bool swingMenuRequested_{};
     QLabel* genericSettingsNote_{};
     QLabel *status_{}, *metrics_{}, *feedback_{}, *runtime_{};
     QLabel* preview_{};

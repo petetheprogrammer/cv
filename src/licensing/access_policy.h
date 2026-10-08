@@ -2,6 +2,9 @@
 #include <QString>
 namespace apollo::licensing {
 inline constexpr auto technicalProfilePolicy = "apollo-profile/2";
+inline bool profileSharingAllowed(bool serverAccepted, const QString& serverPolicy, bool locallyWithdrawn) {
+    return serverAccepted && serverPolicy == technicalProfilePolicy && !locallyWithdrawn;
+}
 // Withdrawal is deliberate, unlike telemetry errors. It blocks new leases but
 // does not rewrite the expiry of an already-issued authorization.
 inline bool acceptanceRequired(int status, const QString& error) {

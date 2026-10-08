@@ -12,11 +12,14 @@
 #include <QMainWindow>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QStackedWidget>
 #include <QKeyEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -175,6 +178,13 @@ int main(int argc,char** argv) {
     }
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication application(argc,argv);
+    // The offscreen Windows plugin has no system font database. Load the same
+    // installed UI face explicitly so visual evidence is legible, not tofu.
+    if(qEnvironmentVariableIsSet("APOLLO_MENU_SCREENSHOT")){
+        const auto font=qEnvironmentVariable("WINDIR")+"/Fonts/segoeui.ttf";
+        check(QFontDatabase::addApplicationFont(font)>=0,"load installed UI font for menu screenshot");
+        application.setFont(QFont("Segoe UI",9));
+    }
     QTemporaryDir directory; check(directory.isValid(),"UI fixture workspace exists");
     QFile script(directory.filePath("green_meter.py")); check(script.open(QIODevice::WriteOnly),"UI test script placeholder can be created");
     script.write("# Test fixture; never imported.\n"); script.close();
@@ -197,6 +207,34 @@ int main(int argc,char** argv) {
         check(host.start(config),"Capture can start without any script path");
         check(waitFor([&] {return host.status().fresh && visionStart->isEnabled();}),"Capture-only frames arrive and vision remains separately startable");
         const auto pid=host.status().processId;
+        auto* menu=window.findChild<QDialog*>("cvSwingSettingsWindow");
+        auto* swing=window.findChild<QPushButton*>("cvScript_mlb_auto_swing");
+        check(swing && menu && !menu->isVisible(),"MLB menu starts locked");
+        int requests=0;bool allowed=false;
+        window.onSwingMenuRequested=[&]{++requests;};
+        swing->click();window.completeSwingMenuRequest();
+        check(requests==1 && !menu->isVisible(),"missing verifier denies direct completion and requests account access");
+        window.swingMenuAccessValid=[&]{return allowed;};
+        window.completeSwingMenuRequest();check(!menu->isVisible(),"denied authorization cannot open product menu");
+        allowed=true;window.completeSwingMenuRequest();
+        check(menu->isVisible() && !menu->isModal(),"authorized MLB opens a modeless menu");
+        check(host.status().processId==pid && !host.status().visionRunning && window.selectedScriptPath()==script.fileName(),
+            "opening licensed settings neither equips Python nor interrupts existing capture");
+        auto* navigation=menu->findChild<QListWidget*>("swingNavigation");
+        auto* pages=menu->findChild<QStackedWidget*>("swingPages");
+        check(navigation && pages && navigation->count()==4,"MLB has four real settings sections");
+        for(int i=0;i<4;++i){navigation->setCurrentRow(i);check(pages->currentIndex()==i,"sidebar switches settings pages");}
+        navigation->setCurrentRow(0);
+        if(qEnvironmentVariableIsSet("APOLLO_MENU_SCREENSHOT")){
+            QCoreApplication::processEvents();check(menu->grab().save(qEnvironmentVariable("APOLLO_MENU_SCREENSHOT")),"save isolated menu visual evidence");
+        }
+        allowed=false;
+        check(waitFor([&]{return !menu->isVisible();}),"expiry locks the open menu without an input event");
+        check(!window.swingControls().enabled() && window.swingControls().editBox()==0,"locking disarms swing and exits calibration");
+        swing->click();window.selectScript(script.fileName());allowed=true;window.completeSwingMenuRequest();
+        check(!menu->isVisible(),"custom selection cancels a late menu approval");
+        swing->click();check(menu->isVisible(),"cached valid permission reopens the same dialog");
+        window.lockSwingMenu();check(!menu->isVisible(),"sign-out callback hides licensed menu");
         window.setTitanFeedbackAvailable(true);
         check(!window.titanFeedbackEnabled() && !host.status().visionRunning && host.latest().feedback.isEmpty(),
             "Capture-only mode suppresses even fixture feedback and cannot enable meter output");

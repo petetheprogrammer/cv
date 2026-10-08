@@ -1,0 +1,1163 @@
+APOLLO / SLEETVISION - SESSION AND SECOND-PC HANDOFF
+=================================================
+Prepared: October 8, 2026 (America/New_York).
+Source snapshot: ed5b08c2399bb33dd90add9eedd7d8c83bce0470.
+Working branch: feat/mlb-licensed-menu.
+Repository: https://github.com/petetheprogrammer/cv.git (private).
+Current PR: https://github.com/petetheprogrammer/cv/pull/19
+
+Purpose: preserve the product decisions, implementation, local installation,
+verification evidence, unresolved issues and continuation instructions from this
+long session. This is a point-in-time handoff, not a claim that everything is
+finished. Inspect current source, Git state and service state before changing them.
+Older planning documents and earlier sections of runbooks contain stale states.
+
+No passwords, license keys, customer records, private email addresses, bot/API
+tokens, private certificates, signing material or authentication URLs are included.
+Protected local paths identify existing deployments; their contents must not be
+copied into Git, support reports or uploaded artifacts.
+
+
+1. READ THIS FIRST: ACTUAL CURRENT POSITION
+------------------------------------------
+
+- Apollo is a Windows C++20/Qt desktop with a separate Python CV worker and
+  native Titan Two communication/compiler/programmer. The server remains ASP.NET
+  Core with PostgreSQL. Do not replace this architecture to implement licensing.
+- SleetVision is the public-facing brand/domain/community. The application is
+  still called Apollo and uses its existing settings/package identities.
+- This PC is the hosting PC. The other PC is intended for development, capture,
+  GPU processing and physical Titan testing. Moving a chat/source checkout does
+  NOT move these Windows services, databases, accounts, keys or local artifacts.
+- The private licensing backend is running at https://localhost:7443/ on this
+  hosting PC, with PostgreSQL at 127.0.0.1:15432. It is NOT publicly exposed.
+- The owner dashboard works locally at https://localhost:7443/owner; account
+  directory at /owner/users; manual key management at /owner/keys. An ordinary
+  signed-in account is not an Owner. An owner account already exists: do not
+  recreate it, reset it or bootstrap another one merely to test.
+- Most recent user-facing issue: entering credentials and pressing "Sign in and
+  connect Apollo" left the browser page unchanged. The actual Chromium CSP
+  redirect defect was reproduced, fixed, tested and installed on October 8.
+  The owner's fresh browser-to-installed-Apollo acceptance is STILL PENDING.
+- Current installed backend: releases/ed5b08c-signin-csp under the existing
+  licensing-staging root. Current desktop executable includes the earlier
+  166857a sign-in-progress correction; ed5b08c did not change desktop code.
+- Latest application CI is NOT green. Run 37728939140 completed with backend
+  success and Windows failure at "Encrypted backup roundtrip (inert fixtures
+  only)". The release gate was skipped. See section 14.
+- Customer commercial Auto Swing execution is intentionally blocked. The
+  protected native engine is not shipped. Valid keys/menu access do NOT complete
+  that engine. commercialEngineAvailable=false and customerReleaseReady=false.
+- The private updater HTTPS service hosts a harmless fixture, not a public
+  Apollo customer installer. A code push does NOT deploy services or auto-update
+  users. Public licensing, a paid release and customer installer acceptance are
+  not finished.
+- No services, databases, settings, routes or certificates were changed while
+  preparing this handoff. Only this documentation is intended for this commit.
+
+
+2. HOW TO CONTINUE ON THE OTHER PC
+--------------------------------
+
+For a NEW source folder, with Git installed and private-repository access:
+
+  cd "$env:USERPROFILE\Desktop"
+  git clone https://github.com/petetheprogrammer/cv.git Apollo
+  cd Apollo
+  git switch feat/mlb-licensed-menu
+  git pull --ff-only origin feat/mlb-licensed-menu
+  git status --short
+  git log -5 --oneline
+
+For an existing checkout, inspect its branch/status first. Preserve any changes;
+do not reset, overwrite, reclone into it or force-pull to make it match.
+Open the Apollo folder as the project and ask the next session to read this file.
+Do not assume main includes the stacked work described here.
+
+Suggested first message to the next assistant:
+
+  Read docs/SESSION-HANDOFF-2026-10-08.txt and applicable AGENTS.md instructions.
+  Inspect this PC and the current branch/working tree before changing anything.
+  This is a continuation of Apollo/SleetVision, not a new project. Preserve the
+  hosting PC's services, databases, signing keys and user settings. First report
+  whether this is the host or development PC, whether the installed browser
+  sign-in fix has user acceptance, and the current CI status. Do not expose the
+  backend or run physical Titan/output tests without explicit approval.
+
+Important portability limits:
+
+- localhost always means the computer running the request. On the other PC,
+  https://localhost:7443/ will NOT reach this host. There is no currently accepted
+  public licensing address to substitute. Do not open router/firewall ports,
+  bind PostgreSQL publicly or disable TLS verification as a workaround.
+- Git excludes .deps, .tools, build, dist, artifacts, personal datasets/models,
+  private server configuration and keys. A clone is source, not a running install.
+- The separate public website is in another repository/project (section 11).
+  Cloning petetheprogrammer/cv does not include that website's source.
+- Existing local evidence/rollback bundles referenced below are ignored files on
+  this host. They will not appear on the second PC after cloning.
+- Windows CNG device keys and DPAPI-protected files are local to their Windows
+  identity/key store. Do not copy device keys to impersonate the original PC or
+  assume a copied DPAPI file can be decrypted on another machine.
+- A new customer PC gets its own device key and follows the one-PC/transfer
+  policy. Moving the conversation does not authorize moving a paid assignment.
+- Moving the actual backend would require a separate protected backup/restore,
+  service-identity, TLS, DNS and recovery plan. That is NOT part of this handoff.
+
+
+3. SOURCE, BRANCHES AND REVIEW TOPOLOGY
+-------------------------------------
+
+The Apollo checkout is the Desktop/Apollo folder, not the unrelated working
+directory Desktop/colabox integration. It was clean at ed5b08c before this file.
+No AGENTS.md was found in the Apollo tree or its applicable ancestor locations
+during this handoff. Recheck on the destination PC; instructions may be added.
+
+Open stacked PRs verified through GitHub on October 8:
+
+  PR12 feat/discord-subscriber-community     -> main
+  PR13 feat/controller-source-protection    -> feat/discord-subscriber-community
+  PR14 feat/customer-update-integration     -> feat/controller-source-protection
+  PR15 fix/frictionless-private-onboarding  -> feat/customer-update-integration
+  PR16 feat/public-licensing-readiness      -> fix/frictionless-private-onboarding
+  PR17 feat/simplify-account-licensing      -> feat/public-licensing-readiness
+  PR18 feat/owner-user-directory            -> feat/simplify-account-licensing
+  PR19 feat/mlb-licensed-menu               -> feat/owner-user-directory
+
+Each URL is https://github.com/petetheprogrammer/cv/pull/NUMBER.
+Review/integrate in dependency order. Do not merge or force-push automatically.
+This handoff is pushed to the existing PR19 branch, not directly to main.
+
+Separate older operational PRs remain open:
+
+  PR10 ops/sleetvision-tunnel-host -> main
+  PR11 fix/licensing-staging-services -> ops/sleetvision-tunnel-host
+
+docs/cloudflare-tunnel-host.md exists on the tunnel branch, not in this working
+branch. docs/licensing-staging-recovery.md exists on the older recovery branch.
+Read without switching/overwriting the working tree when needed:
+
+  git show origin/ops/sleetvision-tunnel-host:docs/cloudflare-tunnel-host.md
+  git show origin/fix/licensing-staging-services:docs/licensing-staging-recovery.md
+
+Those records describe earlier checkpoints, including a different proposed
+WinSW/service-name design that was NOT adopted as the current live arrangement.
+The current services are ApolloLicensingStaging and ApolloLicensingStagingDb;
+use the current backend-operations.md and inspect SCM, not old service names.
+Do not install duplicate wrappers/services from an unmerged historical branch.
+
+PR8/PR9 also remain separate older workspace/application-update branches. The
+current integrated updater is in PR14's ancestry. In particular, do not casually
+import PR8's automatic Titan slot-selection behavior into this branch.
+Dependency update PRs require their own review; do not merge them as setup steps.
+
+Useful code/history landmarks (abbreviated SHAs):
+
+  43f8f99  Original ASP.NET/PostgreSQL foundation.
+  4a248ac  Licensing, device proof, support diagnostics and regression CI.
+  b6575f0  Four review fixes: commercial boundary, required profile, Windows
+           aliases, and real ASP.NET contract artifact; integrated into main's
+           subsequent history, not still an untouched dd49e35 problem.
+  d18ec0f  Optional shared-Subscriber Discord integration.
+  b8ca173  Discord private-category bot visibility/setup correction.
+  f94bc42  Embed compiled bundled controller receivers; omit loose source.
+  923e8f6  Hide Dataset Studio/NetX from customer builds.
+  56c3b95  Integrated updater and isolated staging origin.
+  cb029fb  Verified private updater service/owner-only HTTPS route.
+  a70f6b2  Private update authentication and prepared Microsoft signing.
+  5a88c3d  Compact explicit profile onboarding/private staging synchronization.
+  f0770e3  Manual keys, account security, public-hosting preparation.
+  2a67960  Backup path-alias/verification work; latest hosted backup failure
+           remains unresolved despite these earlier changes.
+  3caa124  Verified Resend domain and protected local credential staging.
+  3728df0  Corrected private mail activation and verified restart.
+  8832ab9  Simplified account UI and atomic key redemption/PC activation.
+  43faf9f  Audited owner user directory.
+  cb0f6c9  Licensed MLB settings menu, without enabling commercial execution.
+  c7b9f2d  Masked key paste/draft preservation correction.
+  166857a  Website/native-session wording and desktop progress correction.
+  5eff35b  Evidence of that private installation.
+  ed5b08c  Actual Chromium POST-to-loopback CSP repair and real-browser tests.
+
+
+4. OWNER DECISIONS AND NON-NEGOTIABLE BOUNDARIES
+---------------------------------------------
+
+- Keep costs low and use the existing hosting PC and free Cloudflare features.
+  No purchases, plan upgrades or production promotion without explicit approval.
+- Manual payments and owner-issued access keys first. Whop/other payment-provider
+  automation can come later. Keys grant time-limited access; screenshots or a
+  checkout redirect are not proof of verified automated payment.
+- Earlier product choice: monthly per-script subscriptions, one active customer
+  PC, self-service transfers, owner-only publishing initially. Initial UI focus
+  is MLB / Auto Swing. Broader marketplace remains future work.
+- Discord has ONE shared Subscriber role, not separate roles per script.
+- The owner wants frictionless account/key entry and a compact script menu.
+  Simplify wording/placement, not authorization or privacy controls.
+- Windows publisher signing is DEFERRED by the owner's later decision until a
+  small userbase is established (roughly 10-20 users). Earlier Microsoft setup
+  preparation does not authorize enrollment/billing now. Licensing still matters.
+- Off-PC backups to the other Windows PC are explicitly deferred. Local backup
+  verification exists, but losing this PC could still lose both live data and
+  same-PC recovery copies. Do not call that disaster recovery complete.
+- Preserve capture, vision, model training/selection, script settings, controller
+  output safety, independent compilation and native Titan behavior. No dependency
+  on Gtuner should be reintroduced. Some old architecture text still describes
+  the superseded helper workflow; current README/toolchain code is authoritative.
+- Test with disposable databases, temporary settings and synthetic fixtures.
+  Never test against real customer records or program a physical Titan slot,
+  generate controller output or start capture automatically.
+- All builds are limited to at most two parallel jobs. This host does not need
+  the development PC's full CUDA/capture/training environment just to serve APIs.
+- Network authorization, diagnostics and upload work stays outside capture,
+  inference and USB processing loops. Outages must not freeze the UI or leave
+  queued controller actions running beyond signed authorization.
+- Keep customer-visible acceptance, withdrawal/deletion and separate approval
+  for remote access/system or driver changes. Posting a Discord notice is not a
+  replacement for recorded policy acceptance. Remote control is not implemented.
+- Never paste credentials into chat. One Discord bot token was exposed earlier;
+  it must be invalidated and never reused. A replacement was entered locally,
+  but do not infer complete live Discord setup from that event.
+- No promise of an uncrackable client, protected editable Python, legal immunity
+  from a research label, or zero regressions from passing tests.
+
+
+5. HOSTING PC: CURRENT LIVE STATE AND RECOVERY
+--------------------------------------------
+
+Read-only snapshot on October 8 around 12:29-12:32 EDT:
+
+  Service                      State     Startup  Identity
+  ApolloLicensingStaging       Running   Auto     NT SERVICE\ApolloLicensingStaging
+  ApolloLicensingStagingDb     Running   Auto     NT SERVICE\ApolloLicensingStagingDb
+  Cloudflared                 Running   Auto     NT AUTHORITY\LocalService
+  SleetVisionUpdateStaging     Running   Auto     NT AUTHORITY\LocalService
+
+  HTTPS https://localhost:7443/health/live  -> 200, {"status":"ok"}
+  HTTPS https://localhost:7443/health/ready -> 200, {"status":"ready"}
+  HTTP  http://127.0.0.1:5089/health/ready   -> 204
+  HTTP  http://127.0.0.1:20241/ready        -> 200 (connector readiness)
+
+Windows TLS validation succeeded normally; it was not disabled. Licensing,
+database, update origin and connector metrics listeners were loopback-only:
+127.0.0.1 ports 7443, 15432, 5089 and 20241 respectively.
+No listeners were found on the older foundation's 5078/5432 ports in this
+snapshot. That foundation was healthy at an earlier checkpoint, NOT verified
+healthy now. Its files/deployment were left untouched; do not start or overwrite
+it just to make a historical statement true.
+
+Protected installation locations on this host:
+
+  D:\ApolloLicensingStaging\
+    apollo-staging.json             Existing service configuration; secret.
+    pgdata\                        Existing PostgreSQL 17 cluster.
+    releases\ed5b08c-signin-csp\     Current backend binary/static assets.
+    backups\                       Protected recovery snapshots/receipts.
+    management\                    Installed admin/restart shortcut helpers.
+
+  PostgreSQL binaries: %LOCALAPPDATA%\ApolloServer\PostgreSQL\17.11\pgsql
+  (The service points to the original operator's expanded path. Do not assume
+   another user's LOCALAPPDATA resolves to the installed service binary.)
+
+  D:\SleetVisionUpdateStaging\app\Apollo.UpdateHost.exe
+  D:\SleetVisionUpdateStaging\publication\  Private harmless updater fixture.
+  %ProgramFiles%\SleetVisionTunnel\cloudflared.exe
+  %ProgramData%\SleetVisionTunnel\config.yml and tunnel credential material.
+  D:\ApolloServer\                 Older independent foundation; preserve it.
+
+APOLLO_SERVER_CONFIG is set for the backend service, not a reason to print its
+contents or export them into general test shells. Existing sign/encryption/HTTPS
+PFX files, lease.pem and cookie-protection keys must be preserved. Do not generate
+new keys during normal startup or rerun New-Staging against this existing root.
+
+Current backend depends on the database service. Documented recovery actions are
+10/30/60 seconds with a daily reset, including non-crash failures. These are
+configuration facts, not proof against hangs, power loss or all database-child
+failures. The old separate recovery branch specifically discusses pg_ctl child
+exit supervision; reconcile that limitation before claiming full crash recovery.
+No reboot, injected live-database crash or full power-loss acceptance was done.
+
+Desktop shortcuts on this host:
+
+- Apollo: runs the existing dist/Apollo/Apollo.exe bundle.
+- Apollo Admin: opens https://localhost:7443/owner; starts stopped staging
+  services after administrator approval if necessary.
+- Restart Apollo Server: requests approval, stops backend before database,
+  restarts BOTH and checks readiness. This is broader than a backend-only upgrade.
+
+Closing the browser or a shell does not stop installed services. Keep this PC
+powered, awake and connected. Do not reboot it for a source/session handoff.
+The existing localhost development certificate was trusted only in the owner's
+Windows account with approval. It expires in late December 2026; reviewed renewal
+is required. Do not copy its private PFX into a customer installation.
+
+Historical readiness incident, separate from the tunnel:
+
+- Backend liveness was 200 but readiness was 503 because isolated PostgreSQL
+  15432 was absent before tunnel installation.
+- Original process was unsupervised. A prior log had Windows shared-memory
+  reservation error 487, but the exact reason the postmaster disappeared was
+  not established. Do not relabel it proven corruption/RAM exhaustion/Cloudflare.
+- Recovery used the SAME existing cluster and normal WAL recovery, after a
+  verified protected cold copy; not initdb, pg_resetwal or a substitute empty DB.
+- Later service adoption/guarded upgrades are documented in current operations.
+  Earlier "no accounts"/four-seeded-rows evidence is historical; real account
+  creation happened later. Do not reset the current DB to that baseline.
+
+Latest installed correction's protected recovery snapshot:
+
+  D:\ApolloLicensingStaging\backups\5f62443feffb48ec8575dc8ba4c99cc4
+
+Its upgrade.json was rechecked for only allowlisted outcome fields:
+success, restartVerified, keysPreserved, originalRowsPreserved,
+adjacentServicesUnchanged and loopbackOnly were ALL true.
+The actual pre-upgrade dump was restored into an isolated cluster, original row
+digests compared, candidate migrations checked and previous-binary rollback
+readiness verified. Guarded preflight and approved upgrade exited successfully.
+Database/tunnel/update service PIDs did not change during that backend upgrade.
+This is real protected-data recovery evidence, distinct from the three-row CI
+fixture. The snapshot/receipt itself is private and must not be uploaded.
+
+Current guarded upgrade pattern (reference, NOT an instruction to run now):
+
+  server/scripts/Publish-Server.ps1 -OutputPath <NEW-VERSION-DIR> -MaxBuildJobs 2
+  server/scripts/Backup-VerifyStaging.ps1 -Root <EXISTING-ROOT> -CandidateDirectory <NEW-VERSION-DIR>
+  server/scripts/Upgrade-StagingService.ps1 -Root <EXISTING-ROOT> -CandidateDirectory <NEW-VERSION-DIR> -VerifiedBackup <VERIFIED-SNAPSHOT> -CheckOnly
+
+Only after review/approval run the guarded upgrade elevated without CheckOnly.
+It rejects stale candidate/dump/rows/config/key evidence, stops only the backend,
+applies already-tested migrations and verifies health/restart/preservation. Never
+run destructive Down migrations on customer data to roll back a binary. Maintain
+schema compatibility or stop and plan recovery into a new database with approval.
+
+
+6. LICENSING, ACCOUNTS, DEVICE ID AND MANUAL KEYS
+----------------------------------------------
+
+Implemented stack and contract:
+
+- .NET/ASP.NET Core 10; SDK pin 10.0.401; PostgreSQL 17.11.
+- ASP.NET Identity for account/password/cookie/security-token behavior;
+  OpenIddict 7.7.1 for native browser authorization-code/PKCE and token lifecycle.
+- Apollo desktop uses Qt NetworkAuth S256 PKCE and a loopback callback on
+  127.0.0.1:52891. It asks prompt=login for fresh authentication. Do not remove
+  password freshness, state, PKCE, antiforgery, MFA or consent to fix UI symptoms.
+- Website cookies and the desktop native session are different. Native access/
+  refresh tokens stay in memory, not account.ini. App restart can require sign-in.
+- Access tokens last 30 minutes; refresh sessions have an eight-hour absolute
+  lifetime, rotation and zero reuse leeway. Lost rotation responses require login.
+- Device registration/activation/transfer require recent authentication (five
+  minutes). Proof challenges last two minutes and bind purpose, account, device
+  public key, payload and bearer-token digest; consumption is transactional.
+- Device ID/HWID is SHA-256 of the protected P-256 public key, NOT a CPU/GPU/RAM
+  hash. CNG prefers the Platform provider/TPM and otherwise a current-user
+  software key with private export disabled. Existing software keys stay stable
+  if a TPM later becomes available. The reported protection label is NOT verified
+  hardware attestation. Reinstalling/losing the key store can require transfer.
+- One active PC is enforced through account assignment, proof and signed leases.
+  IP is server-observed support/risk information, not an exact permanent lock.
+  Ordinary IP, GPU, RAM or driver changes do not define a new licensing identity.
+- Transfer is explicit and recently authenticated, normally a 24-hour cooldown;
+  new paid execution waits for outstanding old-PC leases (at most 15 minutes).
+  A transfer is not automatically triggered by sign-in on another machine.
+
+Manual key workflow for the owner:
+
+1. Use /owner/keys on the private host, select product and 1-366 access days.
+2. A key contains 160 random bits and is shown ONCE in the response. Server stores
+   only its SHA-256 digest and eight-character hint. Privately deliver it after
+   the owner's manual payment decision. Unused keys expire after 90 days.
+3. Customer signs in from Apollo and uses "Put your license key here" then
+   "Use license key". Access days start at redemption, not generation.
+4. POST /api/keys/activate validates/redemption/PC assignment in one transaction
+   using a redeem-activate device proof. Invalid keys, wrong-PC conflicts, stale
+   auth or replay cannot consume a key and leave partial access. A browser
+   redemption route also exists; native activation still has its own checks.
+5. A later valid key extends the latest eligible remaining access for the product.
+   Lost responses are resolved with Check license status, not a duplicate grant.
+6. Revocation cancels the associated entitlement; independently granted access
+   remains independent. Already-issued leases retain only their existing validity.
+
+Ten redemption attempts/minute/account; invalid, expired, revoked and already-used
+keys share a generic error. Raw keys never belong in settings, logs or dashboard
+history. This does not implement checkout, payment verification, tax, refund or
+subscription-provider webhooks. Manual grants are explicit owner decisions.
+
+Execution leases are ES256, no more than 900 seconds, clipped to entitlement end,
+bound to issuer/audience/account/device/product/package digest/generation/ID.
+Desktop verifies a build-pinned public authority and UTC plus monotonic deadlines.
+Renewal is asynchronous about every five minutes. No permanent HTTPS socket or
+per-frame authorization call is required. Outages never extend signed validity.
+Expiry/hard denial cancels pending paid work and disarms output; reconnect does
+not automatically re-arm. Current commercial engine is unavailable, so actual
+paid runtime/hardware acceptance is still a release blocker.
+
+The account-summary timer is 30 minutes (one-minute network retry), with refresh
+on sign-in/key/PC changes. It is NOT the execution authorization lease. Telemetry
+upload cadence also does not decide whether a subscription is still valid.
+
+Owner dashboard:
+
+- /owner/users lists accounts even without reports/devices. Search email or full
+  account ID; stable 50-account pages. Per-account view includes verification,
+  role/status, creation, authenticator-enabled flag, lockout, current policy,
+  Discord ID and latest license/device/ticket records. Reads are owner-only/audited.
+- No plaintext password is stored or recoverable. Password hashes/security
+  stamps/MFA keys/recovery codes/session or email tokens are never displayed.
+  Password recovery uses the user's own inbox; do not add a password viewer.
+- owner_required means authorization denied, not permission to bypass the guard.
+  Existing owner provisioning is local/operator-only, not a public HTTP route.
+- Owner grant/revoke, diagnostics search/filter and ticket inspection are present.
+  Public ingress explicitly blocks owner endpoints even for a valid owner cookie.
+
+
+7. COMMERCIAL PROTECTION, CONTROLLER SOURCES AND MLB MENU
+-------------------------------------------------------
+
+The original paid() filename/exact-source-hash classifier at dd49e35 was bypassable
+by copying/renaming/editing the Python script. b6575f0 replaced the classifier;
+do not add more filename/source-pattern guesses as a new paywall.
+
+Current protected boundary:
+
+- Explicit publisher-signed product/package/version identity plus payload hash.
+  ProtectedPackage validates a bounded canonical APKG1 container against a
+  separately pinned publisher key, not a key supplied inside the package.
+- ProtectedExecution start and live switch reverify payload and a matching
+  signed, device-bound, unexpired entitlement lease, including direct paths.
+- The Python worker refuses protected execution kinds at launch and switching;
+  protected bytes never fall back to an unrestricted Python runner.
+- The native ABI/Auto Swing implementation is NOT shipped. Valid packages still
+  return commercial_native_engine_unavailable; no DLL/capture/output is started.
+  Environment flags do not bypass this. Future engine device proof must be
+  verified internally, not trusted from caller-provided identity arguments.
+- Release bundles exclude the editable Auto Swing prototype and swing helpers;
+  its card uses an inert placeholder. Packaging checks exact allowed sources and
+  rejects stale extras. Existing owner source/history/backups are not erased.
+- Legitimate trusted custom/free Python scripts remain supported; their worker
+  is not a security sandbox. Someone already possessing editable commercial
+  Python can run it elsewhere. Signing/encryption/.pyd alone cannot revoke it.
+- Owner-only APOLLO_DEVELOPMENT requires an explicit Debug build; Release and
+  RelWithDebInfo reject it. It retains the editable research prototype, not a
+  protected paid product. Owner test grants do not enable the missing native engine.
+
+Required before commercial enablement: reviewed native implementation/ABI,
+internally verified device possession, authenticated IPC/output integration,
+private package publication/delivery, release authority management, outage/expiry
+and hardware acceptance, plus independent security review. Do not flip readiness
+flags just because the UI looks finished or tests pass.
+
+Bundled controller receivers (separate protection milestone):
+
+- Aim, Green Meter, Fishing and Auto Swing receiver sources are compiled at build
+  time using Apollo's independent GPC2 compiler. Matching bytecode is embedded in
+  Apollo.exe and apollo_titan_program.exe. No loose .gpc/.gph/.gps/.gbc export is
+  shipped for these built-ins; original sources remain in this private repo.
+- Resources uses an allowlisted opaque controller ID; installer resolves its own
+  embedded image and verifies identity/hash/receipts. Prepare/Compile is offline.
+- Explicit Program/drop and occupied-slot confirmation remain required. Updates
+  do not silently program a Titan. Custom .gpc imports keep their existing path-
+  contained independent compile/install workflow.
+- Embedded bytes can still be reverse-engineered. This is source-free packaging,
+  NOT subscription-encrypted Titan firmware. Existing standalone installed
+  programs have no verified cryptographic subscription revocation/expiry.
+- Physical receiver installation/output acceptance remains an explicitly approved
+  development-PC step, not an automated hosting-PC test.
+
+MLB / Auto Swing menu requested from the user's desktop reference image:
+
+- Compact modeless menu with General, Detection, Batting and PCI pages, retaining
+  existing model/calibration/script settings. The user intends to request visual
+  adjustments after seeing it. Opening it does not start capture/output or switch
+  away from an active custom script.
+- /api/menus/authorize requires current account/policy/entitlement/active-device
+  state, completed transfer wait and a one-use menu-access device proof.
+- Signed apollo-menu+jwt, audience apollo-settings, binds account, product,
+  registration, key ID and per-request nonce. Maximum five minutes, renew every
+  two minutes, one-minute retry. A menu token is NOT an execution lease.
+- Sign-out/hard denial locks it; expiry disarms swing/calibration controls. An
+  outage uses only remaining signed time. The existing generic MLB settings
+  entry also uses this UI gate. No release bypass was added.
+- Data Studio/NetX are hidden and excluded at customer build/install/CLI
+  boundaries. Internal research tools remain explicitly Debug-only; training/
+  dataset implementations were not deleted to hide their navigation.
+
+
+8. DIAGNOSTICS, SUPPORT AND ACCEPTANCE
+------------------------------------
+
+Policy: apollo-profile/2. Required explicit acceptance is recorded with version
+and time for onboarding, device activation/transfer and every new paid lease.
+Registration shows a compact disclosure plus unchecked acceptance and expandable
+details; current accepted accounts are not repeatedly prompted. Old/withdrawn
+acceptance requires an explicit browser step. GET/sign-in/Discord membership or
+a download notice never silently accepts the policy.
+
+Collected allowlist (see technical-profile-policy.md for exact schema):
+
+- Windows version/build/architecture, CPU model, installed RAM, GPU/driver.
+- Named Python/CV/CUDA/runtime dependency versions and Qt version, without
+  creating a CUDA context or inventorying arbitrary installed applications.
+- Apollo version, selected commercial package identifier/digest, small model
+  JSON manifest name/hash (not model weights).
+- Selected capture name/driver/requested size/FPS.
+- Existing Titan connection snapshot; firmware currently unknown because the
+  desktop API does not expose a verified firmware value. No extra USB probe.
+- Selected script/model paths only, at most 12 x 1024 characters, username prefix
+  replaced by %USERPROFILE%; no recursive file inventory/content collection.
+- At most 100 structured bounded error codes/component/timestamp events, currently
+  WORKER_FAULT. Not raw stdout/stderr, gameplay recordings or controller traces.
+- Authenticated account/device linkage and timestamps; actual connection IP
+  observed by the server. No client-supplied IP as identity evidence.
+
+Unknown/unavailable fields stay unknown (RAM can be null); do not demand elevation.
+No gameplay recordings, screenshots, weights/datasets, browser data, clipboard,
+keystrokes, arbitrary files, Wi-Fi passwords or serial-number inventory.
+Payload max 64 KiB; request cap 100 KiB; eight accepted reports/account/day plus
+general limits. Unknown fields/oversize/invalid values are rejected. Additional
+redaction filters common secrets/emails but is not permission to submit secrets.
+
+Collection is a separate background process after sign-in/registration, on
+startup changes and for desktop support tickets. Unchanged routine reports at
+most daily; changed routine reports at least an hour apart. Failed uploads use a
+bounded in-memory retry slot, retry in five minutes, recollect after restart.
+Upload failure is NOT withdrawal and cannot interrupt a still-valid lease.
+
+Customers can withdraw/delete under Account / Support -> Privacy & device details
+and in the browser portal. Both controls revoke sharing and remove current report
+attachments transactionally, including ticket references. Ticket text and device
+identity remain separate. A native withdrawal stops collection/drop pending data
+immediately, even if server deletion cannot yet be confirmed. Never clear its
+local withdrawn flag silently: use Review and enable sharing explicitly.
+New activation/lease renewal is denied until reacceptance; an already-issued
+lease retains its original deadline and output safely stops when it expires.
+
+Default attachment retention is 30 days, configurable 1-365. Reads hide expired
+reports immediately; hourly cleanup removes them. Account/license/ticket/audit
+records have separate lifetimes. Backups need separate retention and deletion
+replay; primary deletion does not instantly erase historical backups.
+
+Desktop ticket submission requests a fresh profile then attaches the latest
+successful retained report (possibly none on failure). Browser-only tickets
+cannot inspect the PC; they attach the latest retained profile. Collection time
+is visible. Owner dashboard supports GPU/driver/Windows/Apollo/script filters and
+comparisons; every account/owner endpoint enforces authorization and isolation.
+Use two synthetic customers to verify cross-account ticket/report denial.
+Real current-PC upload/display acceptance remains to be completed, not inferred
+from unit tests. Remote desktop/system changes are not included in this consent.
+
+
+9. MOST RECENT UI AND SIGN-IN TROUBLESHOOTING
+------------------------------------------
+
+Simplified Account / Support UI is installed:
+
+- My account and Support separated; signed-in email/status prominent.
+- Removed confusing commercial-package selection/execution buttons from the
+  ordinary account menu; the underlying protected execution gate remains.
+- Replaced Activate this PC with atomic Use license key flow. Existing valid
+  account access links this PC at sign-in if policy permits; another-PC moves
+  remain contextual and confirmed in Privacy & device details.
+- Withdrawal/deletion/device ID are secondary privacy controls, not deleted.
+
+Paste defect (c7b9f2d):
+
+The masked field was disabled/cleared while signed out or refreshing. It now
+accepts Ctrl+V and an explicit Paste key before/during sign-in, retaining a draft
+through refresh. Submission remains disabled until authenticated. Drafts stay
+only in memory and clear on submission, dialog close, explicit cancel/sign-out
+or authenticated-session loss. Enter does not trigger an unrelated default
+sign-in button. Clipboard is read only on the user's paste action. Real keys were
+not used in tests. The user later confirmed they could paste but hit sign-in.
+
+First sign-in correction (166857a) was necessary but NOT the full fix:
+
+An old website cookie made the shared layout say sign-in was complete while a
+fresh native password/MFA/policy form was unfinished. Incomplete pages now suppress
+that banner and normal pages say Signed in to the website. Apollo shows pending,
+verification and device-registration stages. This did not cure Chromium blocking
+the callback. Do not describe this first UI-only correction as having solved it.
+
+Actual cause/fix (ed5b08c, installed):
+
+Chromium enforced Content-Security-Policy form-action 'self' through the successful
+password POST -> authorize -> HTTP loopback redirect chain. The backend could set
+a website cookie while the browser refused the final native callback, leaving the
+page in place. HttpClient tests followed redirects without enforcing browser CSP.
+
+Successful native login/register/MFA/profile POSTs now return HTTP 200 with a
+Connecting Apollo continuation view. A self-hosted /native-signin.js starts a new
+same-origin authorization GET; a Continue to Apollo link works without JavaScript.
+The separate navigation can complete the PKCE loopback hop without permitting a
+password form to POST off-origin. Strict CSP remains:
+
+  default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'
+
+Validated local return URLs, state, PKCE, antiforgery, recent auth, MFA, profile
+acceptance and device proofs remain unchanged. Invalid external returns fall
+back to /support. Only the exact static script path was added to future public
+ingress; no public hosting/listener/DNS route was enabled.
+
+Implementation/tests:
+
+  server/Apollo.Server/Controllers/AccountController.cs
+  server/Apollo.Server/Controllers/AccountSecurityController.cs
+  server/Apollo.Server/Views/Account/NativeContinue.cshtml
+  server/Apollo.Server/wwwroot/native-signin.js
+  server/Apollo.Server.Tests/NativeBrowserTests.cs
+  server/Apollo.Server.Tests/NativeSignInTests.cs
+  src/licensing/account_client.*
+  src/app/account_dialog.*
+
+New real-browser tests use Microsoft.Playwright 1.63.0 and its pinned Chromium
+headless-shell revision, actual Kestrel, ephemeral loopback HTTPS/callback ports,
+temporary accounts/databases/certificates/profiles and real PKCE code exchange
+followed by signed device registration. Five cases: existing website cookie,
+registration, MFA, withdrawn-policy acceptance and JavaScript-disabled link.
+Missing browser fails tests, not skipped. They never use real 7443/52891, real
+passwords, machine-wide trust changes or a mock redirect as proof of browser success.
+
+October 8 installation verification:
+
+- Actual protected restore and guarded service upgrade/restart passed (section 5).
+- Both real HTTPS health bodies passed. Live /native-signin.js returned 200,
+  matched tested source and retained the exact strict CSP above.
+- Current desktop and build/Apollo.exe SHA-256 are identical:
+  1EDC22944C9A5A54ACC6376F8942C5F88D822630BF8EBE7594D526C69432BD39
+- Latest backend-only change did not replace the desktop. Earlier installation
+  preserved all four existing INI hashes under %LOCALAPPDATA%\ApolloProject\Apollo.
+- Desktop rollback executables are in ignored artifacts/previous-bundles,
+  including Apollo-before-signin-handoff-c7b9f2d.exe and the previous paste build.
+
+NEXT MANUAL ACCEPTANCE (not yet answered by owner):
+
+On the hosting PC, keep Apollo open. Cancel any stale pending login and start a
+NEW Sign in / create account from Account / Support. Submit credentials in its
+new browser tab and complete any policy/MFA step. Expect Connecting Apollo, then
+Return to Apollo, then the app's signed-in email/device state. If automatic
+continuation does not happen, use Continue to Apollo. Do not reuse a timed-out
+old tab or infer native success from the website-only account banner. Sign-in
+times out after about three minutes. Report only non-secret status/error text.
+Once signed in, use a legitimate owner-issued test key and check the MLB menu;
+do not expect the unfinished commercial engine to run.
+
+
+10. TUNNEL, HTTPS AND TRANSACTIONAL EMAIL
+---------------------------------------
+
+Cloudflare Tunnel:
+
+- Named sleetvision-server, initially installed route-free from official pinned
+  cloudflared 2026.9.3 with checksum verification and protected service credentials.
+- Owner previously reported Healthy / one replica / no routes. That was the
+  INITIAL state. A later owner-approved updates-staging route now exists. Do not
+  repeat "no routes" as the current overall tunnel configuration.
+- Historical connector-only restart and Cloudflare Healthy checks passed;
+  October 8 local connector readiness is 200. Cloudflare dashboard health/routes
+  were NOT independently queried again for this handoff.
+- The only application route documented as enabled is the private update origin:
+  updates-staging.sleetvision.com -> 127.0.0.1:5089, with owner-email-only Access,
+  email OTP and connector JWT enforcement; original catch-all 404 preserved.
+- The domain's main website is on a separate host, not this backend. No public
+  database, owner dashboard or licensing API was enabled. No router ports opened.
+
+Prepared, NOT activated public licensing plan:
+
+- Candidate api-staging.sleetvision.com (owner-only browser testing), later
+  api.sleetvision.com (customers); neither is currently the accepted live issuer.
+- Separate HTTPS ingress at loopback 7444, preserve local-admin HTTPS7443.
+  Exact issuer/AllowedHosts, known loopback proxy handling, socket-based ingress
+  separation, verified account email and owner MFA are required.
+- Tunnel origin must verify the localhost certificate with correct server name
+  and public CA file; no noTLSVerify or access to its private PFX.
+- Public ingress allows only reviewed account/OIDC/API/support/community/static
+  routes; /owner and health are denied. No forwarded header turns ingress into
+  local admin. Verify real proxy chain/client IP externally; never trust arbitrary
+  X-Forwarded-For or forwarded host. Responses are no-store; no Cache Everything.
+- Owner-only Access must be configured before staging DNS/route. IMPORTANT:
+  licensing client does not inherit browser Access cookies and does not have the
+  updater's Access integration. Do not claim native PKCE/API works through that
+  policy, embed shared Access tokens or disable Access just to make tests pass.
+  A reviewed private-network/tightly restricted pilot is still needed for native
+  acceptance before customer hosting with Apollo's own authentication.
+- Current private-only service upgrade scripts deliberately reject public/two-
+  port configurations. A reviewed transition is still required; do not weaken
+  their safety guards to treat them as a completed public deployment tool.
+
+Email:
+
+- legal@sleetvision.com is an active free Cloudflare receive-forwarding alias.
+  Root mail records and private destination were set with approval; owner
+  confirmed delivery from a test sender. Catch-all is disabled. Forwarding is
+  NOT an outbound mailbox; direct replies could reveal the private destination.
+- Resend supplies outbound account verification/reset via its HTTPS API.
+  mail.sleetvision.com was verified as sending-only with approved subdomain DNS,
+  Enforced TLS, tracking unconfigured and receiving disabled. Root legal-mail,
+  website and updater DNS were preserved; no upgrade/purchase was made.
+- A domain-restricted Sending key was entered through a masked local window,
+  DPAPI-staged, then enabled in protected private-backend configuration after
+  owner approval and restore verification. Never retrieve it into chat/arguments.
+- Provider simulation returned HTTP200; this does NOT prove real inbox delivery.
+  Actual verification/reset inbox flow and owner authenticator/recovery acceptance
+  are still pending. The backend queue uses encrypted payloads, idempotency,
+  bounded retries/rate limits and a default 90-message/day application cap.
+- Identity email/reset links expire in an hour; confirmation is a POST to avoid
+  link scanners confirming by GET. Verification is not login. Owner MFA setup
+  is /account/authenticator; recovery codes belong offline, not in this document.
+- A Windows PowerShell atomic-replacement null conversion previously broke mail
+  activation; corrected and guarded activation passed. Do not repeat activation
+  on an already-enabled sender or reset credentials to test it.
+
+Before owner-restricted HTTPS/customer route: exact candidate CI, real email/MFA,
+restore-proven backups (off-PC still deferred), reviewed transition/proxy/TLS,
+anonymous/wrong-account denial, native sign-in/key/transfer/outage/support tests,
+certificate renewal and explicit owner approval. Healthy local services alone
+do not meet those requirements.
+
+
+11. PUBLIC WEBSITE AND LEGAL CONTACT (SEPARATE PROJECT)
+-----------------------------------------------------
+
+Local source: Desktop/colabox integration/sleetvision-site, not Desktop/Apollo.
+It was clean on branch main at ea18138e5a4afe961231cbc6146a6ce925bfa735 during this
+handoff. Static files are tracked in dist: index.html, styles.css, app.js,
+terms.html, privacy.html, robots.txt, sitemap.xml and _headers.
+.openai/hosting.json associates the existing OpenAI Sites project and dist output.
+Use that project's README and the applicable Sites workflow for later edits;
+do not move it into the ASP.NET deployment or repoint DNS as a handoff step.
+
+Published setup guide for sleetvision.com:
+
+- Original SleetVision navigation/stepper/card layout inspired by the requested
+  reference's high-level organization, not copied Input Sense assets/source.
+- Three-choice setup picker, equipment/checklist, first-session guidance, FAQ,
+  public Discord link https://discord.gg/Ymg8MxQMQ.
+- No public installer, payments/login/upload, hardware inventory or analytics
+  implementation. Picker choices stay in browser memory. Host/security request
+  processing and cookies are disclosed separately.
+- Website-only DNS records were owner-approved and kept separate from tunnel/
+  mail records. Publication/domain state is documented historically; live public
+  website availability was not re-tested while preparing this file.
+- Terms/permitted-use and privacy pages plus visible platform-risk notice were
+  added. Research/education is not represented as immunity from law/platform rules.
+  Owner reports Pennsylvania and has not supplied a legal business/entity name.
+  Do not invent an operator identity or publish account metadata as one.
+- This is a free guide's notice, not a reviewed paid-software EULA/clickwrap,
+  company formation/liability shield or legal opinion. Future sales require
+  appropriate review of actual behavior, consumer/IP/privacy/refund/renewal terms.
+  Website privacy does not replace desktop profile acceptance.
+- Public contact legal@sleetvision.com; never publish its private forwarding inbox.
+
+Website verification documented October 7: node --check dist/app.js passed,
+node verify.cjs passed 40 checks, desktop Chrome visual checks of both legal
+pages passed; owner confirmed email forwarding. Those tests were not rerun for
+this Apollo handoff and are not backend/hardware acceptance.
+
+
+12. DISCORD COMMUNITY: IMPLEMENTED VS STILL PENDING
+-------------------------------------------------
+
+Owner created a SleetVision server and installed a developer bot application.
+Non-secret identifiers supplied by the owner:
+
+  Application/client ID: 1556494261074002001
+  Server/guild ID:       1556472639264915537
+  Public invite:        https://discord.gg/Ymg8MxQMQ
+
+One shared Subscriber role unlocks MEMBERS. Public START HERE has welcome/rules/
+renewal information; members have announcements, general, script-chat, setup-help,
+suggestions and voice. Role/channel permission acceptance still needs a non-owner
+account; an owner can see through restrictions and is not a useful denial test.
+
+Backend implementation is optional/default-disabled:
+
+- /community uses authenticated recent account login, disclosure and Discord OAuth
+  identify only. One verified Discord identity per Apollo account and vice versa.
+- Active paid-subscription records OR active redeemed manual keys can qualify;
+  owner test grants do not. A manual key is not automated payment verification.
+- Durable reconciliation queue grants/removes only the managed shared role,
+  normally checking every minute. No message-content/member-list scraping,
+  kicking or banning. Outages/permission errors can delay revocation.
+- Unlink queues removal, then deletes the link after confirmation. Disabling
+  integration stops ALL work, including removals; it is not a role-revoking kill
+  switch. Preserve cleanup tables/queue across rollback and reconcile restores.
+- Bot needs Manage Roles, above Subscriber and below owner/admin, not Administrator.
+  Setup temporarily needs Manage Channels and a bot-member View Channel override
+  for private categories; remove temporary management rights afterward.
+- Discord uses separate protected configuration credentials, never the app binary.
+  Do not assume it is enabled just because the running binary includes the code.
+  Its current live configuration was not inspected for secrets during handoff.
+
+Setup trouble observed earlier:
+
+- Several masked/GUI prompt attempts failed. Corrections handled renamed servers,
+  PowerShell REST collections and bot access to its own private parent category.
+- Live evidence showed authenticated token but Discord 403/50013 while creating
+  announcements beneath MEMBERS. The runbook's next step is owner-reviewed
+  MEMBERS permissions: explicit bot-member View Channel, retain @everyone deny
+  and Subscriber allow, then safely rerun helper. Do not grant Administrator or
+  overwrite unrelated channel permissions. Final live success is not confirmed.
+- Safe local result file: %LOCALAPPDATA%\Apollo\DiscordSetup\last-result.json
+  contains allowlisted status/code/plan labels, not tokens/raw responses.
+- Offline helper suite eventually passed 70 checks; backend mocked Discord tests
+  are not proof of live OAuth, permissions or payments.
+
+Remaining: verify token rotation if ever exposed, repair/verify category access,
+record Subscriber role ID locally, protected credential setup, callback issuer,
+two-account/non-owner permission and grant/expiry/unlink/outage acceptance.
+Automated checkout/payment-provider webhook verification remains unimplemented;
+manual-key eligibility does not require inventing fake paid rows in the live DB.
+
+
+13. UPDATES, INSTALLERS AND WINDOWS SIGNING
+-----------------------------------------
+
+Three distinct meanings of "signing":
+
+1. Server/device cryptography protects account proof and expiring script leases.
+2. Separate release authority signs updater/package integrity metadata.
+3. Windows Authenticode identifies the executable's publisher to Windows.
+
+Deferring item 3 does NOT mean disabling licensing or unsigned/unverified network
+update manifests. The owner clarified that they still want license keys.
+
+Implemented updater:
+
+- Apollo -> Check for updates; version/short notes/progress, Download, Later,
+  Cancel, Restart to update. Packaged apps check after startup; development copies
+  do not contact a feed automatically. Missing feed is explained rather than guessed.
+- Pinned P-256 signed manifest, HTTPS, hashes/size/product/channel/version/expiry
+  and increasing-sequence checks. Rejects tampering, downgrade/replay and unsafe
+  URLs/redirects. Release private signing key is separate from server/device keys
+  and must stay off the web origin/customer bundle.
+- Pinned Velopack 1.2.161 native C ABI plus verified local feed/full package.
+  Real isolated replacement/restart, corruption/cancel/busy/write-lock and sentinel
+  preservation tests passed historically. No claim of clean customer Setup yet.
+- Restart waits for active programming/training/annotation guards, saves state,
+  stops capture/worker, disarms output and does not automatically re-enable it.
+  External settings/models stay outside replaceable app directories.
+- No delta/resume implementation, no automatic cache-retention cleanup and no
+  guaranteed post-launch health rollback. Trusted repair/reinstall is the fallback.
+
+Private HTTPS staging:
+
+- updates-staging.sleetvision.com is owner-only through Cloudflare Access Free.
+  Origin only serves allowlisted immutable indexed fixture files, no account/API/
+  DB/upload endpoints. It holds files read-only and returns 204 when validated.
+- Staging-only pinned helper supports explicit browser sign-in for native private
+  downloads; no shared service token or inheritance of browser cookies assumed.
+- Owner completed real fixture authentication/download/apply/restart twice; second
+  run validated cache-cleanup adjustment. Settings/model sentinels were preserved.
+  Protected transient credentials must not be uploaded, even after a crash.
+- Fixture was version 1.0.0 -> 1.0.1 with a roughly 23 MB package. It is harmless
+  test software, NOT an installer to distribute as Apollo.
+
+Release workflow distinction:
+
+  commit/PR -> applicable CI + review -> tested immutable candidate -> explicit
+  owner approval/signing/publication -> client discovers update -> user chooses
+  download/restart at a safe time.
+
+Pushing/merging main alone does not publish, restart the server, sign binaries or
+update customers. First installation needs a validated Setup. Existing portable/
+ZIP/development copies are not silently taken over by the updater. No update
+silently programs a Titan slot. Current production rollout is not enabled.
+
+Microsoft Artifact Signing integration/offline guards were prepared, not enrolled
+or live-used. Owner later deferred Windows publisher signing; do not follow the
+older enrollment instructions as a current purchase authorization. Private unsigned
+testing only; never disable Windows security or install a self-signed customer root.
+Clean Windows VM or standard test-account environment was not supplied. Fresh
+install/cancellation/elevation-cancel/update/repair/uninstall/clean-runtime tests
+remain unfinished. Complete Python/CUDA runtime redistribution is also unfinished.
+
+
+14. EXACT VERIFICATION AND CI STATUS
+----------------------------------
+
+Latest application code ed5b08c, local evidence (already executed, not rerun merely
+to write this document):
+
+  Backend final: 156 passed, 0 failed, 0 skipped; about 2m07s.
+  Locked backend build: zero warnings/errors.
+  Migrations and separate disposable three-row backup/restore: passed.
+  Unchanged desktop account_dialog and licensing CTest: 2 passed, 0 failed/skipped.
+  Actual final ASP.NET lease/menu through Windows desktop verifier: 14 checks passed.
+
+Commands used from Apollo repo root:
+
+  powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/signin-csp/verified -MaxBuildJobs 2
+  $env:APOLLO_TEST_NO_HARDWARE='1'
+  ctest --test-dir build -R '^(account_dialog|licensing)$' --output-on-failure --parallel 1 --output-junit signin-csp-desktop.xml
+  ./build/licensing_tests.exe --contract artifacts/signin-csp/verified/lease-contract.json
+
+Evidence (ignored, stays on original PC):
+
+  artifacts/signin-csp/verified/backend.trx
+  artifacts/signin-csp/verified/lease-contract.json
+  artifacts/signin-csp/verified/menu-contract.json
+  build/signin-csp-desktop.xml
+
+The TRX counters were independently re-read during handoff: total/executed/passed
+156, failed/notExecuted 0. This is not a new full test run.
+
+Initial/intermediate failures were retained, not silently skipped:
+
+- baseline-browser and baseline-kestrel: each 145 pass / 2 fail while developing
+  the test transport; those errors alone did not prove CSP was the cause.
+- old-redirect-reproduction: 0 pass / 2 fail, explicitly reproducing Chromium's
+  form-action block with temporarily restored old behavior; corrected source was
+  restored afterward. This negative control is intentionally not a passing run.
+- browser-focused: 2 pass. Expanded backend-final: 153 pass. Final exact-asset
+  cases brought verified to 156 pass. Five real browser paths are required.
+
+Prior local regression checkpoints, NOT a fresh full-suite claim at ed5b08c:
+
+- 166857a sign-in UI: 145 backend passed; seven relevant CTest suites passed;
+  53 account UI checks, 65 licensing checks and 14 real contract checks passed.
+  Installed isolated startup/layout checks exited 0; real settings/hardware unused.
+- c7b9f2d paste fix: seven relevant CTest suites passed; 43 account UI checks.
+- cb0f6c9 MLB menu: backend 139 passed; full CTest 61 passed/0 failed/0 skipped;
+  Python 754 passed/0 failed/3 skipped (757 total), three absent optional image
+  fixtures. Native signed lease/menu 14 checks. Isolated encrypted backup fixture
+  13 passed. No model drift. Packaging allowlists and no-hardware smoke passed.
+  Intermediate playback-speed/input-timing/smoke failures passed unchanged on
+  recheck/final full run; not diagnosed away or claimed impossible regressions.
+- Controller protection: baseline CTest56/Python706+3skip; final CTest57 and
+  Python716+3skip. Native embedded receiver checks298, slot UI/lifecycle checks517.
+  These are historical synthetic/offline checks, not actual programming evidence.
+- Updater follow-up: CTest60, Python751+3skip, backend81; real isolated HTTPS
+  fixture accepted by owner, no clean Windows Setup acceptance.
+
+Historical packaged MLB artifact:
+
+  artifacts/release/Apollo-cb0f6c974c5288d5b9b86f126b860518317c4b07.zip
+  with its .sha256 sidecar. It predates subsequent paste/sign-in changes and must
+  not be mislabelled the current fully verified customer installer.
+
+Latest hosted run checked directly October 8:
+
+  https://github.com/petetheprogrammer/cv/actions/runs/37728939140
+  Head: ed5b08c2399bb33dd90add9eedd7d8c83bce0470
+  Overall: completed / FAILURE
+  Backend and PostgreSQL migrations: SUCCESS
+  Windows desktop and Python: FAILURE
+  Release gate: SKIPPED
+
+Windows steps before the failure included successful dependency setup, native
+test display preparation, Discord safety, staging/mail preflight and Python suite.
+Failure: "Encrypted backup roundtrip (inert fixtures only)", exit code 1. The
+generic check annotation does not identify the underlying failing assertion;
+inspect its job log and inert-fixture report next. Do not invent a diagnosis.
+Subsequent update-origin, C++/CTest, updater, packaging and native contract steps
+were SKIPPED in this hosted run, not passed. Evidence upload ran. Local native
+contract success above is separate from the skipped hosted contract step.
+Previous runs 37721972585 and 37717204955 had the same failing Windows step.
+
+Next CI investigation targets:
+
+  server/scripts/Test-EncryptedBackup.ps1
+  server/scripts/Export-EncryptedBackup.ps1
+  tools/Get-AgeTestTool.ps1
+  .github/workflows/verify.yml
+
+Use only inert fixtures and the pinned age tool. Preserve redirection checks,
+backup allowlists and real encryption/decryption assertions. Do not skip the
+failure, weaken checks, point at a real backup or claim previous local 13/13
+proves the hosted problem fixed. Off-PC backup remains separately unverified.
+
+CI design already implemented:
+
+- Pull requests, main pushes and workflow_dispatch; minimal read-only permissions,
+  SHA-pinned actions, locked NuGet/CPU test deps and pinned PostgreSQL container.
+  No production credentials or connections on PR runners.
+- Backend integration/migrations and real browser tests use disposable PostgreSQL;
+  Windows C++/Qt/CTest/Python, packaging and updater fixture jobs use no hardware.
+- APOLLO_TEST_CONTRACT_PATH is an ABSOLUTE github.workspace path. Backend requires
+  both lease-contract.json and menu-contract.json to exist before upload.
+  Artifact backend-tests-${github.sha} extracts to artifacts/backend-contract;
+  Windows requires both and invokes actual licensing_tests.exe --contract.
+  Missing contract evidence is fatal; never replace it with a hand-written token.
+- Commit-addressed ZIPs/test reports/checksum sidecars; artifacts retained 30 days.
+  Packaging excludes secrets, user INIs, development logs, datasets and weights.
+- Explicit owner-promotion preparation checks the exact main SHA and successful
+  applicable run and rejects false commercial-readiness flags. It does not deploy.
+- Private-repo GitHub plan is unknown (owner unsure). Earlier inspection found
+  main unprotected; plan/protection enforcement was not freshly verified here.
+  Do not claim branch protection/environment review gates are configured.
+
+This handoff-only commit may trigger a new PR verification run. Its eventual
+result is not covered by the application run snapshot above; inspect it separately.
+
+
+15. BUILD/TEST ENTRY POINTS AND SAFE LOCAL REPRODUCTION
+-----------------------------------------------------
+
+Start by reading README.md, server/README.md, docs/backend-operations.md,
+docs/backend-verification.md and any applicable AGENTS.md. Inspect dirty state.
+Never inherit a real deployment connection string into a test process. Production
+tests must not be enabled just because APOLLO_TEST_NO_HARDWARE is set; databases
+and settings still need independent isolation.
+
+Current desktop toolchain: Qt 6.10.3 / MinGW 13.1.0 / CMake/Ninja, C++20,
+Windows x64. Tested project Python is 3.12.10; core worker supports maintained
+documented modern Python variants. .NET SDK pin is 10.0.401; PostgreSQL test
+binaries on this host are 17.11. Playwright package pin is 1.63.0.
+Use locked/project scripts, not ad-hoc upgrades of CUDA/Qt/auth dependencies.
+
+For a fresh development checkout, after installing documented prerequisites:
+
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/bootstrap.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools/setup-cv.ps1
+
+bootstrap requires CMake/Ninja and Python available and prepares project-local
+Qt/MinGW/updater. GPU/annotation/training setup scripts are separate; install only
+what the chosen PC/work requires. Do not copy the old .deps virtual environment
+and assume it is portable. Full customer runtime packaging is unfinished.
+
+Existing local tool PATH when running native binaries directly:
+
+  $env:PATH="$PWD\.deps\Qt\Tools\mingw1310_64\bin;$PWD\.deps\Qt\6.10.3\mingw_64\bin;$PWD\.tools\bootstrap\Scripts;$env:PATH"
+  $env:APOLLO_TEST_NO_HARDWARE='1'
+  $env:CUDA_VISIBLE_DEVICES=''
+
+Representative verification (use new isolated evidence directories):
+
+  cmake --preset windows-local -DAPOLLO_DEVELOPMENT=OFF -DAPOLLO_INTERNAL_TOOLS=OFF
+  cmake --build --preset windows-local --parallel 2
+  ctest --test-dir build --output-on-failure --parallel 1 --output-junit handoff-followup.xml
+  ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/handoff-followup-python
+  powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/handoff-followup-backend -MaxBuildJobs 2
+  ./build/licensing_tests.exe --contract artifacts/handoff-followup-backend/lease-contract.json
+
+Test-Backend builds/restores locked dependencies and installs required Chromium;
+creates a uniquely named cluster on an ephemeral loopback port and cleans it up.
+-Filter is for diagnosis only: not complete verification and not equivalent to
+the unfiltered signed-contract plus separate backup/restore run.
+Normal service startup does not apply migrations/create owners. --initialize is
+an explicit operator operation, not a generic troubleshooting step against live DB.
+
+tools/build.ps1 -Deploy assembles dist/Apollo and archives the previous generated
+bundle. That IS a local bundle replacement: close Apollo and obtain appropriate
+installation authorization first. Do not run it merely to read/build this handoff.
+Isolated candidate installation/packaging and smoke are preferred during tests.
+Use tools/package-verified.ps1 with the actual tested commit, never label a dirty
+or different build with an old passing SHA. Use maximum two compiler jobs.
+
+Windows short/full path handling already fixed in compiler/model fixtures:
+canonical file identity accepts legitimate case/8.3 aliases, but lexical ancestors
+are checked for reparse points/symlinks/traversal before resolution. Source include
+containment and programmer-path integrity remain enforced. See
+tools/titan/path_security.py, tests/unit/windows_paths.py, path_security_tests.py,
+gpc2_compiler_tests.py and model_data_tests.py. Alias equivalence is not permission
+to follow an attacker-controlled junction. These checks are not a local-admin
+filesystem sandbox. The separate hosted encrypted-backup failure still needs
+its own evidence-based diagnosis.
+
+Hardware caveat: docs/hardware-inventory.md and some STATUS/architecture evidence
+describe the earlier development machine/September devices, NOT the current
+hosting PC's GPU capability. Do not infer CUDA support or live physical validation
+from that inventory. Identify the destination hardware read-only if needed.
+
+
+16. FILE MAP FOR THE NEXT SESSION
+--------------------------------
+
+Operational/product truth and verification:
+
+  server/README.md
+  docs/backend-operations.md
+  docs/backend-verification.md
+  docs/public-licensing-hosting.md
+  docs/technical-profile-policy.md
+  docs/commercial-package-boundary.md
+  docs/controller-source-protection.md
+  docs/discord-community.md
+  docs/app-updates.md
+  docs/update-host-staging.md
+  docs/update-integration-verification.md
+  docs/updater-completion-verification.md
+  docs/windows-release-signing.md
+  docs/commercial-script-licensing-plan.md  (contains older proposals)
+  docs/marketplace-and-updates.md          (contains future marketplace design)
+  README.md, STATUS.md, CHANGELOG.md, SECURITY.md
+
+Main implementation areas:
+
+  src/licensing/                 Client session, device keys, leases/menu/package.
+  src/app/account_dialog.*       Customer account/key/privacy UI.
+  src/app/swing_controls.*       MLB settings controls.
+  src/updates/                   Manifest/download/private auth/install behavior.
+  src/cv/, tools/cv/, python/    Worker supervision and trusted custom CV API.
+  tools/titan/                   Independent GPC2 compile/path validation.
+  tools/native-titan-program.cpp and tools/embed-controllers.py
+  server/Apollo.Server/          Identity/API/controllers/security/EF/support.
+  server/Apollo.Server/Community Discord linking/role reconciliation.
+  server/Apollo.Server/Diagnostics
+  server/Apollo.Server/Licensing/RedemptionService.cs
+  server/Apollo.Server/Security/ AccountMail, DeviceProof, LeaseSigner.
+  server/Apollo.Server/Data/Migrations/
+  server/Apollo.UpdateHost/      Separate read-only fixture/download origin.
+  server/scripts/               Existing deployment/backup/mail/test helpers.
+  server/scripts/discord/       Optional owner-approved channel helper/tests.
+  server/Apollo.Server.Tests/    Real backend/database/browser tests.
+  tests/unit/                   Desktop/Python/inert packaging safety tests.
+  .github/workflows/verify.yml   Actual applicable CI pipeline.
+  tools/package-verified.ps1, tools/package-updater.ps1, tools/test-updater.ps1
+
+Protected recovery/configs and ignored local evidence are deliberately NOT in
+these source folders. Read only named, necessary fields; do not dump whole logs,
+service environments, account tables or configuration when diagnosing.
+
+
+17. PRIORITIZED REMAINING WORK / DO NOT LOSE THESE OPEN ITEMS
+----------------------------------------------------------
+
+Immediate continuation:
+
+1. Confirm which PC the new session is on and inspect its repository/branch.
+   No setup command should assume localhost on the second PC is the host.
+2. Obtain the owner's fresh installed sign-in result after ed5b08c. If still
+   failing, reproduce using non-secret statuses and real-browser evidence before
+   modifying more UI. Keep all auth/CSP/device-proof checks intact.
+3. Diagnose/fix the hosted encrypted-backup step using run37728939140's logs and
+   inert fixtures. Re-run applicable tests and inspect the next full hosted run;
+   later Windows checks were skipped in the current failed run.
+4. After verified native sign-in, manually test legitimate key activation/status,
+   authorized MLB menu, invalid key/account/device/expiry and safe cancellation.
+   Menu access is not completed commercial execution.
+5. Test real profile upload/support-ticket attachment and cross-account denial
+   with explicit current-policy acceptance and synthetic/customer-approved data.
+
+Infrastructure acceptance before customer access:
+
+6. Prove real account verification/password-reset inbox delivery and owner MFA/
+   recovery, without revealing credentials or codes to the assistant.
+7. Complete reviewed HTTPS/proxy/issuer/Access-or-pilot transition and native
+   reachability. No public licensing address is active; the owner dashboard and
+   database must remain private. No shared Access token in customer clients.
+8. Complete certificate renewal monitoring and deliberate service/recovery
+   acceptance. Distinguish controlled restart from crash/reboot proof.
+9. Off-PC encrypted backups/recovery remain deferred by owner choice; schedule
+   only when owner supplies/reviews the destination. Do not silently broaden
+   this session move into migration of real accounts or keys.
+10. Reconcile stacked PRs and available GitHub protection features deliberately;
+    source pushes/CI are not deployments or customer promotions.
+
+Product/release work still missing:
+
+11. Complete the native protected Auto Swing implementation/ABI/device/output
+    boundary/private package delivery and review before enabling paid execution.
+    Current false readiness flags must stay false until real work is verified.
+12. Validate the real customer Setup/update/repair/uninstall/runtime flow on a
+    clean Windows environment. Windows signing stays deferred unless owner
+    changes that choice. Signed update metadata remains required.
+13. Finish live Discord permissions/OAuth/grant-revoke acceptance and protected
+    configuration. Optional provider payment automation is a later separate task;
+    manual payments/keys remain the owner's current plan.
+14. Finish appropriate customer/legal/marketing review; the static site's research
+    notice is not a paid-app EULA, platform approval or liability guarantee.
+15. Perform explicitly approved development-PC GPU/capture/Titan/output/expiry/
+    transfer hardware acceptance. Missing hardware is never a passed test.
+
+END OF HANDOFF

@@ -1,6 +1,7 @@
 // Independent, bounded internal-slot installer. Never updates firmware,
 // selects an output protocol, erases another slot, or automatically retries.
 #include "titan/program_protocol.h"
+#include "titan/builtin_controller.h"
 #include "titan/overlapped_write.h"
 #include <QCoreApplication>
 #include <QCommandLineParser>
@@ -130,15 +131,49 @@ QJsonArray rows(const Directory& dir,const QString& device) {
 }
 int main(int argc,char** argv) {
     QCoreApplication app(argc,argv);QCommandLineParser parser;parser.addHelpOption();
-    parser.addOptions({{"inspect","Read internal slot metadata only"},{"program","Program a reviewed GBC image","path"},
+    parser.addOptions({{"inspect","Read internal slot metadata only"},{"builtin","Install an embedded receiver","id"},
+        {"describe-builtin","Verify embedded receiver offline; never opens USB","id"},{"prepare-action","Offline receipt stage","action"},{"program","Program a reviewed GBC image","path"},
         {"slot","Internal slot number","number"},{"expected-slot","Fresh slot fingerprint","sha256"},
         {"expected-image","Reviewed bytecode hash","sha256"},{"result","New JSON receipt path","path"}});
     parser.process(app);
     QJsonObject result{{"success",false},{"vendorHelperUsed",false},{"programmerReleased",true},{"programmingUncertain",false}};
     bool started=false;int code=1;
+    const bool describe=parser.isSet("describe-builtin");
+    const bool programming=parser.isSet("program")||parser.isSet("builtin");
+    result["action"]=describe?parser.value("prepare-action"):programming?"ProgramSlot":"InspectSlots";
     try {
-        if(parser.isSet("inspect")==parser.isSet("program")||!parser.isSet("result"))throw QString("Choose inspect or program and a new receipt path.");
+        if(int(parser.isSet("inspect"))+int(parser.isSet("program"))+int(parser.isSet("builtin"))+int(describe)!=1||!parser.isSet("result"))
+            throw QString("Choose exactly one operation and a new receipt path.");
+        if(parser.isSet("prepare-action")&&!describe)throw QString("prepare-action is only valid for offline description.");
+        QByteArray data;
+        if(describe||parser.isSet("builtin")) {
+            const auto controller=builtinController(parser.value(describe?"describe-builtin":"builtin"));
+            if(!controller)throw QString("Unknown embedded controller ID.");
+            if(describe && parser.value("prepare-action")!="Prepare" && parser.value("prepare-action")!="Compile")
+                throw QString("Choose Prepare or Compile for offline description.");
+            const auto fields=controller->receipt(result["action"].toString());
+            for(auto it=fields.begin();it!=fields.end();++it)result[it.key()]=it.value();
+            result["compilerHash"]=unredirectedFileHash(QCoreApplication::applicationFilePath());
+            if(result["compilerHash"].toString().isEmpty())throw QString("Native installer identity could not be verified.");
+            data=controller->bytecode;
+        } else if(parser.isSet("program")) {
+            QFile file(parser.value("program"));
+            if(!file.open(QIODevice::ReadOnly)||file.size()<13||file.size()>8192)throw QString("Invalid bytecode file size.");
+            data=file.readAll();
+        }
+        if(programming && digest(data)!=parser.value("expected-image"))throw QString("Bytecode changed since review.");
+        if(programming) {
+            bool valid=false;const auto slot=parser.value("slot").toInt(&valid);
+            if(!valid||slot<1||slot>3||parser.value("expected-slot").size()!=64)
+                throw QString("A reviewed internal slot and fingerprint are required.");
+        }
         if(QFile::exists(parser.value("result")))throw QString("Receipt exists; use a new path.");
+        if(describe) {
+            result["success"]=true;code=0;
+            result["message"]="Embedded compiled controller verified; no source or bytecode file was extracted.";
+        } else {
+        if(qEnvironmentVariable("APOLLO_TEST_NO_HARDWARE")=="1")
+            throw QString("Hardware access is disabled for this test process.");
 #ifdef _WIN32
         FILETIME creation{},exit{},kernel{},user{};
         if(GetProcessTimes(GetCurrentProcess(),&creation,&exit,&kernel,&user)) {
@@ -158,12 +193,11 @@ int main(int argc,char** argv) {
         dev.command(0xf0);dev.subscribed=true;dev.command(3);
         auto before=readDirectory(dev,2000);if(!before)throw QString("Titan did not return a complete slot directory.");
         result["slots"]=rows(*before,device);result["slotVerification"]="reported";
-        if(parser.isSet("program")) {
+        if(programming) {
             bool valid=false;const auto slot=parser.value("slot").toInt(&valid);
             if(!valid||slot<1||slot>3)throw QString("Only internal slots 1 to 3 are supported.");
             if(fingerprint(*before,slot,device)!=parser.value("expected-slot"))throw QString("The Titan or target slot changed since review. Nothing was programmed.");
-            QFile file(parser.value("program"));if(!file.open(QIODevice::ReadOnly)||file.size()<13||file.size()>8192)throw QString("Invalid bytecode file size.");
-            const auto data=file.readAll();if(digest(data)!=parser.value("expected-image"))throw QString("Bytecode changed since review.");
+            if(before->raw[slot-1].size()<3 || before->raw[slot-1][2]!=0)throw QString("A translator slot cannot be replaced by this installer.");
             const auto bytes=std::span(reinterpret_cast<const std::uint8_t*>(data.constData()),data.size());
             const auto image=inspectProgramImage(bytes);const auto reports=buildProgramReports(slot,bytes);
             if(!image||!reports)throw QString("Unsupported GPC2 image envelope.");
@@ -191,6 +225,7 @@ int main(int argc,char** argv) {
 #else
         throw QString("Titan maintenance currently requires Windows.");
 #endif
+        }
     } catch(const QString& error){result["message"]=error;result["programmingUncertain"]=started;}
       catch(...){result["message"]="Unexpected native Titan maintenance failure.";result["programmingUncertain"]=started;}
     if(!parser.value("result").isEmpty()&&!QFile::exists(parser.value("result"))) {

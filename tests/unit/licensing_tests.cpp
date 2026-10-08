@@ -1,12 +1,15 @@
 #include "licensing/device_key.h"
 #include "licensing/lease.h"
 #include "licensing/access_policy.h"
+#include "licensing/account_client.h"
 #include "licensing/protected_package.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QDir>
 #include <QUuid>
 #include <QtEndian>
 #include <QProcess>
@@ -17,12 +20,30 @@ int checks=0;
 void check(bool value,const char* why){++checks;if(!value){std::cerr<<why<<'\n';std::exit(1);}}
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
+    {QTemporaryDir settings;check(settings.isValid(),"isolated account settings");AccountClient account(settings.path());
+    account.redeemKey("SV-private-test-not-a-real-key");
+    check(account.status().startsWith("Sign in first"),"redemption requires sign-in before any network operation");
+    check(!account.executionAllowed(),"redemption cannot become a local execution bypass");
+    account.requestSwingMenu();check(!account.swingMenuAllowed(),"signed-out menu access denied before network IO");
+    qputenv("APOLLO_DEVELOPMENT","1");account.requestSwingMenu();
+    check(!account.swingMenuAllowed(),"environment development flag cannot bypass menu authentication");qunsetenv("APOLLO_DEVELOPMENT");
+    QFile ini(settings.path()+"/account.ini");if(ini.open(QIODevice::ReadOnly))check(!ini.readAll().contains("private-test"),"redemption key is not persisted in settings");}
     if(app.arguments().size()==3 && app.arguments()[1]=="--contract"){
         QFile file(app.arguments()[2]);check(file.open(QIODevice::ReadOnly),"open server-generated lease contract");
         const auto fixture=QJsonDocument::fromJson(file.readAll()).object();Lease contract;
         const auto pub=QByteArray::fromBase64(fixture["spki"].toString().toLatin1());
         check(contract.accept(fixture["token"].toString().toLatin1(),pub,fixture["issuer"].toString(),fixture["device"].toString(),fixture["deviceKey"].toString(),fixture["hash"].toString(),fixture["utc"].toInteger(),5000),"ASP.NET signed lease verifies using Windows CNG");
         check(!contract.accept(fixture["token"].toString().toLatin1(),pub,fixture["issuer"].toString(),"copied-device",fixture["deviceKey"].toString(),fixture["hash"].toString(),fixture["utc"].toInteger(),5000),"cross-device server lease rejected");
+        QFile menuFile(QFileInfo(file).dir().filePath("menu-contract.json"));
+        check(menuFile.open(QIODevice::ReadOnly),"server-generated menu contract is mandatory");
+        const auto menu=QJsonDocument::fromJson(menuFile.readAll()).object();MenuLease menuLease;
+        const auto token=menu["token"].toString().toLatin1(),menuPub=QByteArray::fromBase64(menu["spki"].toString().toLatin1());
+        const auto accept=[&](const QByteArray& value,const QString& device,const QString& nonce){return menuLease.accept(value,menuPub,menu["issuer"].toString(),device,menu["deviceKey"].toString(),nonce,menu["utc"].toInteger(),5000);};
+        check(accept(token,menu["device"].toString(),menu["nonce"].toString()),"real ASP.NET menu signature verifies using Windows CNG");
+        check(!accept(token,"copied-device",menu["nonce"].toString()),"server menu rejects copied device");
+        check(!accept(token,menu["device"].toString(),QUuid::createUuid().toString(QUuid::WithoutBraces)),"server menu rejects replay into another request");
+        check(!contract.accept(token,menuPub,menu["issuer"].toString(),menu["device"].toString(),menu["deviceKey"].toString(),fixture["hash"].toString(),menu["utc"].toInteger(),5000),"menu token cannot authorize execution");
+        check(!accept(fixture["token"].toString().toLatin1(),menu["device"].toString(),menu["nonce"].toString()),"run token cannot substitute for a menu response");
         std::cout<<"Desktop/backend contract: "<<checks<<" passed.\n";return 0;
     }
     const auto name="Apollo.AutomatedTest."+QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -41,6 +62,28 @@ int main(int argc,char** argv){
         const auto value=head+'.'+body;return value+'.'+encode(key.sign(value));
     };
     Lease lease;
+    const auto menuNonce=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const auto menuToken=[&](qint64 exp,QString aud="apollo-settings",QString product="auto-swing"){
+        const auto encode=[](const QByteArray& b){return b.toBase64(QByteArray::Base64UrlEncoding|QByteArray::OmitTrailingEquals);};
+        const auto head=encode(QJsonDocument(QJsonObject{{"alg","ES256"},{"typ","apollo-menu+jwt"}}).toJson(QJsonDocument::Compact));
+        const auto body=encode(QJsonDocument(QJsonObject{{"iss","https://test/"},{"aud",aud},{"device","device"},{"device_key",id},
+            {"product",product},{"nonce",menuNonce},{"sub",menuNonce},{"jti",menuNonce},{"iat",1000},{"nbf",1000},{"exp",exp}}).toJson(QJsonDocument::Compact));
+        const auto bytes=head+'.'+body;return bytes+'.'+encode(key.sign(bytes));
+    };
+    MenuLease menu;
+    const auto acceptMenu=[&](const QByteArray& value,const QString& nonce=QString{}){return menu.accept(value,publicKey,"https://test/","device",id,nonce.isEmpty()?menuNonce:nonce,1000,5000);};
+    check(acceptMenu(menuToken(1300)),"valid menu capability");
+    check(menu.valid(1100,105000),"outage retains remaining menu permission");
+    check(!menu.valid(1300,6000),"menu UTC expiry");
+    check(!menu.valid(900,305000),"clock rollback cannot extend menu access");
+    check(!acceptMenu(menuToken(1301)),"menu lifetime is bounded");
+    check(!acceptMenu(menuToken(999)),"expired menu rejected");
+    check(!acceptMenu(menuToken(1300),QUuid::createUuid().toString(QUuid::WithoutBraces)),"menu request replay rejected");
+    check(!acceptMenu(menuToken(1300,"apollo-worker")),"wrong menu audience rejected");
+    check(!acceptMenu(menuToken(1300,"apollo-settings","other")),"wrong menu product rejected");
+    check(!acceptMenu(menuToken(1300).chopped(10)),"invalid signature rejected");
+    check(!acceptMenu(menuToken(1300).split('.')[0]+'.'+menuToken(1300).split('.')[1]+'.'),"missing menu signature rejected");
+    menu.clear();check(!menu.valid(1001,5001),"logout clears menu permission");
     check(lease.accept(token(1000,1100,"device"),publicKey,"https://test/","device",id,hash,1000,5000),"valid lease");
     check(lease.valid(hash,1050,55000),"outage leaves valid lease intact");
     check(!lease.valid(hash,1100,6000),"UTC expiry");check(!lease.valid(hash,900,105000),"wall clock rollback cannot extend monotonic deadline");
@@ -58,6 +101,11 @@ int main(int argc,char** argv){
     check(!invalidatesLease(403,"profile_acceptance_required"),"withdrawal preserves existing lease deadline");
     check(invalidatesLease(403,"inactive_device") && invalidatesLease(401,""),"other authorization rejection remains fail-closed");
     check(!invalidatesLease(0,"") && !invalidatesLease(503,"") && !invalidatesLease(429,"profile_daily_limit"),"outage/telemetry failures are not withdrawal");
+    check(profileSharingAllowed(true,"apollo-profile/2",false),"accepted current policy needs no second consent");
+    check(!profileSharingAllowed(true,"apollo-profile/1",false),"old policy cannot enable collection");
+    check(!profileSharingAllowed(true,"",false),"missing server policy cannot enable collection");
+    check(!profileSharingAllowed(false,"apollo-profile/2",false),"server withdrawal stops collection");
+    check(!profileSharingAllowed(true,"apollo-profile/2",true),"sign-in cannot silently undo local withdrawal");
     const QByteArray payload("native-engine-test-fixture-not-executable");
     const auto package=[&](QString runtime="apollo-native-v1",QString product="auto-swing"){
         const auto body=QJsonDocument(QJsonObject{{"schema",1},{"product",product},{"packageId","auto-swing.test"},{"version","test-1"},

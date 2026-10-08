@@ -35,6 +35,105 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Redirect, result.StatusCode);
     }
     private Task<HttpResponseMessage> Lease(Customer c) => c.Send("lease", "/api/leases", new LeaseRequest(c.DeviceId, "auto-swing", Hash));
+    private Task<HttpResponseMessage> Menu(Customer c) => c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "auto-swing", Guid.NewGuid()));
+
+    [Fact]
+    public async Task Menu_requires_entitlement_active_device_and_current_policy()
+    {
+        using var anonymous = server.Browser();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/menus/authorize", new { })).StatusCode);
+        using var c = await New();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+        await c.Activate();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+        await Grant(c);
+        Assert.Equal(HttpStatusCode.OK, (await Menu(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "custom", Guid.NewGuid()))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "auto-swing", Guid.Empty))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.Send("revoke-sharing", "/api/support/revoke-sharing", new { })).StatusCode);
+        var denied = await Menu(c);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Contains("profile_acceptance_required", await denied.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await c.Send("accept-sharing", "/api/support/accept-sharing", new { policyVersion = ProfilePolicy.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Menu(c)).StatusCode);
+        await server.WithDb(async db => { (await db.Entitlements.SingleAsync()).RevokedAt = server.Clock.Now; await db.SaveChangesAsync(); });
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Menu_is_signed_short_lived_and_never_execution_authority()
+    {
+        using var c = await New(); await c.Activate(); await Grant(c);
+        var nonce = Guid.NewGuid();
+        var response = await c.Send("menu-access", "/api/menus/authorize", new MenuAccessRequest(c.DeviceId, "auto-swing", nonce));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var menu = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(menu.GetProperty("executionAllowed").GetBoolean());
+        var parts = menu.GetProperty("token").GetString()!.Split('.');
+        var key = await c.Api.GetFromJsonAsync<JsonElement>("/.well-known/apollo-lease-key");
+        using var verifier = ECDsa.Create();
+        verifier.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key.GetProperty("spki").GetString()!), out _);
+        Assert.True(verifier.VerifyData(System.Text.Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(parts[2]), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        var header = JsonSerializer.Deserialize<JsonElement>(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(parts[0]));
+        var claims = JsonSerializer.Deserialize<JsonElement>(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(parts[1]));
+        Assert.Equal("apollo-menu+jwt", header.GetProperty("typ").GetString());
+        Assert.Equal("apollo-settings", claims.GetProperty("aud").GetString());
+        Assert.Equal(nonce, claims.GetProperty("nonce").GetGuid());
+        Assert.Equal(c.AccountId, claims.GetProperty("sub").GetGuid());
+        Assert.Equal(c.DeviceId, claims.GetProperty("device").GetGuid());
+        Assert.Equal(server.Clock.Now.AddMinutes(5).ToUnixTimeSeconds(), claims.GetProperty("exp").GetInt64());
+        Assert.False(claims.TryGetProperty("package_sha256", out _));
+        await server.WithDb(async db => Assert.False(await db.RunLeases.AnyAsync()));
+        var contractPath = Environment.GetEnvironmentVariable("APOLLO_TEST_CONTRACT_PATH");
+        if (!string.IsNullOrEmpty(contractPath))
+        {
+            Assert.True(Path.IsPathFullyQualified(contractPath));
+            var folder = Path.GetDirectoryName(contractPath)!; Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, "menu-contract.json"), JsonSerializer.Serialize(new
+            {
+                token = menu.GetProperty("token").GetString(), spki = key.GetProperty("spki").GetString(), issuer = "https://localhost/",
+                device = c.DeviceId, deviceKey = DeviceProof.KeyId(c.Key.ExportSubjectPublicKeyInfo()), nonce, utc = server.Clock.Now.ToUnixTimeSeconds()
+            }));
+        }
+        await server.WithDb(async db => { (await db.Entitlements.SingleAsync()).ExpiresAt = server.Clock.Now.AddSeconds(20); await db.SaveChangesAsync(); });
+        var shortMenu = await (await Menu(c)).Content.ReadFromJsonAsync<JsonElement>();
+        // PostgreSQL timestamps have microsecond precision; signed expiry uses whole seconds.
+        Assert.Equal(server.Clock.Now.AddSeconds(20).ToUnixTimeSeconds(), shortMenu.GetProperty("expiresAt").GetDateTimeOffset().ToUnixTimeSeconds());
+        server.Clock.Now = server.Clock.Now.AddSeconds(21);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Menu_rejects_copied_tokens_wrong_devices_replay_and_transfer_wait()
+    {
+        using var c = await New(); await c.Activate(); await Grant(c);
+        var request = new MenuAccessRequest(c.DeviceId, "auto-swing", Guid.NewGuid());
+        using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Api.PostAsJsonAsync("/api/menus/authorize", await c.Proof("menu-access", request, otherKey))).StatusCode);
+        var proof = await c.Proof("menu-access", request);
+        Assert.Equal(HttpStatusCode.OK, (await c.Api.PostAsJsonAsync("/api/menus/authorize", proof)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Api.PostAsJsonAsync("/api/menus/authorize", proof)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Send("menu-access", "/api/menus/authorize", request with { DeviceId = Guid.NewGuid() })).StatusCode);
+        using var second = new Customer(server) { Email = c.Email }; await second.Login(); await second.Register();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(second)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Lease(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await second.Send("transfer", "/api/devices/transfer", new DeviceAction(second.DeviceId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Menu(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Menu(second)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Menu_does_not_use_a_stale_or_client_supplied_ip_as_device_identity()
+    {
+        using var c = await New(); await c.Activate(); await Grant(c);
+        await server.WithDb(async db => { (await db.DeviceRegistrations.SingleAsync(x => x.Id == c.DeviceId)).LastIp = "192.0.2.123"; await db.SaveChangesAsync(); });
+        c.Api.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.99");
+        Assert.Equal(HttpStatusCode.OK, (await Menu(c)).StatusCode);
+        await server.WithDb(async db => {
+            var device = await db.DeviceRegistrations.SingleAsync(x => x.Id == c.DeviceId);
+            Assert.NotEqual("192.0.2.123", device.LastIp); Assert.NotEqual("198.51.100.99", device.LastIp);
+        });
+    }
     private TechnicalProfile Profile(Customer c) => new(1, c.DeviceId, server.Clock.Now,
         "Windows 11", "26100", "x64", "Test CPU", 16L << 30, "Test GPU", "123", "unknown", "test=1",
         "0.1-test", "auto-swing", "test-1", "unknown", "unknown", "unknown", "unknown", "unknown", "unknown", "disconnected",
@@ -57,6 +156,89 @@ public sealed class SecurityTests : IAsyncLifetime
         var result = await TestServer.Form(browser, "/account/register", new() { ["email"] = "no-consent@example.test", ["password"] = Customer.Password });
         Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
         await server.WithDb(async db => Assert.False(await db.Accounts.AnyAsync()));
+    }
+
+    [Fact]
+    public async Task Registration_keeps_explicit_consent_and_signs_in_without_repeating_the_password()
+    {
+        using var browser = server.Browser();
+        var page = await browser.GetStringAsync("/account/register");
+        Assert.Contains("<details>", page);
+        Assert.Contains("name=\"acceptDiagnostics\"", page);
+        Assert.DoesNotMatch("<input[^>]*type=\"checkbox\"[^>]*checked", page);
+        var response = await TestServer.Form(browser, "/account/register", new()
+        {
+            ["email"] = "new-customer@example.test", ["confirmEmail"] = "new-customer@example.test", ["password"] = Customer.Password, ["confirmPassword"] = Customer.Password,
+            ["acceptDiagnostics"] = "true", ["policyVersion"] = ProfilePolicy.Version,
+            ["returnUrl"] = "https://outside.invalid/"
+        });
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/support", response.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/support")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await browser.GetAsync("/owner")).StatusCode);
+        var support = await browser.GetStringAsync("/support");
+        Assert.DoesNotContain("Accept policy and enable sharing", support);
+        await server.WithDb(async db =>
+        {
+            var account = await db.Accounts.SingleAsync();
+            Assert.Equal(AccountRole.Customer, account.Role);
+            Assert.True(ProfilePolicy.Accepted(account));
+            Assert.False(await db.DiagnosticReports.AnyAsync());
+        });
+    }
+
+    [Fact]
+    public async Task Profile_gate_preserves_pkce_and_does_not_accept_on_get_or_repeat_current_acceptance()
+    {
+        using var c = await New();
+        await server.WithDb(async db => { (await db.Accounts.SingleAsync()).DiagnosticsPolicyVersion = "apollo-profile/1"; await db.SaveChangesAsync(); });
+        var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        var challenge = WebEncoders.Base64UrlEncode(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)));
+        var authorization = "/connect/authorize?client_id=apollo-desktop&response_type=code&scope=openid%20apollo%20offline_access&state=preserved-state&redirect_uri="
+            + Uri.EscapeDataString("http://127.0.0.1:52891/callback") + "&code_challenge_method=S256&code_challenge=" + challenge + "&device_key=" + DeviceProof.KeyId(c.Key.ExportSubjectPublicKeyInfo());
+        var gated = await c.Browser.GetAsync(authorization);
+        Assert.Equal(HttpStatusCode.Redirect, gated.StatusCode);
+        var gate = gated.Headers.Location!.OriginalString;
+        Assert.StartsWith("/account/profile?", gate);
+        var destination = QueryHelpers.ParseQuery(new Uri(new Uri("https://localhost"), gate).Query)["returnUrl"].ToString();
+        Assert.Equal(authorization, destination);
+        Assert.Equal(HttpStatusCode.OK, (await c.Browser.GetAsync(gate)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.Browser.GetAsync("/account/technical-profile")).StatusCode);
+        await server.WithDb(async db => Assert.False(ProfilePolicy.Accepted(await db.Accounts.SingleAsync())));
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.Browser.PostAsync("/account/profile", new FormUrlEncodedContent(new Dictionary<string,string> { ["acceptDiagnostics"] = "true", ["policyVersion"] = ProfilePolicy.Version }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await TestServer.Form(c.Browser, "/account/profile", new() { ["policyVersion"] = ProfilePolicy.Version }, gate)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await TestServer.Form(c.Browser, "/account/profile", new() { ["acceptDiagnostics"] = "true", ["policyVersion"] = "apollo-profile/1" }, gate)).StatusCode);
+        var accepted = await TestServer.Form(c.Browser, "/account/profile", new() { ["acceptDiagnostics"] = "true", ["policyVersion"] = ProfilePolicy.Version, ["returnUrl"] = destination }, gate);
+        Assert.Equal(authorization, await TestServer.NativeContinuation(accepted));
+        var authorized = await c.Browser.GetAsync(authorization);
+        Assert.Equal(HttpStatusCode.Redirect, authorized.StatusCode);
+        var callback = QueryHelpers.ParseQuery(authorized.Headers.Location!.Query);
+        Assert.Equal("preserved-state", callback["state"].ToString());
+        var token = await c.Api.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string,string>
+        { ["client_id"] = "apollo-desktop", ["grant_type"] = "authorization_code", ["code"] = callback["code"].ToString(), ["code_verifier"] = verifier, ["redirect_uri"] = "http://127.0.0.1:52891/callback" }));
+        Assert.Equal(HttpStatusCode.OK, token.StatusCode);
+        var repeated = await c.Browser.GetAsync("/account/profile?returnUrl=https%3A%2F%2Foutside.invalid");
+        Assert.Equal(HttpStatusCode.Redirect, repeated.StatusCode);
+        Assert.Equal("/support", repeated.Headers.Location!.OriginalString);
+        await server.WithDb(async db =>
+        {
+            Assert.True(ProfilePolicy.Accepted(await db.Accounts.SingleAsync()));
+            Assert.Equal(1, await db.AdminAuditEvents.CountAsync(x => x.Action == "sharing.accept"));
+            Assert.False(await db.DiagnosticReports.AnyAsync());
+        });
+    }
+
+    [Fact]
+    public async Task Withdrawn_profile_is_not_reenabled_by_login_or_visiting_disclosure()
+    {
+        using var c = await New();
+        Assert.Equal(HttpStatusCode.OK, (await c.Send("revoke-sharing", "/api/support/revoke-sharing", new { })).StatusCode);
+        var login = await TestServer.Form(c.Browser, "/account/login", new() { ["email"] = c.Email, ["password"] = Customer.Password });
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.Browser.GetAsync("/account/profile")).StatusCode);
+        await c.Browser.GetAsync("/account/technical-profile");
+        await server.WithDb(async db => Assert.Null((await db.Accounts.SingleAsync()).DiagnosticsAcceptedAt));
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.Send("profile", "/api/support/profiles", Profile(c))).StatusCode);
     }
 
     [Fact]
@@ -83,23 +265,18 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Equal(authorize, ReturnUrl(registerHtml));
         var fields = new Dictionary<string, string>
         {
-            ["email"] = c.Email, ["password"] = "weak", ["acceptDiagnostics"] = "true", ["returnUrl"] = ReturnUrl(registerHtml), ["policyVersion"] = ProfilePolicy.Version
+            ["email"] = c.Email, ["confirmEmail"] = c.Email, ["password"] = "weak", ["confirmPassword"] = "weak", ["acceptDiagnostics"] = "true", ["returnUrl"] = ReturnUrl(registerHtml), ["policyVersion"] = ProfilePolicy.Version
         };
         var invalid = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
         Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
         Assert.Equal(authorize, ReturnUrl(await invalid.Content.ReadAsStringAsync()));
         fields["password"] = Customer.Password;
+        fields["confirmPassword"] = Customer.Password;
         var registered = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
-        Assert.Equal(HttpStatusCode.Redirect, registered.StatusCode);
-        var loginUrl = registered.Headers.Location!.ToString();
-        var finalLoginHtml = await c.Browser.GetStringAsync(loginUrl);
-        Assert.Equal(authorize, ReturnUrl(finalLoginHtml));
-        var loggedIn = await TestServer.Form(c.Browser, "/account/login", new()
-        {
-            ["email"] = c.Email, ["password"] = Customer.Password, ["returnUrl"] = ReturnUrl(finalLoginHtml)
-        }, loginUrl);
-        Assert.Equal(HttpStatusCode.Redirect, loggedIn.StatusCode);
-        var callback = await c.Browser.GetAsync(loggedIn.Headers.Location);
+        // Successful signup now establishes the authenticated session directly.
+        // Preserve the original full PKCE destination, state and verifier checks.
+        Assert.Equal(authorize, await TestServer.NativeContinuation(registered));
+        var callback = await c.Browser.GetAsync(authorize);
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
         Assert.Equal("127.0.0.1", callback.Headers.Location!.Host);
         var query = QueryHelpers.ParseQuery(callback.Headers.Location.Query);
@@ -124,12 +301,13 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Contains("name=\"returnUrl\" value=\"/support\"", await c.Browser.GetStringAsync(page));
         var registered = await TestServer.Form(c.Browser, "/account/register", new()
         {
-            ["email"] = c.Email, ["password"] = Customer.Password, ["acceptDiagnostics"] = "true", ["returnUrl"] = returnUrl, ["policyVersion"] = ProfilePolicy.Version
+            ["email"] = c.Email, ["confirmEmail"] = c.Email, ["password"] = Customer.Password, ["confirmPassword"] = Customer.Password, ["acceptDiagnostics"] = "true", ["returnUrl"] = returnUrl, ["policyVersion"] = ProfilePolicy.Version
         }, page);
         Assert.Equal(HttpStatusCode.Redirect, registered.StatusCode);
         var location = new Uri(c.Browser.BaseAddress!, registered.Headers.Location!);
         Assert.Equal("localhost", location.Host);
-        Assert.Equal("/support", QueryHelpers.ParseQuery(location.Query)["returnUrl"].ToString());
+        Assert.Equal("/support", location.AbsolutePath);
+        Assert.Empty(location.Query);
         var login = await TestServer.Form(c.Browser, "/account/login", new()
         {
             ["email"] = c.Email, ["password"] = Customer.Password, ["returnUrl"] = returnUrl

@@ -630,6 +630,13 @@ void DatasetStudio::resizeEvent(QResizeEvent* event) {
     showReviewTools_->setChecked(visible);reviewToolsPanel_->setVisible(visible);
 }
 bool DatasetStudio::busy() const {return process_.state()!=QProcess::NotRunning||(training_&&training_->busy())||(pitches_&&pitches_->busy());}
+bool DatasetStudio::updateBlocked() const {return busy()||(pitches_&&pitches_->collecting());}
+bool DatasetStudio::saveForUpdate(){
+    if(updateBlocked())return false;
+    canvas_->finishAreaEditing();
+    if(!saveFrame()||(pitches_&&!pitches_->saveForUpdate()))return false;
+    saveSettings();return true;
+}
 bool DatasetStudio::releaseIdleModels(){return !pitches_||pitches_->releaseSuggestionModel();}
 void DatasetStudio::offerPitchFrame(const cv::FrameResult& frame){if(pitches_)pitches_->offerFrame(frame);}
 QString DatasetStudio::localPath(const QString& relative) const {

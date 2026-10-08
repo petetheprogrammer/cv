@@ -25,17 +25,23 @@ public sealed class TestClock : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
-public sealed class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
+public class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly string database = "apollo_test_" + Guid.NewGuid().ToString("N");
     public readonly string Root = Path.Combine(Path.GetTempPath(), "apollo-webtest-" + Guid.NewGuid().ToString("N"));
     public readonly TestClock Clock = new();
     public string Connection = "";
+    public Dictionary<string, string?> Settings { get; } = new();
     private string admin = "";
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.ConfigureTestServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
+        builder.ConfigureTestServices(services =>
+        {
+            // No test is allowed to send real account email, even if configured.
+            foreach (var worker in services.Where(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType == typeof(AccountMailWorker)).ToArray()) services.Remove(worker);
+        });
     }
     protected override IHost CreateHost(IHostBuilder builder)
     {
@@ -49,7 +55,7 @@ public sealed class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
             ["Security:LeaseKeyPath"] = Path.Combine(Root, "lease.pem"),
             ["Security:TransferCooldownSeconds"] = "0",
             ["Logging:LogLevel:Default"] = "Error"
-        }));
+        }.Concat(Settings)));
         return base.CreateHost(builder);
     }
 
@@ -92,7 +98,7 @@ public sealed class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
         Directory.Delete(Root, true);
     }
 
-    public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = true });
+    public virtual HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = true });
     public async Task WithDb(Func<ApolloDbContext, Task> action)
     {
         using var scope = Services.CreateScope();
@@ -105,6 +111,20 @@ public sealed class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
         Assert.True(match.Success, "Expected antiforgery token on " + (tokenPage ?? url));
         fields["__RequestVerificationToken"] = WebUtility.HtmlDecode(match.Groups[1].Value);
         return await client.PostAsync(url, new FormUrlEncodedContent(fields));
+    }
+    public static async Task<string> NativeContinuation(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+        Assert.Contains("form-action 'self';", string.Join(";", response.Headers.GetValues("Content-Security-Policy")));
+        var html = await response.Content.ReadAsStringAsync();
+        var match = Regex.Match(html, "id=\"nativeSignInContinue\" href=\"([^\"]+)\"");
+        Assert.True(match.Success, "Expected a local continuation link after the form POST.");
+        Assert.Contains("src=\"/native-signin.js\"", html);
+        Assert.DoesNotContain("<form", html);
+        var destination = WebUtility.HtmlDecode(match.Groups[1].Value);
+        Assert.StartsWith("/connect/authorize?", destination);
+        return destination;
     }
 }
 
@@ -123,7 +143,7 @@ public sealed class Customer : IDisposable
     public Customer(TestServer server) { this.server = server; Browser = server.Browser(); Api = server.Browser(); }
     public async Task Create(bool owner = false)
     {
-        var response = await TestServer.Form(Browser, "/account/register", new() { ["email"] = Email, ["password"] = Password, ["acceptDiagnostics"] = "true", ["policyVersion"] = Apollo.Server.Diagnostics.ProfilePolicy.Version });
+        var response = await TestServer.Form(Browser, "/account/register", new() { ["email"] = Email, ["confirmEmail"] = Email, ["password"] = Password, ["confirmPassword"] = Password, ["acceptDiagnostics"] = "true", ["policyVersion"] = Apollo.Server.Diagnostics.ProfilePolicy.Version });
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         if (owner) await server.WithDb(async db => { var a = await db.Accounts.SingleAsync(x => x.Email == Email); a.Role = AccountRole.Owner; await db.SaveChangesAsync(); });
         await Login();

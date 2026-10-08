@@ -6,10 +6,11 @@ The default bridge reads real controller data **directly from the Titan Two PROG
 
 ## Run
 
-[Dataset Studio](docs/dataset-studio.md), under **View > Dataset Studio**, imports
-local gameplay recordings, proposes enemy boxes with SAM 3 on the GPU, and lets
-you correct/approve frames before exporting a YOLO dataset. Its separate Python
-environment and local model are already configured on this development machine.
+[Dataset Studio](docs/dataset-studio.md) and [NetX](docs/netx-network-timing.md)
+are withheld from normal/customer builds for now. Their menus, panels and launch
+options are absent; existing datasets, models and settings are not deleted.
+Private Debug builds can explicitly enable the tools as described in
+[workspace availability](docs/workspace-and-resources.md#internal-tools-withheld-for-now).
 
 The [aim engine](docs/apollo-aim-engine.md) adds a local CUDA/ONNX detection profile,
 live targeting controls and a separate compiled Titan receiver. Its Overwatch
@@ -71,7 +72,7 @@ In the earlier green-cap detector benchmark, CPU tracking was faster than the RT
 
 Apollo reads and refreshes the slot list **directly over USB**. Connecting the Titan fills the table automatically; **Refresh slots** updates it through the same connection without opening Gtuner or stopping vision. Names, versions, author tooltips and the active-slot marker come from the device. **No script** means no content was reported; it does not confirm that SD storage is available. The [direct slot protocol reference](docs/titan-two-slot-usb-reference.md) preserves the commands, record format, decoder and hardware evidence.
 
-Open **Tools > Titan memory slots** and drop a GPC2 `.gpc` file onto its target slot, or click **Program slot N** for a script in Resources. Apollo stages source/includes, compiles with its own GPC2 subset compiler, inspects the real device and installs the reviewed image directly over USB. A Resources button names the active slot it will replace; other occupied-slot drops require review. Monitoring pauses for exclusive programming access and reconnects afterward, with automatic output disarmed.
+Open **Tools > Titan memory slots** and drop a GPC2 `.gpc` file onto its target slot, or click **Program slot N** for a script in Resources. Apollo compiles custom source/includes with its own GPC2 subset compiler. Bundled Resources receivers are already compiled inside the desktop/native installer, with no source or bytecode files exported. Both paths inspect the real device and install the reviewed image directly over USB. See [controller source protection](docs/controller-source-protection.md). A Resources button names the active slot it will replace; other occupied-slot drops require review. Monitoring pauses for exclusive programming access and reconnects afterward, with automatic output disarmed.
 
 The independent compiler supports the four bundled receivers. Unknown language features fail before writing. Installation requires literal METAINFO metadata, unchanged source/package/compiler/image hashes, and a fresh device/slot fingerprint. Internal slots 1–3 on firmware 1.12.3.1 are supported; SD programming and translators are not. Metadata is checked twice after writing; executable readback is unavailable. Replacing an active slot through Resources also reloads it. See [the independent toolchain reference](docs/titan-independent-toolchain.md) and [programming wire reference](docs/titan-two-slot-programming.md).
 
@@ -127,6 +128,12 @@ This launches its own Apollo window, verifies real input, disconnects, reconnect
 - `tests/unit`, `tools`: tests, build scripts, and hardware probes.
 - `docs`: architecture, clean-room evidence, hardware integration, and planned extension contracts.
 
-See [architecture](docs/architecture.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
+**Application updates:** open **Apollo → Check for updates**. Packaged installations
+can show short release notes, download a verified update and restart when active
+work is finished. The updater has passed an isolated local two-version test;
+this development build has no public feed configured. See the [updater reference](docs/app-updates.md)
+for local tests, signing, packaging and remaining public-release requirements.
+
+See [architecture](docs/architecture.md), [changelog](CHANGELOG.md), [marketplace design](docs/marketplace-and-updates.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
 
 The user-authorized protocol investigation uses separately installed Wireshark and USBPcap. See [USB capture and offline analysis](docs/titan-usb-capture.md). Capture artifacts stay local; Apollo itself does not capture USB traffic.
