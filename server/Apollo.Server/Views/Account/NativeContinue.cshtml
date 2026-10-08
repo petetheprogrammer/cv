@@ -1,0 +1,7 @@
+@model string
+@{ ViewData["SignInPending"] = true; }
+<h1>Connecting Apollo</h1>
+<p>Keep Apollo open. This page will continue automatically. Your app will show your email when the secure connection is complete.</p>
+<p>If this page does not continue, <a id="nativeSignInContinue" href="@Model">Continue to Apollo</a>.</p>
+<p>If the app has timed out, start a fresh sign-in from Apollo instead.</p>
+<script src="/native-signin.js" defer></script>

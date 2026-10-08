@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Native sign-in browser redirect repair - October 8, 2026
+
+- Fix Chromium blocking successful password/signup/MFA/profile POST redirects
+  to Apollo's loopback callback. Return a same-origin continuation document and
+  start a separate authorization GET, with a manual link fallback. Keep strict
+  `form-action 'self'`, PKCE, state, antiforgery, device proof and account policy.
+- Add required real-Chromium regression tests with disposable accounts, databases,
+  certificates and callback ports, including JavaScript-disabled fallback. Pin
+  the browser-test package/lockfile and install its matching browser in local/CI
+  verification. No desktop binary, database schema or signing-key change.
+
 ### Browser-to-desktop sign-in clarification - October 7, 2026
 
 - Stop showing website-cookie success above an unfinished native login, account

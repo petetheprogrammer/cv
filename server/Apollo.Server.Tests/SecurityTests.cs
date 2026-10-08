@@ -209,9 +209,8 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await TestServer.Form(c.Browser, "/account/profile", new() { ["policyVersion"] = ProfilePolicy.Version }, gate)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await TestServer.Form(c.Browser, "/account/profile", new() { ["acceptDiagnostics"] = "true", ["policyVersion"] = "apollo-profile/1" }, gate)).StatusCode);
         var accepted = await TestServer.Form(c.Browser, "/account/profile", new() { ["acceptDiagnostics"] = "true", ["policyVersion"] = ProfilePolicy.Version, ["returnUrl"] = destination }, gate);
-        Assert.Equal(HttpStatusCode.Redirect, accepted.StatusCode);
-        Assert.Equal(authorization, accepted.Headers.Location!.OriginalString);
-        var authorized = await c.Browser.GetAsync(accepted.Headers.Location);
+        Assert.Equal(authorization, await TestServer.NativeContinuation(accepted));
+        var authorized = await c.Browser.GetAsync(authorization);
         Assert.Equal(HttpStatusCode.Redirect, authorized.StatusCode);
         var callback = QueryHelpers.ParseQuery(authorized.Headers.Location!.Query);
         Assert.Equal("preserved-state", callback["state"].ToString());
@@ -273,11 +272,10 @@ public sealed class SecurityTests : IAsyncLifetime
         Assert.Equal(authorize, ReturnUrl(await invalid.Content.ReadAsStringAsync()));
         fields["password"] = Customer.Password;
         var registered = await TestServer.Form(c.Browser, "/account/register", fields, registerUrl);
-        Assert.Equal(HttpStatusCode.Redirect, registered.StatusCode);
         // Successful signup now establishes the authenticated session directly.
         // Preserve the original full PKCE destination, state and verifier checks.
-        Assert.Equal(authorize, registered.Headers.Location!.OriginalString);
-        var callback = await c.Browser.GetAsync(registered.Headers.Location);
+        Assert.Equal(authorize, await TestServer.NativeContinuation(registered));
+        var callback = await c.Browser.GetAsync(authorize);
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
         Assert.Equal("127.0.0.1", callback.Headers.Location!.Host);
         var query = QueryHelpers.ParseQuery(callback.Headers.Location.Query);

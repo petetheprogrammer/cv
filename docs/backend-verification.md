@@ -1,5 +1,68 @@
 # Backend, licensing and support verification
 
+## Chromium POST-to-loopback repair (October 8, 2026)
+
+Starting clean commit: `5eff35b07cacdbb7a6703fc7e6c7713fb176fe84`.
+The preceding banner/progress correction did **not** fix the actual Chromium
+redirect failure. HTTP-only tests followed redirects but did not enforce browser
+CSP. Real Chromium now reproduces the failure: successful password/registration
+POSTs followed by the loopback authorization redirect violate `form-action 'self'`
+and leave the form in place. This matches the user's observed unchanged page.
+See [browser form-action behavior](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/form-action).
+
+The fix returns a normal 200 continuation document after successful native-flow
+POSTs, then a self-hosted script (or manual link) starts a separate local GET.
+No password POST is permitted off-origin; CSP, state, PKCE, recent authentication,
+MFA, consent, proof of possession and expiry rules remain enforced. Invalid
+external return URLs fall back to `/support`. Only the exact new static script
+path is added to the future public-ingress allowlist; hosting is not enabled.
+
+New tests run real Chromium against actual ASP.NET Kestrel responses and native
+callback capture on isolated ephemeral loopback listeners, followed by real
+OpenIddict code exchange and signed device registration. Five cases cover an
+existing website cookie, first registration, MFA, withdrawn-profile acceptance
+and JavaScript-disabled manual continuation. They use synthetic credentials,
+temporary browser profiles and test certificates only; no customer credentials,
+real desktop callback or real account/database is used. Test-only certificate
+handling does not change Windows trust or disable browser CSP. Browser package
+`Microsoft.Playwright 1.63.0` and its lockfile pin the required browser revision.
+
+Evidence under `artifacts/signin-csp/`:
+
+- Initial harness development: `baseline-browser` and `baseline-kestrel` each
+  had **145 passed, 2 failed**. Those were test-transport/endpoint setup errors,
+  not evidence of the CSP cause. The final harness uses explicitly isolated
+  Kestrel endpoints and does not mock redirect responses.
+- `old-redirect-reproduction`: temporarily restored the old POST redirect
+  behavior locally; **0 passed, 2 failed**, both explicitly reporting Chromium
+  `form-action` blocking the native callback. Restored the fix afterward. This
+  negative control is not a passing verification run.
+- `browser-focused`: corrected login/signup behavior **2 passed, 0 failed**.
+- `backend-final`: expanded suite **153 passed, 0 failed/skipped**, including all
+  five browser cases, migration tests and three-row disposable backup/restore.
+- `verified`: final suite including exact public-asset boundary checks:
+  **156 passed, 0 failed, 0 skipped** (2m07s), with migration and three-row
+  disposable restore verification. Locked build: zero warnings/errors.
+- Unchanged desktop account/licensing CTest: **2 passed, 0 failed/skipped**;
+  actual final ASP.NET lease/menu fixtures through native verification:
+  **14 checks passed**. No desktop source or installed binary changed.
+
+```powershell
+# Focused diagnosis only; not sufficient for complete verification:
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/signin-csp/browser-focused -Filter FullyQualifiedName~NativeBrowserTests -MaxBuildJobs 2
+# Full verification; browser is required, not conditionally skipped:
+powershell -NoProfile -ExecutionPolicy Bypass -File server/scripts/Test-Backend.ps1 -Results artifacts/signin-csp/verified -MaxBuildJobs 2
+$env:APOLLO_TEST_NO_HARDWARE='1'
+ctest --test-dir build -R '^(account_dialog|licensing)$' --output-on-failure --parallel 1 --output-junit signin-csp-desktop.xml
+./build/licensing_tests.exe --contract artifacts/signin-csp/verified/lease-contract.json
+```
+
+The test runner and CI install the matching Chromium headless shell, with Linux
+system dependencies in CI. Missing browser support fails verification. No
+desktop/GPU/Titan/capture implementation changed. Existing hosted Windows
+encrypted-backup failures remain separate from this browser correction; no
+customer-release readiness is claimed.
+
 ## Browser/native sign-in handoff correction (October 7, 2026)
 
 Installation, October 8: the owner closed Apollo and explicitly requested the

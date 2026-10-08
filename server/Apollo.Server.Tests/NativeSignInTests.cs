@@ -73,9 +73,8 @@ public sealed class NativeSignInTests : IAsyncLifetime
         fields["password"] = Customer.Password;
         fields["__RequestVerificationToken"] = Hidden(invalidHtml, "__RequestVerificationToken");
         var loggedIn = await c.Browser.PostAsync("/account/login", new FormUrlEncodedContent(fields));
-        Assert.Equal(HttpStatusCode.Redirect, loggedIn.StatusCode);
-        Assert.Equal(destination, loggedIn.Headers.Location!.OriginalString);
-        var callback = await c.Browser.GetAsync(loggedIn.Headers.Location);
+        Assert.Equal(destination, await TestServer.NativeContinuation(loggedIn));
+        var callback = await c.Browser.GetAsync(destination);
         Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
         Assert.Equal("http://127.0.0.1:52891/callback", callback.Headers.Location!.GetLeftPart(UriPartial.Path));
         var query = QueryHelpers.ParseQuery(callback.Headers.Location.Query);
@@ -122,5 +121,20 @@ public sealed class NativeSignInTests : IAsyncLifetime
         Assert.Contains(c.Email, html);
         Assert.Contains("does not confirm that the Apollo app is connected", html);
         Assert.DoesNotContain("Browser sign-in is complete", html);
+    }
+
+    [Theory]
+    [InlineData("https://outside.invalid/connect/authorize?x=1")]
+    [InlineData("//outside.invalid/connect/authorize?x=1")]
+    [InlineData("/\\outside.invalid/connect/authorize?x=1")]
+    public async Task Continuation_never_uses_an_external_return_URL(string returnUrl)
+    {
+        using var c = new Customer(server); await c.Create();
+        var response = await TestServer.Form(c.Browser, "/account/login", new()
+        { ["email"] = c.Email, ["password"] = Customer.Password, ["returnUrl"] = returnUrl });
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/support", response.Headers.Location!.OriginalString);
+        Assert.Equal("default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+            response.Headers.GetValues("Content-Security-Policy").Single());
     }
 }

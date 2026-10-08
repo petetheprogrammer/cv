@@ -252,6 +252,16 @@ has completed. Normal account pages say **Signed in to the website** and do not
 claim the desktop is connected. These messages are presentation only; validated
 return URLs, state, PKCE, antiforgery, MFA and device proofs remain unchanged.
 
+Successful native-flow password, registration, MFA and policy POSTs now return
+a **Connecting Apollo** page. Its same-origin `/native-signin.js` starts a fresh
+GET to the validated local authorization URL, with a **Continue to Apollo** link
+if JavaScript is unavailable. This breaks the POST redirect chain: Chromium
+otherwise enforces `form-action 'self'` on the final cross-origin loopback hop
+and can leave the original form unchanged despite a successful website login.
+The strict form policy is retained; password forms are never permitted to POST
+to loopback or external origins. The exact static script path is allowlisted for
+future public ingress; this change enables no listener, hostname or public route.
+
 To connect: open Account / Support in Apollo, choose Sign in / create account,
 submit **Sign in and connect Apollo**, and finish any remaining browser step.
 Keep Apollo open. The browser should reach **Return to Apollo**; the app first
@@ -304,7 +314,7 @@ is required for this directory; existing accounts and credentials are retained.
    password prompt. Existing old-policy accounts must explicitly accept the
    current policy; already-current acceptance does not prompt again. Browser
    code exchange uses Qt NetworkAuth S256 PKCE and a loopback
-   callback on 127.0.0.1:52891. Cancelling/timing out cannot activate a device.
+callback on 127.0.0.1:52891. Cancelling/timing out cannot activate a device.
 3. In a separate browser profile, sign in as Owner at https://localhost:7443/owner.
    Test grants register a version, 1–31 days and a SHA-256 digest. For commercial
    packages this must be the complete signed package digest, NEVER a Python source
@@ -383,6 +393,17 @@ connect to the production server. PR jobs have read-only repository permission,
 no production secrets and no persisted checkout credentials. Actions are pinned
 to commit SHAs; PostgreSQL is pinned by image digest; .NET packages have lockfiles;
 CPU-only Python test dependencies and Qt/MinGW/build-tool versions are pinned.
+
+Backend tests also require the pinned Microsoft.Playwright package and its
+matching Chromium headless shell. `Test-Backend.ps1` performs locked build and
+browser installation before creating its disposable PostgreSQL cluster. The
+Linux CI job installs Chromium/system dependencies explicitly. Missing browsers
+fail tests rather than skip coverage. Browser fixtures use fresh profiles,
+temporary certificate trust inside that context only, and isolated Kestrel/HTTP
+callback listeners on ephemeral loopback ports; they never connect to 7443 or the
+real desktop callback. `-Filter` is for focused local diagnosis only, not full
+verification; only an unfiltered run requires both signed contract artifacts and
+performs the separate backup/restore roundtrip.
 
 Backend integration tests use a disposable PostgreSQL container and include
 migration down/up preservation. The server emits a test-only signed lease

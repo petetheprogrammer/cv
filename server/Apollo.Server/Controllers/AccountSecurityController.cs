@@ -84,7 +84,7 @@ public sealed partial class AccountController
         }
         await users.ResetAccessFailedCountAsync(user);
         await signIn.SignInWithClaimsAsync(user, false, new[] { new Claim("auth_time", time.GetUtcNow().ToUnixTimeSeconds().ToString()), new Claim("amr", "mfa") });
-        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support");
+        return ContinueAfterSignIn(returnUrl);
     }
 
     [Authorize, HttpGet("/account/authenticator")]

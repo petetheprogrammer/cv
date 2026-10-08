@@ -132,7 +132,9 @@ jobs:
       - name: Locked restore, build, integration and migration tests
         run: |
           dotnet restore server/Apollo.Server.Tests --locked-mode -maxcpucount:2
-          dotnet test server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
+          dotnet build server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2
+          pwsh server/Apollo.Server.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium --only-shell
+          dotnet test server/Apollo.Server.Tests -c Release --no-build --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
           test -s "$APOLLO_TEST_CONTRACT_PATH"
           test -s "$(dirname "$APOLLO_TEST_CONTRACT_PATH")/menu-contract.json"
           dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2

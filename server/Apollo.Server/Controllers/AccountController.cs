@@ -42,7 +42,7 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
         if (login.RequiresTwoFactor) return RedirectToAction(nameof(TwoFactor), new { returnUrl });
         if (!login.Succeeded) return Forbid();
         await signIn.SignInWithClaimsAsync(user, false, new[] { new Claim(Claims.AuthenticationTime, time.GetUtcNow().ToUnixTimeSeconds().ToString()) });
-        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support");
+        return ContinueAfterSignIn(returnUrl);
     }
 
     [HttpGet("/account/register")]
@@ -73,7 +73,7 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
         // The password was just verified by Identity during creation. Continue the
         // existing local/PKCE flow without asking the user to enter it again.
         await signIn.SignInWithClaimsAsync(user, false, new[] { new Claim(Claims.AuthenticationTime, time.GetUtcNow().ToUnixTimeSeconds().ToString()) });
-        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support");
+        return ContinueAfterSignIn(returnUrl);
     }
 
     [HttpGet("/account/technical-profile")]
@@ -107,7 +107,19 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
             await db.SaveChangesAsync();
         }
         await tx.CommitAsync();
-        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support");
+        return ContinueAfterSignIn(returnUrl);
+    }
+
+    private IActionResult ContinueAfterSignIn(string? returnUrl)
+    {
+        var destination = Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support";
+        // End the credential/policy POST with a document, not a redirect chain
+        // to the loopback callback. Chromium enforces form-action 'self' across
+        // redirects. A separate same-origin GET preserves that strict policy
+        // without allowing password forms to submit to another origin.
+        return destination.StartsWith("/connect/authorize?", StringComparison.Ordinal)
+            ? View("NativeContinue", (object)destination)
+            : LocalRedirect(destination);
     }
 
     [HttpPost("/account/logout"), ValidateAntiForgeryToken]

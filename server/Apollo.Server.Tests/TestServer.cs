@@ -98,7 +98,7 @@ public class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
         Directory.Delete(Root, true);
     }
 
-    public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = true });
+    public virtual HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false, HandleCookies = true });
     public async Task WithDb(Func<ApolloDbContext, Task> action)
     {
         using var scope = Services.CreateScope();
@@ -111,6 +111,20 @@ public class TestServer : WebApplicationFactory<Program>, IAsyncLifetime
         Assert.True(match.Success, "Expected antiforgery token on " + (tokenPage ?? url));
         fields["__RequestVerificationToken"] = WebUtility.HtmlDecode(match.Groups[1].Value);
         return await client.PostAsync(url, new FormUrlEncodedContent(fields));
+    }
+    public static async Task<string> NativeContinuation(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+        Assert.Contains("form-action 'self';", string.Join(";", response.Headers.GetValues("Content-Security-Policy")));
+        var html = await response.Content.ReadAsStringAsync();
+        var match = Regex.Match(html, "id=\"nativeSignInContinue\" href=\"([^\"]+)\"");
+        Assert.True(match.Success, "Expected a local continuation link after the form POST.");
+        Assert.Contains("src=\"/native-signin.js\"", html);
+        Assert.DoesNotContain("<form", html);
+        var destination = WebUtility.HtmlDecode(match.Groups[1].Value);
+        Assert.StartsWith("/connect/authorize?", destination);
+        return destination;
     }
 }
 
