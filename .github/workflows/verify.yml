@@ -9,11 +9,13 @@ permissions:
 concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
+env:
+  NUGET_PACKAGES: ${{ github.workspace }}/.tools/nuget
+  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tools/playwright
 jobs:
   windows:
     name: Windows desktop and Python
     runs-on: windows-2022
-    needs: backend
     timeout-minutes: 60
     env:
       APOLLO_TEST_NO_HARDWARE: '1'
@@ -26,9 +28,41 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12.10'
+          cache: pip
+          cache-dependency-path: |
+            tools/bootstrap-requirements.txt
+            tools/test-requirements.txt
+            tools/setup-cv.ps1
+            tools/prepare-ci-windows.ps1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: |
+            global.json
+            server/global.json
+            server/**/packages.lock.json
+            server/.config/dotnet-tools.json
+      - name: Restore pinned Qt and compiler SDK cache
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        with:
+          path: .deps/Qt
+          key: ${{ runner.os }}-${{ runner.arch }}-qt-v1-${{ hashFiles('tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt') }}
+      - name: Restore verified Windows tool downloads
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        with:
+          path: |
+            .deps/velopack/*/sdk.zip
+            .deps/velopack/*/vpk.zip
+            .deps/cloudflared
+            .tools/postgres-test/*.zip
+            .tools/age-*-windows-amd64.zip
+          key: ${{ runner.os }}-${{ runner.arch }}-tool-downloads-v1-${{ hashFiles('tools/prepare-updater.ps1', 'tools/prepare-update-access.ps1', 'tools/Get-PostgresTestTool.ps1', 'tools/Get-AgeTestTool.ps1') }}
+      - name: Restore pinned Chromium browser cache
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        with:
+          path: .tools/playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-chromium-v1-${{ hashFiles('server/Apollo.Server.Tests/packages.lock.json') }}
       - name: Install pinned test/build tools and Qt
         shell: pwsh
         run: ./tools/prepare-ci-windows.ps1
@@ -86,18 +120,15 @@ jobs:
       - name: Package allowlisted desktop and run bundle smoke test
         shell: pwsh
         run: ./tools/package-verified.ps1 -Commit $env:GITHUB_SHA
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: backend-tests-${{ github.sha }}
-          path: artifacts/backend-contract
-      - name: Desktop verifies an actual ASP.NET-issued lease
+      - name: Package freshly built desktop contract test runner
         shell: pwsh
-        run: |
-          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
-          if (!(Test-Path -LiteralPath artifacts/backend-contract/lease-contract.json -PathType Leaf)) { throw 'Backend contract evidence is missing.' }
-          if (!(Test-Path -LiteralPath artifacts/backend-contract/menu-contract.json -PathType Leaf)) { throw 'Backend menu contract evidence is missing.' }
-          ./build/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json
-          if ($LASTEXITCODE -ne 0) { throw 'ASP.NET / desktop contract verification failed.' }
+        run: ./tools/package-contract-runner.ps1
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: desktop-contract-runner-${{ github.sha }}
+          path: artifacts/contract-runner/*
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -143,6 +174,17 @@ jobs:
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: '10.0.401'
+          cache: true
+          cache-dependency-path: |
+            global.json
+            server/global.json
+            server/**/packages.lock.json
+            server/.config/dotnet-tools.json
+      - name: Restore pinned Chromium browser cache
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        with:
+          path: .tools/playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-chromium-v1-${{ hashFiles('server/Apollo.Server.Tests/packages.lock.json') }}
       - name: Restore pinned backend dependencies
         run: dotnet restore server/Apollo.Server.Tests --locked-mode -maxcpucount:2
       - name: Compile backend and test code
@@ -192,9 +234,44 @@ jobs:
             artifacts/server-*.json
           if-no-files-found: error
           retention-days: 30
+  contracts:
+    name: Desktop and backend compatibility
+    runs-on: windows-2022
+    needs: [windows, backend]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: desktop-contract-runner-${{ github.sha }}
+          path: artifacts/contract-runner
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: backend-tests-${{ github.sha }}
+          path: artifacts/backend-contract
+      - name: Desktop verifies actual ASP.NET-issued lease and menu permissions
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath artifacts/backend-contract/lease-contract.json -PathType Leaf)) { throw 'Backend contract evidence is missing.' }
+          if (!(Test-Path -LiteralPath artifacts/backend-contract/menu-contract.json -PathType Leaf)) { throw 'Backend menu contract evidence is missing.' }
+          ./artifacts/contract-runner/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json
+          if ($LASTEXITCODE -ne 0) { throw 'ASP.NET / desktop contract verification failed.' }
   release-gate:
     name: Release gate
     runs-on: ubuntu-24.04
-    needs: [windows, backend]
+    needs: [windows, backend, contracts]
+    if: ${{ always() }}
     steps:
-      - run: echo "All applicable automated checks passed for $GITHUB_SHA; hardware acceptance and owner promotion remain separate."
+      - name: Require every verification job to succeed
+        shell: python
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          import json, os, sys
+          jobs = json.loads(os.environ['NEEDS_JSON'])
+          required = {'windows', 'backend', 'contracts'}
+          if set(jobs) != required:
+              sys.exit('Required verification job results are missing or unexpected.')
+          failed = {name: job.get('result') for name, job in jobs.items() if job.get('result') != 'success'}
+          if failed:
+              sys.exit('Verification blocked: ' + json.dumps(failed, sort_keys=True))
+          print('All automated checks passed; hardware acceptance and owner promotion remain separate.')

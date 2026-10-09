@@ -1,5 +1,29 @@
 # Backend, licensing and support verification
 
+## Parallel verification and dependency caches
+
+The Windows desktop/Python job and Linux backend/database job start independently.
+After both succeed, **Desktop and backend compatibility** downloads the freshly
+built Windows contract runner and real backend-issued lease/menu fixtures from
+the same workflow run and commit. It executes the native signature, device-binding
+and replay checks. **Release gate** requires all three jobs to report success;
+failure, cancellation, skipped jobs or missing results block it. Existing owner
+approval, exact-main-commit verification and deployment timing remain required.
+
+CI caches pip downloads, NuGet packages, the pinned Qt/MinGW SDK, Chromium and
+verified Windows tool downloads. Dependency files and setup-script hashes
+invalidate the relevant caches; explicit SDK/tool/browser caches also include OS
+and architecture and have no fallback keys. Setup, locked restore, binary hash
+checks, browser system dependencies, compilation and every test still run on
+cache hits. App binaries, Python virtual environments, test results, database
+contents and credentials are not cached. The contract runner is a per-run test
+artifact, separate from the customer package.
+
+The first run or a changed dependency set may be cold. Later runs can reuse the
+downloads; GitHub may evict caches, which only causes a normal reinstall. This
+reduces redundant setup and scheduling delays, not test coverage. Actual savings
+must be measured from completed cold and warm hosted runs.
+
 ## Public testing route connected - October 8, 2026
 
 Hosted [run 37841760445](https://github.com/petetheprogrammer/cv/actions/runs/37841760445)

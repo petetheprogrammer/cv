@@ -1,7 +1,9 @@
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -132,13 +134,82 @@ class WorkflowPolicyTests(unittest.TestCase):
                          '${{ github.workspace }}/artifacts/verification/backend/lease-contract.json')
         self.assertIn('test -s "$APOLLO_TEST_CONTRACT_PATH"', source)
         self.assertIn('Test-Path -LiteralPath artifacts/backend-contract/lease-contract.json -PathType Leaf', source)
-        self.assertIn('./build/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json', source)
+        self.assertIn('./artifacts/contract-runner/licensing_tests.exe --contract artifacts/backend-contract/lease-contract.json', source)
         upload = next(s for s in data['jobs']['backend']['steps'] if s.get('name') == 'Upload backend evidence')
         self.assertEqual(upload['with']['name'], 'backend-tests-${{ github.sha }}')
         self.assertEqual(upload['with']['if-no-files-found'], 'error')
-        download = next(s for s in data['jobs']['windows']['steps'] if s.get('uses', '').startswith('actions/download-artifact@'))
+        download = next(s for s in data['jobs']['contracts']['steps'] if s.get('with', {}).get('name') == upload['with']['name'])
         self.assertEqual(download['with']['name'], upload['with']['name'])
         self.assertEqual(download['with']['path'], 'artifacts/backend-contract')
+
+    def test_independent_jobs_join_for_real_same_run_contract_before_release(self):
+        jobs = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)['jobs']
+        self.assertNotIn('needs', jobs['windows'])
+        self.assertNotIn('needs', jobs['backend'])
+        self.assertEqual(set(jobs['contracts']['needs']), {'windows', 'backend'})
+        self.assertEqual(set(jobs['release-gate']['needs']), set(jobs) - {'release-gate'})
+        self.assertIn('always()', jobs['release-gate']['if'])
+        upload = next(s for s in jobs['windows']['steps'] if s.get('with', {}).get('name') == 'desktop-contract-runner-${{ github.sha }}')
+        self.assertEqual(upload['with']['if-no-files-found'], 'error')
+        self.assertNotIn('if', upload)
+        downloads = [s['with'] for s in jobs['contracts']['steps'] if s.get('uses', '').startswith('actions/download-artifact@')]
+        self.assertEqual({s['name'] for s in downloads}, {'desktop-contract-runner-${{ github.sha }}', 'backend-tests-${{ github.sha }}'})
+        for download in downloads:
+            self.assertNotIn('run-id', download)  # Current run only, never a previous green build.
+            self.assertNotIn('repository', download)
+        for job in jobs.values():
+            self.assertNotIn('continue-on-error', job)
+            for step in job['steps']:
+                self.assertNotIn('continue-on-error', step)
+
+    def test_release_gate_rejects_failed_skipped_cancelled_and_missing_jobs(self):
+        jobs = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)['jobs']
+        step = jobs['release-gate']['steps'][0]
+        self.assertEqual(step['shell'], 'python')
+        self.assertEqual(step['env']['NEEDS_JSON'], '${{ toJSON(needs) }}')
+        passed = {name: {'result': 'success'} for name in jobs['release-gate']['needs']}
+
+        def check(results, succeeds):
+            result = subprocess.run([sys.executable, '-c', step['run']],
+                                    env=dict(os.environ, NEEDS_JSON=json.dumps(results)),
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
+
+        check(passed, True)
+        for name in passed:
+            for status in ('failure', 'cancelled', 'skipped', None):
+                with self.subTest(job=name, status=status):
+                    check(dict(passed, **{name: {'result': status}}), False)
+            check({key: value for key, value in passed.items() if key != name}, False)
+        check({}, False)
+
+    def test_dependency_caches_invalidate_on_pins_and_never_cache_test_results(self):
+        data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
+        expected_paths = {'.deps/Qt', '.deps/velopack/*/sdk.zip', '.deps/velopack/*/vpk.zip',
+                          '.deps/cloudflared', '.tools/postgres-test/*.zip',
+                          '.tools/age-*-windows-amd64.zip', '.tools/playwright'}
+        paths = set()
+        for job in data['jobs'].values():
+            for step in job['steps']:
+                self.assertNotIn('cache-hit', step.get('if', ''))
+                if step.get('uses', '').startswith('actions/cache@'):
+                    settings = step['with']
+                    paths.update(settings['path'].splitlines())
+                    self.assertIn('${{ runner.os }}-${{ runner.arch }}-', settings['key'])
+                    self.assertIn('hashFiles(', settings['key'])
+                    self.assertNotIn('restore-keys', settings)
+                elif step.get('uses', '').startswith('actions/setup-dotnet@'):
+                    self.assertEqual(step['with']['cache'], 'true')
+                    self.assertIn('server/**/packages.lock.json', step['with']['cache-dependency-path'])
+                elif step.get('uses', '').startswith('actions/setup-python@'):
+                    self.assertEqual(step['with']['cache'], 'pip')
+                    for path in ('tools/test-requirements.txt', 'tools/bootstrap-requirements.txt',
+                                 'tools/setup-cv.ps1', 'tools/prepare-ci-windows.ps1'):
+                        self.assertIn(path, step['with']['cache-dependency-path'])
+        self.assertEqual(paths, expected_paths)
+        self.assertEqual(data['env']['NUGET_PACKAGES'], '${{ github.workspace }}/.tools/nuget')
+        restore = next(s for s in data['jobs']['backend']['steps'] if s.get('name') == 'Restore pinned backend dependencies')
+        self.assertIn('--locked-mode', restore['run'])
 
     def test_real_native_signin_is_required_and_cannot_pass_by_skipping(self):
         data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
