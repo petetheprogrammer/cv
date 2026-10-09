@@ -1276,3 +1276,15 @@ is unchanged. See Microsoft's [process termination contract](https://learn.micro
 
 The corrected `cv_host` suite passed five consecutive local executions (73.50
 seconds total); hosted verification must still pass for the updated commit.
+
+The second hosted run passed `cv_host` but exposed a separate `cv_window` test
+assumption: the IPC forwarding assertion also demanded a fresh 75 ms controller
+lease while encoding and displaying 1080p fixtures on a shared runner. That
+assertion now verifies the returned sequence, press generation and original
+press/sample timestamps. The adjacent freshness tests still require current
+input and reject stale input, release, disconnect, earlier frames and mismatched
+press identities. Production leases and output gating are unchanged; successful
+IPC delivery alone does not authorize controller output.
+
+The corrected `cv_window` suite passed five consecutive local executions (74.85
+seconds total), including the unchanged fresh/stale input gate checks.

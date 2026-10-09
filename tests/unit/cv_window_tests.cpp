@@ -643,21 +643,25 @@ int main(int argc,char** argv) {
               host.status().processId==pid && window.titanFeedbackEnabled(),"Later timing also keeps vision and output running");
         const auto physicalTime=WorkerHost::monotonicNs();
         ControllerInput physical{physicalTime,physicalTime,1,true,true};
-        bool currentPressForwarded{};
+        bool physicalInputForwarded{};
         window.onFrame=[&](const FrameResult& frame) {
-            currentPressForwarded |= window.hasCurrentControllerPress(frame);
+            // Verify IPC identity independently of a loaded runner's ability to
+            // encode/display 1080p frames inside the production 75 ms lease.
+            // The next block separately verifies the exact freshness/output gate.
+            physicalInputForwarded |= frame.controller && frame.controller->sequence>0 &&
+                frame.controller->pressGeneration==physical.pressGeneration &&
+                frame.controller->pressNs==physical.pressNs &&
+                frame.controller->receivedNs>=physicalTime && frame.capturedNs>=physical.pressNs;
         };
         window.setControllerInput(physical);
         check(waitFor([&] {
             // Native monitoring continually refreshes the held input sample.
-            // Evaluate its 75 ms lease in the real feedback callback, before
-            // 1080p display work or an unrelated event-loop drain can expire it.
             physical.receivedNs=WorkerHost::monotonicNs();
             window.setControllerInput(physical);
-            return currentPressForwarded;
+            return physicalInputForwarded;
         }),
-              "CV panel forwards native physical input through the existing worker");
-        check(currentPressForwarded && host.status().settingsAppliedRevision==2 && window.titanFeedbackEnabled(),
+              "CV panel forwards native physical input identity through the existing worker");
+        check(physicalInputForwarded && host.status().settingsAppliedRevision==2 && window.titanFeedbackEnabled(),
               "Physical input forwarding preserves live settings and explicit output enable");
         timing->setValue(30); // Stop must cancel this pending debounce.
         window.stopForClose();

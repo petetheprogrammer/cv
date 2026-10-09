@@ -22,6 +22,9 @@
 - Fix the worker cleanup regression test to await the descendant process signal
   with a bounded deadline; do not assume Windows signals parent and child exits
   simultaneously. Keep the prompt-stop and no-leaked-child assertions.
+- Separate the GUI IPC identity assertion from the 75 ms output-freshness gate
+  tests, so hosted display/encoding load is not treated as a protocol failure.
+  Preserve production expiry and all stale/released-input rejection checks.
 - These are source integrations; they do not deploy to the host, apply database
   migrations, install a customer desktop update or verify physical Titan behavior.
 
