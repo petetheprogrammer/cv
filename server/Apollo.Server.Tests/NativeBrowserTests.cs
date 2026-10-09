@@ -272,7 +272,19 @@ public sealed class NativeBrowserTests : IAsyncLifetime
             await page.Locator("input[name=email]").FillAsync(c.Email);
             await page.Locator("input[name=password]").FillAsync(Customer.Password);
             await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to website", Exact = true }).ClickAsync();
-            await page.WaitForURLAsync(origin + "/support");
+            // The website session is setup for the native flow. Observe the
+            // committed destination and rendered signed-in UI, not a full-page
+            // load event that can be missed after the POST redirect completes.
+            try
+            {
+                await page.WaitForURLAsync(origin + "/support", new() { WaitUntil = WaitUntilState.Commit });
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Your support tickets", Exact = true })).ToBeVisibleAsync();
+                await Assertions.Expect(page.GetByRole(AriaRole.Status, new() { Name = "Signed-in account", Exact = true })).ToBeVisibleAsync();
+            }
+            catch (Exception error) when (error is TimeoutException or PlaywrightException)
+            {
+                Assert.Fail($"Website sign-in setup failed before the native {flow} flow. Expected /support with signed-in account status; observed path {new Uri(page.Url).AbsolutePath}. {error.Message}");
+            }
         }
         var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var state = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
