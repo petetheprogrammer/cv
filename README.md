@@ -97,11 +97,13 @@ The equivalent build commands are:
 
 ```powershell
 cmake --preset windows-local
-cmake --build --preset windows-local
-ctest --preset windows-local
+cmake --build --preset windows-local --parallel 2
+ctest --preset windows-local --parallel 2 --no-tests=error --output-junit test-results.xml
 ```
 
 The preset sets a process-local compiler and Qt search path. `build.ps1 -Deploy` assembles `dist/Apollo` with `windeployqt` and the original helper scripts; it does not install anything system-wide or bundle the vendor helper dependencies. Qt Network supplies `QLocalServer` and `QLocalSocket` for local named pipes; Apollo does not open a TCP listener.
+
+CI uses a verified C++ compiler cache and displays build, test and bundle progress separately. The full CTest suite runs up to two independent tests at once, with desktop window tests coordinated. Use `build.ps1 -MaxTestJobs 1` for sequential local tests. See [CI caching and test progress](docs/backend-verification.md#c-compiler-cache-and-test-progress) for the cache boundaries and optional local setup.
 
 Tests cover the retained core processing library, manifest validation, local bridge framing and expiry, adapter behavior, a desktop with no generated input, and window persistence across processes. Test fixtures do not establish hardware success. Desktop tests briefly display a window and write results and a screenshot under `build/smoke`; CTest results are in `build/test-results.xml`. Real-device evidence is recorded separately in [STATUS.md](STATUS.md).
 
