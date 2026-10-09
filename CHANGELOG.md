@@ -25,6 +25,9 @@
 - Separate the GUI IPC identity assertion from the 75 ms output-freshness gate
   tests, so hosted display/encoding load is not treated as a protocol failure.
   Preserve production expiry and all stale/released-input rejection checks.
+- Fetch the CI PostgreSQL container from Docker's official ECR Public mirror
+  after repeated Docker Hub rate limits. Keep the identical 17.11 content digest
+  and all migration/backup verification; no registry credentials are required.
 - These are source integrations; they do not deploy to the host, apply database
   migrations, install a customer desktop update or verify physical Titan behavior.
 

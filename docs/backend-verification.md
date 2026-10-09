@@ -1288,3 +1288,15 @@ IPC delivery alone does not authorize controller output.
 
 The corrected `cv_window` suite passed five consecutive local executions (74.85
 seconds total), including the unchanged fresh/stale input gate checks.
+
+The final application/test tree then passed the entire hosted Windows job,
+including CTests, native sign-in, update/restart and packaging. Backend setup was
+blocked twice before tests by Docker Hub's unauthenticated image pull limit.
+CI now fetches the same PostgreSQL 17.11 image from Docker's
+[official ECR Public mirror](https://aws.amazon.com/blogs/containers/docker-official-images-now-available-on-amazon-elastic-container-registry-public/).
+The existing index pin remains
+`sha256:639ab7ceb90e13123085b741fb31ef493fba25463002f6da665352e7b534b652`;
+local HTTPS reads verified the mirror's index bytes and referenced linux/amd64
+manifest against their SHA-256 digests before changing the workflow. No database
+version, schema, credentials, test gate or deployment behavior changes. The
+workflow still performs full verification after this infrastructure adjustment.
