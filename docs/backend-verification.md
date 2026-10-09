@@ -24,6 +24,64 @@ downloads; GitHub may evict caches, which only causes a normal reinstall. This
 reduces redundant setup and scheduling delays, not test coverage. Actual savings
 must be measured from completed cold and warm hosted runs.
 
+### C++ compiler cache and test progress
+
+Windows verification shows separate **Build desktop**, **Run complete CTest
+suite**, and **Assemble tested desktop bundle** steps. Each must succeed before
+the next runs; packaging, native sign-in, updater and cross-job compatibility
+checks remain required. `tools/build.ps1 -Deploy` retains the local build, test,
+then bundle workflow. CI calls its `-Stage Build`, `-Stage Test`, and `-Stage Bundle`
+phases in order; the Bundle phase assumes the preceding verification succeeded.
+
+The compiler launcher is the official Windows x64 **ccache 4.14.1**, with both
+the release ZIP and executable checked against pinned SHA-256 digests before use.
+Only `.tools/compiler-cache` is saved, with a 500 MB local size limit. Its GitHub
+cache key includes OS, architecture, compiler/setup/configuration pins and commit;
+fallback restoration is limited to that exact toolchain prefix. This compiler
+cache is the exception to the dependency caches' no-fallback rule. Ccache checks
+compiler contents, source, included headers and compilation options before reuse;
+no relaxed checking or remote cache service is configured. Linked executables,
+build directories, test evidence and deployment packages are still created fresh.
+GitHub's normal cache scope separates pull-request writes from `main` caches.
+
+The build log and workflow summary show hits, misses and size. An empty/evicted
+cache builds normally and may take the old amount of time. A warm cache should
+reduce compilation time, but linking and tests still run. The 500 MB limit is per
+cache snapshot; GitHub retention/eviction and repository storage limits still
+apply across snapshots.
+
+CTest runs at most two tests at once (`-MaxTestJobs 1` restores sequential local
+execution). Tests have separate Ultralytics settings folders, and numerical
+libraries use one worker thread per test. Qt window/focus/layout tests share the
+`desktop_display` resource lock; protocol and Python tests can run alongside
+them. The smoke-test fixture still gates layout restart, so failed setup cannot
+be counted as a successful restart. No test selections or assertions were removed.
+
+Regression fixtures exercise a cold/warm compile and changed source, header and
+flags; tampered downloads/executables; build/test failure propagation; and actual
+CTest overlap with desktop locking and distinct writable settings.
+
+Local Windows validation on October 9: a clean warm rebuild took **10.7 seconds**
+with **155/155 cache hits**, after an initially empty-cache build of approximately
+**142 seconds**. The warm run cleaned generated build outputs and relinked the
+executables; it was not an incremental no-op. These are local measurements, not
+promised GitHub runner timings or whole-workflow durations.
+
+For an optional local compiler cache, set these process-local variables before
+running the normal build script (CMake and Ninja must already be on PATH):
+
+```powershell
+$env:CMAKE_CXX_COMPILER_LAUNCHER = ./tools/Get-CompilerCache.ps1
+$env:CCACHE_DIR = "$PWD/.tools/compiler-cache"
+$env:CCACHE_CONFIGPATH = "$PWD/tools/ccache.conf"
+./tools/build.ps1 -Deploy
+& $env:CMAKE_CXX_COMPILER_LAUNCHER --show-stats
+```
+
+Clear `CMAKE_CXX_COMPILER_LAUNCHER` to return to ordinary compilation on the next
+configure. See the [ccache manual](https://ccache.dev/manual/4.14.1.html) and
+[CTest resource locks](https://cmake.org/cmake/help/latest/prop_test/RESOURCE_LOCK.html).
+
 ## Public testing route connected - October 8, 2026
 
 Hosted [run 37841760445](https://github.com/petetheprogrammer/cv/actions/runs/37841760445)

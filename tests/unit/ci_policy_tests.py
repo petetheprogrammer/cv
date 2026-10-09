@@ -187,7 +187,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
         expected_paths = {'.deps/Qt', '.deps/velopack/*/sdk.zip', '.deps/velopack/*/vpk.zip',
                           '.deps/cloudflared', '.tools/postgres-test/*.zip',
-                          '.tools/age-*-windows-amd64.zip', '.tools/playwright'}
+                          '.tools/age-*-windows-amd64.zip', '.tools/playwright', '.tools/compiler-cache'}
         paths = set()
         for job in data['jobs'].values():
             for step in job['steps']:
@@ -197,7 +197,18 @@ class WorkflowPolicyTests(unittest.TestCase):
                     paths.update(settings['path'].splitlines())
                     self.assertIn('${{ runner.os }}-${{ runner.arch }}-', settings['key'])
                     self.assertIn('hashFiles(', settings['key'])
-                    self.assertNotIn('restore-keys', settings)
+                    if settings['path'] == '.tools/compiler-cache':
+                        # Compiler inputs are checked by ccache. Only this cache
+                        # may reuse another commit, within the exact toolchain.
+                        self.assertTrue(settings['key'].endswith('-${{ github.sha }}'))
+                        self.assertEqual(settings['restore-keys'].strip(),
+                                         settings['key'].removesuffix('${{ github.sha }}'))
+                        for pin in ('tools/Get-CompilerCache.ps1', 'tools/ccache.conf',
+                                    'tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt',
+                                    'tools/prepare-ci-windows.ps1', 'CMakePresets.json'):
+                            self.assertIn("'" + pin + "'", settings['key'])
+                    else:
+                        self.assertNotIn('restore-keys', settings)
                 elif step.get('uses', '').startswith('actions/setup-dotnet@'):
                     self.assertEqual(step['with']['cache'], 'true')
                     self.assertIn('server/**/packages.lock.json', step['with']['cache-dependency-path'])
@@ -210,6 +221,23 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(data['env']['NUGET_PACKAGES'], '${{ github.workspace }}/.tools/nuget')
         restore = next(s for s in data['jobs']['backend']['steps'] if s.get('name') == 'Restore pinned backend dependencies')
         self.assertIn('--locked-mode', restore['run'])
+
+    def test_desktop_build_tests_and_bundle_are_separate_required_steps(self):
+        data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
+        steps = data['jobs']['windows']['steps']
+        positions = []
+        for stage in ('Build', 'Test', 'Bundle'):
+            selected = [(i, step) for i, step in enumerate(steps)
+                        if f'./tools/build.ps1 -Stage {stage}' in step.get('run', '')]
+            self.assertEqual(len(selected), 1)
+            position, step = selected[0]
+            positions.append(position)
+            self.assertNotIn('if', step)  # Default success() keeps failures blocking.
+            self.assertNotIn('continue-on-error', step)
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('-MaxTestJobs 2', steps[positions[1]]['run'])
+        package = next(i for i, s in enumerate(steps) if 'package-verified.ps1' in s.get('run', ''))
+        self.assertLess(positions[-1], package)
 
     def test_real_native_signin_is_required_and_cannot_pass_by_skipping(self):
         data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)

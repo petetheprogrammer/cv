@@ -21,6 +21,8 @@ jobs:
       APOLLO_TEST_NO_HARDWARE: '1'
       CUDA_VISIBLE_DEVICES: ''
       QT_QPA_PLATFORM: windows
+      CCACHE_DIR: ${{ github.workspace }}/.tools/compiler-cache
+      CCACHE_CONFIGPATH: ${{ github.workspace }}/tools/ccache.conf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,11 +97,44 @@ jobs:
           dotnet build server/Apollo.UpdateHost -c Release -maxcpucount:2 -p:RestoreLockedMode=true
           if ($LASTEXITCODE) { throw 'Update origin build failed.' }
           ./server/scripts/Test-UpdateHostLaunch.ps1 -OutputDirectory artifacts/verification/update-host
-      - name: C++ build and complete CTest suite
+      - name: Restore C++ compiler cache
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        with:
+          path: .tools/compiler-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-
+      - name: Prepare verified compiler cache
+        shell: pwsh
+        run: |
+          $cache = ./tools/Get-CompilerCache.ps1
+          "CMAKE_CXX_COMPILER_LAUNCHER=$cache" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $cache --zero-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Compiler cache initialization failed.' }
+      - name: Build desktop (C++ with compiler cache)
+        id: desktop-build
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
-          ./tools/build.ps1 -Deploy
+          ./tools/build.ps1 -Stage Build
+      - name: Report compiler cache hits and misses
+        if: ${{ always() && steps.desktop-build.outcome != 'skipped' }}
+        shell: pwsh
+        run: |
+          $stats = & $env:CMAKE_CXX_COMPILER_LAUNCHER --show-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Compiler cache statistics failed.' }
+          $stats
+          '### C++ compiler cache', '```text', $stats, '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+      - name: Run complete CTest suite (2 independent tests at a time)
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
+          ./tools/build.ps1 -Stage Test -MaxTestJobs 2
+      - name: Assemble tested desktop bundle
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
+          ./tools/build.ps1 -Stage Bundle
       - name: Real isolated Windows update and restart
         shell: pwsh
         run: ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater

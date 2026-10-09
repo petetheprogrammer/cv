@@ -1,5 +1,11 @@
-param([switch]$Deploy, [ValidateRange(1,2)][int]$MaxBuildJobs = 2)
+param(
+    [switch]$Deploy,
+    [ValidateSet('All','Build','Test','Bundle')][string]$Stage = 'All',
+    [ValidateRange(1,2)][int]$MaxBuildJobs = 2,
+    [ValidateRange(1,2)][int]$MaxTestJobs = 2
+)
 $ErrorActionPreference = 'Stop'
+if ($Deploy -and $Stage -ne 'All') { throw 'Use -Deploy with the default All stage, or use -Stage Bundle after successful tests.' }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $priorPath = $env:PATH
 Push-Location $repoRoot
@@ -9,13 +15,19 @@ try {
     $env:YOLO_OFFLINE = 'true'
     $env:YOLO_AUTOINSTALL = 'false'
     New-Item -ItemType Directory -Path $env:YOLO_CONFIG_DIR -Force | Out-Null
-    cmake --preset windows-local
-    if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
-    cmake --build --preset windows-local --parallel $MaxBuildJobs
-    if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
-    ctest --preset windows-local --output-junit test-results.xml
-    if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
-    if ($Deploy) {
+    if ($Stage -in @('All','Build')) {
+        # Explicitly clear a previous launcher when caching is not requested.
+        cmake --preset windows-local "-DCMAKE_CXX_COMPILER_LAUNCHER:STRING=$env:CMAKE_CXX_COMPILER_LAUNCHER"
+        if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
+        cmake --build --preset windows-local --parallel $MaxBuildJobs
+        if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+    }
+    if ($Stage -in @('All','Test')) {
+        ctest --preset windows-local --parallel $MaxTestJobs --no-tests=error --output-junit test-results.xml
+        if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
+    }
+    # In CI the preceding Build and Test steps must succeed before Bundle runs.
+    if ($Deploy -or $Stage -eq 'Bundle') {
         # Install into a clean generated bundle. Old artifacts remain recoverable;
         # a stale owner prototype/helper must never survive a new customer install.
         $bundlePath = [IO.Path]::GetFullPath((Join-Path $repoRoot 'dist/Apollo'))
