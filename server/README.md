@@ -75,6 +75,8 @@ Account status refreshes every 30 minutes, but that display never substitutes fo
 short-lived signed execution leases. See the deployment guide for exact behavior.
 
 - [Setup, test-account walkthrough, CI, deployment and recovery](../docs/backend-operations.md)
+- [SleetVision Windows tunnel host (no public routes)](../docs/cloudflare-tunnel-host.md)
+- [Existing staging recovery and service handoff](../docs/licensing-staging-recovery.md)
 - [Exact diagnostic data and retention policy](../docs/technical-profile-policy.md)
 - [Baseline, commands and verification results](../docs/backend-verification.md)
 - [Subscriber Discord setup and permissions](../docs/discord-community.md)

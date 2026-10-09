@@ -39,7 +39,7 @@
 
 namespace apollo::app {
 namespace {
-constexpr int layoutSchema = 5;
+constexpr int layoutSchema = 6;
 constexpr auto unavailable = "\xE2\x80\x94";
 
 QLabel* label(const QString& text, const char* role, QWidget* parent = nullptr) {
@@ -68,72 +68,72 @@ QTableWidget* table(const QStringList& headers) {
 }
 
 const char* theme = R"(
-    QMainWindow, QDialog { background: #161b24; color: #edf2fa; }
-    QDockWidget { background: #161b24; color: #aabbd1; font-weight: 600; }
-    QDockWidget::title { background: #1d2430; padding: 8px 12px; text-align: left; border-bottom: 1px solid #303b4b; }
-    QMainWindow::separator { background: #161b24; width: 6px; height: 6px; }
-    QMainWindow::separator:hover { background: #789cd0; }
-    QStatusBar { background: #161b24; color: #92a3bb; padding: 3px 12px; }
+    QMainWindow, QDialog { background: #202124; color: #e8e9ed; }
+    QDockWidget { background: #202124; color: #b6b8c0; font-weight: 600; }
+    QDockWidget::title { background: #2b2d32; padding: 5px 9px; text-align: left; border-bottom: 1px solid #383a42; }
+    QMainWindow::separator { background: #202124; width: 5px; height: 5px; }
+    QMainWindow::separator:hover { background: #7577ff; }
+    QStatusBar { background: #202124; color: #999ca8; padding: 2px 10px; }
     QStatusBar::item { border: none; }
-    QWidget { color: #edf2fa; font-family: 'Segoe UI'; font-size: 12px; }
+    QWidget { color: #e8e9ed; font-family: 'Segoe UI'; font-size: 12px; }
     QWidget#workspace, QWidget#scriptBrowser, QWidget#titanConnectionPanel,
     QWidget#connectionDetails, QWidget#cvWindow, QWidget#cvCapturePanel,
-    QWidget#titanSlotsWindow, QWidget#resourceLibrary { background: #1d2430; }
-    QScrollArea { background: #1d2430; border: none; }
-    QTreeView { background: #1b222d; border: none; selection-background-color: #354c70; }
-    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #161d28; border: 1px solid #364459; border-radius: 6px; padding: 6px; color: #edf2fa; selection-background-color: #3e6396; }
-    QComboBox QAbstractItemView { background: #222c3b; color: #edf2fa; selection-background-color: #3e6396; }
+    QWidget#titanSlotsWindow, QWidget#resourceLibrary { background: #2b2d32; }
+    QScrollArea { background: #2b2d32; border: none; }
+    QTreeView { background: #27292e; border: none; selection-background-color: #44466b; }
+    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #24262b; border: 1px solid #42454e; border-radius: 4px; padding: 5px; color: #e8e9ed; selection-background-color: #5355a0; }
+    QComboBox QAbstractItemView { background: #303238; color: #e8e9ed; selection-background-color: #5355a0; }
     QCheckBox { spacing: 8px; padding: 3px 0; }
     QLabel { background: transparent; border: none; }
-    QLabel[role='brand'] { color: #a9c7ff; font-size: 12px; font-weight: 700; letter-spacing: 3px; }
+    QLabel[role='brand'] { color: #b7b8ff; font-size: 12px; font-weight: 700; letter-spacing: 3px; }
     QLabel[role='title'] { font-size: 28px; font-weight: 600; }
     QLabel[role='heading'] { font-size: 14px; font-weight: 600; }
     QLabel[role='section'] { font-size: 13px; font-weight: 600; }
     QLabel[role='muted'] { color: #a0a7b2; }
-    QLabel[role='hint'] { color: #94a6be; font-size: 12px; }
+    QLabel[role='hint'] { color: #a1a4af; font-size: 12px; }
     QLabel[role='caption'] { color: #a0a7b2; font-size: 12px; }
     QLabel[role='axisLabel'] { color: #a0a7b2; font-size: 12px; }
-    QLabel[role='axisValue'] { font-family: 'Consolas'; font-size: 12px; color: #d9e5f7; }
-    QLabel#connectionStatus { color: #becadd; background: #2b3443; border-radius: 12px; padding: 5px 11px; font-size: 12px; }
+    QLabel[role='axisValue'] { font-family: 'Consolas'; font-size: 12px; color: #d9dbe5; }
+    QLabel#connectionStatus { color: #c1c3cd; background: #393b44; border-radius: 4px; padding: 3px 6px; font-size: 12px; }
     QLabel#connectionStatus[connected='true'] { color: #a5e3c0; background: #213d34; }
-    QFrame[role='card'], QFrame[role='resourceCard'] { background: #222c3a; border: 1px solid #364459; border-radius: 10px; }
+    QFrame[role='card'], QFrame[role='resourceCard'] { background: #303238; border: 1px solid #42454e; border-radius: 5px; }
     QFrame#inputDivider { background: #41444c; border: none; max-width: 1px; }
-    QPushButton { background: #2a3648; color: #e0e9f6; padding: 7px 11px; border: 1px solid #3e4e65; border-radius: 7px; font-weight: 600; }
-    QPushButton:hover { background: #33445d; border-color: #667e9e; }
-    QPushButton:pressed { background: #1c2a3e; }
-    QPushButton:focus { border: 1px solid #b4d0ff; }
-    QPushButton:disabled { color: #7b899c; background: #232d3a; border-color: #303b4b; }
-    QPushButton:checked, QPushButton[selected='true'] { background: #304c74; color: #d7e7ff; border-color: #83b1f5; }
-    QPushButton[role='primary'] { background: #89b4ff; color: #111d30; border-color: #89b4ff; }
-    QPushButton[role='primary']:hover { background: #b0ceff; }
-    QPushButton#connectButton { background: #b1ccff; color: #172235; border: 1px solid #b1ccff; padding: 6px 10px; }
-    QPushButton#connectButton:hover { background: #c9dcff; border-color: #c9dcff; }
-    QPushButton#connectButton:pressed { background: #92b7f6; }
-    QPushButton#connectButton:disabled { background: #29384d; color: #8d9fb8; border-color: #3a4c67; }
-    QPushButton[role='quiet'] { color: #a9c7ff; background: transparent; border: none; padding: 7px 2px; font-size: 12px; }
-    QPushButton[role='quiet']:hover { color: #d5e4ff; text-decoration: underline; }
-    QMenuBar { background: #161b24; color: #a0a7b2; padding: 0px 8px; border: none; }
+    QPushButton { background: #383b44; color: #e8e9ed; padding: 6px 10px; border: 1px solid #4a4d58; border-radius: 4px; font-weight: 600; }
+    QPushButton:hover { background: #444752; border-color: #73768b; }
+    QPushButton:pressed { background: #2a2c34; }
+    QPushButton:focus { border: 1px solid #a6a7ff; }
+    QPushButton:disabled { color: #777b89; background: #2f3138; border-color: #383a42; }
+    QPushButton:checked, QPushButton[selected='true'] { background: #41426a; color: #e7e7ff; border-color: #8587ff; }
+    QPushButton[role='primary'] { background: #6264f4; color: #ffffff; border-color: #6264f4; }
+    QPushButton[role='primary']:hover { background: #7779ff; }
+    QPushButton#connectButton { background: #8587ff; color: #ffffff; border: 1px solid #8587ff; padding: 6px 10px; }
+    QPushButton#connectButton:hover { background: #9d9eff; border-color: #9d9eff; }
+    QPushButton#connectButton:pressed { background: #6264f4; }
+    QPushButton#connectButton:disabled { background: #373944; color: #8c8f9d; border-color: #4a4d58; }
+    QPushButton[role='quiet'] { color: #b7b8ff; background: transparent; border: none; padding: 7px 2px; font-size: 12px; }
+    QPushButton[role='quiet']:hover { color: #d6d6ff; text-decoration: underline; }
+    QMenuBar { background: #202124; color: #a0a7b2; padding: 0px 8px; border: none; }
     QMenuBar::item { padding: 5px 9px; background: transparent; }
-    QMenuBar::item:selected { background: #3a3d45; color: #edf2fa; border-radius: 4px; }
+    QMenuBar::item:selected { background: #3a3d45; color: #e8e9ed; border-radius: 4px; }
     QMenu { background: #303238; border: 1px solid #4b4f58; padding: 5px; }
     QMenu::item { padding: 8px 26px 8px 16px; }
-    QMenu::item:selected { background: #33445d; border-radius: 4px; }
+    QMenu::item:selected { background: #444752; border-radius: 4px; }
     QMenu::separator { height: 1px; background: #4b4f58; margin: 5px; }
-    QTabWidget::pane { border: 1px solid #303d50; background: #1d2430; border-radius: 7px; }
-    QTabBar::tab { background: #161b24; color: #94a6be; padding: 8px 14px; border: none; }
-    QTabBar::tab:selected { background: #25344a; color: #b1ccff; border-bottom: 2px solid #89b4ff; }
-    QPlainTextEdit, QTableWidget { background: #19212d; border: 1px solid #334156; border-radius: 7px; padding: 4px; color: #bccbdd; selection-background-color: #334c72; }
+    QTabWidget::pane { border: 1px solid #41434c; background: #2b2d32; border-radius: 4px; }
+    QTabBar::tab { background: #202124; color: #a1a4af; padding: 6px 12px; border: none; }
+    QTabBar::tab:selected { background: #303238; color: #8587ff; border-bottom: 2px solid #6264f4; }
+    QPlainTextEdit, QTableWidget { background: #222429; border: 1px solid #41434c; border-radius: 4px; padding: 4px; color: #c2c5d0; selection-background-color: #494b74; }
     QPlainTextEdit { font-family: 'Consolas'; font-size: 12px; }
-    QHeaderView::section { background: #222c3a; color: #a0b2cb; padding: 7px; border: none; }
+    QHeaderView::section { background: #303238; color: #aeb1bd; padding: 5px; border: none; }
     QTableWidget::item { padding: 4px; }
     QScrollBar:vertical { background: #25272b; width: 10px; margin: 0; }
     QScrollBar::handle:vertical { background: #4b4f58; border-radius: 5px; min-height: 30px; }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-    QToolTip { background: #3a3d45; color: #edf2fa; border: 1px solid #52627b; padding: 6px; }
-    QToolBar#workspaceNavigation { background: #161b24; border: none; border-bottom: 1px solid #303b4b; padding: 8px 12px; spacing: 8px; }
-    QToolBar#workspaceNavigation QToolButton { color: #c4d4ec; background: transparent; border: 1px solid transparent; border-radius: 7px; padding: 8px 15px; font-weight: 600; }
-    QToolBar#workspaceNavigation QToolButton:hover { background: #29374c; border-color: #526887; }
-    QLabel#workspaceBrand { color: #e6efff; font-size: 18px; font-weight: 700; padding: 0 22px 0 2px; }
+    QToolTip { background: #3a3d45; color: #e8e9ed; border: 1px solid #616472; padding: 6px; }
+    QToolBar#workspaceNavigation { background: #202124; border: none; border-bottom: 1px solid #383a42; padding: 3px 10px; spacing: 5px; }
+    QToolBar#workspaceNavigation QToolButton { color: #c4c6d0; background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 5px 12px; font-weight: 600; }
+    QToolBar#workspaceNavigation QToolButton:hover { background: #373943; border-color: #616472; }
+    QLabel#workspaceBrand { color: #e8e9ed; font-size: 13px; font-weight: 700; padding: 0 16px 0 2px; }
 )";
 }
 
@@ -251,11 +251,11 @@ MainWindow::MainWindow(QString directory) {
             showPanel("computerVisionDock"); if(onPythonScriptSelected) onPythonScriptSelected(file.absoluteFilePath());
         } else if(file.suffix().compare("gpc", Qt::CaseInsensitive)==0) showPanel("titanSlotsDock");
     });
-    filesDock_ = new WorkspaceDock("Custom files", "filesDock", this); filesDock_->setWidget(files); addDockWidget(Qt::LeftDockWidgetArea, filesDock_); panelsMenu_->addAction(filesDock_->panelAction());
+    filesDock_ = new WorkspaceDock("Files", "filesDock", this); filesDock_->setWidget(files); addDockWidget(Qt::LeftDockWidgetArea, filesDock_); panelsMenu_->addAction(filesDock_->panelAction());
 
     auto* center = new QWidget;
     center->setObjectName("workspace");
-    center->setMinimumWidth(180); center->setMaximumHeight(252);
+    center->setMinimumWidth(180);
     auto* layout = new QVBoxLayout(center);
     layout->setContentsMargins(7, 7, 7, 7);
     layout->setSpacing(6);
@@ -265,7 +265,7 @@ MainWindow::MainWindow(QString directory) {
     connectionLayout->setContentsMargins(10, 10, 10, 8);
     connectionLayout->setSpacing(8);
     auto* connectionHeading = new QHBoxLayout;
-    connectionHeading->setSpacing(12);
+    connectionHeading->setSpacing(6);
     connectionHeading->addWidget(label("Titan Two", "heading"));
     connectionHeading->addStretch();
     connectionStatus_ = label("Checking device", "caption");
@@ -290,7 +290,7 @@ MainWindow::MainWindow(QString directory) {
         if(sessionActive_) { if(onDisconnectRequested) onDisconnectRequested(); }
         else if(onConnectRequested) onConnectRequested();
     });
-    connectionBody->addWidget(connectButton_, 0, Qt::AlignLeft);
+    connectionBody->addWidget(connectButton_);
     connectionLayout->addLayout(connectionBody);
     auto* details = new QPushButton("Connection details");
     details->setObjectName("connectionDetailsButton");
@@ -300,7 +300,7 @@ MainWindow::MainWindow(QString directory) {
     connectionLayout->addWidget(details, 0, Qt::AlignLeft);
     auto* bridgePanel = new QWidget; bridgePanel->setObjectName("titanConnectionPanel"); bridgePanel->setMinimumWidth(250);
     auto* bridgeLayout = new QVBoxLayout(bridgePanel); bridgeLayout->setContentsMargins(7, 7, 7, 7); bridgeLayout->addWidget(connectionCard); bridgeLayout->addStretch();
-    bridgeDock_ = new WorkspaceDock("Titan connection", "titanBridgeDock", this); bridgeDock_->setWidget(bridgePanel); addDockWidget(Qt::RightDockWidgetArea, bridgeDock_); panelsMenu_->addAction(bridgeDock_->panelAction());
+    bridgeDock_ = new WorkspaceDock("Titan Bridge", "titanBridgeDock", this); bridgeDock_->setWidget(bridgePanel); addDockWidget(Qt::RightDockWidgetArea, bridgeDock_); panelsMenu_->addAction(bridgeDock_->panelAction());
 
     auto* inputCard = card("controllerCard");
     auto* inputLayout = new QVBoxLayout(inputCard);
@@ -348,6 +348,8 @@ MainWindow::MainWindow(QString directory) {
     buttons_->setWordWrap(true);
     inputLayout->addWidget(buttons_);
     layout->addWidget(inputCard, 1);
+    inputCard->setMaximumHeight(252);
+    layout->addStretch();
 
     footer_ = label("Waiting for a hardware connection", "caption");
     footer_->setObjectName("workspaceFooter");
@@ -406,7 +408,7 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
     cvDock_ = new WorkspaceDock("Scripts", "computerVisionDock", this);
     auto* cvScroll = new QScrollArea; cvScroll->setObjectName("cvPanelScroll");
     cvScroll->setFrameShape(QFrame::NoFrame); cvScroll->setWidgetResizable(true);
-    cvScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); cvScroll->setMinimumSize(260,240);
+    cvScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); cvScroll->setMinimumSize(250,240);
     if(computerVision->layout()) computerVision->layout()->setSizeConstraint(QLayout::SetMinimumSize);
     cvScroll->setWidget(computerVision); cvDock_->setWidget(cvScroll);
     captureDock_ = new WorkspaceDock("Capture", "captureDock", this); captureDock_->setWidget(capture ? capture : new QWidget);
@@ -418,19 +420,19 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
     slotsScroll->setWidget(titanSlots); slotsDock_->setWidget(slotsScroll);
     for(auto* dock : {cvDock_, captureDock_}) { addDockWidget(Qt::RightDockWidgetArea, dock); panelsMenu_->addAction(dock->panelAction()); }
     for(auto* dock : {videoDock_, slotsDock_}) { addDockWidget(Qt::RightDockWidgetArea, dock); panelsMenu_->addAction(dock->panelAction()); }
-    // A compact control column on each side gives the preview the full height.
-    // Secondary tools remain dockable but do not take permanent screen space.
+    // Nest the workspace beside Files before dividing its upper row. This keeps
+    // Output beneath scripts, video and Titan while Files occupies the full height.
+    // One outer dock area also lets Qt size all four columns reliably on Windows.
+    addDockWidget(Qt::RightDockWidgetArea, filesDock_);
+    splitDockWidget(filesDock_, cvDock_, Qt::Horizontal);
+    splitDockWidget(cvDock_, detailsDock_, Qt::Vertical);
     splitDockWidget(cvDock_, videoDock_, Qt::Horizontal);
     splitDockWidget(videoDock_, bridgeDock_, Qt::Horizontal);
     splitDockWidget(cvDock_, captureDock_, Qt::Vertical);
     splitDockWidget(bridgeDock_, slotsDock_, Qt::Vertical);
-    tabifyDockWidget(cvDock_,filesDock_);
-    tabifyDockWidget(slotsDock_,monitorDock_);
-    setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
-    setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
-    for(auto* dock : {cvDock_, captureDock_, videoDock_, bridgeDock_, slotsDock_}) dock->show();
-    for(auto* dock : {filesDock_,monitorDock_,detailsDock_}) dock->hide();
-    cvDock_->raise();slotsDock_->raise();
+    tabifyDockWidget(videoDock_,monitorDock_);
+    for(auto* dock : {filesDock_, cvDock_, captureDock_, videoDock_, bridgeDock_, slotsDock_, detailsDock_, monitorDock_}) dock->show();
+    cvDock_->raise(); slotsDock_->raise(); videoDock_->raise();
     if(datasetStudio) {
         auto* navigation=findChild<QToolBar*>("workspaceNavigation");
         auto* action=new QAction("Dataset Studio",this);action->setObjectName("openDatasetStudio");
@@ -454,13 +456,14 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
         resourcesDock_=new WorkspaceDock("Resources","resourceLibraryDock",this);
         resourcesDock_->setWidget(resourceLibrary);
         addDockWidget(Qt::RightDockWidgetArea,resourcesDock_);tabifyDockWidget(videoDock_,resourcesDock_);
-        panelsMenu_->addAction(resourcesDock_->panelAction());resourcesDock_->hide();
+        panelsMenu_->addAction(resourcesDock_->panelAction());resourcesDock_->show();
     }
+    videoDock_->raise();
     defaultDockState_ = saveState(layoutSchema);
     onComputerVisionRequested = [this] { showPanel("computerVisionDock"); showPanel("captureDock"); showPanel("videoDisplayDock"); };
     onTitanSlotsRequested = [this] { showPanel("titanBridgeDock"); showPanel("titanSlotsDock"); };
     restoreLayout();
-    // Apply default proportions after Qt knows the window size. A schema-5
+    // Apply default proportions after Qt knows the window size. A schema-6
     // arrangement is user controlled and is never resized on subsequent starts.
     QTimer::singleShot(0, this, &MainWindow::sizeDefaultPanels);
 }
@@ -472,12 +475,11 @@ void MainWindow::sizeDefaultPanels() {
     // final size. Do not consume the pending sizing pass at the restored normal
     // width; resizeEvent will schedule it again after the native maximize.
     if(isMaximized() && screen() && width() + 32 < screen()->availableGeometry().width()) return;
-    // All three default columns share one horizontal split. With no central
-    // widget, separate left/right outer dock areas otherwise split the window
-    // equally on Windows regardless of the requested script-column width.
-    resizeDocks({cvDock_, videoDock_, bridgeDock_}, {286, std::max(500, width()-584), 286}, Qt::Horizontal);
-    resizeDocks({cvDock_, captureDock_}, {430, 270}, Qt::Vertical);
-    resizeDocks({bridgeDock_}, {220}, Qt::Vertical);
+    resizeDocks({filesDock_, cvDock_, videoDock_, bridgeDock_},
+                {200, 270, std::max(450, width()-768), 280}, Qt::Horizontal);
+    resizeDocks({detailsDock_}, {125}, Qt::Vertical);
+    resizeDocks({cvDock_, captureDock_}, {350, 270}, Qt::Vertical);
+    resizeDocks({bridgeDock_}, {230}, Qt::Vertical);
     defaultPanelSizingPending_ = false;
 }
 
@@ -607,7 +609,7 @@ void MainWindow::saveLayout() {
 void MainWindow::restoreLayout() {
     layoutRestored_ = false;
     const int savedSchema = settings_->value("schemaVersion").toInt();
-    if(savedSchema != layoutSchema && savedSchema != 2 && savedSchema != 3 && savedSchema != 4) return;
+    if(savedSchema != layoutSchema && savedSchema != 2 && savedSchema != 3 && savedSchema != 4 && savedSchema != 5) return;
     if(savedSchema != layoutSchema) {
         settings_->setValue("schemaBeforeRefresh",savedSchema);
         settings_->setValue("geometryBeforeRefresh",settings_->value("geometry"));
@@ -653,8 +655,8 @@ void MainWindow::defaultDockLayout() {
     defaultPanelSizingPending_ = true;
     for(auto* dock : {monitorDock_, cvDock_, slotsDock_, detailsDock_, filesDock_, bridgeDock_, videoDock_, captureDock_, datasetDock_, networkDock_, resourcesDock_})
         if(dock && dock->isFloating()) dock->setFloating(false);
-    for(auto* dock : {filesDock_, monitorDock_, detailsDock_, datasetDock_, networkDock_, resourcesDock_}) if(dock) dock->hide();
-    for(auto* dock : {bridgeDock_, cvDock_, captureDock_, videoDock_, slotsDock_}) if(dock) dock->show();
+    for(auto* dock : {datasetDock_, networkDock_}) if(dock) dock->hide();
+    for(auto* dock : {filesDock_, bridgeDock_, cvDock_, captureDock_, videoDock_, slotsDock_, monitorDock_, detailsDock_, resourcesDock_}) if(dock) dock->show();
     if(cvDock_) cvDock_->raise();
     if(slotsDock_) slotsDock_->raise();
     if(videoDock_) videoDock_->raise();

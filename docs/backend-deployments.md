@@ -11,6 +11,11 @@ forms changes are included in this branch. Existing live services are unchanged.
 
 ## Everyday controls from PROX
 
+The [Apollo Control Room desktop dashboard](control-room.md) shows live CI
+steps, deployment request history and public API reachability without a chat
+session. It links to the controls below. Actual installation is shown only from
+a separately imported host receipt; queued requests are never labeled deployed.
+
 Open GitHub → this repository → Actions → **Backend deployment controls** →
 **Run workflow**, selecting `main`. Only the repository owner can approve an
 operation. No production credentials are entered in GitHub.

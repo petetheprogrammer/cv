@@ -1244,3 +1244,59 @@ private installation are not evidence of hosted CI success or customer-release
 readiness. No commercial-execution, billing or off-PC backup blocker was removed.
 
 ---
+
+## October 9 pending-PR integration
+
+The combined branch includes the pending Control Room, compact workspace and
+slot-3 startup, historical provisioning helpers and dependency updates. Full
+Windows/backend checks and the same-run contract/release gate remain required;
+no historical operational-only path shortcut is enabled. PyTorch 2.14.0+cpu is
+paired with TorchVision 0.29.0+cpu for tests. The annotation CUDA input and lock
+remain on their previously verified 2.7.1+cu128 / 0.22.1+cu128 pair.
+
+Local verification used an isolated worktree and CPU runtime: 64/64 CTests,
+Control Room browser acceptance, 35 staging and 22 tunnel fixture checks, seven
+scope-classifier tests and actionlint passed. The complete Python runner reported
+1,705 cases including pytest 9 subtests: three optional skips and two failures
+caused by a missing local pinned-CMake path. After restoring that tool path, both
+entire affected files passed (16 cases); no remaining test failures were found.
+Counts include subtests and are not directly comparable to earlier pytest totals.
+Hosted verification is separately recorded on the integration PR. No services,
+databases, physical Titan firmware/slots or installed owner bundles were changed
+by these local checks.
+
+The first combined hosted run passed backend and Python verification but exposed
+an existing zero-time descendant-exit assertion in `cv_host`. Windows job
+termination initiates termination of each member; the parent process signal does
+not guarantee that every descendant has already signaled. The test now verifies
+that the child is initially alive and waits at most 2.5 seconds for its process
+handle, well below its 30-second natural lifetime. It still fails a leaked child
+and retains the independent prompt-stop assertion. Production cleanup behavior
+is unchanged. See Microsoft's [process termination contract](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess).
+
+The corrected `cv_host` suite passed five consecutive local executions (73.50
+seconds total); hosted verification must still pass for the updated commit.
+
+The second hosted run passed `cv_host` but exposed a separate `cv_window` test
+assumption: the IPC forwarding assertion also demanded a fresh 75 ms controller
+lease while encoding and displaying 1080p fixtures on a shared runner. That
+assertion now verifies the returned sequence, press generation and original
+press/sample timestamps. The adjacent freshness tests still require current
+input and reject stale input, release, disconnect, earlier frames and mismatched
+press identities. Production leases and output gating are unchanged; successful
+IPC delivery alone does not authorize controller output.
+
+The corrected `cv_window` suite passed five consecutive local executions (74.85
+seconds total), including the unchanged fresh/stale input gate checks.
+
+The final application/test tree then passed the entire hosted Windows job,
+including CTests, native sign-in, update/restart and packaging. Backend setup was
+blocked twice before tests by Docker Hub's unauthenticated image pull limit.
+CI now fetches the same PostgreSQL 17.11 image from Docker's
+[official ECR Public mirror](https://aws.amazon.com/blogs/containers/docker-official-images-now-available-on-amazon-elastic-container-registry-public/).
+The existing index pin remains
+`sha256:639ab7ceb90e13123085b741fb31ef493fba25463002f6da665352e7b534b652`;
+local HTTPS reads verified the mirror's index bytes and referenced linux/amd64
+manifest against their SHA-256 digests before changing the workflow. No database
+version, schema, credentials, test gate or deployment behavior changes. The
+workflow still performs full verification after this infrastructure adjustment.

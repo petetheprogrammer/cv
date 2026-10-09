@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### Pull-request consolidation - October 9, 2026
+
+- Integrate the pending compact workspace and slot-3 startup coordinator with
+  current embedded controllers, licensed MLB settings and startup-update gates.
+  Retain the newer MLB tabs and output checks instead of the older expandable UI.
+  Built-in startup verifies embedded receiver identity and does not export source.
+- Bring the Control Room dashboard into the current cached, parallel verification
+  workflow while retaining the newer browser sign-in assertions.
+- Recheck script authorization before Titan preparation and every pending step;
+  cancel setup on revocation. Preserve the dedicated licensed Swing menu.
+- Integrate the historical tunnel/staging provisioning helpers and run their inert
+  fixture checks in the full CI pipeline. Retain the current backend test runner
+  and update delivery implementation; do not restore old selective CI shortcuts.
+- Update CPU test dependencies to pytest 9.1.1, ONNX Runtime 1.30.0, Ultralytics
+  8.4.165 and the compatible PyTorch 2.14.0 / TorchVision 0.29.0 pair, including
+  exact new transitive pins. Keep the separately locked CUDA annotation runtime
+  at its verified 2.7.1 / 0.22.1 pair. Update bootstrap idna to 3.20.
+- Fix the worker cleanup regression test to await the descendant process signal
+  with a bounded deadline; do not assume Windows signals parent and child exits
+  simultaneously. Keep the prompt-stop and no-leaked-child assertions.
+- Separate the GUI IPC identity assertion from the 75 ms output-freshness gate
+  tests, so hosted display/encoding load is not treated as a protocol failure.
+  Preserve production expiry and all stale/released-input rejection checks.
+- Fetch the CI PostgreSQL container from Docker's official ECR Public mirror
+  after repeated Docker Hub rate limits. Keep the identical 17.11 content digest
+  and all migration/backup verification; no registry credentials are required.
+- These are source integrations; they do not deploy to the host, apply database
+  migrations, install a customer desktop update or verify physical Titan behavior.
+
 ### Owner license-key overview - October 9, 2026
 
 - Show customer email links, product, key ending, days added, status and access
@@ -35,6 +64,23 @@
 - Test startup dismissal, offline recovery, failed downloads, expired/corrupt
   saved state, trusted withdrawal and a real isolated two-version restart.
   Manual in-session updates retain Later and existing safe-restart guards.
+
+### PROX CI and deployment dashboard - October 9, 2026
+
+- Add an Apollo Control Room desktop shortcut with a local browser dashboard
+  for live GitHub workflow jobs/steps, main/PR/deployment filters, follow-latest,
+  failures and direct live-console links. No chat session or AI calls required.
+- Show public sign-in API reachability and distinguish a queued approval from
+  an installed version. Import a redacted host receipt as an explicitly dated
+  snapshot; publish a small validated schedule summary on future approvals.
+- Keep credentials in the local helper and deployment controls in the existing
+  GitHub workflow. Verify local-session/origin isolation, digest checks, stale
+  results, credential redaction and browser behavior with isolated fixtures.
+- Explain failed checks with the failing test, result counts, error/source
+  excerpt, direct failed-step link and copyable report. Split backend restore,
+  build, browser setup, tests and migration checks into distinct CI steps.
+- Fix a browser sign-in test timeout by observing the committed redirect and
+  visible signed-in page during website session setup, before the native flow.
 
 ### Public-host rollout checks - October 8, 2026
 

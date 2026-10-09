@@ -93,6 +93,24 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertRegex(job['services']['postgres']['image'], r'@sha256:[a-f0-9]{64}$')
         self.assertNotIn('self-hosted', str(data))
 
+    def test_backend_restore_build_tests_and_migrations_fail_as_separate_steps(self):
+        data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
+        steps = data['jobs']['backend']['steps']
+        commands = ('dotnet restore server/Apollo.Server.Tests', 'dotnet build server/Apollo.Server.Tests',
+                    'playwright.ps1 install', 'dotnet test server/Apollo.Server.Tests',
+                    'dotnet tool restore', 'dotnet ef migrations has-pending-model-changes')
+        indices = [next(i for i, step in enumerate(steps) if command in step.get('run', '')) for command in commands]
+        self.assertEqual(indices, sorted(set(indices)))
+        self.assertIn('--locked-mode', steps[indices[0]]['run'])
+        self.assertIn('--no-restore', steps[indices[1]]['run'])
+        self.assertIn('--no-build --no-restore', steps[indices[3]]['run'])
+        self.assertIn('--logger trx', steps[indices[3]]['run'])
+        self.assertEqual(steps[indices[-1]]['working-directory'], 'server')
+        for index in indices:
+            self.assertNotIn('continue-on-error', steps[index])
+        evidence = next(s for s in steps if s.get('name') == 'Upload backend evidence')
+        self.assertEqual(evidence['if'], 'always()')
+
     def test_backend_deployment_requires_owner_exact_main_and_hosted_checks(self):
         path = ROOT / '.github/workflows/backend-deployment.yml'
         data = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
@@ -109,6 +127,10 @@ class WorkflowPolicyTests(unittest.TestCase):
         upload = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('actions/upload-artifact@'))
         self.assertLess(gate, download)
         self.assertLess(download, upload)
+        summary = next(step for step in steps if step.get('name') == 'Publish small dashboard summary')
+        self.assertEqual(summary['with']['path'], 'approved/request.json')
+        self.assertEqual(summary['with']['name'], 'backend-control-${{ github.run_id }}')
+        self.assertIn('inputs.action', data['run-name'])
         source = (ROOT / 'server/scripts/deployment/New-BackendRequest.ps1').read_text()
         self.assertIn('Assert-VerificationRun', source)
         self.assertIn('$env:GITHUB_SHA -cne $request.commit', source)

@@ -28,19 +28,31 @@ The [native GCV reference](docs/titan-two-gcv-usb-reference.md) records the veri
 
 The default arrangement follows the visible Helios layout requested by the user:
 
-- **Files** at the far left, with the compact **Controller** below it.
-- **Python** above **Capture** in the next column.
-- **Video display** in the large center area.
-- **Titan connection** above **Memory slots** on the right.
-- **Output** along the bottom, with Connection, Plugins and Event log tabs.
+- **Files** in a narrow, full-height column at the far left.
+- **Scripts** above **Capture** in the next column, with compact buttons for the built-in scripts.
+- **Live view** in the large center area, with **Controller** and **Resources** as tabs.
+- **Titan Bridge** above **Memory slots** on the right.
+- A shallow **Output** panel beneath Scripts, Live view and Titan, with Connection, Plugins and Event log tabs.
 
-Use **View** to show or close any panel. **Tools > Computer Vision** reveals Python, Capture and Video display together; **Tools > Titan memory slots** reveals the connection and slot panels. Double-click a `.py` file in Files to select it while vision is stopped. Drag a `.gpc` file onto an empty memory-slot row to use the existing importer. The folder button changes the file browser's root; browsing never executes a script.
+Use **View** to show or close any panel. **Tools > Computer Vision** reveals Scripts, Capture and Live view together; **Tools > Titan memory slots** reveals the connection and slot panels. Double-click a `.py` file in Files to select it while vision is stopped. Drag a `.gpc` file onto an empty memory-slot row to use the existing importer. The folder button changes the file browser's root; browsing never executes a script.
+
+**Start vision** automatically opens a compact, nonmodal controls window named for the selected script. **Open controls** reopens the same window. Closing it leaves the script running; **Stop vision** stops processing. Controls scroll inside the window, and wheel scrolling over a value does not change it accidentally. Runtime and raw script settings remain in its Advanced tab.
+
+For authorized built-in scripts, **Start vision** also equips the matching Titan receiver in **slot 3**. Apollo connects, reads the slots, installs the verified embedded receiver with its native programmer if needed, and confirms that slot 3 is running it before starting vision. Starting a different built-in script replaces slot 3; slots 1 and 2 stay unchanged. An already-installed matching receiver is selected without rewriting it. Capture continues during setup. **Stop vision** cancels a pending startup; an in-progress flash write finishes safely, without starting vision afterward. Output still needs to be enabled in the script controls. Custom Python scripts without a built-in receiver pairing start without automatic Titan programming.
+
+Auto Swing keeps its dedicated licensed, tabbed controls window. Opening that
+menu requires a verified Auto Swing entitlement; execution also requires the
+protected native engine. The slot-3 preparation workflow does not bypass either
+check. The unfinished commercial engine remains blocked. See the
+[commercial package boundary](docs/commercial-package-boundary.md).
 
 Drag a panel's title bar toward an edge to move or split the workspace, or over another panel to stack them as tabs. Drag the separators to resize panels. Panels stay docked inside Apollo; dragging does not create a separate floating plugin window.
 
-Moving a panel or switching tabs keeps its work running. Closing **Python**, including turning it off in **View**, stops its worker and releases capture. Closing Video display or Capture only hides that view. A busy memory-slot panel cannot close until its current task finishes. **Apollo > Reset layout** restores the arrangement above and stops CV; reset is blocked while a slot task is busy.
+Moving a panel or switching tabs keeps its work running. Closing **Scripts**, including turning it off in **View**, stops its worker and releases capture. Closing Live view or Capture only hides that view. A busy memory-slot panel cannot close until its current task finishes. **Apollo > Reset layout** restores the arrangement above and stops CV; reset is blocked while a slot task is busy.
 
 Panel positions, sizes, tabs, visibility and window geometry are saved on close. Restoring a layout never starts capture or runs a script. Titan monitoring connects independently through normal startup discovery. Settings and session logs use `%LOCALAPPDATA%/ApolloProject/Apollo/`; `--settings-dir <directory>` selects a separate location.
+
+The version-6 workspace refresh applies these defaults once to older layouts, preserving the old layout and geometry in `layoutBeforeRefresh` and `geometryBeforeRefresh` in `workspace.ini`. Later launches retain your customized arrangement. Script controls also get a compact default once, then remember your resizing.
 
 ## Computer vision
 
@@ -136,6 +148,6 @@ work is finished. The updater has passed an isolated local two-version test;
 this development build has no public feed configured. See the [updater reference](docs/app-updates.md)
 for local tests, signing, packaging and remaining public-release requirements.
 
-See [architecture](docs/architecture.md), [changelog](CHANGELOG.md), [marketplace design](docs/marketplace-and-updates.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
+See [architecture](docs/architecture.md), [script startup](docs/script-startup.md), [changelog](CHANGELOG.md), [marketplace design](docs/marketplace-and-updates.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
 
 The user-authorized protocol investigation uses separately installed Wireshark and USBPcap. See [USB capture and offline analysis](docs/titan-usb-capture.md). Capture artifacts stay local; Apollo itself does not capture USB traffic.

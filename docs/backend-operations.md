@@ -118,6 +118,12 @@ The optional [SleetVision Discord integration](discord-community.md) is disabled
 by default. Its additive migration/background worker neither deploys nor enables
 billing. Preserve its role-removal queue when rolling back a future deployment.
 
+For preserving and repairing an existing licensing deployment, use the
+[staging recovery/service runbook](licensing-staging-recovery.md). Do not run
+`New-Staging.ps1` against an existing deployment or use a fresh empty database to
+work around a failed readiness check. That runbook records actual host status,
+service handoff requirements and a restore test of the real staging backup.
+
 ## Prepare separate staging on Windows
 
 Use the installed .NET 10.0.401 SDK and PostgreSQL 17.11 binaries. From the repo:

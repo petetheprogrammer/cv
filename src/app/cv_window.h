@@ -1,6 +1,7 @@
 #pragma once
 #include "cv/capture_devices.h"
 #include "cv/worker_host.h"
+#include "app/vision_start.h"
 #include <QWidget>
 #include <QImage>
 #include <QList>
@@ -51,6 +52,8 @@ public:
     std::function<void()> onSwingMenuRequested;
     void completeSwingMenuRequest();
     void lockSwingMenu();
+    std::function<VisionPreparation(const QString&)> prepareVisionStart;
+    std::function<void()> onCancelVisionStart;
     // These remain child widgets for standalone use; the workspace docks them
     // separately without creating another worker or changing its lifecycle.
     QWidget* videoPanel() const { return videoPanel_; }
@@ -80,7 +83,10 @@ private:
     void refreshSources(bool startAfterDiscovery = false);
     void pollDiscovery();
     void startWorker();
-    void startVision();
+    void startVision(bool prepared = false);
+    void advanceVisionStart();
+    QString visionStartError() const;
+    void cancelVisionStart();
     void showScriptSettings(bool selectDefaultTab = false);
     void requestSwingMenu();
     void changeCaptureMode();
@@ -107,6 +113,9 @@ private:
     QTimer meterSettingsTimer_;
     QTimer aimSettingsTimer_;
     QTimer captureModeTimer_;
+    QTimer visionStartTimer_;
+    bool preparingVision_{};
+    QString visionPreparationDetail_;
     std::optional<cv::WorkerConfig> captureRestartConfig_;
     bool resumeVisionAfterCapture_{};
     std::function<cv::CaptureDevices()> sourceDiscovery_;
