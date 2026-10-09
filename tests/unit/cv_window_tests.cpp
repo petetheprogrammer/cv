@@ -185,6 +185,20 @@ int main(int argc,char** argv) {
         check(QFontDatabase::addApplicationFont(font)>=0,"load installed UI font for menu screenshot");
         application.setFont(QFont("Segoe UI",9));
     }
+    {
+        QTemporaryDir settingsDirectory;
+        {
+            CvWindow window(settingsDirectory.path(),nullptr,[] {return CaptureDevices{};});
+            window.findChild<QPushButton*>("cvSettingsToggle")->click();
+            auto* dialog=window.findChild<QDialog*>("cvScriptSettingsWindow");
+            dialog->resize(570,540);
+            window.stopForClose(); // Closing Apollo also saves an open controls window.
+        }
+        CvWindow reopened(settingsDirectory.path(),nullptr,[] {return CaptureDevices{};});
+        reopened.findChild<QPushButton*>("cvSettingsToggle")->click();
+        auto* restored=reopened.findChild<QDialog*>("cvScriptSettingsWindow");
+        check(restored->size()==QSize(570,540),"Resizing script controls survives closing and reopening Apollo");
+    }
     QTemporaryDir directory; check(directory.isValid(),"UI fixture workspace exists");
     QFile script(directory.filePath("green_meter.py")); check(script.open(QIODevice::WriteOnly),"UI test script placeholder can be created");
     script.write("# Test fixture; never imported.\n"); script.close();
@@ -241,14 +255,47 @@ int main(int argc,char** argv) {
         window.visionStartBlockReason=[]{return QString("Dataset Studio is training");};visionStart->click();
         check(!host.status().visionRunning&&!host.status().visionPending&&host.status().processId==pid,"Dataset training blocks vision without interrupting capture");
         window.visionStartBlockReason={};
+        auto preparation=apollo::app::VisionPreparation::Pending;
+        int preparationCalls=0,cancellations=0;
+        window.prepareVisionStart=[&](const QString& selected){
+            check(selected==script.fileName(),"Receiver preparation uses the selected Python script");
+            ++preparationCalls;
+            return apollo::app::VisionPreparation{preparation,"Preparing test receiver"};
+        };
+        window.onCancelVisionStart=[&]{++cancellations;};
         visionStart->click();
+        check(!visionStart->isEnabled()&&visionStop->isEnabled()&&!host.status().visionRunning&&!host.status().visionPending,
+            "Pending receiver setup offers Stop and withholds vision startup");
+        check(waitFor([&]{return preparationCalls>=2;}),"Receiver setup is polled without blocking the event loop");
+        check(host.status().fresh&&host.status().processId==pid,"Preparing slot 3 preserves live capture");
+        visionStop->click(); preparation=apollo::app::VisionPreparation::Ready;
+        const auto stoppedCalls=preparationCalls;
+        QElapsedTimer cancellationWait;cancellationWait.start();
+        check(waitFor([&]{return cancellationWait.elapsed()>150;}),"Cancellation check passes a preparation timer interval");
+        check(cancellations==1&&preparationCalls==stoppedCalls&&!host.status().visionRunning&&!host.status().visionPending,
+            "Stop cancels pending receiver setup and a late completion cannot start vision");
+        preparation=apollo::app::VisionPreparation::Failed;visionStart->click();
+        check(!host.status().visionRunning&&!host.status().visionPending&&host.status().processId==pid,
+            "Failed receiver setup leaves capture running and vision stopped");
+        preparation=apollo::app::VisionPreparation::Pending;visionStart->click();
+        preparation=apollo::app::VisionPreparation::Ready;
         check(waitFor([&]{return host.status().visionRunning && !host.status().visionPending;}),"Start vision is acknowledged on the existing worker");
+        window.prepareVisionStart={};window.onCancelVisionStart={};
         check(host.status().processId==pid,"Starting vision preserves the capture process");
         visionStop->click();
         check(!window.titanFeedbackEnabled(),"Stopping vision disables output immediately");
         check(waitFor([&]{return !host.status().visionPending && visionStart->isEnabled() && host.status().fresh;}),"Stop vision leaves live capture available");
         check(host.status().processId==pid && host.latest().feedback.isEmpty(),"Stopping vision keeps the capture session and strips old feedback");
+        window.prepareVisionStart=[](const QString&){return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Preparing"};};
+        window.onCancelVisionStart=[&]{++cancellations;};
+        visionStart->click();
+        window.findChild<QPushButton*>("cvScript_minecraft_fishing")->click();
+        check(cancellations==2 && !host.status().visionRunning && visionStart->isEnabled(),
+            "Choosing another script cancels pending receiver preparation without starting it");
+        window.selectScript(script.fileName());visionStart->click();
         captureStop->click();
+        check(cancellations==3,"Stopping capture cancels pending slot preparation");
+        window.prepareVisionStart={};window.onCancelVisionStart={};
         check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Stop capture shuts down the worker");
         check(waitFor([&] { return !host.status().visionRunning && !host.status().visionPending &&
             window.findChild<QPushButton*>("cvChooseScript")->isEnabled(); }),
@@ -671,6 +718,8 @@ int main(int argc,char** argv) {
               "Distance smoothing has no time unit and preserves the saved amount");
         auto* scroll=window.findChild<QScrollArea*>("aimSettingsArea");
         check(settingsWindow && openSettings && pointSlider && scroll,"Script settings and paired sliders exist");
+        check(settingsWindow->windowTitle()=="Aim Engine - Controls" && settingsWindow->width()<=520 && settingsWindow->height()<=680,
+              "A script gets a named, compact controls window by default");
         openSettings->click(); settingsWindow->resize(560,520);
         controls.findChild<QToolButton*>("aimMoreTuning")->click();
         check(waitFor([&] { return settingsWindow->isVisible() && scroll->verticalScrollBar()->maximum()>0; }),
@@ -820,6 +869,12 @@ int main(int argc,char** argv) {
         window.findChild<QPushButton*>("swingEditDone")->click();
         window.findChild<QPushButton*>("cvStart")->click();
         check(waitFor([&]{return host.status().visionRunning && !host.status().visionPending;}),"Swing vision starts on current capture");
+        auto* swingSettings=window.findChild<QDialog*>("cvScriptSettingsWindow");
+        check(swingSettings && swingSettings->isVisible() && !swingSettings->isModal() && swingSettings->windowTitle()=="Auto Swing - Controls",
+              "Starting a script automatically opens that script's controls without blocking the workspace");
+        swingSettings->close();
+        check(host.status().visionRunning && host.status().processId==pid,
+              "Dismissing automatically opened controls keeps the existing capture and script running");
         auto* timing=window.findChild<QSpinBox*>("swingTiming");timing->setValue(-75);
         const bool swingApplied=waitFor([&]{return QJsonDocument::fromJson(host.latest().feedback).object()["settings"].toObject()["swing_timing_ms"].toInt()==-75;});
         if(!swingApplied)std::cerr<<"Swing settings debug "<<host.status().settingsRequestedRevision<<'/'<<host.status().settingsAppliedRevision

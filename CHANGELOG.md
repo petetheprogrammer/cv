@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Pull-request consolidation - October 9, 2026
+
+- Integrate the pending compact workspace and slot-3 startup coordinator with
+  current embedded controllers, licensed MLB settings and startup-update gates.
+  Retain the newer MLB tabs and output checks instead of the older expandable UI.
+  Built-in startup verifies embedded receiver identity and does not export source.
+- Bring the Control Room dashboard into the current cached, parallel verification
+  workflow while retaining the newer browser sign-in assertions.
+
 ### Owner license-key overview - October 9, 2026
 
 - Show customer email links, product, key ending, days added, status and access

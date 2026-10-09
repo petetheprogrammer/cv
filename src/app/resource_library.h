@@ -25,6 +25,7 @@ struct BuiltinResource {
     QString pythonFile;
     QString gpcFile;
     QStringList headers;
+    QString receiverTitle;
 
     QString pythonPath() const;
     QString controllerReference() const;

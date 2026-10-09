@@ -99,9 +99,11 @@ Installation stages and verifies a package, then registers its location.
 Running a script remains an explicit action. A model's Open action selects it
 in the compatible vision profile. A GPC resource uses Apollo's existing slot
 import flow and replacement safeguards; installing an item never silently
-overwrites or activates a Titan slot. Direct installation of compiled GBC
-packages needs its own supported importer; the current GPC/Gtuner path must not
-be represented as that feature.
+overwrites or activates a Titan slot. **Start vision** is a separate explicit
+action that now equips bundled receivers in slot 3; see [script startup](script-startup.md).
+Direct installation of downloaded compiled GBC packages still needs a supported
+import policy. The current [independent GPC source compiler/programmer](titan-independent-toolchain.md)
+must not be represented as a general marketplace bytecode installer.
 
 **Check for updates** reports the available application version and release
 notes. Download runs in the background with pause/cancel behavior as supported
@@ -259,7 +261,7 @@ separate process, not a sandbox; creator submissions require a review/trust poli
 Protected ENNX compatibility is not implied: Apollo would define its own resource
 format and licensing if protected model distribution is added.
 
-## Gaps found in today's Apollo build
+## Current implementation and remaining gaps — October 3
 
 1. `tools/build.ps1 -Deploy` creates a runnable bundle, and
    `tools/package-verified.ps1` creates a commit-addressed staging ZIP, checksum

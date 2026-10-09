@@ -138,8 +138,8 @@ void workflow(const QString& root,bool drop,const QString& state,bool compileGoo
         check(!window.busy()&&resumes==1&&!Access::programEnabled(window),"Completed drop releases PROG once and protects the now occupied target");
     }else check(!window.busy()&&resumes==1,"Browse review or rejected target releases PROG without programming");
 }
-void activeProgramming(const QString& root,const QString& scenario) {
-    const auto directory=root+"/active-"+scenario;
+void activeProgramming(const QString& root,const QString& scenario,bool startup=false) {
+    const auto directory=root+"/active-"+(startup?QString("startup-"):QString{})+scenario;
     QDir().mkpath(directory+"/prepared/stage/compiled/build");
     const auto source=directory+"/new.gpc",prepared=directory+"/prepared/stage/new.gpc",bytecode=directory+"/prepared/stage/compiled/build/new.gbc",resultPath=directory+"/result.json";
     const auto sourceText=scenario=="same_title"?QByteArray("#pragma METAINFO(\"Old Script\", 1, 0, \"Apollo\")\nmain { }\n"):QByteArray("#pragma METAINFO(\"New Script\", 1, 0, \"Apollo\")\nmain { }\n");
@@ -148,41 +148,54 @@ void activeProgramming(const QString& root,const QString& scenario) {
     const auto hash=QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
     TitanSlotsWindow window(directory);QStringList operations;Access::captureOperations(window,operations);
     auto native=nativeSlots();native.receivedNs=100;auto& entry=(*native.directory)[2];entry.hasScript=scenario!="empty";entry.title="Old Script";entry.majorVersion=1;
-    window.setNativeSlotStatus(native);window.setActiveSlot(scenario=="no_active"?0:3);
+    window.setNativeSlotStatus(native);window.setActiveSlot(startup?1:scenario=="no_active"?0:3);
     int suspends{},resumes{},reviews{},activations{};window.onSuspendTitan=[&]{++suspends;};window.onResumeTitan=[&]{++resumes;};
     window.onActivateSlot=[&](int number){check(number==3&&resumes==1&&!window.busy(),"New script activates only after the programmer releases PROG");++activations;return scenario!="reload_rejected";};
     Access::replacementReview(window,[&](const QJsonObject& token){++reviews;check(token.value("slot").toInt()==3&&token.value("existingTitle").toString()=="Old Script v1.00","Drag review identifies exact replacement");if(scenario=="drag_changed")Access::changeSourceHash(window);return scenario!="drag_cancel";});
     auto* table=window.findChild<QTableWidget*>("titanSlotsTable");table->selectRow(0);
     const auto deliver=[&](const QJsonObject& value){QFile file(resultPath);check(file.open(QIODevice::WriteOnly|QIODevice::Truncate),"Active-slot fixture result written");file.write(QJsonDocument(value).toJson());file.close();Access::result(window,resultPath,value.value("success").toBool()?0:1);};
     const auto expected=scenario=="empty"?QString{}:scenario=="stale_title"?QString("Different title"):QString("Old Script v1.00");
-    if(scenario.startsWith("drag_"))window.importSource(source,3,true);else window.programActiveSource(source,3,expected);
+    if(startup)window.programStartupSource(source,expected);
+    else if(scenario.startsWith("drag_"))window.importSource(source,3,true);else window.programActiveSource(source,3,expected);
     if(scenario=="no_active"||scenario=="stale_title"){check(operations.isEmpty()&&!window.busy(),"Unknown active slot or stale click title starts no importer");return;}
     check(operations==QStringList{"Prepare"}&&Access::target(window)==3&&window.busy(),"One click locks the active slot rather than the selected table row");
+    if(startup && scenario=="cancel_prepare")window.cancelStartupProgram();
     if(scenario=="switch_back"){window.setActiveSlot(2);window.setActiveSlot(3);}
     deliver({{"action","Prepare"},{"success",true},{"preparedSourcePath",prepared},{"sourceHash",QString(64,'a')},{"packageHash",QString(64,'b')}});
+    if(startup && scenario=="cancel_prepare") {check(operations==QStringList{"Prepare"} && window.startupProgramResult()==false && !window.busy(),"cancelled startup never compiles or writes");return;}
     if(scenario=="switch_back"){check(operations==QStringList{"Prepare"}&&!window.busy()&&suspends==0,"Switching away and back cancels the original click without a device lease");return;}
     check(operations.last()=="Compile","Active-slot click prepares and compiles automatically");
+    if(startup && scenario=="cancel_compile")window.cancelStartupProgram();
     if(scenario=="compile_switch")window.setActiveSlot(2);
     deliver({{"action","Compile"},{"success",true},{"compileConfirmed",true},{"sourceHash",QString(64,'a')},{"packageHash",QString(64,'b')},
         {"bytecodePath",bytecode},{"bytecodeHash",hash},{"compilerHash",QString(64,'e')}});
+    if(startup && scenario=="cancel_compile") {check(!operations.contains("InspectSlots") && window.startupProgramResult()==false && !window.busy(),"cancelling compilation prevents later USB work");return;}
     if(scenario=="compile_switch"){check(!operations.contains("InspectSlots")&&!window.busy()&&suspends==0,"A changed active slot during compilation cancels before device access");return;}
     check(operations.last()=="InspectSlots"&&suspends==1,"Compiled click inspects actual device slots before any write");
     auto snapshot=fixtureSlots();auto slot=snapshot[2].toObject();slot["status"]=scenario=="empty"?"empty":"occupied";
     slot["title"]=scenario=="empty"?"Empty":scenario=="changed_title"?"Other Script v1.00":"Old Script v1.00";
     if(scenario=="translator")slot["hasTranslator"]=true;
     snapshot[2]=slot;
+    if(startup && scenario=="cancel_inspect")window.cancelStartupProgram();
     deliver({{"action","InspectSlots"},{"success",true},{"slotVerification","reported"},{"slots",snapshot}});
-    const bool expectedWrite=scenario=="success"||scenario=="empty"||scenario=="drag_confirm"||scenario.startsWith("reload_");
+    const bool expectedWrite=scenario=="success"||scenario=="empty"||scenario=="drag_confirm"||scenario.startsWith("reload_")||scenario=="cancel_write";
     check(operations.contains("ProgramSlot")==expectedWrite,"Only unchanged verified targets with the correct authorization reach programming");
     check(reviews==(scenario.startsWith("drag_")?1:0),"Active-slot button needs no second confirmation; occupied drag retains its review");
-    if(!expectedWrite){check(!window.busy()&&resumes==1,"Rejected target or cancelled review releases device ownership without writing");return;}
+    if(!expectedWrite){check(!window.busy()&&resumes==1,"Rejected target or cancelled review releases device ownership without writing");if(startup)check(window.startupProgramResult()==false,"failed startup install is reported to the coordinator");return;}
     const auto args=Access::programmingArguments(window);
     check(args.contains("-AllowReplace")== (scenario!="empty"),"Only an occupied approved target sends explicit replacement permission");
     if(scenario!="empty")check(args.value(args.indexOf("-ExpectedExistingTitle")+1)=="Old Script v1.00","Replacement command binds the exact old title");
     check(args.value(args.indexOf("-ExpectedSlotFingerprint")+1)==QString(64,'d')&&Access::target(window)==3,"Program stage keeps the inspected fingerprint and clicked slot");
     slot["status"]="occupied";slot["title"]="New Script v1.00";snapshot[2]=slot;
+    if(startup && scenario=="cancel_write") {window.cancelStartupProgram();check(window.busy() && resumes==0,"cancellation retains an in-flight writer and its USB lease");}
     deliver({{"action","ProgramSlot"},{"success",scenario!="reload_failed"},{"programmerReleased",true},{"slotVerification",scenario=="reload_unverified"?"unverified":"reported-title-after-install"},{"slots",snapshot}});
     check(!window.busy()&&resumes==1,"Verified active-slot programming completes and releases ownership once");
+    if(startup) {
+        const bool expectedSuccess=scenario!="reload_failed" && scenario!="reload_unverified" && scenario!="cancel_write";
+        check(window.startupProgramResult()==expectedSuccess,"only verified uncancelled slot-3 installation reports startup success");
+        native.receivedNs=200;entry.hasScript=true;entry.title="New Script";++native.revision;window.setNativeSlotStatus(native);
+        check(activations==0,"fixed-slot startup leaves activation to the startup coordinator");return;
+    }
     window.setNativeSlotStatus(native);
     check(activations==0,"Cached pre-install directory cannot activate the new script");
     window.setActiveSlot(0);native.connected=false;++native.revision;window.setNativeSlotStatus(native);
@@ -382,6 +395,8 @@ int main(int argc,char** argv){
     workflow(directory.path(),true,"empty",true,false);
     for(const auto* scenario:{"success","empty","no_active","stale_title","switch_back","compile_switch","changed_title","same_title","translator","drag_confirm","drag_cancel","drag_changed",
             "reload_failed","reload_unverified","reload_other_slot","reload_changed","reload_timeout","reload_rejected"})activeProgramming(directory.path(),scenario);
+    for(const auto* scenario:{"success","empty","stale_title","changed_title","translator","reload_failed","reload_unverified",
+            "cancel_prepare","cancel_compile","cancel_inspect","cancel_write"})activeProgramming(directory.path(),scenario,true);
 #ifdef _WIN32
     {
         QProcess programmer;startFixture(programmer);

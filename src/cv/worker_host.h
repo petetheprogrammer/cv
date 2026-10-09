@@ -143,6 +143,7 @@ private:
     quint64 lastSequence_{};
     quint64 lastCapturedNs_{};
     quint64 liveSinceMs_{};
+    quint64 lastFreshnessCheckMs_{};
     quint64 visionRequestedMs_{};
     bool reading_{};
     bool readScheduled_{};

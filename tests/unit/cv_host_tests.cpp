@@ -123,6 +123,8 @@ int fakeWorker() {
     }
     if (scenario == "invalid_length") {
         QByteArray invalid(4, '\0'); qToLittleEndian<quint32>(WorkerHost::maximumMessageBytes + 1, invalid.data()); emitBytes(invalid);
+    } else if (scenario == "gui_pause") {
+        for(int i=1;i<=38;++i){emitBytes(packet(sample(i)));QThread::msleep(50);}
     } else if (scenario == "fragmented") {
         const auto frame = packet(value); emitBytes(frame.left(2)); QThread::msleep(20); emitBytes(frame.mid(2, 7)); QThread::msleep(20); emitBytes(frame.mid(9));
     } else if (scenario == "burst") {
@@ -264,6 +266,19 @@ int main(int argc, char** argv) {
         check(host.state() == WorkerState::Stopped && !host.status().fresh && !host.latest().sequence, "Default state has no generated live input");
         auto missing = fixture(directory.path(), "normal"); missing.pythonExecutable = directory.filePath("missing.exe");
         check(!host.start(missing) && host.state() == WorkerState::Fault, "Missing interpreter is actionable and does not start a worker");
+    }
+    for(const auto* scenario:{"gui_pause","hang"}) {
+        WorkerHost host;check(host.start(fixture(directory.path(),scenario)),"GUI-pause fixture starts");
+        check(waitFor([&]{return host.status().fresh;}),"GUI-pause fixture has an initial frame");
+        QThread::msleep(1250); // Models the measured Windows PROG-handle release.
+        check(!host.status().fresh && !host.latest().sequence,"GUI pause never extends stale feedback availability");
+        if(QString(scenario)=="gui_pause") {
+            check(waitFor([&]{return host.status().fresh || host.state()==WorkerState::Fault;}),"Queued pipe output is serviced after a GUI pause");
+            check(host.state()==WorkerState::Running && host.status().fresh,"A live capture worker survives the USB handoff pause");
+        } else {
+            check(waitFor([&]{return host.state()==WorkerState::Fault;},500),"A genuinely stalled worker still faults after the bounded catch-up interval");
+        }
+        stopAndCheck(host);
     }
     for (const auto scenario : {"normal", "fragmented", "burst", "duplicate", "stale_then_fresh", "preview_burst", "preview_then_feedback", "preview_shared_timestamp", "preview_fullhd",
                                "preview_async", "ns_valid", "ns_zero", "ns_stale_then_fresh", "ns_backward"}) {
