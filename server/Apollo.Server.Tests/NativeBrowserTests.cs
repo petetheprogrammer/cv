@@ -97,12 +97,12 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         await server.WithDb(async db => Assert.False(await db.Users.AnyAsync()));
         await Fill("FORMS@example.test", Customer.Password);
         await page.GetByRole(AriaRole.Button, new() { Name = "Create account", Exact = true }).ClickAsync();
-        await page.WaitForURLAsync(origin + "/support");
+        await AssertSignedInSupportPage(page, origin, "forms@example.test");
         await server.WithDb(async db => Assert.Equal("forms@example.test", (await db.Users.SingleAsync()).Email));
         Assert.False(cspBlocked);
         await page.GetByRole(AriaRole.Status, new() { Name = "Signed-in account" })
             .GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true }).ClickAsync();
-        await page.WaitForURLAsync(origin + "/account/login");
+        await Assertions.Expect(page).ToHaveURLAsync(origin + "/account/login");
         if (javaScript)
         {
             await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Customer.Password);
@@ -111,6 +111,55 @@ public sealed class NativeBrowserTests : IAsyncLifetime
             await page.GetByRole(AriaRole.Button, new() { Name = "Hide password", Exact = true }).ClickAsync();
             Assert.Equal("password", await page.Locator("input[name=password]").GetAttributeAsync("type"));
         }
+    }
+
+    [Fact]
+    public async Task Website_sign_in_is_ready_when_account_is_visible_even_if_a_resource_is_pending()
+    {
+        using var customer = new Customer(server); await customer.Create();
+        var origin = server.ClientOptions.BaseAddress.GetLeftPart(UriPartial.Authority);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ServiceWorkers = ServiceWorkerPolicy.Block });
+        var resourceRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseResource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await context.RouteAsync("**/*", async route =>
+        {
+            var url = new Uri(route.Request.Url);
+            if (url.GetLeftPart(UriPartial.Authority) != origin) { await route.AbortAsync(); return; }
+            if (url.AbsolutePath == "/test-pending-image.svg")
+            {
+                resourceRequested.TrySetResult();
+                await releaseResource.Task;
+                await route.FulfillAsync(new() { ContentType = "image/svg+xml", Body = "<svg xmlns='http://www.w3.org/2000/svg'/>" });
+            }
+            else if (url.AbsolutePath == "/support")
+            {
+                // Keep a same-origin image pending after the real authenticated
+                // page renders, so page-load completion cannot stand in for login.
+                var response = await route.FetchAsync();
+                var body = (await response.TextAsync()).Replace("</body>", "<img hidden src='/test-pending-image.svg'></body>", StringComparison.Ordinal);
+                await route.FulfillAsync(new() { Response = response, Body = body });
+            }
+            else await route.ContinueAsync();
+        });
+        var page = await context.NewPageAsync();
+        try
+        {
+            await page.GotoAsync(origin + "/account/login");
+            await page.Locator("input[name=email]").FillAsync(customer.Email);
+            await page.Locator("input[name=password]").FillAsync(Customer.Password);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to website", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Your support tickets", Exact = true })).ToBeVisibleAsync();
+            // Redirected requests are not intercepted by Playwright routing;
+            // reload the authenticated page to apply the pending-resource fixture.
+            await page.GotoAsync(origin + "/support", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await resourceRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await AssertSignedInSupportPage(page, origin, customer.Email);
+            Assert.NotEqual("complete", await page.EvaluateAsync<string>("document.readyState"));
+        }
+        finally { releaseResource.TrySetResult(); }
+        await page.WaitForLoadStateAsync(LoadState.Load);
     }
 
     [QtNativeFact]
@@ -272,7 +321,14 @@ public sealed class NativeBrowserTests : IAsyncLifetime
             await page.Locator("input[name=email]").FillAsync(c.Email);
             await page.Locator("input[name=password]").FillAsync(Customer.Password);
             await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to website", Exact = true }).ClickAsync();
-            await page.WaitForURLAsync(origin + "/support");
+            try
+            {
+                await AssertSignedInSupportPage(page, origin, c.Email);
+            }
+            catch (Exception error) when (error is TimeoutException or PlaywrightException)
+            {
+                Assert.Fail($"Website sign-in setup failed before the native {flow} flow. Expected /support with signed-in account status; observed path {new Uri(page.Url).AbsolutePath}. {error.Message}");
+            }
         }
         var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var state = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
@@ -331,6 +387,18 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         var account = await c.Api.GetFromJsonAsync<JsonElement>("/api/account");
         Assert.Equal(c.Email, account.GetProperty("email").GetString());
         Assert.Equal(DeviceProof.KeyId(c.Key.ExportSubjectPublicKeyInfo()), account.GetProperty("deviceId").GetString());
+    }
+
+    private static async Task AssertSignedInSupportPage(IPage page, string origin, string email)
+    {
+        // WaitForURLAsync also waits for navigation lifecycle events (even with
+        // Commit in our pinned .NET client). Assert observable authenticated UI
+        // so an unrelated resource or late load event cannot stall native setup.
+        await Assertions.Expect(page).ToHaveURLAsync(origin + "/support");
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Your support tickets", Exact = true })).ToBeVisibleAsync();
+        var account = page.GetByRole(AriaRole.Status, new() { Name = "Signed-in account", Exact = true });
+        await Assertions.Expect(account).ToBeVisibleAsync();
+        await Assertions.Expect(account).ToContainTextAsync(email);
     }
 
     private sealed class BrowserServer : TestServer

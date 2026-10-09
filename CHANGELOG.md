@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Automatic Titan connection - October 9, 2026
+
+- Connect normal desktop sessions to the discovered Titan Two automatically
+  after the startup update gate. If initially absent, wait for discovery.
+- Keep Disconnect final for that session; failed attempts use the existing
+  error/retry controls. Never connect during no-hardware verification, device
+  maintenance or update preparation, and keep capture/assistance opt-in.
+- Cover connection scheduling, late attachment, maintenance, manual disconnect,
+  duplicate sessions and hardware-free verification with isolated tests.
+
 ### Required updates at startup - October 9, 2026
 
 - Check configured Setup installations before opening the desktop or starting

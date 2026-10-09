@@ -14,6 +14,18 @@ Titan Two PROG HID (observed monitor cadence ~100 Hz)
 
 The native monitoring transport sends only the capture-validated monitor subscribe/unsubscribe commands. It routes no controller output. The reader and GUI have separate schedules; UI rendering does not drive USB reads. This input path needs no vendor helper, Python process, capture driver or administrator privilege. Slot programming is a separate maintenance operation described below. Native protocol evidence and limits are in [the native guide](titan-native-protocol.md).
 
+Normal startup schedules one automatic connection when background discovery
+finds a Titan Two, after the startup update gate has allowed the workspace to
+open. `titan::StartupConnection` owns only this pending intent; the existing
+native bridge remains the sole USB owner. Device maintenance or update
+preparation defers the attempt. An explicit connection, Disconnect, or an
+already-active session consumes the pending intent, so an error or later
+disconnect cannot trigger a retry loop. Absent devices leave the intent pending
+until discovery finds one. `--connect` uses the same intent but can attempt
+connection before discovery completes. Smoke/layout checks and
+`APOLLO_TEST_NO_HARDWARE=1` disable both discovery and connection. Capture and
+assistance are not started by this connection policy.
+
 ## Apollo computer vision
 
 ```text
@@ -94,7 +106,7 @@ The helper and receiver use Windows' monotonic tick-count clock for frame age. S
 
 Gtuner can retain cached control values after a device disconnects, so recurring Python callbacks cannot establish liveness on their own. The supervisor separately observes the vendor host's public connection status approximately every 250 ms and writes a timestamped local status record. The adapter marks data disconnected if that status is absent, negative, or older than 1250 ms. This separate host-status allowance means the 250 ms sample budget must not be described as a complete hardware-disconnect detection guarantee.
 
-Invalid framing, malformed values, an unexpected peer, expired data, or a lost connection clears displayed controller data. Unavailable controls show dashes, not apparently live zero values. No generated fallback feeds the desktop. **Disconnect** closes the receiver and asks the supervisor to stop its adapter; closing Apollo does the same. Sessions do not automatically resume after restart. None of these operations claims device-side neutralization: Apollo's bridge does not command physical output.
+Invalid framing, malformed values, an unexpected peer, expired data, or a lost connection clears displayed controller data. Unavailable controls show dashes, not apparently live zero values. No generated fallback feeds the desktop. The historical helper receiver stopped its adapter on Disconnect. Current native monitoring releases its HID session on Disconnect or exit; each normal launch has a fresh automatic connection intent as described above. Capture and assistance sessions are not restored by this intent.
 
 The dedicated supervisor owns a Windows job that terminates its Gtuner/Gpython descendants when the supervisor exits. It refuses a preexisting helper to avoid stale session inheritance. Before running the adapter it explicitly selects the public Computer Vision tab, whose inactive state can otherwise prevent callbacks. GUI control identities and this startup sequence are dependencies of the tested vendor release.
 

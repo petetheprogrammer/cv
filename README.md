@@ -18,7 +18,7 @@ dataset/model and device-output validation are still pending; no trained weights
 or simulated detections are bundled. Select `scripts/cv/aim_engine.py` to see its
 controls. A trained model manifest is required to start it.
 
-Open `dist/Apollo/Apollo.exe` after building the local bundle. Connect the Titan Two's **PROG** port to this PC and your controller to the Titan. Close Gtuner, Helios or another application using PROG, then select **Connect Titan**. Apollo owns the HID interface exclusively and reads the monitor stream on a dedicated thread. **Disconnect** stops monitoring and releases the interface. Closing Apollo also disconnects; reopening starts disconnected. No administrator access or capture driver is needed by Apollo.
+Open `dist/Apollo/Apollo.exe` after building the local bundle. Connect the Titan Two's **PROG** port to this PC and your controller to the Titan. Close Gtuner, Helios or another application using PROG. After any required startup update check, Apollo automatically connects when device discovery finds the Titan, including if you plug it in after opening the app. Apollo owns the HID interface exclusively and reads the monitor stream on a dedicated thread. **Disconnect** stops monitoring and releases the interface; it stays disconnected until you select **Connect Titan** or reopen Apollo. If the initial connection fails or PROG is busy, the connection panel explains the issue and **Connect Titan** retries. Capture and assistance features still require their own Start/Enable actions. No administrator access or capture driver is needed by Apollo.
 
 The current protocol was derived from user-authorized traffic observation on Titan Two firmware **1.12.3.1**, then checked on the real device without Gtuner. The [Titan Two USB input protocol reference](docs/titan-two-usb-reference.md) preserves the connection recipe, exact commands, packet offsets, control map, examples and recovery behavior so another capture is unnecessary for rebuilding the tested reader. Output uses explicit typed profile contracts: Green Meter and the separately gated aim engine. Firmware updates and device configuration are not implemented. Source compilation and internal-slot installation use Apollo's independent toolchain as described below.
 
@@ -40,7 +40,7 @@ Drag a panel's title bar toward an edge to move or split the workspace, or over 
 
 Moving a panel or switching tabs keeps its work running. Closing **Python**, including turning it off in **View**, stops its worker and releases capture. Closing Video display or Capture only hides that view. A busy memory-slot panel cannot close until its current task finishes. **Apollo > Reset layout** restores the arrangement above and stops CV; reset is blocked while a slot task is busy.
 
-Panel positions, sizes, tabs, visibility and window geometry are saved on close. Restoring a layout never starts capture, runs a script or connects the Titan automatically. Settings and session logs use `%LOCALAPPDATA%/ApolloProject/Apollo/`; `--settings-dir <directory>` selects a separate location.
+Panel positions, sizes, tabs, visibility and window geometry are saved on close. Restoring a layout never starts capture or runs a script. Titan monitoring connects independently through normal startup discovery. Settings and session logs use `%LOCALAPPDATA%/ApolloProject/Apollo/`; `--settings-dir <directory>` selects a separate location.
 
 ## Computer vision
 
