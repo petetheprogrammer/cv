@@ -10,7 +10,7 @@ $env:PATH = "$repo/.tools/bootstrap/Scripts;$env:PATH"
 & ./tools/bootstrap.ps1
 & ./tools/prepare-updater.ps1 -PackTool
 & ./tools/setup-cv.ps1
-& ./.deps/ApolloPython/Scripts/python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu --no-deps torch==2.7.1+cpu torchvision==0.22.1+cpu
+& ./.deps/ApolloPython/Scripts/python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu --no-deps torch==2.14.0+cpu torchvision==0.29.0+cpu
 Check 'CPU-only Torch'
 & ./.deps/ApolloPython/Scripts/python.exe -m pip install --only-binary=:all: -r tools/test-requirements.txt
 Check 'Pinned test dependencies'
