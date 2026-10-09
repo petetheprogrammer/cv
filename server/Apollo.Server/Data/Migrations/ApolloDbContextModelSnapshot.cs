@@ -613,6 +613,10 @@ namespace Apollo.Server.Data.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ProtectedKey")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
                     b.Property<DateTimeOffset>("RedeemBefore")
                         .HasColumnType("timestamp with time zone");
 

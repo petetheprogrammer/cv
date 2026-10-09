@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Apollo account and support</title><link rel="stylesheet" href="/site.css"></head>
-<body><main>
+<body><main class="@ViewData["MainClass"]">
 @if (User.Identity?.IsAuthenticated == true && ViewData["SignInPending"] is not true) {
 <section class="account-confirmation" role="status" aria-label="Signed-in account">
 <strong>Signed in to the website</strong><p>Account: <strong>@User.Identity.Name</strong></p>

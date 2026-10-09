@@ -99,6 +99,49 @@ confirm the installed commit, try login/email verification from PROX, and check
 the existing private owner dashboard. Live task installation, GitHub artifact
 download and a real service switch remain to be verified on that host.
 
+## Recoverable owner-key schema rollout
+
+`20261009185257_RecoverableOwnerKeys` adds one nullable `ProtectedKey` column to
+`RedemptionKeys`. It does not replace existing hashes, accounts, grants or signing
+keys. Old keys remain redeemable; only keys issued after the upgraded app starts
+have encrypted recovery copies. The migration and browser flow are exercised
+against disposable PostgreSQL in the backend tests.
+
+The normal host agent only installs packages whose migration inventory already
+matches the database. This version therefore needs a separately reviewed schema
+maintenance step before automatic installation; do not bypass
+`AUTO_SCHEMA_CHANGE_BLOCKED`. Builds remain on PROX/CI. Generate the bounded SQL
+from the approved checkout's `server` directory on PROX:
+
+```powershell
+dotnet tool restore
+dotnet ef migrations script 20261007063026_ManualKeysAndAccountMail 20261009185257_RecoverableOwnerKeys --project Apollo.Server --configuration Release --idempotent --output ../artifacts/owner-keys-migration.sql
+```
+
+Review the generated SQL: it must add only the nullable column and the migration
+history entry. During the separately approved maintenance window:
+
+1. Pause installs and confirm the actual installed version, pending requests and
+   database migration history. Verify the database ends at `ManualKeysAndAccountMail`.
+2. Take and restore-test a fresh protected database/configuration/key-ring backup.
+   Preserve `encrypt.pfx` and the complete `cookie-keys` directory; both are required
+   to reveal saved keys after a restore. Record hashes/counts of existing row fields.
+3. Apply the reviewed SQL using the host's existing protected PostgreSQL connection
+   and stop-on-error behavior. Compare all original row fields, excluding the new
+   nullable column, and verify exactly one new migration history entry. The legacy
+   staging upgrade script's whole-row JSON comparison is not suitable unchanged:
+   adding a nullable column changes its row hashes even when old values are preserved.
+4. While paused, approve the exact successful main-push artifact to replace any
+   older pending package, then resume installs. Confirm
+   the host's installed receipt, sign-in/redemption, owner email display and reveal
+   of a newly generated test key. Keep owner routes private.
+
+Application rollback should retain the added column and migration history. Do not
+run the down migration on live data: that would erase encrypted recovery copies.
+An older app can ignore the nullable column, but the current agent rejects an older
+artifact's migration inventory, so a rollback also needs reviewed host maintenance.
+These are rollout instructions, not evidence that production has been migrated.
+
 ## Status and recovery
 
 A successful GitHub control workflow means **queued**, not **deployed**. The

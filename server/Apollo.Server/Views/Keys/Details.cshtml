@@ -1,0 +1,49 @@
+@model Apollo.Server.Models.OwnerKeyDetails
+@using System.Globalization
+@functions {
+    private static string Date(DateTimeOffset? date) => date?.UtcDateTime.ToString("MMM d, yyyy 'at' HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "Not yet";
+}
+<p><a href="/owner/keys">&larr; All license keys</a></p>
+<h1>Key ending @Model.Key.Hint</h1>
+<p><strong>@Model.Key.Product</strong> &middot; <span class="key-status" data-status="@Model.Key.Status(Model.Now)">@Model.Key.Status(Model.Now)</span></p>
+<section class="key-panel" aria-labelledby="saved-key-title">
+    <h2 id="saved-key-title">License key</h2>
+    @if (Model.Error != null) { <p role="alert">@Model.Error</p> }
+    @if (Model.Plaintext != null) {
+        <label for="license-key">Full key</label>
+        <input class="full-license-key" id="license-key" value="@Model.Plaintext" readonly autocomplete="off" spellcheck="false">
+        <p><button type="button" data-copy-key hidden>Copy key</button> <a href="/owner/keys/@Model.Key.Id">Hide key</a></p>
+        <p role="status" id="key-copy-status"></p>
+        <script src="/owner-keys.js" defer></script>
+    } else if (Model.Key.CanReveal) {
+        <p>The full key is saved encrypted. Reveal it when you need to resend it to the customer.</p>
+        <form action="/owner/keys/@Model.Key.Id/reveal" method="post">@Html.AntiForgeryToken()<button>Reveal key</button></form>
+    } else {
+        <p>This older key was stored as a one-way hash. Its full text cannot be recovered.</p>
+        @if (Model.Key.RedeemedAt == null) { <p>If the unused key is lost, revoke it before generating a replacement.</p> }
+    }
+    @if (Model.Key.RedeemedAt != null) { <p>This key has already been used. The customer can sign in to their account to use their existing license; they do not need to redeem it again.</p> }
+</section>
+<h2>Account &amp; access</h2>
+<dl class="account-facts">
+    <dt>Account email</dt><dd>@if (Model.Key.AccountId is { } account) {
+        <a href="/owner/users/@account">@(Model.Key.Email ?? "No email recorded")</a>
+    } else { <span>Not redeemed</span> }</dd>
+    <dt>Days added</dt><dd>@Model.Key.Days days</dd>
+    <dt>Access starts</dt><dd>@(Model.Key.HasGrant ? Date(Model.Key.AccessStartsAt) : "On redemption")</dd>
+    <dt>Access ends</dt><dd>@(Model.Key.HasGrant ? Model.Key.AccessEndsAt == null ? "No expiry" : Date(Model.Key.AccessEndsAt) : "Not yet granted")</dd>
+    <dt>Generated</dt><dd>@Date(Model.Key.CreatedAt)</dd>
+    <dt>Redeem before</dt><dd>@Date(Model.Key.RedeemBefore) <small>(deadline to use an unused key)</small></dd>
+    <dt>Redeemed</dt><dd>@Date(Model.Key.RedeemedAt)</dd>
+    @if (Model.Key.RevokedAt != null || Model.Key.GrantRevokedAt != null) { <dt>Revoked</dt><dd>@Date(Model.Key.RevokedAt ?? Model.Key.GrantRevokedAt)</dd> }
+</dl>
+<details class="key-record"><summary>Record IDs</summary><dl class="account-facts">
+    <dt>Key record ID</dt><dd><code>@Model.Key.Id</code></dd>
+    @if (Model.Key.AccountId != null) { <dt>Account ID</dt><dd><code>@Model.Key.AccountId</code></dd> }
+</dl></details>
+@if (Model.Key.RevokedAt == null) {
+<details class="key-revoke"><summary>Revoke this key</summary>
+    <p>This stops redemption and revokes the access grant created by this key. Separate grants remain. Already-issued signed access expires within 15 minutes.</p>
+    <form action="/owner/keys/@Model.Key.Id/revoke" method="post">@Html.AntiForgeryToken()<button>Confirm revoke key and its access grant</button></form>
+</details>
+}

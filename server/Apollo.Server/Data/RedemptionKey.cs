@@ -7,6 +7,7 @@ public sealed class RedemptionKey
     public Guid Id { get; set; } = Guid.NewGuid();
     [MaxLength(64)] public required string Digest { get; set; }
     [MaxLength(8)] public required string Hint { get; set; }
+    [MaxLength(1024)] public string? ProtectedKey { get; set; }
     public Guid ProductId { get; set; }
     public Product Product { get; set; } = null!;
     public int Days { get; set; }
