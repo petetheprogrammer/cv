@@ -104,6 +104,11 @@ int main(int argc,char** argv) {
     if(!verify.isEmpty()) dataDirectory=verify+"/settings";
     if(dataDirectory.isEmpty()) dataDirectory=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QDir().mkpath(dataDirectory);
+    apollo::updates::Controller updates(apollo::updates::productionConfig(dataDirectory));
+    if(smoke.isEmpty()&&verify.isEmpty()&&updates.configured()&&apollo::updates::Installer::installed(QCoreApplication::applicationDirPath())){
+        apollo::app::UpdateDialog startupUpdates(updates,nullptr,apollo::app::UpdateDialog::Mode::Startup);
+        if(!startupUpdates.runStartupCheck())return 0;
+    }
     apollo::app::MainWindow window(dataDirectory);
     apollo::titan::NativeBridge nativeBridge;
     apollo::titan::MeterFeedbackRouter meterRouter;
@@ -551,7 +556,6 @@ int main(int argc,char** argv) {
 #endif
         cvWindow.stopForClose();return true;
     };
-    apollo::updates::Controller updates(apollo::updates::productionConfig(dataDirectory));
     apollo::app::UpdateDialog updateDialog(updates,&window);
     window.onUpdatesRequested=[&]{updateDialog.openUpdates();};
     updates.restartBlockReason=[&]() -> QString {
@@ -596,8 +600,6 @@ int main(int argc,char** argv) {
     QObject::connect(&updates,&apollo::updates::Controller::changed,&window,[&]{
         if(updates.state()==apollo::updates::Controller::State::Available)updateDialog.openUpdates();
     });
-    if(smoke.isEmpty()&&verify.isEmpty()&&updates.configured()&&apollo::updates::Installer::installed(QCoreApplication::applicationDirPath()))
-        QTimer::singleShot(5000,&updates,[&]{updates.check();});
     slotsWindow.onSuspendTitan=[&]{
         resumeAfterMaintenance=sourceStatus().receiverActive;deviceMaintenance=true;disconnect();
         window.appendEvent("titan.import_started","Temporarily releasing PROG for the Titan import task.");

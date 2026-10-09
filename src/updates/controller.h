@@ -32,6 +32,9 @@ public:
     void cancel();
     bool apply(); // caller must first quiesce the app, then close it on success
     bool configured() const;
+    // A previously verified newer release remains required through an outage.
+    bool updateRequired() const{return updateRequired_;}
+    QString requiredVersion() const{return requiredVersion_;}
     State state() const{return state_;}
     QString message() const{return message_;}
     QString currentVersion() const{return config_.version;}
@@ -45,6 +48,7 @@ private:
     void setState(State state,QString message);
     void fail(QString error);
     Trust trust() const;
+    void restoreRequirement();
     void verifyDownload();
     bool accessRequired() const;
     bool authorize(QNetworkRequest& request);
@@ -62,6 +66,8 @@ private:
     QByteArray manifest_;
     State state_{State::Idle};
     QString message_;
+    bool updateRequired_{};
+    QString requiredVersion_;
     qint64 bytes_{};
     int progress_{},generation_{};
 };

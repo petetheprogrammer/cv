@@ -1,18 +1,20 @@
-param([string]$OutputDirectory)
+param([string]$OutputDirectory, [string]$BuildDirectory, [string]$QtRoot)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $repo ('artifacts/updater-' + [guid]::NewGuid().ToString('N')) }
 $root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) { throw 'Use a new, isolated output directory.' }
 New-Item -ItemType Directory -Path $root | Out-Null
-$qt = Join-Path $repo '.deps/Qt/6.10.3/mingw_64'
-$env:PATH = "$qt/bin;$repo/.deps/Qt/Tools/mingw1310_64/bin;$env:PATH"
+if (!$BuildDirectory) { $BuildDirectory = Join-Path $repo 'build' }
+if (!$QtRoot) { $QtRoot = Join-Path $repo '.deps/Qt' }
+$qt = Join-Path $QtRoot '6.10.3/mingw_64'
+$env:PATH = "$qt/bin;$QtRoot/Tools/mingw1310_64/bin;$env:PATH"
 $vpk = Join-Path $repo '.deps/velopack/1.2.161/vpk/tools/net10.0/any/vpk.dll'
 if (!(Test-Path -LiteralPath $vpk)) { throw 'Run tools/prepare-updater.ps1 -PackTool first.' }
 $pack = Join-Path $root 'pack'
 New-Item -ItemType Directory -Path $pack | Out-Null
-Copy-Item -LiteralPath "$repo/build/update_fixture.exe" -Destination "$pack/Apollo.exe"
-Copy-Item -LiteralPath "$repo/build/velopack_libc_win_x64_msvc.dll" -Destination $pack
+Copy-Item -LiteralPath "$BuildDirectory/update_fixture.exe" -Destination "$pack/Apollo.exe"
+Copy-Item -LiteralPath "$BuildDirectory/velopack_libc_win_x64_msvc.dll" -Destination $pack
 & "$qt/bin/windeployqt.exe" --no-translations --no-opengl-sw --no-system-d3d-compiler --compiler-runtime "$pack/Apollo.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Fixture Qt deployment failed.' }
 Copy-Item -LiteralPath "$qt/plugins/platforms/qoffscreen.dll" -Destination "$pack/platforms"
@@ -35,11 +37,11 @@ if (!(Test-Path -LiteralPath "$root/install/current/Apollo.exe")) { throw 'Unexp
 $key = 'Apollo.AutomatedTest.UpdateFixture.' + [guid]::NewGuid().ToString('N')
 $oldPlatform = $env:QT_QPA_PLATFORM
 try {
-    $spki = & "$repo/build/apollo_sign_update.exe" --key $key --public-key
+    $spki = & "$BuildDirectory/apollo_sign_update.exe" --key $key --public-key
     if ($LASTEXITCODE -ne 0) { throw 'Test signing key failed.' }
     $package = @(Get-ChildItem -LiteralPath "$root/releases-1.0.1" -Filter '*-full.nupkg')[0].FullName
     [IO.File]::WriteAllText("$root/notes.json", '["Cleaner script controls","Verified download and restart"]')
-    & "$repo/build/apollo_sign_update.exe" --key $key --package $package --version 1.0.1 --url ([uri]$package).AbsoluteUri --sequence 1 --notes "$root/notes.json" --out "$root/manifest.json" --local-test
+    & "$BuildDirectory/apollo_sign_update.exe" --key $key --package $package --version 1.0.1 --url ([uri]$package).AbsoluteUri --sequence 1 --notes "$root/notes.json" --out "$root/manifest.json" --local-test
     if ($LASTEXITCODE -ne 0) { throw 'Local feed signing failed.' }
     New-Item -ItemType Directory -Path "$root/user-data" | Out-Null
     [IO.File]::WriteAllText("$root/user-data/settings.ini", "[test]`nkeep=true`n")
@@ -73,13 +75,37 @@ try {
         if ($mode -eq 'ready-only' -and (Get-Content -Raw -LiteralPath "$root/ready-only.json" | ConvertFrom-Json).state -ne 'verified-ready') { throw 'Verified package-lock evidence is missing.' }
     }
     foreach ($file in $before) { if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw 'User data changed during update.' } }
+    # A second isolated install exercises the cold-start gate and automatic handoff.
+    $startupRoot = Join-Path $root 'startup'
+    Expand-Archive -LiteralPath $portable[0].FullName -DestinationPath "$startupRoot/install"
+    New-Item -ItemType Directory -Path "$startupRoot/user-data" | Out-Null
+    Copy-Item -LiteralPath "$root/user-data/settings.ini","$root/user-data/model.pt" -Destination "$startupRoot/user-data"
+    foreach ($mode in @('startup-exit','startup-offline','startup-apply')) {
+        $manifestPath = if ($mode -eq 'startup-offline') { "$root/unavailable.json" } else { "$root/manifest.json" }
+        $configuration = @{manifest=([uri]$manifestPath).AbsoluteUri;spki=([string]$spki).Trim();mode=$mode;evidence="$mode.json"}
+        [IO.File]::WriteAllText("$startupRoot/test-config.json", ($configuration | ConvertTo-Json))
+        $process = Start-Process -FilePath "$startupRoot/install/current/Apollo.exe" -WindowStyle Hidden -PassThru
+        if (!$process.WaitForExit(65000)) { $process.Kill(); throw "Fixture $mode timed out." }
+        if ($process.ExitCode -ne 0) { throw "Fixture $mode failed: $(Get-Content -Raw -LiteralPath "$startupRoot/$mode.json" -ErrorAction SilentlyContinue)" }
+        $expected = switch ($mode) { 'startup-exit' { 'startup-exited' } 'startup-offline' { 'startup-offline-blocked' } 'startup-apply' { 'updated-and-restarted' } }
+        $deadline = [DateTime]::UtcNow.AddSeconds(45)
+        do {
+            Start-Sleep -Milliseconds 300
+            $result = Get-Content -Raw -LiteralPath "$startupRoot/$mode.json" | ConvertFrom-Json
+        } while ($result.state -ne $expected -and [DateTime]::UtcNow -lt $deadline)
+        if ($result.state -ne $expected) { throw "Missing startup evidence for $mode." }
+        if ($mode -eq 'startup-apply' -and $result.version -ne '1.0.1') { throw 'Startup update did not restart the new version.' }
+    }
+    foreach ($file in $before) {
+        if ((Get-FileHash -LiteralPath (Join-Path "$startupRoot/user-data" ([IO.Path]::GetFileName($file.Path)))).Hash -ne $file.Hash) { throw 'User data changed during startup update.' }
+    }
     # Prepare the exact private-host layout, without publishing or claiming an HTTPS test.
-    & "$repo/build/apollo_sign_update.exe" --key $key --package $package --version 1.0.1 --url ('https://updates-staging.sleetvision.com/' + [IO.Path]::GetFileName($package)) --sequence 2 --notes "$root/notes.json" --out "$root/https-manifest.json"
+    & "$BuildDirectory/apollo_sign_update.exe" --key $key --package $package --version 1.0.1 --url ('https://updates-staging.sleetvision.com/' + [IO.Path]::GetFileName($package)) --sequence 2 --notes "$root/notes.json" --out "$root/https-manifest.json"
     if ($LASTEXITCODE -ne 0) { throw 'HTTPS-addressed test manifest signing failed.' }
     & "$repo/tools/New-UpdatePublication.ps1" -PrivateTest -Manifest "$root/https-manifest.json" -Package $package -Installer "$root/releases-1.0.1/ApolloProject.Apollo-stable-Setup.exe" -OutputDirectory "$root/publication"
-    [IO.File]::WriteAllText("$root/summary.json", (@{passed=$true;from='1.0.0';to='1.0.1';corruptionRejected=$true;verifiedPackageLocked=$true;cancel=$true;busyGuard=$true;userDataPreserved=$true;restart=$true} | ConvertTo-Json))
+    [IO.File]::WriteAllText("$root/summary.json", (@{passed=$true;from='1.0.0';to='1.0.1';corruptionRejected=$true;verifiedPackageLocked=$true;cancel=$true;busyGuard=$true;userDataPreserved=$true;restart=$true;startupExit=$true;startupOfflineBlocked=$true;startupUpdateAndRestart=$true} | ConvertTo-Json))
     Write-Output "Local update passed. Evidence: $root"
 } finally {
     $env:QT_QPA_PLATFORM = $oldPlatform
-    & "$repo/build/apollo_sign_update.exe" --key $key --delete-test-key
+    & "$BuildDirectory/apollo_sign_update.exe" --key $key --delete-test-key
 }

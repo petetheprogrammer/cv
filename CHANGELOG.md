@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Required updates at startup - October 9, 2026
+
+- Check configured Setup installations before opening the desktop or starting
+  hardware controls. A verified newer release offers Update or Exit, then
+  downloads, verifies and restarts automatically when Update is selected.
+- Open the installed version during an outage unless an update was already
+  confirmed. Retain signed requirements across relaunch and metadata expiry;
+  continue requiring fresh verification before download and installation.
+- Test startup dismissal, offline recovery, failed downloads, expired/corrupt
+  saved state, trusted withdrawal and a real isolated two-version restart.
+  Manual in-session updates retain Later and existing safe-restart guards.
+
 ### Public-host rollout checks - October 8, 2026
 
 - Connect the explicitly authorized API testing hostname after successful hosted

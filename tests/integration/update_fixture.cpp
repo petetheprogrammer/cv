@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QSettings>
 #include <QFontDatabase>
+#include <QPushButton>
 // A separate, harmless app packaged twice to exercise the real Windows updater.
 // It never opens Apollo settings, hardware, scripts or user models.
 int main(int argc,char** argv){
@@ -18,9 +19,37 @@ int main(int argc,char** argv){
     if(!input.open(QIODevice::ReadOnly)||!versionFile.open(QIODevice::ReadOnly))return 2;
     const auto config=QJsonDocument::fromJson(input.readAll()).object();const auto version=QString::fromUtf8(versionFile.readAll()).trimmed();
     auto evidence=[&](QString state){QSaveFile out(root+"/"+config["evidence"].toString("result.json"));if(out.open(QIODevice::WriteOnly)){out.write(QJsonDocument(QJsonObject{{"state",state},{"version",version}}).toJson());out.commit();}};
-    if(version=="1.0.1"){evidence("updated-and-restarted");return 0;}
+    const auto mode=config["mode"].toString();const bool startup=mode.startsWith("startup-");
+    if(version=="1.0.1"&&!startup){evidence("updated-and-restarted");return 0;}
     apollo::updates::Controller controller({QUrl(config["manifest"].toString()),QByteArray::fromBase64(config["spki"].toString().toLatin1()),
         version,"stable",binary,root+"/user-data",true,{config["accessTeam"].toString(),config["accessAudience"].toString()}});
+    if(startup){
+        apollo::app::UpdateDialog gate(controller,nullptr,apollo::app::UpdateDialog::Mode::Startup);
+        QObject::connect(&controller,&apollo::updates::Controller::changed,&gate,[&]{
+            using S=apollo::updates::Controller::State;
+            if(controller.state()==S::Available){
+                QTimer::singleShot(100,&gate,[&]{
+                    gate.grab().save(root+"/startup-available.png");
+                    gate.findChild<QPushButton*>(mode=="startup-exit"?"updateLater":"updatePrimary")->click();
+                });
+            }
+            if(controller.state()==S::Applying)evidence("apply-started");
+            if(controller.state()==S::Error){
+                gate.grab().save(root+"/startup-offline.png");
+                QTimer::singleShot(0,&gate,[&]{gate.reject();});
+            }
+        });
+        QTimer::singleShot(60000,&gate,[&]{evidence("timeout");std::exit(6);});
+        const bool allowed=gate.runStartupCheck();
+        if(version=="1.0.1"&&allowed&&!controller.updateRequired()){evidence("updated-and-restarted");return 0;}
+        if(allowed){evidence("opened-before-updating");return 8;}
+        if(mode=="startup-exit"&&controller.updateRequired()){evidence("startup-exited");return 0;}
+        if(mode=="startup-offline"&&controller.state()==apollo::updates::Controller::State::Error&&controller.updateRequired()){
+            evidence("startup-offline-blocked");return 0;
+        }
+        if(controller.state()==apollo::updates::Controller::State::Applying)return 0;
+        evidence(controller.message());return 9;
+    }
     apollo::app::UpdateDialog dialog(controller);dialog.show();bool blocked=true;bool requested=false,handlingReady=false;
     controller.restartBlockReason=[&]{return blocked?QString("Training is active."):QString{};};
     QObject::connect(&controller,&apollo::updates::Controller::changed,&app,[&]{
