@@ -177,6 +177,10 @@ Baseline: the older loopback foundation server was ready (HTTP 200). The separat
 licensing-staging process was live but **not ready (HTTP 503)**; its isolated
 database listener was absent before any tunnel changes. Do not interpret this
 pre-existing failure as a tunnel regression or silently repair it in this task.
+The subsequently authorized [staging repair](licensing-staging-recovery.md)
+recovered that existing database; its separate runbook supersedes the readiness
+status above and records whether service handoff is complete. The connector's
+no-public-route boundary remains unchanged.
 Private paths, process IDs, account identifiers, credentials and file hashes are
 not included in this record.
 
@@ -198,6 +202,8 @@ Report those application checks as **not run**, never as passed.
    Windows/update baseline, reliable power/network and application/database
    startup/recovery. A connector service does not make the user-level backend
    start automatically after reboot.
+   See the [separate recovery/service verification](licensing-staging-recovery.md)
+   for completed work and remaining handoff checks; do not recreate the database.
 2. Before creating any public hostname, configure a Cloudflare Access self-hosted
    application for a proposed `staging.sleetvision.com`, default-deny with an
    explicit owner identity allow policy. Use an appropriate MFA-capable identity
