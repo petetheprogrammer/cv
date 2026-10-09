@@ -19,6 +19,9 @@
   8.4.165 and the compatible PyTorch 2.14.0 / TorchVision 0.29.0 pair, including
   exact new transitive pins. Keep the separately locked CUDA annotation runtime
   at its verified 2.7.1 / 0.22.1 pair. Update bootstrap idna to 3.20.
+- Fix the worker cleanup regression test to await the descendant process signal
+  with a bounded deadline; do not assume Windows signals parent and child exits
+  simultaneously. Keep the prompt-stop and no-leaked-child assertions.
 - These are source integrations; they do not deploy to the host, apply database
   migrations, install a customer desktop update or verify physical Titan behavior.
 

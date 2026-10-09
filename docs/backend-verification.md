@@ -1264,3 +1264,15 @@ Counts include subtests and are not directly comparable to earlier pytest totals
 Hosted verification is separately recorded on the integration PR. No services,
 databases, physical Titan firmware/slots or installed owner bundles were changed
 by these local checks.
+
+The first combined hosted run passed backend and Python verification but exposed
+an existing zero-time descendant-exit assertion in `cv_host`. Windows job
+termination initiates termination of each member; the parent process signal does
+not guarantee that every descendant has already signaled. The test now verifies
+that the child is initially alive and waits at most 2.5 seconds for its process
+handle, well below its 30-second natural lifetime. It still fails a leaked child
+and retains the independent prompt-stop assertion. Production cleanup behavior
+is unchanged. See Microsoft's [process termination contract](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess).
+
+The corrected `cv_host` suite passed five consecutive local executions (73.50
+seconds total); hosted verification must still pass for the updated commit.

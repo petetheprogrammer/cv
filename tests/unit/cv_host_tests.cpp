@@ -497,8 +497,15 @@ int main(int argc, char** argv) {
         check(bytes.size() == 8, "Test child process ID was received");
         const auto pid = qFromLittleEndian<quint64>(bytes.constData());
         HANDLE child = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid)); check(child != nullptr, "Test descendant is alive");
+        check(WaitForSingleObject(child, 0) == WAIT_TIMEOUT, "Descendant is running before worker shutdown");
         stopAndCheck(host);
-        check(WaitForSingleObject(child, 0) == WAIT_OBJECT_0, "Killing the worker job also kills its descendant"); CloseHandle(child);
+        // Job-close termination is asynchronous for each process. The parent
+        // can signal before its descendant, especially on a loaded CI runner.
+        // Keep a bounded deadline well below the fixture's 30-second lifetime:
+        // an escaped or leaked child must still fail this check.
+        const auto childExit=WaitForSingleObject(child, 2500);
+        CloseHandle(child);
+        check(childExit == WAIT_OBJECT_0, "Worker job termination completes for its descendant within 2.5 seconds");
     }
 #endif
     std::cout << "PASS: " << checks << " CV host protocol and lifecycle checks (test fixtures only).\n";
