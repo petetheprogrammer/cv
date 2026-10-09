@@ -1244,3 +1244,23 @@ private installation are not evidence of hosted CI success or customer-release
 readiness. No commercial-execution, billing or off-PC backup blocker was removed.
 
 ---
+
+## October 9 pending-PR integration
+
+The combined branch includes the pending Control Room, compact workspace and
+slot-3 startup, historical provisioning helpers and dependency updates. Full
+Windows/backend checks and the same-run contract/release gate remain required;
+no historical operational-only path shortcut is enabled. PyTorch 2.14.0+cpu is
+paired with TorchVision 0.29.0+cpu for tests. The annotation CUDA input and lock
+remain on their previously verified 2.7.1+cu128 / 0.22.1+cu128 pair.
+
+Local verification used an isolated worktree and CPU runtime: 64/64 CTests,
+Control Room browser acceptance, 35 staging and 22 tunnel fixture checks, seven
+scope-classifier tests and actionlint passed. The complete Python runner reported
+1,705 cases including pytest 9 subtests: three optional skips and two failures
+caused by a missing local pinned-CMake path. After restoring that tool path, both
+entire affected files passed (16 cases); no remaining test failures were found.
+Counts include subtests and are not directly comparable to earlier pytest totals.
+Hosted verification is separately recorded on the integration PR. No services,
+databases, physical Titan firmware/slots or installed owner bundles were changed
+by these local checks.

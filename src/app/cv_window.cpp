@@ -713,9 +713,19 @@ void CvWindow::cancelVisionStart() {
     preparingVision_=false; visionPreparationDetail_.clear();
     if(wasPreparing && onCancelVisionStart)onCancelVisionStart();
 }
+QString CvWindow::visionStartError() const {
+    if(visionStartBlockReason) {
+        const auto reason=visionStartBlockReason();
+        if(!reason.isEmpty())return reason;
+    }
+    if(host_.authorizeScript && !script_->text().isEmpty())return host_.authorizeScript(script_->text());
+    return {};
+}
 void CvWindow::advanceVisionStart() {
     if(!preparingVision_)return;
     if(closing_ || host_.state()!=cv::WorkerState::Running || !pendingScript_.isEmpty()) {cancelVisionStart();return;}
+    const auto reason=visionStartError();
+    if(!reason.isEmpty()) {cancelVisionStart();localError_=reason;refreshStatus();return;}
     const auto result=prepareVisionStart?prepareVisionStart(script_->text()):VisionPreparation{};
     visionPreparationDetail_=result.detail;
     if(result.state==VisionPreparation::Pending) {refreshStatus();return;}
@@ -726,7 +736,8 @@ void CvWindow::advanceVisionStart() {
 void CvWindow::startVision(bool prepared) {
     if(preparingVision_ || !pendingScript_.isEmpty() || host_.state()!=cv::WorkerState::Running ||
        host_.status().visionRunning || host_.status().visionPending) return;
-    if(visionStartBlockReason){const auto reason=visionStartBlockReason();if(!reason.isEmpty()){localError_=reason;refreshStatus();return;}}
+    const auto reason=visionStartError();
+    if(!reason.isEmpty()){localError_=reason;refreshStatus();return;}
     aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); localError_.clear();
     QJsonParseError error;
     const auto text=scriptSettings_->toPlainText().trimmed();

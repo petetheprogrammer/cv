@@ -10,6 +10,17 @@
   Built-in startup verifies embedded receiver identity and does not export source.
 - Bring the Control Room dashboard into the current cached, parallel verification
   workflow while retaining the newer browser sign-in assertions.
+- Recheck script authorization before Titan preparation and every pending step;
+  cancel setup on revocation. Preserve the dedicated licensed Swing menu.
+- Integrate the historical tunnel/staging provisioning helpers and run their inert
+  fixture checks in the full CI pipeline. Retain the current backend test runner
+  and update delivery implementation; do not restore old selective CI shortcuts.
+- Update CPU test dependencies to pytest 9.1.1, ONNX Runtime 1.30.0, Ultralytics
+  8.4.165 and the compatible PyTorch 2.14.0 / TorchVision 0.29.0 pair, including
+  exact new transitive pins. Keep the separately locked CUDA annotation runtime
+  at its verified 2.7.1 / 0.22.1 pair. Update bootstrap idna to 3.20.
+- These are source integrations; they do not deploy to the host, apply database
+  migrations, install a customer desktop update or verify physical Titan behavior.
 
 ### Owner license-key overview - October 9, 2026
 

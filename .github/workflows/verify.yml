@@ -83,6 +83,13 @@ jobs:
           ./server/scripts/Test-PublicHostingTransition.ps1 -Results artifacts/verification/public-transition
           ./server/scripts/Test-AccountMailSetup.ps1 -Results artifacts/verification/mail-setup
           ./server/scripts/deployment/Test-Deployment.ps1
+      - name: Tunnel and staging provisioning safety (inert fixtures only)
+        shell: powershell
+        run: |
+          ./server/scripts/tunnel/Test-TunnelScripts.ps1
+          ./server/scripts/staging/Test-StagingScripts.ps1
+          ./.deps/ApolloPython/Scripts/python.exe -m unittest discover -s tests/tunnel -p 'test_*.py'
+          if ($LASTEXITCODE) { throw 'Tunnel scope regression tests failed.' }
       - name: Python regression suite
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python

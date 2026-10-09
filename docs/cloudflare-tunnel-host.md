@@ -1,4 +1,9 @@
-# SleetVision tunnel host (no public application)
+# Historical SleetVision connector-only setup
+
+This October 4 record describes the initial connector, not the current public
+licensing configuration. For current hosting and deployment, use
+[backend operations](backend-operations.md) and [backend deployments](backend-deployments.md).
+Do not apply this catch-all-only setup over an existing public connector.
 
 This runbook prepares a Windows Cloudflare connector, not a customer deployment.
 Use the existing free services. Do not purchase a plan, forward router ports,
@@ -186,16 +191,16 @@ not included in this record.
 
 ## CI and review
 
-`verify.yml` uses an exact reviewed operational-file allowlist. Tunnel-only
-changes run the scope tests and Windows tunnel checks, not desktop/GPU/Titan or
-backend builds. Mixed application changes, unknown files, empty diffs and manual
-dispatch select full application verification. Renames are inspected as old and
-new paths. Actions remain commit-pinned with read-only permissions and no
-production credentials. Tunnel-only runs produce no application release artifact
-and skip the application release gate; they cannot satisfy promotion checks.
-Report those application checks as **not run**, never as passed.
+The October 9 consolidation retains the full current `verify.yml` pipeline:
+Windows desktop/Python and backend verification, then cross-platform contracts
+and the release gate. The tunnel/staging fixture suites also run in the Windows
+job. No operational-file shortcut can skip required application checks.
+`tools/ci/tunnel_scope.py` remains a tested historical classifier; the workflow
+does not use it to select or skip jobs. All actions remain commit-pinned and CI
+has no production credentials. Earlier run outcomes above describe only their
+original commits.
 
-## Next: owner-restricted staging (separate approval)
+## Historical next steps at the time of initial setup
 
 1. Restore readiness of the existing isolated staging deployment separately,
    preserve its keys/database and verify backups. Establish a security-supported

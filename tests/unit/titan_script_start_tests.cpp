@@ -21,7 +21,7 @@ struct Fixture {
     bool acceptProgram{true},acceptActivation{true};
     QString observedTitle;
     TitanScriptStart coordinator;
-    Fixture(QString receiver=apollo::titan::builtinController("swing")->reference()) : gpc(std::move(receiver)), coordinator({{python,gpc,"Apollo Auto Swing",1,4}}, {
+    Fixture(QString receiver=apollo::titan::builtinController("auto-swing").value().reference()) : gpc(std::move(receiver)), coordinator({{python,gpc,"Apollo Auto Swing",1,4}}, {
         [this]{return state;},[this]{++connections;state.connecting=true;},[this]{++reads;},[this]{++cancels;},
         [this](int slot){check(slot==3,"only slot 3 activates");++activations;return acceptActivation;},
         [this](const QString& path,const QString& title){check(path==gpc,"only mapped GPC is programmed");observedTitle=title;++programs;

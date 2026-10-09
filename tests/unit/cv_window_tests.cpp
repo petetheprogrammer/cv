@@ -263,7 +263,22 @@ int main(int argc,char** argv) {
             return apollo::app::VisionPreparation{preparation,"Preparing test receiver"};
         };
         window.onCancelVisionStart=[&]{++cancellations;};
+        QString denied="Commercial native engine is unavailable";
+        host.authorizeScript=[&](const QString&){return denied;};
         visionStart->click();
+        check(preparationCalls==0 && !host.status().visionRunning && !host.status().visionPending,
+            "Script authorization blocks receiver preparation before any hardware action");
+        denied.clear();visionStart->click();
+        const auto callsBeforeRevocation=preparationCalls;
+        denied="Authorization expired";
+        check(waitFor([&]{return cancellations==1;}),"Authorization loss cancels pending receiver setup");
+        check(preparationCalls==callsBeforeRevocation && !host.status().visionRunning && !host.status().visionPending,
+            "Revoked authorization prevents the next receiver operation and vision startup");
+        host.authorizeScript={};preparationCalls=0;cancellations=0;
+        visionStart->click();
+        auto* customSettings=window.findChild<QDialog*>("cvScriptSettingsWindow");
+        check(customSettings && customSettings->isVisible() && !customSettings->isModal(),
+            "Starting a custom script opens its nonmodal controls");
         check(!visionStart->isEnabled()&&visionStop->isEnabled()&&!host.status().visionRunning&&!host.status().visionPending,
             "Pending receiver setup offers Stop and withholds vision startup");
         check(waitFor([&]{return preparationCalls>=2;}),"Receiver setup is polled without blocking the event loop");
@@ -855,6 +870,7 @@ int main(int argc,char** argv) {
         check(swingScript.open(QIODevice::WriteOnly),"Swing script fixture created");
         swingScript.write("# IPC fixture only\n");swingScript.close();
         CvWindow window(swingDirectory.path(),nullptr,[] {return CaptureDevices{};});
+        window.swingMenuAccessValid=[]{return true;};
         window.selectScript(swingScript.fileName());
         check(window.isSwingScript() && !window.swingControls().enabled(),"Auto Swing selection starts disarmed");
         auto& host=window.workerHost();auto config=fixture(directory.path());config.scriptPath.clear();
@@ -869,9 +885,9 @@ int main(int argc,char** argv) {
         window.findChild<QPushButton*>("swingEditDone")->click();
         window.findChild<QPushButton*>("cvStart")->click();
         check(waitFor([&]{return host.status().visionRunning && !host.status().visionPending;}),"Swing vision starts on current capture");
-        auto* swingSettings=window.findChild<QDialog*>("cvScriptSettingsWindow");
-        check(swingSettings && swingSettings->isVisible() && !swingSettings->isModal() && swingSettings->windowTitle()=="Auto Swing - Controls",
-              "Starting a script automatically opens that script's controls without blocking the workspace");
+        auto* swingSettings=window.findChild<QDialog*>("cvSwingSettingsWindow");
+        check(swingSettings && swingSettings->isVisible() && !swingSettings->isModal() && swingSettings->windowTitle()=="Apollo | MLB Auto Swing",
+              "Authorized Swing startup opens the dedicated licensed controls without blocking the workspace");
         swingSettings->close();
         check(host.status().visionRunning && host.status().processId==pid,
               "Dismissing automatically opened controls keeps the existing capture and script running");

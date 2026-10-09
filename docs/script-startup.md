@@ -13,8 +13,9 @@ enable unfinished commercial execution or bypass the licensed MLB menu.
    directory. The button shows preparation progress while capture stays open.
 3. Apollo equips the matching receiver in **slot 3**. A different or outdated
    script there is replaced using Apollo's embedded receiver and native programmer.
-4. After Titan confirms the running receiver, vision starts and the compact
-   controls window opens. Enable that script's controller-output toggle as usual.
+4. The authorized controls window opens when Start vision is pressed. Vision
+   starts after Titan confirms the running receiver. Enable the output toggle
+   once the existing execution and availability checks permit it.
 
 Slot 3 is shared between these scripts. Switching scripts through this workflow
 replaces its previous receiver; the embedded receivers remain available to install
@@ -28,7 +29,7 @@ is needed for normal startup.
 | Auto Fishing | Apollo Fishing | 1.00 |
 | Auto Swing | Apollo Auto Swing | 1.04 |
 
-If the title/version already matches, Apollo selects slot 3 without rewriting
+If the title/version and Apollo author already match, Apollo selects slot 3 without rewriting
 flash. If that receiver is already active in slot 3, no reload is needed.
 Pairing uses the canonical bundled Python path; an unrelated custom script with
 the same filename cannot trigger an automatic receiver installation. Custom
@@ -45,7 +46,8 @@ The coordinator reloads the receiver after replacement and waits for actual
 runtime identity, not merely a USB write acknowledgement.
 
 **Stop vision**, stopping capture, selecting another script, or closing the
-workspace cancels pending startup. Cancellation prevents later import stages;
+workspace cancels pending startup. Authorization is checked before preparation
+and before each later receiver operation; loss of authorization cancels startup. Cancellation prevents later import stages;
 an already-running writer finishes and releases USB ownership before monitoring
 resumes. Cancellation never starts vision afterward. Programming failures,
 unsupported slot contents, disconnects and unconfirmed activation leave vision
@@ -73,14 +75,16 @@ and activation failure, timeout, script changes, and cancellation before and
 during programming. GUI checks confirm that pending startup keeps capture alive,
 that Stop cannot be undone by a late completion, and that script/capture changes
 cancel setup. Worker tests reproduce the GUI pause with both live and stalled
-workers. Resource tests compare catalog titles/versions with GPC METAINFO.
+workers. Resource tests compare catalog titles/versions with embedded receiver metadata.
 
 ```powershell
 cmake --build --preset windows-local --parallel 2 --target Apollo titan_script_start_tests titan_slot_window_tests cv_host_tests cv_window_tests resource_library_tests
 ctest --preset windows-local -R '^(titan_script_start|titan_slot_window|cv_host|cv_window|resource_library|desktop_smoke|layout_restart)$' --output-on-failure
 ```
 
-All seven suites passed. The installed owner build was exercised on the attached
+### Historical physical-device check (October 3, before integration)
+
+All seven suites passed at that earlier revision. That installed owner build was exercised on the attached
 Titan: Auto Swing startup produced no import operations; Fishing then compiled,
 installed and became active in slot 3; Auto Swing v1.04 was restored by the same
 Start vision action. Capture/vision ran afterward, with output toggles off.
@@ -88,6 +92,10 @@ Slots 1 (Creative GPC v1.00) and 2 (Apollo Aim Engine v1.04) were unchanged.
 This verifies slot metadata/runtime identity, not byte-for-byte flash readback
 or gameplay accuracy. Local receipts are under `artifacts/slot3-startup-20261003/`
 and are deliberately excluded from Git.
+
+The October 9 integration adds isolated authorization-before-preparation and
+revocation-during-preparation regressions. It has not been installed on a physical
+Titan or the working owner bundle as part of this merge.
 
 See [the native compiler/programmer reference](titan-independent-toolchain.md)
 and [workspace controls](../README.md#arrange-the-workspace).

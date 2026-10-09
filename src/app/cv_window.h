@@ -85,6 +85,7 @@ private:
     void startWorker();
     void startVision(bool prepared = false);
     void advanceVisionStart();
+    QString visionStartError() const;
     void cancelVisionStart();
     void showScriptSettings(bool selectDefaultTab = false);
     void requestSwingMenu();

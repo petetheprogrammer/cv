@@ -1,4 +1,9 @@
-# Existing licensing-staging recovery and service operation
+# Historical licensing-staging recovery and service operation
+
+This October 4 incident record predates public licensing, additional accounts
+and later migrations. Its counts and deployment status are historical evidence,
+not the current host inventory. Use [backend operations](backend-operations.md)
+and [backend deployments](backend-deployments.md) for current procedures.
 
 This is local staging maintenance, not public deployment. Do not initialize a
 replacement cluster, reset accounts, run `--initialize`, regenerate certificates
@@ -239,12 +244,12 @@ cluster was stopped and the real backup test rerun successfully. WinSW's version
 probe also requires an inert XML alongside its temporary executable; it never
 starts the fixture application.
 
-CI recognizes an exact reviewed staging-operations file set: it runs the Windows
-staging/tunnel checks and backend/PostgreSQL integration, migration and disposable
-backup tests. Application code or unknown/mixed paths still require full CI.
-Operations-only verification does not build the desktop, publish release bundles
-or satisfy the release-promotion gate. Local host repair evidence and hosted CI
-are distinct; CI never connects to this host or receives its credentials/backups.
+The October 9 consolidation runs these inert staging and tunnel checks inside
+the full Windows verification job. The current workflow always requires desktop,
+backend, same-run contracts and release-gate success. The historical path
+classifier is not used to skip any jobs. Local host recovery evidence and hosted
+CI are distinct; CI never connects to this host or receives its credentials or
+backups.
 
 Before owner-restricted HTTPS staging, complete the service handoff if pending,
 then configure owner-only Cloudflare Access **before** a hostname route; verify
