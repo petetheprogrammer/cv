@@ -22,6 +22,7 @@
 #include "titan/bridge.h"
 #include "titan/native_bridge.h"
 #include "titan/slot_refresh.h"
+#include "titan/startup_connection.h"
 #include "titan/meter_feedback.h"
 #include "titan/aim_feedback.h"
 #include "titan/fishing_feedback.h"
@@ -77,7 +78,7 @@ int main(int argc,char** argv) {
     parser.addOption({"smoke-test","Verify clean disconnected desktop without generated data.","directory"});
     parser.addOption({"verify-layout","Verify layout in a fresh process.","directory"});
     parser.addOption({"settings-dir","Use a separate directory for layout and logs.","directory"});
-    parser.addOption({"connect","Connect directly to the real Titan Two."});
+    parser.addOption({"connect","Connect immediately instead of waiting for automatic Titan Two discovery."});
     parser.addOption({"hardware-report","Write real-connection evidence after ten seconds.","path"});
     parser.addOption({"show-cv","Show the docked Computer Vision panel without starting capture."});
     parser.addOption({"show-slots","Open the Titan memory-slot manager without programming."});
@@ -104,6 +105,11 @@ int main(int argc,char** argv) {
     if(!verify.isEmpty()) dataDirectory=verify+"/settings";
     if(dataDirectory.isEmpty()) dataDirectory=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QDir().mkpath(dataDirectory);
+    apollo::updates::Controller updates(apollo::updates::productionConfig(dataDirectory));
+    if(smoke.isEmpty()&&verify.isEmpty()&&updates.configured()&&apollo::updates::Installer::installed(QCoreApplication::applicationDirPath())){
+        apollo::app::UpdateDialog startupUpdates(updates,nullptr,apollo::app::UpdateDialog::Mode::Startup);
+        if(!startupUpdates.runStartupCheck())return 0;
+    }
     apollo::app::MainWindow window(dataDirectory);
     apollo::titan::NativeBridge nativeBridge;
     apollo::titan::MeterFeedbackRouter meterRouter;
@@ -167,6 +173,7 @@ int main(int argc,char** argv) {
     window.panel("computerVisionDock")->onClosed = [&] { cvWindow.stopForClose(); };
     window.panel("titanSlotsDock")->canClose = [&] { return slotsWindow.requestClose(); };
     bool deviceMaintenance=false, resumeAfterMaintenance=false;
+    apollo::titan::StartupConnection startupConnection(!noHardware);
     apollo::titan::SlotRefreshSchedule slotRefresh;
     auto sourceStatus=[&]{return nativeBridge.status();};
     QTimer connectionTimeout;
@@ -516,6 +523,7 @@ int main(int argc,char** argv) {
         if(!discovery.valid()) discovery=std::async(std::launch::async,[]{return apollo::devices::discoverDevices();});
     };
     auto disconnect=[&]{
+        startupConnection.cancel();
         connectionTimeout.stop();
         slotRefresh.reset();
         cvWindow.aimControls().setAvailability(false,false,"Connect Titan to enable aiming.");
@@ -530,7 +538,7 @@ int main(int argc,char** argv) {
         window.clearControllerState("Connection stopped");
     };
     auto connect=[&]{
-        if(deviceMaintenance) return;
+        if(noHardware || deviceMaintenance || slotsWindow.busy()) return;
         disconnect(); connectionError.clear();
         observedFrames=0;lastSequence=0;firstObservedNs=0;lastObservedNs=0;observedNonNeutral=false;
         nativeBridge.connect(); connectionTimeout.start(5000);
@@ -551,7 +559,6 @@ int main(int argc,char** argv) {
 #endif
         cvWindow.stopForClose();return true;
     };
-    apollo::updates::Controller updates(apollo::updates::productionConfig(dataDirectory));
     apollo::app::UpdateDialog updateDialog(updates,&window);
     window.onUpdatesRequested=[&]{updateDialog.openUpdates();};
     updates.restartBlockReason=[&]() -> QString {
@@ -596,8 +603,6 @@ int main(int argc,char** argv) {
     QObject::connect(&updates,&apollo::updates::Controller::changed,&window,[&]{
         if(updates.state()==apollo::updates::Controller::State::Available)updateDialog.openUpdates();
     });
-    if(smoke.isEmpty()&&verify.isEmpty()&&updates.configured()&&apollo::updates::Installer::installed(QCoreApplication::applicationDirPath()))
-        QTimer::singleShot(5000,&updates,[&]{updates.check();});
     slotsWindow.onSuspendTitan=[&]{
         resumeAfterMaintenance=sourceStatus().receiverActive;deviceMaintenance=true;disconnect();
         window.appendEvent("titan.import_started","Temporarily releasing PROG for the Titan import task.");
@@ -623,6 +628,12 @@ int main(int argc,char** argv) {
             } catch(...) { discoveryComplete=true; }
         }
         window.setDeviceIdentity(devicePresent?"Titan Two  ·  USB detected":"Titan Two");
+        // --connect preserves the explicit diagnostic path without scheduling
+        // a second attempt alongside normal discovery.
+        if(startupConnection.takeRequest(devicePresent||parser.isSet("connect"),deviceMaintenance||slotsWindow.busy()||preparingUpdate,sourceStatus().receiverActive)) {
+            window.appendEvent("titan.startup_connect",devicePresent?"Titan Two detected; connecting automatically.":"Explicit startup connection requested.");
+            connect();
+        }
         const auto s=sourceStatus();
         if(!deviceMaintenance && !slotsWindow.busy() && s.receiverActive &&
            slotRefresh.takeRequest(nativeBridge.slotStatus(),apollo::titan::NativeBridge::monotonicNs()))
@@ -743,7 +754,6 @@ int main(int argc,char** argv) {
     if(parser.isSet("show-network-timing")){auto* dock=window.panel("networkTimingDock");dock->show();dock->raise();}
 #endif
     if(parser.isSet("show-resources")){auto* dock=window.panel("resourceLibraryDock");dock->show();dock->raise();}
-    if(parser.isSet("connect")) QTimer::singleShot(300,&window,connect);
     const auto hardwareReport=parser.value("hardware-report");
     if(!hardwareReport.isEmpty()) QTimer::singleShot(10000,&window,[&]{
         const auto s=sourceStatus(); QDir().mkpath(QFileInfo(hardwareReport).absolutePath());

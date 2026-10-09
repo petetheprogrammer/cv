@@ -1,11 +1,12 @@
 # Apollo application updates
 
-Integrated with the source-free-controller/hidden-tools build October 5, 2026.
-The desktop now has **Apollo → Check for
-updates**, a compact update window, one or two release-note bullets, download
-progress, **Download update**, **Restart to update**, and **Later**. A packaged
-installation checks once after launch; development copies do not automatically
-contact a server. A missing feed configuration is explained in the window.
+Updated October 9, 2026. A configured Setup installation checks for updates
+before constructing the main window or starting hardware/capture controls.
+A verified newer release shows **Update** and **Exit**. Update downloads,
+verifies, installs and restarts; closing the window or pressing Escape exits
+Apollo. The desktop also retains **Apollo → Check for updates** for manual
+checks during a session. Development/ZIP copies do not automatically contact
+a server. A missing feed configuration is explained in the manual update window.
 
 This is a tested local updater, not a published customer release or running
 public update service. The owner approved `updates-staging.sleetvision.com` for
@@ -23,11 +24,19 @@ and marketplace resource downloads remain separate. See [staging host](update-ho
 1. Install using the generated Setup launcher once. Velopack owns the stable
    shortcut and installed `current/` directory. An existing development/ZIP copy
    is never overwritten by the in-app updater.
-2. Apollo shows the available version and brief notes. Downloading is optional
-   and runs asynchronously. **Later** dismisses the window; **Cancel** stops a
-   download and discards the partial file. A failed check/download leaves the
-   current installation usable under its existing licensing rules.
-3. **Restart to update** is disabled while Titan programming, training, annotation
+2. At cold start, every verified newer release requires **Update** or **Exit**.
+   Apollo shows the version, brief notes and download progress. It restarts
+   automatically after the user chooses Update and verification succeeds.
+   If the check fails and no required update was previously confirmed, the
+   installed app opens under its existing licensing rules. A saved requirement
+   survives relaunch, network failure and metadata expiry: reconnect and retry,
+   or exit. Failed downloads and verification do not open the main app. A new
+   installed version satisfying the requirement can open offline. Fresh signed
+   metadata with a newer sequence can supersede or withdraw a requirement.
+3. During an already-running session, manual checks retain **Download update**,
+   **Restart to update** and **Later**. Downloads run asynchronously; Cancel
+   discards the partial download. No running session is forcibly interrupted.
+   **Restart to update** is disabled while Titan programming, training, annotation
    or pitch collection is active. Apollo saves reviews, stops capture/vision,
    waits for the worker to stop, disconnects/disarms controller feedback, saves
    the layout and then hands replacement to the external
@@ -71,6 +80,16 @@ Setup is the recovery route for a broken launch. Do not delete user data.
   closed. Validated sequence/digest and clock high-water are saved in
   `updates.ini`. This guards network replay; it is not protection against an
   administrator modifying the application or deleting its local trust state.
+- A required release's signed manifest and observation time are also saved in
+  `updates.ini`. Startup verifies that historical observation against its saved
+  sequence/digest to recover a pending requirement. Historical verification
+  never authorizes installation: checking, downloading and applying still
+  enforce current expiry and clock high-water. A fresh trusted check that finds
+  no newer version removes the pending record. Damaged requirement records keep
+  startup blocked until a fresh trusted check succeeds. Existing pre-feature
+  sequence-only state has no recoverable required version; the first successful
+  check records one. Private staging authentication failures follow the same
+  offline policy; a previously confirmed update requires private sign-in again.
 - Packages stream to `QSaveFile` with a signed size limit and SHA-256 check. The
   installer re-hashes off the GUI thread and holds a Windows file handle that
   denies writes/deletes until handoff. Metadata expiry is checked again before
@@ -94,8 +113,8 @@ Setup is the recovery route for a broken launch. Do not delete user data.
 ```powershell
 ./tools/prepare-updater.ps1 -PackTool
 cmake --preset windows-local -DAPOLLO_DEVELOPMENT=OFF -DAPOLLO_INTERNAL_TOOLS=OFF
-cmake --build --preset windows-local --parallel 2 --target Apollo update_tests update_fixture apollo_sign_update
-ctest --preset windows-local -R '^app_updates$' --output-on-failure
+cmake --build --preset windows-local --parallel 2 --target Apollo update_tests startup_update_tests update_fixture apollo_sign_update
+ctest --preset windows-local -R '^app_(updates|startup_updates)$' --output-on-failure
 ./tools/test-updater.ps1
 ```
 
@@ -108,7 +127,10 @@ The integration script packages a harmless fixture as 1.0.0 and 1.0.1, extracts
 an isolated portable installation under `artifacts/`, creates a throwaway signer,
 then exercises rejection of a corrupted download, cancellation, a restart
 blocker, verification, a write-denying package lock, actual package
-replacement and restart. It compares settings/model sentinels byte-for-byte.
+replacement and restart. A second isolated installation checks startup Exit,
+an offline relaunch with a saved requirement, and Update → verified replacement
+→ restart → normal startup on the new version. It compares settings/model
+sentinels byte-for-byte in both installations.
 It never opens the owner's hardware, settings or scripts. File URLs are allowed
 only through the fixture's explicit test configuration, with no production
 command-line/environment override. Evidence includes `summary.json`, update
@@ -117,10 +139,38 @@ deleted afterward. GitHub verification runs the same integration script.
 
 Local unit coverage includes forged/expired signatures, replay, wrong product
 and channel, insecure addresses, traversal, oversize/partial/corrupt downloads,
-numeric versions and refusing updates on an unpackaged app. Dataset Studio
+numeric versions and refusing updates on an unpackaged app. Startup tests cover
+unknown outages, verified requirements, X/Escape/Exit, failed updates, expired
+and damaged saved records, installed-version satisfaction and signed withdrawal.
+Dataset Studio
 tests check save-before-update and active annotation/recording guards. A clean
 Windows user/machine, public HTTPS/CDN, Windows signature and customer runtime
 installation still need separate release validation.
+
+### Startup gate verification — October 9, 2026
+
+The isolated PROX customer build (`APOLLO_DEVELOPMENT=OFF`, internal tools OFF)
+compiled successfully. All 40 suites available in that checkout passed across
+the full run and targeted reruns, including 42 startup-update assertions. The
+desktop smoke/layout pair needs Qt's native Windows platform: an initial
+offscreen run failed its geometry expectation, and the native rerun passed.
+Optional Python runtime suites absent from this checkout are not included in
+that count.
+
+`tools/test-updater.ps1 -OutputDirectory artifacts/startup-update-final
+-BuildDirectory artifacts/native-build -QtRoot <existing-Qt-root>` passed both
+manual and startup 1.0.0 → 1.0.1 replacement/restart flows. Evidence includes
+`summary.json`, `startup/startup-exit.json`, `startup/startup-offline.json`,
+`startup/startup-apply.json` and screenshots of both startup screens. Settings
+and model sentinels matched after each update. The fixture also caught and
+verified the fix for an applying-state dialog close handler that prevented a
+manual restart from exiting. Test signing keys were deleted afterward.
+
+The owner's running Dataset Studio copy and its uncommitted changes were
+preserved. That local copy has no desktop update feed configured and is not a
+Setup installation; this source change does not activate a public desktop feed
+or replace the running application. Activation requires a reviewed, configured
+Setup release through the existing release process.
 
 For the October 5 integration evidence and exact commands, see
 [update verification](update-integration-verification.md). The previous installed

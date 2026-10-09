@@ -19,14 +19,17 @@ Marketplace resource delivery/updating, billing, public HTTPS, automatic Windows
 and off-machine backups remain future work; the commercial-launch design below
 is not a claim that these parts are deployed.
 
-## Requested launcher workflow — October 3, 2026
+## Requested launcher workflow — updated October 9, 2026
 
 The owner wants a stable launcher/shortcut and a small update screen, with a
 version number, one or two plain-language release-note bullets, download
-progress, **Update and restart**, and **Later**. Users should not browse GitHub,
+progress, **Update**, and **Exit** at cold start. Users should not browse GitHub,
 download ZIPs manually, or move application files themselves. If no update is
-available, launch the installed app normally; if the update service is offline,
-keep the installed version usable subject to the separate licensing policy.
+available, launch the installed app normally. If the update service is offline,
+open the installed version unless a required update was already confirmed.
+A saved requirement keeps startup blocked until updated or superseded by fresh
+trusted metadata. Manual checks during an existing session retain **Later**;
+the startup gate does not interrupt active work.
 
 Apollo now uses Velopack 1.2.161 for replacement, with its own Qt presentation,
 signed release verification and shutdown coordination. An isolated two-version

@@ -13,6 +13,7 @@ Config productionConfig(const QString& dir) {
 }
 Controller::Controller(Config config,QObject* parent):QObject(parent),config_(std::move(config)),
     settings_(config_.dataDirectory+"/updates.ini",QSettings::IniFormat) {
+    restoreRequirement();
     if(accessRequired()) {
         access_=std::make_unique<AccessSession>(config_.manifestUrl,config_.access,config_.binaryDirectory+"/cloudflared-access.exe");
         connect(access_.get(),&AccessSession::finished,this,[this](bool success){
@@ -57,6 +58,21 @@ Trust Controller::trust() const {
     return {config_.spki,config_.channel,settings_.value("sequence",0).toLongLong(),
         QByteArray::fromHex(settings_.value("digest").toByteArray()),settings_.value("lastUtc",0).toLongLong(),config_.localTest};
 }
+void Controller::restoreRequirement(){
+    if(!settings_.contains("confirmedManifest")&&!settings_.contains("confirmedUtc"))return;
+    // Revalidate the historical observation, not permission to install today.
+    // Expiry must not erase a requirement during an outage. Downloads and apply
+    // still require a fresh manifest verified against the actual current time.
+    updateRequired_=true; // damaged/incomplete saved state needs a fresh check
+    auto savedTrust=trust();const auto confirmed=settings_.value("confirmedUtc",0).toLongLong();
+    if(confirmed<=0||confirmed>savedTrust.lastUtc)return;
+    savedTrust.lastUtc=confirmed;
+    Release saved;QString error;
+    if(!acceptRelease(settings_.value("confirmedManifest").toByteArray(),savedTrust,confirmed,saved,error)||
+       saved.sequence!=savedTrust.sequence||saved.digest!=savedTrust.digest)return;
+    updateRequired_=newerVersion(saved.version,config_.version);
+    if(updateRequired_)requiredVersion_=saved.version;
+}
 void Controller::setState(State state,QString message){state_=state;message_=std::move(message);emit changed();}
 void Controller::fail(QString error){file_.reset();setState(State::Error,std::move(error));}
 void Controller::check(){
@@ -82,10 +98,16 @@ void Controller::check(){
         manifest_+=reply->readAll();QString error;const auto now=QDateTime::currentSecsSinceEpoch();
         if(!acceptRelease(manifest_,trust(),now,release_,error)){fail(error);return;}
         if(access_&&!sameUpdateOrigin(config_.manifestUrl,release_.url)){fail("Private update package points outside the configured HTTPS origin.");return;}
+        const auto confirmed=std::max(now,trust().lastUtc);
+        updateRequired_=newerVersion(release_.version,config_.version);
+        requiredVersion_=updateRequired_?release_.version:QString{};
         settings_.setValue("sequence",release_.sequence);settings_.setValue("digest",release_.digest.toHex());
-        settings_.setValue("lastUtc",std::max(now,trust().lastUtc));settings_.sync();
+        settings_.setValue("lastUtc",confirmed);
+        if(updateRequired_){settings_.setValue("confirmedManifest",manifest_);settings_.setValue("confirmedUtc",confirmed);}
+        else {settings_.remove("confirmedManifest");settings_.remove("confirmedUtc");}
+        settings_.sync();
         if(settings_.status()!=QSettings::NoError){fail("Cannot save update verification state. Check your disk permissions.");return;}
-        if(!newerVersion(release_.version,config_.version)){setState(State::Idle,"You’re up to date.");return;}
+        if(!updateRequired_){setState(State::Idle,"You’re up to date.");return;}
         setState(State::Available,QString("Apollo %1 is available.").arg(release_.version));
     });
 }
