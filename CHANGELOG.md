@@ -36,6 +36,23 @@
   saved state, trusted withdrawal and a real isolated two-version restart.
   Manual in-session updates retain Later and existing safe-restart guards.
 
+### PROX CI and deployment dashboard - October 9, 2026
+
+- Add an Apollo Control Room desktop shortcut with a local browser dashboard
+  for live GitHub workflow jobs/steps, main/PR/deployment filters, follow-latest,
+  failures and direct live-console links. No chat session or AI calls required.
+- Show public sign-in API reachability and distinguish a queued approval from
+  an installed version. Import a redacted host receipt as an explicitly dated
+  snapshot; publish a small validated schedule summary on future approvals.
+- Keep credentials in the local helper and deployment controls in the existing
+  GitHub workflow. Verify local-session/origin isolation, digest checks, stale
+  results, credential redaction and browser behavior with isolated fixtures.
+- Explain failed checks with the failing test, result counts, error/source
+  excerpt, direct failed-step link and copyable report. Split backend restore,
+  build, browser setup, tests and migration checks into distinct CI steps.
+- Fix a browser sign-in test timeout by observing the committed redirect and
+  visible signed-in page during website session setup, before the native flow.
+
 ### Public-host rollout checks - October 8, 2026
 
 - Connect the explicitly authorized API testing hostname after successful hosted
