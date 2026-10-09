@@ -79,6 +79,29 @@ function renderHost(receipt){
   box.append(el('p','hint','This is a saved observation. It does not automatically track later host changes.'));
 }
 function schedule(r){if(r.action!=='deploy')return 'Control operation: '+r.action;if(r.timing==='now')return 'Next successful host poll, subject to pause and safety checks.';if(r.timing==='at')return 'Scheduled: '+date(r.notBefore)+' (one-hour start window)';return `${r.windowStart}–${r.windowEnd} · ${r.timeZone} · ${(r.days||[]).join(', ')}`;}
+function failurePanel(run,job){
+  const result=job.failure;const data=result?.data;const panel=el('section','failure-summary');
+  panel.append(el('p','eyebrow','WHAT FAILED'),el('h3','',data?.title || job.name+' failed'));
+  panel.append(el('p','',data?.explanation || result?.error || 'The job reported a failure. Open its log to inspect the error.'));
+  if(data&&result.stale)panel.append(el('p','hint','Log refresh unavailable; showing the last extracted error. '+(result.error||'')));
+  if(data?.counts){const c=data.counts;panel.append(el('div','failure-counts',`${c.failed} failed · ${c.passed} passed · ${c.skipped} skipped (${c.total} tests)`));}
+  if(data?.tests?.length){
+    const tests=el('ul','failed-tests');for(const test of data.tests){
+      let label=test;const flow=test.match(/NativeBrowserTests\.Chromium_form_submission.+flow: "([^"]+)"/);
+      if(flow)label='Browser → Apollo sign-in ('+(flow[1]==='policy'?'consent-policy scenario':flow[1])+')';
+      tests.append(el('li','',label));
+    }panel.append(tests);
+  }
+  panel.append(el('strong','next-label','What to do'),el('p','',data?.nextAction || 'Keep this commit out of deployment. Inspect the failed job, fix the cause, then run verification again.'));
+  const step=data?.steps?.[0] || job.steps.find(s=>['failure','timed_out','action_required'].includes(s.conclusion));
+  const url=job.url+(step?.number?'#step:'+step.number+':1':'');
+  const actions=el('div','failure-actions');const copy=el('button','button secondary','Copy failure report');
+  const report=[`Apollo verification failure`, `Run: ${run.url}`, `Commit: ${run.head_sha}`, `Attempt: ${run.run_attempt}`, `Job: ${job.name}`, `Step: ${step?.name || 'See job log'}`,data?.title||'Job failed',...(data?.tests||[]),data?.counts?JSON.stringify(data.counts):'',data?.excerpt||result?.error||'Details unavailable. Open the job log.'].filter(Boolean).join('\n');
+  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(report);copy.textContent='Report copied';}catch{const fallback=el('textarea','copy-report');fallback.value=report;fallback.readOnly=true;fallback.setAttribute('aria-label','Failure report to copy');panel.append(fallback);fallback.focus();fallback.select();copy.textContent='Select and copy report below';}});
+  actions.append(copy,link('Open failed step ↗',url));panel.append(actions);
+  if(data?.excerpt){const details=el('details','error-excerpt');details.append(el('summary','','Technical error and source location'),el('pre','',data.excerpt));panel.append(details);}
+  return panel;
+}
 async function loadDetails(){
   if(!selected||detailsBusy)return;const id=selected;detailsBusy=true;
   try {const result=await api('/api/runs/'+id);if(id!==selected)return;renderDetails(result);}
@@ -96,6 +119,7 @@ function renderDetails(result){
   const track=el('div','progress-track');const fill=el('div','progress-fill');fill.style.width=(steps.length?done/steps.length*100:0)+'%';track.append(fill);header.append(track);
   const progress=el('div','step-progress');progress.append(el('span','',`${done} / ${steps.length} reported steps finished`),el('span','','Jobs include builds, tests and packaging'));header.append(progress);box.append(header);
   if(result.stale)box.append(el('div','notice detail-notice','Connection interrupted. Showing the last observed result from '+date(result.observedAt)+'.'));
+  for(const job of jobs)if(['failure','timed_out','action_required'].includes(job.conclusion))box.append(failurePanel(run,job));
   if(run.path==='.github/workflows/backend-deployment.yml'){
     const info=el('div','notice detail-notice','This workflow submits an owner-approved request. Installation is confirmed separately by the host receipt.');
     if(request?.data){info.append(el('p','schedule',`${request.data.action.toUpperCase()} · ${schedule(request.data)}`));}
@@ -108,7 +132,7 @@ function renderDetails(result){
     wrapper.addEventListener('toggle',()=>openJobs.set(key,wrapper.open));
     const summary=el('summary','');summary.append(el('span','job-name',job.name),el('span','job-time',duration(job.started_at,job.completed_at)),badge(s));wrapper.append(summary);
     const list=el('ul','steps');for(const step of job.steps){const state=status(step);const row=el('li','step '+state);row.append(el('span','step-symbol',symbols[state]||'○'),el('span','',step.name),el('span','step-duration',step.status==='queued'?'':duration(step.started_at,step.completed_at)));list.append(row);}
-    if(!job.steps.length)list.append(el('li','step','Waiting for a runner or prerequisite job.'));
+    if(!job.steps.length)list.append(el('li','step',s==='skipped'?'Skipped: this job did not run. Check its prerequisite jobs.':'Waiting for a runner or prerequisite job.'));
     wrapper.append(list,link('View this job’s live console ↗',job.url,'text-link job-log'));jobList.append(wrapper);
   }
   if(!jobs.length)jobList.append(el('div','empty','No job results yet. Waiting for GitHub to start the workflow.'));

@@ -27,6 +27,8 @@ def run(run_id, title, branch, state, conclusion=None, deploy=False):
 
 class Fixture(room.Dashboard):
     offline=False
+    failed=False
+    missing_log=False
     top_id=53
     title='Require Update or Exit before Apollo startup'
 
@@ -34,7 +36,7 @@ class Fixture(room.Dashboard):
         return dict(data=value,observedAt=room.utc_now(),error='GitHub is temporarily unavailable.' if self.offline else None,stale=self.offline)
 
     def runs(self):
-        return [run(self.top_id,self.title,'feat/startup-update-gate','in_progress'),run(52,'Backend deploy · off-hours window','main','completed','success',True),
+        return [run(self.top_id,self.title,'feat/startup-update-gate','completed' if self.failed else 'in_progress','failure' if self.failed else None),run(52,'Backend deploy · off-hours window','main','completed','success',True),
                 run(51,'Preserve Windows deployment paths','main','completed','success')]
 
     def overview(self):
@@ -50,6 +52,17 @@ class Fixture(room.Dashboard):
         jobs=[dict(id=100,name='Backend and PostgreSQL migrations',status='completed',conclusion='success',steps=[],started_at=None,completed_at=None,url=selected['url']+'/job/100'),
               dict(id=101,name='Windows desktop and Python',status='in_progress',conclusion=None,steps=steps,started_at=room.utc_now(),completed_at=None,url=selected['url']+'/job/101'),
               dict(id=102,name='Release gate',status='queued',conclusion=None,steps=[],started_at=None,completed_at=None,url=selected['url']+'/job/102')]
+        if self.failed and run_id==self.top_id:
+            failed_steps=[dict(number=5,name='Test sign-in, licensing, account security and database behavior',status='completed',conclusion='failure')]
+            log='''  Failed Apollo.Server.Tests.NativeBrowserTests.Chromium_form_submission_reaches_native_callback_and_exchanges_real_code(flow: "policy") [30 s]
+  Error Message:
+   System.TimeoutException : Timeout 30000ms exceeded.
+   at NativeBrowserTests.cs:line 275
+   <img src=x onerror="window.injected=true">
+Failed! - Failed: 1, Passed: 181, Skipped: 1, Total: 183, Duration: 41 s'''
+            failure=dict(data=None,error='The failed job log is not available. Open the job on GitHub.',stale=True) if self.missing_log else self.wrap(room.explain_failure(log,failed_steps))
+            jobs[0].update(conclusion='failure',steps=failed_steps,failure=failure)
+            for job in jobs[1:]:job.update(status='completed',conclusion='skipped',steps=[])
         request=dict(schema=1,action='deploy',approvalRun='52',commit='a'*40,verificationRun='51',timing='window',notBefore='',windowStart='02:00',windowEnd='03:00',timeZone='Eastern Standard Time',days=['Monday','Tuesday'])
         return self.wrap(dict(run=selected,jobs=jobs,request=self.wrap(request) if run_id==52 else None))
 
@@ -63,6 +76,8 @@ def main():
             with sync_playwright() as playwright:
                 browser=playwright.chromium.launch(headless=True)
                 context=browser.new_context(viewport={'width':1440,'height':1150},device_scale_factor=1)
+                # Check copying without modifying the user's real clipboard.
+                context.add_init_script("Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => {window.copiedReport=text;}}});")
                 page=context.new_page();errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/#session={server.secret}')
                 expect(page.locator('#main-title')).to_have_text('aaaaaaa')
@@ -105,11 +120,41 @@ def main():
                 page.set_viewport_size({'width':390,'height':844})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
                 page.screenshot(path=str(args.output/'mobile.png'),full_page=True)
+                fixture.failed=True
+                page.get_by_role('button',name='↻ Refresh').click()
+                panel=page.locator('.failure-summary')
+                expect(panel).to_contain_text('A browser sign-in check timed out')
+                expect(panel).to_contain_text('consent-policy scenario')
+                expect(panel).to_contain_text('1 failed · 181 passed · 1 skipped (183 tests)')
+                expect(panel).to_contain_text('Keep this commit out of deployment')
+                expect(page.get_by_role('link',name='Open failed step ↗')).to_have_attribute('href',room.GITHUB+'/actions/runs/54/job/100#step:5:1')
+                page.get_by_role('button',name='Copy failure report').click()
+                expect(page.get_by_role('button',name='Report copied')).to_be_visible()
+                report=page.evaluate('window.copiedReport')
+                for expected in ('actions/runs/54','Commit: '+'a'*40,'Attempt: 1','flow: "policy"','Timeout 30000ms','NativeBrowserTests.cs:line 275'):
+                    assert expected in report,expected
+                page.get_by_text('Technical error and source location',exact=True).click()
+                expect(panel.locator('pre')).to_contain_text('NativeBrowserTests.cs:line 275')
+                assert panel.locator('img').count()==0
+                assert page.evaluate('window.injected') is None
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+                page.screenshot(path=str(args.output/'failure-mobile.png'),full_page=True)
+                page.set_viewport_size({'width':1440,'height':1150})
+                page.screenshot(path=str(args.output/'failure.png'),full_page=True)
+                page.locator('.job').nth(1).locator('summary').click()
+                expect(page.locator('.job').nth(1)).to_contain_text('Skipped: this job did not run')
+                page.evaluate("() => { navigator.clipboard.writeText=async()=>{throw new Error('unavailable')}; }")
+                page.get_by_role('button',name='Report copied').click()
+                expect(page.get_by_role('textbox',name='Failure report to copy')).to_have_value(report)
+                fixture.missing_log=True
+                page.get_by_role('button',name='↻ Refresh').click()
+                expect(panel).to_contain_text('The failed job log is not available')
+                expect(panel.get_by_role('link',name='Open failed step ↗')).to_be_visible()
                 assert not errors,errors
                 context.close();browser.close()
         finally:
             server.shutdown();server.server_close();worker.join()
-    (args.output/'result.json').write_text(json.dumps({'passed':True,'liveSteps':True,'filters':True,'deploymentSeparation':True,'hostImport':True,'offlineState':True,'htmlEscaping':True,'responsive':True,'browserErrors':errors},indent=2))
+    (args.output/'result.json').write_text(json.dumps({'passed':True,'liveSteps':True,'filters':True,'deploymentSeparation':True,'hostImport':True,'offlineState':True,'htmlEscaping':True,'responsive':True,'actionableFailures':True,'copyReport':True,'unavailableLogFallback':True,'browserErrors':errors},indent=2))
     print('Control Room browser acceptance passed.')
 
 

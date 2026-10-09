@@ -13,6 +13,11 @@
 - Keep credentials in the local helper and deployment controls in the existing
   GitHub workflow. Verify local-session/origin isolation, digest checks, stale
   results, credential redaction and browser behavior with isolated fixtures.
+- Explain failed checks with the failing test, result counts, error/source
+  excerpt, direct failed-step link and copyable report. Split backend restore,
+  build, browser setup, tests and migration checks into distinct CI steps.
+- Fix a browser sign-in test timeout by observing the committed redirect and
+  visible signed-in page during website session setup, before the native flow.
 
 ### Public-host rollout checks - October 8, 2026
 

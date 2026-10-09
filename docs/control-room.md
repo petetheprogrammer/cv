@@ -16,6 +16,13 @@ reuses the helper or starts it again after a reboot.
 - Live job/step status, duration, failures and reported step progress. Counts are
   workflow steps, not individual test cases. **Open run & live logs** and each
   job's console link open GitHub's detailed, streaming output.
+- Failed jobs include a **What failed** panel with named failing tests, result
+  counts, an error/source excerpt, an **Open failed step** link and a **Copy
+  failure report** button. The report includes the exact run, commit and attempt
+  so it can be handed to a developer without guessing which run failed. A
+  timeout is described as a timeout, not a proven application defect. Skipped
+  dependent jobs are shown as not run. If logs are unavailable, the GitHub link
+  and next action remain available.
 - Public sign-in API reachability using its HTTPS OpenID discovery document.
   This does not establish database readiness or the installed backend commit.
   The private health and owner routes remain private.
@@ -35,6 +42,15 @@ refreshing. If a source becomes unreachable, its last observation remains
 visible with a stale/error label. Deployment approval, pause, resume and timing
 changes use the existing **Open deployment controls** link on GitHub; the local
 helper has no deployment, merge or workflow-dispatch API.
+
+When a verification run fails, keep that commit out of deployment. Read the
+failure panel and open the failed step or copy its report for investigation.
+After the cause is fixed, verification must pass again before deployment can be
+approved. Restore, compilation, browser setup, tests and migration consistency
+now have separate backend workflow steps, so a failed restore is not labeled a
+test failure. Failure explanations are extracted locally from GitHub's logs by
+fixed parsing rules; they do not make AI requests. Failed job logs are bounded
+to 16 MiB and cached for five minutes by job ID, separate from rerun attempts.
 
 ## Install or update
 
@@ -60,7 +76,7 @@ the browser's session storage. Private API requests require that secret and
 validate Host and Origin. No cross-origin access, framing, arbitrary file reads
 or arbitrary network proxying is supported. GitHub credentials stay in helper
 memory and are never put in the browser, disk cache, URL or logs. Redirected
-artifact downloads receive no GitHub authorization header. The public API check
+artifact and job-log downloads receive no GitHub authorization header. The public API check
 receives no GitHub credential either.
 
 ## Host receipt
@@ -90,7 +106,9 @@ isolated temporary state and mocked GitHub responses: cache/stale behavior,
 rerun-attempt isolation, digest checks, credential isolation, local-origin/session
 protection, rejected deployment endpoints and host receipt redaction. Browser
 acceptance covers live steps, filters, schedule display, snapshot imports,
-offline labels, HTML escaping and narrow layouts with no GitHub/host connection.
+offline labels, actionable failures, copied reports, unavailable logs, HTML
+escaping and narrow layouts with no GitHub/host connection. Clipboard writes
+are intercepted in the browser test so the user's clipboard is not changed.
 
 GitHub's [workflow jobs API](https://docs.github.com/en/rest/actions/workflow-jobs)
 provides job/step state; the [workflow runs API](https://docs.github.com/en/rest/actions/workflow-runs)

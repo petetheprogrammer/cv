@@ -143,18 +143,26 @@ jobs:
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: '10.0.401'
-      - name: Locked restore, build, integration and migration tests
+      - name: Restore pinned backend dependencies
+        run: dotnet restore server/Apollo.Server.Tests --locked-mode -maxcpucount:2
+      - name: Compile backend and test code
+        run: dotnet build server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2
+      - name: Install Chromium for browser sign-in tests
+        run: pwsh server/Apollo.Server.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium --only-shell
+      - name: Test sign-in, licensing, account security and database behavior
+        run: dotnet test server/Apollo.Server.Tests -c Release --no-build --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
+      - name: Verify backend produced desktop sign-in contract files
         run: |
-          dotnet restore server/Apollo.Server.Tests --locked-mode -maxcpucount:2
-          dotnet build server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2
-          pwsh server/Apollo.Server.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium --only-shell
-          dotnet test server/Apollo.Server.Tests -c Release --no-build --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
           test -s "$APOLLO_TEST_CONTRACT_PATH"
           test -s "$(dirname "$APOLLO_TEST_CONTRACT_PATH")/menu-contract.json"
-          dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2
-          cd server
-          dotnet tool restore
-          dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+      - name: Compile backend setup tool
+        run: dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2
+      - name: Restore database migration tools
+        working-directory: server
+        run: dotnet tool restore
+      - name: Check database schema matches committed migrations
+        working-directory: server
+        run: dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
       - name: Backup and restore disposable database
         shell: pwsh
         run: ./server/scripts/Test-BackupRestore.ps1 -Container '${{ job.services.postgres.id }}'

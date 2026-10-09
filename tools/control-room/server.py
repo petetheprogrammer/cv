@@ -133,6 +133,26 @@ class GitHubClient:
         except (OSError, ValueError, zipfile.BadZipFile):
             raise DashboardError('The deployment summary could not be read.') from None
 
+    def job_log(self, job_id):
+        try:
+            self.opener.open(self.request(f'actions/jobs/{int(job_id)}/logs'), timeout=12).close()
+            raise DashboardError('The failed job log is not available yet. Open the job on GitHub.')
+        except urllib.error.HTTPError as redirect:
+            if redirect.code != 302:
+                raise DashboardError('The failed job log is not available. Open the job on GitHub.') from None
+            location = redirect.headers.get('Location', '')
+        except OSError:
+            raise DashboardError('The failed job log could not be reached. Open the job on GitHub.') from None
+        url = urllib.parse.urlsplit(location)
+        if url.scheme != 'https' or url.username or url.password or url.fragment or url.port not in (None, 443) or not (
+                (url.hostname or '').endswith('.blob.core.windows.net') or (url.hostname or '').endswith('.actions.githubusercontent.com')):
+            raise DashboardError('The job log download origin was not recognized.')
+        try:
+            with self.opener.open(urllib.request.Request(location), timeout=12) as response:
+                return read_response(response, 16 * 1024 * 1024).decode('utf-8', errors='replace')
+        except OSError:
+            raise DashboardError('The failed job log could not be downloaded. Open the job on GitHub.') from None
+
 
 def run_view(run):
     result = {key: run.get(key) for key in ('id', 'name', 'display_title', 'head_sha', 'head_branch', 'event',
@@ -148,6 +168,49 @@ def job_view(job, run_id):
                        for step in job.get('steps', [])]
     result['url'] = f"{GITHUB}/actions/runs/{run_id}/job/{int(job['id'])}"
     return result
+
+
+def explain_failure(log, steps):
+    """Extract evidence, not a guessed root cause. Never needs an AI service."""
+    lines = [re.sub(r'^\d{4}-\d\d-\d\dT\S+\s?', '', line) for line in log.splitlines()]
+    lines = [re.sub(r'\x1b\[[0-9;]*m', '', line) for line in lines]
+    text = '\n'.join(lines)
+    failed_steps = [s for s in steps if s.get('conclusion') in ('failure', 'timed_out', 'action_required')]
+    tests = []
+    excerpt = []
+    for i, line in enumerate(lines):
+        match = re.match(r'\s*Failed\s+(\S.+?)\s+\[[^\]]+\]\s*$', line)
+        if match and len(tests) < 5:
+            name = match[1][:500]
+            if name not in tests:
+                tests.append(name)
+                excerpt.extend(lines[i:i+17])
+    counts_match = re.search(r'Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)', text)
+    counts = dict(zip(('failed', 'passed', 'skipped', 'total'), map(int, counts_match.groups()))) if counts_match else None
+    errors = [line.strip()[:1000] for line in lines if re.search(r'\berror (?:CS|NU|MSB)\d+\b', line)]
+    title = 'A verification step failed'
+    explanation = 'The step did not finish successfully. The error excerpt below is the evidence available; the root cause still needs investigation.'
+    if tests:
+        title = 'An automated test failed' if len(tests) == 1 else 'Automated tests failed'
+        explanation = 'The named test below failed. Other checks may be skipped because they depend on this job.'
+        if any('NativeBrowserTests.' in name for name in tests) and 'Timeout' in '\n'.join(excerpt):
+            title = 'A browser sign-in check timed out'
+            explanation = 'The test browser did not reach its expected page or state before its deadline. A timeout alone does not establish whether the app or the test needs a fix.'
+    elif errors:
+        title = 'Backend code did not compile'
+        explanation = 'The compiler reported an error before tests could complete.'
+        if any(re.search(r'\berror NU\d+', error) for error in errors):
+            title = 'Backend dependencies could not be restored'
+            explanation = 'The dependency restore failed. This is not evidence that the application tests ran and failed.'
+        excerpt = errors[:8]
+    if not excerpt:
+        candidates = [i for i, line in enumerate(lines) if '##[error]' in line or re.search(r'^\s*(FAILED |Error:|.+Exception\s*:)', line)]
+        for i in candidates[:3]:
+            excerpt.extend(lines[max(0, i-2):i+5])
+    return {'title': title, 'explanation': explanation, 'tests': tests, 'counts': counts,
+            'steps': [{'name': s.get('name'), 'number': s.get('number')} for s in failed_steps],
+            'excerpt': '\n'.join(excerpt)[:6500],
+            'nextAction': 'Keep this commit out of deployment. Open the failed step or copy this report to investigate and fix the code or test, then run verification again.'}
 
 
 def safe_request(value):
@@ -270,6 +333,12 @@ class Dashboard:
             attempt = max(1, int(raw.get('run_attempt', 1)))
             jobs = self.github.get(f'actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100')['jobs']
             result = {'run': run_view(raw), 'jobs': [job_view(job, run_id) for job in jobs], 'request': None}
+            for job in result['jobs']:
+                if job['conclusion'] in ('failure', 'timed_out', 'action_required'):
+                    # Job IDs came from this exact run attempt; there is no
+                    # browser-supplied arbitrary log/proxy endpoint.
+                    job['failure'] = self.cached('failure:' + str(job['id']),
+                        lambda job=job: explain_failure(self.github.job_log(job['id']), job['steps']), 300)
             if raw.get('path') == '.github/workflows/backend-deployment.yml' and raw.get('conclusion') == 'success':
                 def request_summary():
                     owner = REPOSITORY.split('/')[0]

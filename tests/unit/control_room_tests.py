@@ -102,6 +102,84 @@ class CacheTests(unittest.TestCase):
             value=room.Dashboard(home_dir,Fake()).details(45)
             self.assertIsNone(value['data']['request']['data'])
 
+    def test_failure_logs_are_cached_by_job_and_not_reused_for_a_new_attempt(self):
+        class Fake:
+            attempt=1
+            logs=[]
+            def get(self, resource):
+                if resource=='actions/runs/12':
+                    return {'id':12,'run_attempt':self.attempt,'status':'completed'}
+                return {'jobs':[{'id':100+self.attempt,'conclusion':'failure','steps':[]},
+                                {'id':200+self.attempt,'conclusion':'skipped','steps':[]}]}
+            def job_log(self, job_id):
+                self.logs.append(job_id)
+                return '##[error]failure from job '+str(job_id)
+        with tempfile.TemporaryDirectory() as home_dir:
+            github=Fake(); dashboard=room.Dashboard(home_dir,github)
+            first=dashboard.details(12)
+            dashboard.cache.pop('run:12')
+            dashboard.details(12)
+            self.assertEqual(github.logs,[101])
+            github.attempt=2; dashboard.cache.pop('run:12')
+            second=dashboard.details(12)
+            self.assertEqual(github.logs,[101,102])
+            self.assertIn('job 101',first['data']['jobs'][0]['failure']['data']['excerpt'])
+            self.assertIn('job 102',second['data']['jobs'][0]['failure']['data']['excerpt'])
+            self.assertNotIn('failure',second['data']['jobs'][1])
+
+    def test_unavailable_log_preserves_run_and_job_results(self):
+        class Fake:
+            def get(self, resource):
+                if resource=='actions/runs/12':return {'id':12,'run_attempt':1}
+                return {'jobs':[{'id':101,'conclusion':'failure','steps':[]}]}
+            def job_log(self, job_id):raise room.DashboardError('Log expired. Open GitHub.')
+        with tempfile.TemporaryDirectory() as home_dir:
+            value=room.Dashboard(home_dir,Fake()).details(12)
+            self.assertFalse(value['stale'])
+            self.assertEqual(value['data']['jobs'][0]['failure']['error'],'Log expired. Open GitHub.')
+
+
+class FailureExplanationTests(unittest.TestCase):
+    def test_xunit_timeout_extracts_test_counts_and_source_without_guessing_cause(self):
+        lines=['  Failed Apollo.Server.Tests.NativeBrowserTests.Chromium_form_submission_reaches_native_callback_and_exchanges_real_code(flow: "policy") [30 s]',
+               '  Error Message:', '   System.TimeoutException : Timeout 30000ms exceeded.',
+               '  Stack Trace:', '   at Apollo.Server.Tests.NativeBrowserTests.Run() in /repo/NativeBrowserTests.cs:line 275',
+               'Failed! - Failed: 1, Passed: 181, Skipped: 1, Total: 183, Duration: 41 s']
+        log='\n'.join('2026-10-09T17:00:00.1234567Z '+line for line in lines)
+        value=room.explain_failure(log,[{'number':5,'name':'Backend tests','conclusion':'failure'},
+                                       {'number':6,'name':'Migration check','conclusion':'skipped'}])
+        self.assertEqual(value['title'],'A browser sign-in check timed out')
+        self.assertEqual(len(value['tests']),1)
+        self.assertIn('flow: "policy"',value['tests'][0])
+        self.assertEqual(value['counts'],dict(failed=1,passed=181,skipped=1,total=183))
+        self.assertIn('NativeBrowserTests.cs:line 275',value['excerpt'])
+        self.assertNotIn('2026-10-09',value['excerpt'])
+        self.assertEqual(value['steps'],[dict(number=5,name='Backend tests')])
+        self.assertIn('does not establish',value['explanation'])
+
+    def test_restore_and_compile_errors_are_distinct_from_test_failures(self):
+        for code,title in [('NU1004','Backend dependencies could not be restored'),
+                           ('CS1002','Backend code did not compile')]:
+            with self.subTest(code=code):
+                value=room.explain_failure('\x1b[31m/repo/file.cs: error '+code+': details\x1b[0m',[])
+                self.assertEqual(value['title'],title)
+                self.assertEqual(value['tests'],[])
+                self.assertIsNone(value['counts'])
+                self.assertNotIn('\x1b',value['excerpt'])
+
+    def test_unknown_error_is_evidence_not_an_invented_diagnosis(self):
+        value=room.explain_failure('setup\n##[error]Process completed with exit code 1.\n',[])
+        self.assertEqual(value['title'],'A verification step failed')
+        self.assertEqual(value['tests'],[])
+        self.assertIn('exit code 1',value['excerpt'])
+        self.assertIn('root cause still needs investigation',value['explanation'])
+
+    def test_report_is_bounded_with_multiple_failures(self):
+        log='\n'.join(' Failed Suite.test'+str(n)+' [1 s]\nError: '+'x'*2000 for n in range(20))
+        value=room.explain_failure(log,[])
+        self.assertEqual(len(value['tests']),5)
+        self.assertLessEqual(len(value['excerpt']),6500)
+
 
 class ArtifactTests(unittest.TestCase):
     def archive(self):
@@ -140,6 +218,26 @@ class ArtifactTests(unittest.TestCase):
         with patch.object(room.subprocess,'run',return_value=result):
             with self.assertRaises(room.DashboardError) as caught: room.credential()
         self.assertNotIn('private-token',str(caught.exception));self.assertNotIn('secret',str(caught.exception))
+
+    def test_job_log_redirect_never_receives_github_credential(self):
+        client,seen=self.client(b'##[error]test failed')
+        self.assertEqual(client.job_log(101),'##[error]test failed')
+        self.assertEqual(seen[0].full_url,room.API+'actions/jobs/101/logs')
+        self.assertEqual(seen[0].get_header('Authorization'),'Bearer private-github-token')
+        self.assertIsNone(seen[1].get_header('Authorization'))
+
+    def test_job_log_rejects_unrecognized_or_insecure_redirect(self):
+        for origin in ('https://attacker.test/log','http://example.blob.core.windows.net/log',
+                       'https://example.blob.core.windows.net.attacker.test/log',
+                       'https://user:password@example.blob.core.windows.net/log'):
+            with self.subTest(origin=origin):
+                client,seen=self.client(b'log',origin)
+                with self.assertRaises(room.DashboardError):client.job_log(101)
+                self.assertEqual(len(seen),1)
+
+    def test_job_log_download_is_bounded(self):
+        client,_=self.client(b'x'*(16*1024*1024+1))
+        with self.assertRaises(room.DashboardError):client.job_log(101)
 
 
 class ServerTests(unittest.TestCase):
