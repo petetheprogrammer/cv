@@ -37,7 +37,7 @@ class WorkflowPolicyTests(unittest.TestCase):
                 ('Test-PublicHostingSafety.ps1', 'Results', 11),
                 ('Test-PublicHostingTransition.ps1', 'Results', 19),
                 ('Test-AccountMailSetup.ps1', 'Results', 24),
-                ('deployment/Test-Deployment.ps1', 'Results', 29),
+                ('deployment/Test-Deployment.ps1', 'Results', 30),
             ):
                 with self.subTest(script=name):
                     output = Path(folder) / name
