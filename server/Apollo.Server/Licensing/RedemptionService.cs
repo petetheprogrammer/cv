@@ -2,28 +2,49 @@ using System.Security.Cryptography;
 using Apollo.Server.Data;
 using Apollo.Server.Diagnostics;
 using Apollo.Server.Security;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace Apollo.Server.Licensing;
 
 public sealed record RedeemRequest(string Key);
 public sealed record ActivateKeyRequest(string Key, Guid DeviceId);
-public sealed class RedemptionService(ApolloDbContext db, DeviceProof proof, TimeProvider clock, LicenseService licensing)
+public sealed class RedemptionService(ApolloDbContext db, DeviceProof proof, TimeProvider clock, LicenseService licensing,
+    IDataProtectionProvider protection)
 {
+    private IDataProtector Protector(Guid id) => protection.CreateProtector("Apollo.RedemptionKey.OwnerReveal.v1", id.ToString("N"));
+
     public async Task<string> Issue(Account owner, string product, int days)
     {
         if (owner.Role != AccountRole.Owner || owner.DisabledAt != null) throw new ApiFault(403, "owner_required");
         if (days is < 1 or > 366) throw new ApiFault(400, "invalid_duration");
         var item = await db.Products.SingleOrDefaultAsync(x => x.Key == product && x.IsActive)
             ?? throw new ApiFault(400, "product_unavailable");
-        // 160 random bits, no embedded account data. Plaintext is returned once,
-        // never persisted in the database, audit data, cookies or TempData.
+        // Redemption still uses the digest. The recoverable copy uses the existing
+        // certificate-protected, persistent key ring and is bound to this row ID.
+        // Plaintext never goes into storage, audit data, cookies or TempData.
         var random = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
         var key = "SV-" + string.Join('-', Enumerable.Range(0, 8).Select(i => random.Substring(i * 5, 5)));
         var row = new RedemptionKey { Digest = DeviceProof.Digest(key), Hint = random[^8..],
             ProductId = item.Id, Days = days, CreatedAt = clock.GetUtcNow(), RedeemBefore = clock.GetUtcNow().AddDays(90) };
+        row.ProtectedKey = Protector(row.Id).Protect(key);
         db.RedemptionKeys.Add(row);
         Audit(owner.Id, "key.issue", row.Id);
+        await db.SaveChangesAsync();
+        return key;
+    }
+
+    public async Task<string> Reveal(Account owner, Guid id)
+    {
+        if (owner.Role != AccountRole.Owner || owner.DisabledAt != null) throw new ApiFault(403, "owner_required");
+        var row = await db.RedemptionKeys.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id)
+            ?? throw new ApiFault(404, "key_unavailable");
+        if (row.ProtectedKey == null) throw new ApiFault(409, "key_not_retained");
+        string key;
+        try { key = Protector(row.Id).Unprotect(row.ProtectedKey); }
+        catch (CryptographicException) { throw new ApiFault(409, "key_reveal_unavailable"); }
+        if (DeviceProof.Digest(key) != row.Digest) throw new ApiFault(409, "key_reveal_unavailable");
+        Audit(owner.Id, "key.reveal", row.Id);
         await db.SaveChangesAsync();
         return key;
     }

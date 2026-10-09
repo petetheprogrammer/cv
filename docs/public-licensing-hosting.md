@@ -152,10 +152,29 @@ are not changed by a code push. The commercial native engine remains unshipped.
 
 On the upgraded private deployment, the existing owner signs in at
 `https://localhost:7443/owner/keys`. Select a product and 1–366 access days, then
-generate one key. Keys contain 160 random bits, are displayed only in that POST
-response and are stored as SHA-256 digests plus an eight-character hint. Copy the
-key privately once. No key plaintext is stored in TempData, logs or desktop settings.
-An unused key must be redeemed within 90 days. A lost key can be revoked and replaced.
+generate one key. The list shows account email links, product, days added, status
+and the access end date for each key's grant. Details separate generation,
+redemption deadline, actual redemption and access dates; all dates are UTC.
+Keys contain 160 random bits. Redemption uses the SHA-256 digest and the list
+shows an eight-character ending. New keys also have an encrypted copy: open
+Details, then Reveal key and Copy key when the customer needs it again.
+The reveal POST requires the current enabled Owner account, configured MFA and
+antiforgery, is blocked on public ingress, is not cacheable and records only the
+key record ID in the audit log. Plaintext is not persisted in the database,
+TempData, cookies, logs or desktop settings.
+
+The encrypted copy uses ASP.NET Data Protection with a dedicated purpose and
+the key record ID, backed by the existing certificate-protected `cookie-keys`
+directory. Retain that entire key ring and its encryption certificate/private
+key in protected backups. A database-only restore cannot recover full keys.
+Existing keys created before `RecoverableOwnerKeys` have no recoverable copy;
+their hashes and redemption behavior remain valid. If an unused older key is
+lost, revoke it before issuing a replacement. Redeemed customers sign back in
+to their account; they do not redeem the same key again. An unused key must
+still be redeemed within 90 days, and revealing it does not extend that deadline.
+
+Deployment requires the additive `20261009185257_RecoverableOwnerKeys` migration;
+see [the schema rollout notes](backend-deployments.md#recoverable-owner-key-schema-rollout).
 
 The customer signs in, accepts the current disclosed technical-profile policy,
 then uses **Account / Support → My account → Use license key** in Apollo, or the browser's

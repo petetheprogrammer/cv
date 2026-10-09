@@ -1,3 +1,5 @@
 @model string
-<h1>Key generated</h1><p>Copy this once and send it privately to the intended customer. It cannot be retrieved later. Refreshing this POST may generate another key.</p>
-<code>@Model</code><p><a href="/owner/keys">Back to keys</a></p>
+<h1>Key generated</h1><p>Send this key privately to the intended customer. An encrypted copy is saved so you can reveal it again from the key's details. Refreshing this POST may generate another key.</p>
+<label for="license-key">Full key</label><input class="full-license-key" id="license-key" value="@Model" readonly autocomplete="off" spellcheck="false">
+<p><button type="button" data-copy-key hidden>Copy key</button></p><p role="status" id="key-copy-status"></p>
+<p><a href="/owner/keys">Back to keys</a></p><script src="/owner-keys.js" defer></script>

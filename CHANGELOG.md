@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Owner license-key overview - October 9, 2026
+
+- Show customer email links, product, key ending, days added, status and access
+  expiration in separate columns. Move record IDs and labeled UTC dates into
+  key details, with an explicit revocation confirmation.
+- Save future keys encrypted using the existing certificate-protected key ring;
+  owners can reveal and copy them through an audited, antiforgery-protected POST.
+  Keep public ingress, customer and missing-MFA access blocked. Older keys remain
+  usable but cannot be recovered in full.
+- Add a nullable recovery-copy column with migration/preservation tests. The
+  application-only deployment agent still requires a separate schema rollout.
+
 ### Automatic Titan connection - October 9, 2026
 
 - Connect normal desktop sessions to the discovered Titan Two automatically

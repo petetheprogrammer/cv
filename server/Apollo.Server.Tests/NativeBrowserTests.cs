@@ -36,6 +36,84 @@ public sealed class NativeBrowserTests : IAsyncLifetime
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task Owner_can_find_customer_reveal_copy_and_hide_keys_without_page_overflow(bool javaScript)
+    {
+        using var owner = new Customer(server) { Email = "owner@example.test" }; await owner.Create(true);
+        using var customer = new Customer(server) { Email = "customer@example.test" }; await customer.Create();
+        var issued = await TestServer.Form(owner.Browser, "/owner/keys", new() { ["product"] = "auto-swing", ["days"] = "30" });
+        var usedKey = System.Text.RegularExpressions.Regex.Match(await issued.Content.ReadAsStringAsync(), "SV-(?:[A-F0-9]{5}-){7}[A-F0-9]{5}").Value;
+        Assert.NotEmpty(usedKey);
+        await TestServer.Form(customer.Browser, "/account/redeem", new() { ["key"] = usedKey });
+        var origin = server.ClientOptions.BaseAddress.GetLeftPart(UriPartial.Authority);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new()
+        {
+            IgnoreHTTPSErrors = true, JavaScriptEnabled = javaScript, ServiceWorkers = ServiceWorkerPolicy.Block,
+            ViewportSize = new() { Width = 1440, Height = 1050 }
+        });
+        await context.RouteAsync("**/*", async route =>
+        {
+            if (new Uri(route.Request.Url).GetLeftPart(UriPartial.Authority) == origin) await route.ContinueAsync();
+            else await route.AbortAsync();
+        });
+        var page = await context.NewPageAsync();
+        var cspBlocked = false;
+        page.Console += (_, message) => { if (message.Text.Contains("Content Security Policy", StringComparison.OrdinalIgnoreCase)) cspBlocked = true; };
+        await page.GotoAsync(origin + "/account/login");
+        await page.GetByLabel("Email", new() { Exact = true }).FillAsync(owner.Email);
+        await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Customer.Password);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to website", Exact = true }).ClickAsync();
+        await AssertSignedInSupportPage(page, origin, owner.Email);
+        await page.GotoAsync(origin + "/owner/keys");
+        await page.Locator(".key-generator summary").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Generate one key", Exact = true }).ClickAsync();
+        var newKey = await page.GetByLabel("Full key", new() { Exact = true }).InputValueAsync();
+        Assert.Matches("^SV-(?:[A-F0-9]{5}-){7}[A-F0-9]{5}$", newKey);
+        if (javaScript)
+        {
+            await context.GrantPermissionsAsync(new[] { "clipboard-read", "clipboard-write" });
+            await page.GetByRole(AriaRole.Button, new() { Name = "Copy key", Exact = true }).ClickAsync();
+            await Assertions.Expect(page.Locator("#key-copy-status")).ToHaveTextAsync("Key copied.");
+            Assert.Equal(newKey, await page.EvaluateAsync<string>("navigator.clipboard.readText()"));
+        }
+        await page.GetByRole(AriaRole.Link, new() { Name = "Back to keys", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = customer.Email, Exact = true })).ToBeVisibleAsync();
+        Assert.DoesNotContain(newKey, await page.ContentAsync()); Assert.DoesNotContain(usedKey, await page.ContentAsync());
+        var screenshots = Environment.GetEnvironmentVariable("APOLLO_TEST_OWNER_KEYS_SCREENSHOTS");
+        if (javaScript && !string.IsNullOrEmpty(screenshots))
+        {
+            Directory.CreateDirectory(screenshots);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "keys-desktop.png"), FullPage = true });
+        }
+        var row = page.Locator("tr[data-key-id]").Filter(new() { HasText = "Ready to redeem" });
+        await row.GetByRole(AriaRole.Link).ClickAsync();
+        var detailsUrl = page.Url;
+        Assert.DoesNotContain(newKey, await page.ContentAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Reveal key", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.GetByLabel("Full key", new() { Exact = true })).ToHaveValueAsync(newKey);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Hide key", Exact = true }).ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(detailsUrl);
+        Assert.DoesNotContain(newKey, await page.ContentAsync());
+        if (javaScript)
+        {
+            await page.SetViewportSizeAsync(390, 844);
+            await page.WaitForFunctionAsync("document.documentElement.scrollWidth <= window.innerWidth", null, new() { Timeout = 5000 });
+            if (!string.IsNullOrEmpty(screenshots)) await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "key-details-mobile.png"), FullPage = true });
+            await page.GetByRole(AriaRole.Link, new() { Name = "All license keys", Exact = false }).ClickAsync();
+            // Navigation can commit before the stylesheet arrives. Assert the
+            // final visible layout, allowing it to settle without a fixed sleep.
+            await Assertions.Expect(page.GetByRole(AriaRole.Region, new() { Name = "License keys", Exact = true }))
+                .ToHaveCSSAsync("overflow-x", "auto");
+            await page.WaitForFunctionAsync("document.documentElement.scrollWidth <= window.innerWidth", null, new() { Timeout = 5000 });
+            if (!string.IsNullOrEmpty(screenshots)) await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "keys-mobile.png"), FullPage = true });
+        }
+        Assert.False(cspBlocked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task Registration_confirmations_and_password_visibility_work_in_the_browser(bool javaScript)
     {
         using var initialize = server.Browser(); // Starts the isolated HTTPS server.
