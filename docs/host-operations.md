@@ -1,10 +1,10 @@
 # Host automation from PROX
 
-Status: implemented locally for review; the PROX shortcut has been updated.
-Not pushed, approved by CI, installed on
-the host, or used for a live deployment. Existing hosting stays on its current
-agent until the one-time upgrade below. This is backend automation, not a
-customer desktop updater or a production-readiness declaration.
+Status: the owner authorized push, CI, review and production rollout on October
+10; the PROX shortcut has been updated. Host-agent activation still requires the
+one-time upgrade below and a fresh report. Merge/CI approval alone does not
+activate it. This is backend automation, not a customer desktop updater or a
+production-readiness declaration.
 
 ## Routine controls
 

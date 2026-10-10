@@ -10,8 +10,9 @@
   registration, consistent restore-tested backups, preservation checks,
   transactional/idempotent writes and interruption journals. No grant/key or
   owner/public-route bypass is added.
-- Provide a verified-source Windows agent upgrade. Main CI, activation and live
-  acceptance remain outstanding. This task does not authorize a push or CI run.
+- Provide a verified-source Windows agent upgrade. The owner authorized push,
+  CI and production rollout on October 10. Host-agent activation and live
+  acceptance remain separate from a passing workflow or merge.
 - Document the separate-house XPS as a proposed standby with tested off-site
   recovery and one writable database. No second host/failover is configured.
 
