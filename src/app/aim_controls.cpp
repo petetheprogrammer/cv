@@ -1,5 +1,8 @@
 #include "aim_controls.h"
 #include "value_controls.h"
+#include "controller_labels.h"
+#include "script_controls_style.h"
+#include <QFrame>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
@@ -26,6 +29,7 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     setObjectName("aimControls");
     auto* layout=new QVBoxLayout(this); layout->setContentsMargins(0,0,0,0); layout->setSpacing(16);
     layout->setSizeConstraint(QLayout::SetMinimumSize);
+    layout->addWidget(scriptHeading("TARGETING", "Aim Engine", "Set your model, activation button and assistance strength."));
     auto* modelGroup=new QGroupBox("Detection model");
     auto* modelLayout=new QVBoxLayout(modelGroup);
     auto* modelRow=new QHBoxLayout;
@@ -42,10 +46,11 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     updateModelSummary();
     layout->addWidget(modelGroup);
     enable_=new QCheckBox("Enable Titan aiming"); enable_->setObjectName("aimEnabled"); enable_->setEnabled(false); layout->addWidget(enable_);
+    enable_->setProperty("role","output");
     enable_->setToolTip("Hold the selected button for aim assistance. Your right stick passes through: moving away takes priority, and larger movements fade out assistance.");
     auto* form=new QFormLayout; form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); layout->addLayout(form);
     button_=new ValueComboBox; button_->setObjectName("aimButton"); button_->setMinimumHeight(30);
-    button_->addItems({"Cross","Circle","Square","Triangle","L1","R1","Share","Options","L3","R3","D-pad up","D-pad down","D-pad left","D-pad right","PS","Touchpad","L2","R2"});
+    button_->addItems(titanControlLabels());
     button_->setCurrentIndex(std::clamp(store_.value("aim/button",16).toInt(),0,17)); form->addRow("Hold to assist",button_);
     button_->setAccessibleName("Hold to assist");
     teamFilter_=new ValueComboBox; teamFilter_->setObjectName("aimTeamFilter"); teamFilter_->setMinimumHeight(30);
@@ -56,7 +61,7 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     form->addRow("Enemy filter",teamFilter_);
     auto slider=[&](QVBoxLayout* parent,const QString& label,const QString& key,int lower,int upper,int value,
                    const QString& suffix,const QString& hint) {
-        auto* group=new QWidget; auto* rows=new QVBoxLayout(group); rows->setContentsMargins(0,0,0,0); rows->setSpacing(5);
+        auto* group=new QFrame;group->setProperty("role","controlCard"); auto* rows=new QVBoxLayout(group); rows->setContentsMargins(12,12,12,12); rows->setSpacing(8);
         auto* row=new QHBoxLayout; auto* name=new QLabel(label); row->addWidget(name); row->addStretch();
         auto* control=new ValueSpinBox; control->setMinimumHeight(30); control->setRange(lower,upper); control->setSuffix(suffix); control->setKeyboardTracking(false);
         control->setValue(store_.value("aim/"+key,value).toInt()); control->setObjectName("aim"+key);
@@ -76,9 +81,9 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     point_=slider(layout,"Aim point","point",0,100,50,"%","Position down the detected box: 0% top, 50% center, 100% bottom. This is a position estimate, not head detection.");
     auto* recoilGroup=new QGroupBox("Recoil resistance"); recoilGroup->setObjectName("aimRecoilGroup");
     auto* recoilLayout=new QVBoxLayout(recoilGroup); recoilLayout->setSpacing(12);
-    recoil_=new QCheckBox("Enable recoil resistance while firing (R2)"); recoil_->setObjectName("aimRecoilEnabled");
+    recoil_=new QCheckBox("Enable recoil resistance while firing (R2 / RT)"); recoil_->setObjectName("aimRecoilEnabled");
     recoil_->setChecked(store_.value("aim/recoilEnabled",false).toBool()); recoilLayout->addWidget(recoil_);
-    auto* recoilHelp=new QLabel("Requires Enable Titan aiming and running vision. Applies while R2 is held, even without a detected target. Release R2 and your aim button after enabling. This adds a fixed stick correction; it does not measure the weapon's recoil.");
+    auto* recoilHelp=new QLabel("Requires Enable Titan aiming and running vision. Applies while R2 / RT is held, even without a detected target. Release R2 / RT and your aim button after enabling. This adds a fixed stick correction; it does not measure the weapon's recoil.");
     recoilHelp->setWordWrap(true); recoilHelp->setProperty("role","hint"); recoilLayout->addWidget(recoilHelp);
     auto* recoilValues=new QWidget; auto* recoilRows=new QVBoxLayout(recoilValues); recoilRows->setContentsMargins(0,0,0,0); recoilRows->setSpacing(12);
     recoilX_=slider(recoilRows,"Horizontal resistance (X)","recoilX",-100,100,0,"%","0 leaves horizontal aim unchanged. Negative pulls left; positive pulls right. Manual stick movement keeps priority.");
@@ -100,6 +105,7 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
         detail->setVisible(checked); tuning->setArrowType(checked?Qt::DownArrow:Qt::RightArrow);
     });
     status_=new QLabel("Choose a trained model to begin."); status_->setWordWrap(true); status_->setObjectName("aimStatus"); layout->addWidget(status_);
+    status_->setProperty("role","status");
     connect(browse_,&QPushButton::clicked,this,[this] {
         const auto path=QFileDialog::getOpenFileName(this,"Apollo aim model",model_->text(),"Apollo model manifest (*.json)");
         if(path.isEmpty()) return;

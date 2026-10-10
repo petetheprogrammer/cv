@@ -6,6 +6,15 @@ The default bridge reads real controller data **directly from the Titan Two PROG
 
 ## Run
 
+Local customer builds now use [separate script licenses](docs/licensed-products.md)
+for Auto Swing, Aim Engine and Auto Green. Aim/Green native licensing is locally
+tested and staged; host deployment, package registration and physical gameplay
+acceptance are still pending. This does not mark the product ready for sale.
+
+[Xbox through Titan Two](docs/xbox-titan.md) has local preview controls and a
+separate MLB timing-calibration profile. Xbox hardware/gameplay acceptance is
+still pending; Xbox Remote Play is not implemented.
+
 [Dataset Studio](docs/dataset-studio.md) and [NetX](docs/netx-network-timing.md)
 are withheld from normal/customer builds for now. Their menus, panels and launch
 options are absent; existing datasets, models and settings are not deleted.
@@ -43,7 +52,9 @@ For authorized built-in scripts, **Start vision** also equips the matching Titan
 Auto Swing keeps its dedicated licensed, tabbed controls window. Opening that
 menu requires a verified Auto Swing entitlement; execution also requires the
 protected native engine. The slot-3 preparation workflow does not bypass either
-check. The unfinished commercial engine remains blocked. See the
+check. The local native engine now requires a signed matching package, registered
+server release, device-bound run lease, ball model and reviewed calibration.
+Customer release readiness and live gameplay acceptance remain pending. See the
 [commercial package boundary](docs/commercial-package-boundary.md).
 
 Drag a panel's title bar toward an edge to move or split the workspace, or over another panel to stack them as tabs. Drag the separators to resize panels. Panels stay docked inside Apollo; dragging does not create a separate floating plugin window.

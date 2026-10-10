@@ -49,6 +49,7 @@ QJsonArray jsonBox(const std::array<double, 4>& box) {
 
 SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent), store_(store) {
     setObjectName("swingControls");
+    if(store_.value("swing/console").toString()=="xbox")console_="xbox";
     pitchBox_ = loadBox("swing/pitchBox", pitchBox_);
     zoneBox_ = loadBox("swing/zoneBox", zoneBox_);
     auto* root = new QVBoxLayout(this);
@@ -68,7 +69,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         auto* content = new QWidget;content->setObjectName("swingPage");auto* fields = new QVBoxLayout(content);
-        fields->setContentsMargins(0,0,12,0);fields->setSpacing(12);
+        fields->setContentsMargins(16,16,16,16);fields->setSpacing(14);
         fields->setAlignment(Qt::AlignTop);scroll->setWidget(content);pages->addWidget(scroll);
         return fields;
     };
@@ -76,9 +77,16 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     connect(navigation,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);
     navigation->setCurrentRow(0);
     auto* layout = general;
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(12);
-    layout->addWidget(label("MLB Auto Swing", "heading"));
+    layout->setSpacing(14);
+    layout->addWidget(label("Setup", "section"));
+    auto* consoleRow=new QFormLayout;
+    consoleProfile_=new ValueComboBox;consoleProfile_->setObjectName("swingConsole");
+    consoleProfile_->addItem("PlayStation", "playstation");
+    consoleProfile_->addItem("Xbox via Titan (preview)", "xbox");
+    consoleProfile_->setCurrentIndex(consoleProfile_->findData(console_));
+    consoleProfile_->setToolTip("Select the console receiving Titan output. Keeps swing calibration separate. Configure Titan's output protocol separately; this selector does not change the device.");
+    consoleRow->addRow("Console",consoleProfile_);layout->addLayout(consoleRow);
+    auto* consoleHelp=label({},"hint");consoleHelp->setObjectName("swingConsoleHelp");layout->addWidget(consoleHelp);
     layout->addWidget(label("First, align the pitching box and strike zone with your camera. Auto Swing needs a ball model and timing calibration before it can swing.", "hint"));
     auto* modelRow = new QHBoxLayout;
     model_ = new QLineEdit(store_.value("swing/model").toString());
@@ -128,7 +136,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
 
     layout = batting;
     layout->addWidget(label("Saved swing calibration", "section"));
-    layout->addWidget(label("Apollo remembers calibration and timing for each ball model and swing button. A new button starts from the existing timing as an unverified baseline; tune it separately or import a measured calibration.", "hint"));
+    layout->addWidget(label("Apollo remembers calibration and timing for each console, ball model and swing button. A new button on the same console starts from the existing timing as an unverified baseline. Import timing measured on your selected console; PlayStation timing is not automatically used on Xbox.", "hint"));
     contactBrowse_ = new QPushButton("Import / change calibration...");
     contactBrowse_->setObjectName("swingContactBrowse");
     layout->addWidget(contactBrowse_);
@@ -137,13 +145,14 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     layout->addWidget(contactSummary_);
 
     auto* form = new QFormLayout;
+    form->setVerticalSpacing(12);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     button_ = new ValueComboBox;
     button_->setObjectName("swingButton");
     button_->addItem("X / Cross", 1);
     button_->addItem("Square", 2);
     button_->addItem("Circle", 3);
-    const int savedButton = std::clamp(store_.value("swing/button", 1).toInt(), 1, 3);
+    const int savedButton = std::clamp(store_.value(calibrationRoot()+"/button", 1).toInt(), 1, 3);
     button_->setCurrentIndex(button_->findData(savedButton));
     button_->setToolTip("The PS5 button Apollo will press to swing. Restores this button's saved timing, or uses an existing calibration as an unverified baseline. Changing it turns Auto Swing off; press R2 + D-pad Left to enable again.");
     form->addRow("Swing button", button_);
@@ -153,6 +162,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         auto* row = new QHBoxLayout(field);
         row->setContentsMargins(0, 0, 0, 0);
         auto* slider = new ValueSlider(Qt::Horizontal);
+        slider->setMinimumHeight(26);
         slider->setObjectName(QString::fromLatin1(objectName) + "Slider");
         slider->setRange(minimum, maximum);
         slider->setSingleStep(step);
@@ -210,7 +220,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     pciEnabled_->setObjectName("swingPciEnabled");
     pciEnabled_->setChecked(store_.value("swing/pciEnabled", false).toBool());
     layout->addWidget(pciEnabled_);
-    layout->addWidget(label("Use Zone + Buttons with the PCI anchor centered. Follow mode lets your left stick take over. Snap at swing leaves you in control during the pitch, then briefly overrides your stick at the predicted contact position around the automatic swing. Circle cancels both modes.", "hint"));
+    layout->addWidget(label("Use Zone + Buttons with the PCI anchor centered. Follow mode lets your left stick take over. Snap at swing leaves you in control during the pitch, then briefly overrides your stick at the predicted contact position around the automatic swing. Circle / B cancels both modes.", "hint"));
     auto* pciFields = new QWidget;
     form = new QFormLayout(pciFields);
     form->setContentsMargins(0, 0, 0, 0);
@@ -220,7 +230,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     pciMode_->addItem("Follow ball (manual override)", false);
     pciMode_->addItem("Snap at swing", true);
     pciMode_->setCurrentIndex(store_.value("swing/pciSnap", false).toBool() ? 1 : 0);
-    pciMode_->setToolTip("Snap takes over 50 ms before a queued automatic swing and releases by the end of its button hold, at most 350 ms after the press. Your stick controls the rest of the pitch. Stale video, disabling Auto PCI, or Circle releases control. Snap uses contact prediction directly; PCI smoothing applies to Follow mode.");
+    pciMode_->setToolTip("Snap takes over 50 ms before a queued automatic swing and releases by the end of its button hold, at most 350 ms after the press. Your stick controls the rest of the pitch. Stale video, disabling Auto PCI, or Circle / B releases control. Snap uses contact prediction directly; PCI smoothing applies to Follow mode.");
     form->addRow("PCI mode", pciMode_);
     pciX_ = range("Horizontal range", "swingPciX", "swing/pciXRange", 10, 150, 70, 1, " %",
         "Left-stick deflection at the strike-zone edge. Lower this if the PCI moves farther than the ball; raise it if the PCI falls short. Align the strike-zone box first.");
@@ -252,6 +262,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     layout = general;
     enable_ = new QCheckBox("Auto Swing");
     enable_->setObjectName("swingEnabled");
+    enable_->setProperty("role","output");
     enable_->setToolTip("Hold R2 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. Circle stops swing and PCI output; X, Square, and Triangle do not turn it off.");
     enable_->setEnabled(false);
     layout->addWidget(enable_);
@@ -260,8 +271,10 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     layout->addWidget(shortcutHelp);
     status_ = label("Box setup is available. Choose a ball model, then start vision to enable Auto Swing.");
     status_->setObjectName("swingStatus");
+    status_->setProperty("role","status");
     layout->addWidget(status_);
     store_.remove("swing/enabled"); // Never restore live output from a previous session.
+    updateConsoleLabels();
     restoreContactCalibration();
     if (!contactProfile_.isEmpty()) {
         persistContactCalibration();
@@ -287,6 +300,23 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         // adjustment before loading this button's independent profile.
         persistContactCalibration();
         disarm();
+        restoreContactCalibration();
+        changed(true);
+        updateAvailability();
+    });
+    connect(consoleProfile_,&QComboBox::currentIndexChanged,this,[this] {
+        if(consoleProfile_->currentData().toString()==console_)return;
+        finishEdit();
+        persist(); // Save the old console before replacing the active registry.
+        disarm();
+        shortcutReleased_=pitchShortcutReleased_=false;
+        console_=consoleProfile_->currentData().toString();
+        store_.setValue("swing/console",console_);
+        {
+            const QSignalBlocker block(button_);
+            button_->setCurrentIndex(button_->findData(std::clamp(store_.value(calibrationRoot()+"/button",1).toInt(),1,3)));
+        }
+        updateConsoleLabels();
         restoreContactCalibration();
         changed(true);
         updateAvailability();
@@ -335,7 +365,7 @@ SwingControls::Box SwingControls::loadBox(const QString& key, const Box& fallbac
 }
 
 QJsonObject SwingControls::settings() const {
-    return {{"swing_model", model_->text()}, {"swing_confidence", confidence_->value() / 100.0},
+    return {{"swing_console",console_},{"swing_model", model_->text()}, {"swing_confidence", confidence_->value() / 100.0},
         {"swing_enabled", enabled()}, {"swing_revision", qint64(revision_)}, {"swing_button", button_->currentData().toInt()},
         {"swing_timing_ms", timing_->value()}, {"swing_lead_ms", lead_->value()}, {"swing_pulse_ms", pulse_->value()},
         {"swing_cooldown_ms", cooldown_->value()}, {"swing_strikes_only", strikesOnly_->isChecked()},
@@ -385,7 +415,7 @@ void SwingControls::disarm() { enable_->setChecked(false); }
 void SwingControls::persist() {
     store_.setValue("swing/model", model_->text());
     store_.setValue("swing/confidence", confidence_->value());
-    store_.setValue("swing/button", button_->currentData());
+    store_.setValue(calibrationRoot()+"/button", button_->currentData());
     store_.setValue("swing/timingMs", timing_->value());
     store_.setValue("swing/leadMs", lead_->value());
     store_.setValue("swing/pulseMs", pulse_->value());
@@ -477,17 +507,38 @@ bool SwingControls::hasContactCalibration() const {
         !contactProfile_.isEmpty() && QFileInfo(contactProfile_).isFile();
 }
 
+QString SwingControls::calibrationRoot() const {
+    // Preserve all existing PlayStation keys; never migrate them into Xbox.
+    return console_=="xbox"?QString("swing/xbox"):QString("swing");
+}
+
+void SwingControls::updateConsoleLabels() {
+    const bool xbox=console_=="xbox";
+    button_->setItemText(0,xbox?"A":"X / Cross");
+    button_->setItemText(1,xbox?"X":"Square");
+    button_->setItemText(2,xbox?"B":"Circle");
+    const auto trigger=xbox?QString("RT"):QString("R2");
+    const auto stop=xbox?QString("B"):QString("Circle");
+    editPitch_->setToolTip(QString("Hold %1 and press D-pad Right to adjust the pitching box. Press again to save and finish.").arg(trigger));
+    button_->setToolTip(QString("The swing button on the selected console. Restores its saved timing, or a same-console timing baseline. Changing it turns Auto Swing off; press %1 + D-pad Left to enable again.").arg(trigger));
+    enable_->setToolTip(QString("Hold %1 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. %2 stops swing and PCI output.").arg(trigger,stop));
+    findChild<QLabel*>("swingShortcutHelp")->setText(QString("Hold %1 + D-pad Left: Auto Swing on/off.\nHold %1 + D-pad Right: adjust pitching box / save and finish.\n%2: stop Auto Swing and PCI.").arg(trigger,stop));
+    findChild<QLabel*>("swingConsoleHelp")->setText(xbox
+        ? "Xbox preview: configure Titan for your Xbox in Gtuner IV and connect the console's official controller for authentication. Apollo > Tools > Xbox / Titan setup has instructions. Xbox hardware and gameplay testing are still pending."
+        : "Uses your existing PlayStation calibration. Changing consoles turns Auto Swing off and loads that console's saved timing.");
+}
+
 QString SwingControls::contactModelKey() const {
     QFile model(model_->text());
     if (!modelValid_ || !model.open(QIODevice::ReadOnly) || model.size() > 65536) return {};
-    return "swing/calibrations/" + QString::fromLatin1(
+    return calibrationRoot()+"/calibrations/" + QString::fromLatin1(
         QCryptographicHash::hash(model.readAll(), QCryptographicHash::Sha256).toHex());
 }
 
 void SwingControls::persistContactCalibration() {
-    store_.remove("swing/contactEnabled"); // Calibration is required, not a saved on/off preference.
-    store_.setValue("swing/contactProfile", contactProfile_);
-    store_.setValue("swing/contactTimingMs", contactTiming_->value());
+    store_.remove(calibrationRoot()+"/contactEnabled"); // Calibration is required, not a saved on/off preference.
+    store_.setValue(calibrationRoot()+"/contactProfile", contactProfile_);
+    store_.setValue(calibrationRoot()+"/contactTimingMs", contactTiming_->value());
     if (!contactKey_.isEmpty() && !contactProfile_.isEmpty()) {
         store_.setValue(contactKey_ + "/profile", contactProfile_);
         store_.setValue(contactKey_ + "/buttonBaseline", contactSourceButton_!=contactTargetButton_);
@@ -522,12 +573,12 @@ void SwingControls::restoreContactCalibration() {
             QStringList sources;
             for(int button=1;button<=3;++button)sources.append(modelKey+"/buttons/"+QString::number(button));
             sources.append(modelKey); // Migrate the old model-only registry.
-            sources.append("swing"); // Migrate installations predating the registry.
+            sources.append(calibrationRoot()); // Legacy migration stays within this console.
             // Prefer measured timing for this button. Only then borrow a
             // same-model reference, retaining its original measurement metadata.
             for(bool baseline:{false,true}) {
                 for(const auto& source:sources)
-                    if(restore(source,baseline,source=="swing"))break;
+                    if(restore(source,baseline,source==calibrationRoot()))break;
                 if(!contactProfile_.isEmpty())break;
             }
         }
@@ -548,7 +599,8 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
        doc["button"].toInt()<1 || doc["button"].toInt()>3 || doc["button"].toDouble()!=doc["button"].toInt() ||
        (!allowButtonBaseline && doc["button"].toInt()!=button_->currentData().toInt()) ||
        resolution.size()!=2 || !doc["focus_detection"].isBool() || doc["camera"].toString().trimmed().isEmpty() ||
-       doc["model_sha256"].toString()!=QString::fromLatin1(QCryptographicHash::hash(model.readAll(),QCryptographicHash::Sha256).toHex()))return false;
+       doc["model_sha256"].toString()!=QString::fromLatin1(QCryptographicHash::hash(model.readAll(),QCryptographicHash::Sha256).toHex()) ||
+       (doc.contains("console") && doc["console"].toString()!=console_))return false;
     QStringList ids; std::vector<double> radii,delays;
     for(const auto& dimension:resolution)if(dimension.toInt()<240 || dimension.toInt()>7680 || dimension.toDouble()!=dimension.toInt())return false;
     for(const auto& value:samples) {
@@ -588,7 +640,7 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
     contactProfile_=savedPath;
     contactSourceButton_=doc["button"].toInt();
     contactTargetButton_=button_->currentData().toInt();
-    contactKey_="swing/calibrations/"+doc["model_sha256"].toString()+"/buttons/"+QString::number(contactTargetButton_);
+    contactKey_=calibrationRoot()+"/calibrations/"+doc["model_sha256"].toString()+"/buttons/"+QString::number(contactTargetButton_);
     const auto sourceName=button_->itemText(button_->findData(contactSourceButton_));
     const auto provenance=contactSourceButton_==contactTargetButton_
         ? QString("Measured %1 calibration - restores automatically for this model and button.").arg(sourceName)
@@ -612,7 +664,7 @@ void SwingControls::updateContactControls() {
 
 void SwingControls::setAvailability(bool running, bool available, const QString& reason) {
     const bool filesPresent = modelValid_ && QFileInfo(model_->text()).isFile() && QFileInfo(onnxPath_).isFile();
-    const bool nextAvailable = running && available && filesPresent && hasContactCalibration();
+    const bool nextAvailable = executionAvailable_ && running && available && filesPresent && hasContactCalibration();
     if (running_ == running && transportAvailable_ == available && availabilityReason_ == reason && available_ == nextAvailable) return;
     running_ = running;
     transportAvailable_ = available;
@@ -621,16 +673,22 @@ void SwingControls::setAvailability(bool running, bool available, const QString&
 }
 
 void SwingControls::updateAvailability() {
-    available_ = running_ && transportAvailable_ && modelValid_ && QFileInfo(model_->text()).isFile() && QFileInfo(onnxPath_).isFile() && hasContactCalibration();
+    available_ = executionAvailable_ && running_ && transportAvailable_ && modelValid_ && QFileInfo(model_->text()).isFile() && QFileInfo(onnxPath_).isFile() && hasContactCalibration();
     if (!available_ || editBox_) disarm();
     enable_->setEnabled(available_ && editBox_ == 0);
     browse_->setEnabled(!running_ && editBox_ == 0);
-    if (editBox_) setStatus("Box setup active. Auto Swing is off until you finish and enable it again.");
+    if (!executionAvailable_) setStatus(executionReason_);
+    else if (editBox_) setStatus("Box setup active. Auto Swing is off until you finish and enable it again.");
     else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus("Choose a ball model before enabling Auto Swing. You can set up the boxes now.");
     else if (!hasContactCalibration()) setStatus(QString("Calibration required for %1 and this ball model. Detection and box setup are still available.").arg(button_->currentText()));
     else if (!running_) setStatus("Model and calibration ready. Start vision, then enable Auto Swing.");
     else if (!transportAvailable_) setStatus(availabilityReason_);
     else if (!enabled()) setStatus("Auto Swing off. Check your boxes and timing, then enable when ready.");
+}
+
+void SwingControls::setExecutionAvailability(bool available,const QString& reason) {
+    if(executionAvailable_==available && executionReason_==reason)return;
+    executionAvailable_=available;executionReason_=reason;updateAvailability();
 }
 
 void SwingControls::setStatus(const QString& value) {
@@ -648,7 +706,7 @@ void SwingControls::beginEdit(int box) {
     done_->setEnabled(true);
     editHelp_->setText((box == 1 ? QString("Editing pitching box. ") : QString("Editing strike zone. ")) +
         "Left stick: move. Right stick: resize (right/down grows, left/up shrinks). " +
-        (box==1 ? "Press R2 + D-pad Right again or Done to save." : "Done saves the boxes."));
+        (box==1 ? "Press R2 / RT + D-pad Right again or Done to save." : "Done saves the boxes."));
     pendingBoxUpdate_ = false;
     boxUpdateTimer_.invalidate();
     updateAvailability();

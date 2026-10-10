@@ -119,8 +119,10 @@ tokens remain in process memory; no customer configuration or diagnostics are
 used. This is stronger than the previous C# token-exchange fixture, but does not
 prove a particular PROX/customer session succeeded.
 
-The desktop's Privacy & device details shows a random support reference and up
-to eight fixed request-stage/HTTP/network result codes. The private owner page
+Older desktop builds show a random support reference and up to eight fixed
+request-stage/HTTP/network result codes in Privacy & device details. The current
+local build removes that dialog; it has no desktop diagnostics entry point.
+The private owner page
 `/owner/sign-in-checks` holds at most 128 matching request outcomes in memory for
 20 minutes; a restart clears them. No account ID/email, IP, password, code, token,
 full URL, request body or exception text is retained there. Owner access is
@@ -177,7 +179,7 @@ Deployment requires the additive `20261009185257_RecoverableOwnerKeys` migration
 see [the schema rollout notes](backend-deployments.md#recoverable-owner-key-schema-rollout).
 
 The customer signs in, accepts the current disclosed technical-profile policy,
-then uses **Account / Support → My account → Use license key** in Apollo, or the browser's
+then uses **Account → Use license key** in Apollo, or the browser's
 **Script access / redeem key** page. Browser forms require antiforgery; native
 redemption additionally requires a device-key proof bound to a single-use challenge
 and token. Redemption locks the account and key transactionally, including across
@@ -214,7 +216,7 @@ in one signed server transaction (`POST /api/keys/activate`, purpose
 invalid device proof cannot consume the key or leave a partial entitlement.
 Existing account licenses are checked at sign-in and the current PC is linked
 without a separate activation button. A move is never automatic: when another
-PC owns access, **Privacy & device details** offers a contextual confirmed move,
+PC owns access, **Account** offers a contextual confirmed move,
 subject to the same cooldown and old-lease wait. Lost responses are resolved by
 **Check license status**, not by issuing another key.
 
@@ -227,9 +229,11 @@ package/device-bound lease, renewed at most every five minutes and expiring with
 expired cached grants are not presented as active. Exact IP matching is not used.
 
 The developer package/execution buttons are removed, not the protected execution
-boundary. The native commercial engine remains unavailable. Privacy withdrawal,
-report deletion, explicit reacceptance and Device ID remain in **Privacy & device
-details**, away from routine key entry. No collection permission was weakened.
+boundary. Native engine progress is tracked in `commercial-package-boundary.md`.
+The current local desktop removes **Privacy & device details**. Browser privacy
+controls and Device ID remain available in `/support`; existing local withdrawals
+are preserved, but this desktop build has no reacceptance UI for them. Collection
+permission and licensing checks are unchanged.
 This revision requires both the new backend and desktop. The owner-approved
 hosting-PC installation now has both at `8832ab9`, with the existing mail
 configuration retained. It does not update customer copies or add public routes.

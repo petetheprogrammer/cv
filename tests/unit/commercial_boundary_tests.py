@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('commercial_boundary_worker', ROOT / 'tools/cv/worker.py')
@@ -18,16 +20,21 @@ spec.loader.exec_module(worker)
 
 
 class CommercialBoundaryTests(unittest.TestCase):
-    def test_renamed_modified_customer_placeholder_has_no_commercial_implementation(self):
-        source = (ROOT / 'distribution/customer-scripts/mlb_auto_swing.py').read_text()
+    def test_renamed_customer_adapter_only_produces_raw_measurements(self):
+        source = (ROOT / 'distribution/customer-scripts/mlb_auto_swing.py').read_text(encoding='utf-8')
         with tempfile.TemporaryDirectory() as directory:
             copied = Path(directory) / 'my_custom_strategy.py'
-            copied.write_text(source + '\n# renamed and edited\n')
-            with self.assertRaisesRegex(RuntimeError, 'protected native engine'):
-                worker.load_script(copied, {})
-            direct = subprocess.run([sys.executable, '-I', str(copied)], capture_output=True, text=True, timeout=10)
-            self.assertNotEqual(direct.returncode, 0)
-            self.assertIn('protected native engine', direct.stderr)
+            copied.write_text(source + '\n# renamed and edited\n',encoding='utf-8')
+            sys.path[:0]=[str(ROOT/'python'),str(ROOT/'scripts/cv')]
+            loaded=worker.load_script(copied, {'swing_enabled':True,'swing_pci_enabled':True})
+            try:
+                result=loaded.process(np.zeros((240,320,3),np.uint8),SimpleNamespace(captured_ns=1,sequence=1,preview_requested=False))
+                self.assertEqual(result.feedback[:4],b'APBD')
+                self.assertEqual(len(result.feedback),60)
+                self.assertNotIn(result.feedback[:4],(b'APSW',b'APAI',b'APMG'))
+                self.assertFalse(hasattr(loaded,'SwingEngine'))
+                self.assertFalse(hasattr(loaded,'swing_deadline'))
+            finally:loaded.close()
 
     def test_protected_start_commands_are_not_accepted_by_python_runner(self):
         command = dict(version=1, command='start', deviceIndex=0, scriptPath='', settings={}, width=32, height=24, fps=60)

@@ -2,6 +2,12 @@
 
 ## Current status
 
+October 10 local customer implementation: Aim Engine requires its own key and
+signed native package. The customer adapter performs detection only; tracking
+and corrections run through the licensed native boundary. Owner reference
+scripts remain available separately. See [separate script licenses](licensed-products.md)
+for deployment and live acceptance still required before customer release.
+
 ### Optional X/Y recoil resistance - 2026-09-24
 
 The settings window has a **Recoil resistance** section with an enable toggle

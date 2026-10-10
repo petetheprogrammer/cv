@@ -129,7 +129,7 @@ int main(int argc,char** argv){
     check(boundary.start(renamed,{},1000,5000)=="paid_access_required_or_expired" && !boundary.running(),"direct launch without entitlement denied");
     hash=verified.package->sha256();const auto grant=token(1000,1100,"device");
     check(boundary.start(renamed,grant,1100,5000)=="paid_access_required_or_expired","expired access denied at native boundary");
-    check(boundary.start(renamed,grant,1000,5000)=="commercial_native_engine_unavailable" && !boundary.running(),"unfinished commercial engine cannot execute even with valid authorization");
+    check(boundary.start(renamed,grant,1000,5000)=="native_engine_package_mismatch" && !boundary.running(),"valid signature and lease cannot authorize a different native implementation");
     check(boundary.switchPackage(renamed,{},1000,5000)=="paid_access_required_or_expired","live switch rechecks entitlement");
     write(changed);check(!boundary.switchPackage(renamed,grant,1000,5000).isEmpty() && !boundary.running(),"modified package cannot fall back to custom execution");write(bytes);
     qputenv("APOLLO_DEVELOPMENT","1");
@@ -137,6 +137,6 @@ int main(int argc,char** argv){
     QProcess direct;direct.start(QCoreApplication::applicationDirPath()+"/apollo_protected_worker.exe",{"--package",renamed});
     check(direct.waitForFinished(10000) && direct.exitCode()!=0,"direct protected executable fails closed without a lease");
     qunsetenv("APOLLO_DEVELOPMENT");qputenv("APOLLO_TEST_NO_HARDWARE","1");
-    check(!ProtectedExecution::engineAvailable(),"commercial release readiness remains explicitly blocked");
+    check(ProtectedExecution::engineAvailable(),"compiled calibrated engine is present; this is not release-readiness proof");
     check(key.deleteTestKey(),"test key cleaned up");std::cout<<"Licensing: "<<checks<<" checks passed; TPM provisioning intentionally not exercised.\n";
 }

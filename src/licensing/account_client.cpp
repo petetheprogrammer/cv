@@ -1,6 +1,7 @@
 #include "account_client.h"
 #include "access_policy.h"
 #include "account_overview.h"
+#include "products.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -108,6 +109,14 @@ QString AccountClient::licenseStatus() const{
 bool AccountClient::executionAllowed() const{
     return lease_.valid(packageHash_,utc(),mono());
 }
+void AccountClient::selectProduct(const QString& product){
+    if(product==product_||!paidProduct(product))return;
+    if((protectedExecutionRunning()||wasValid_)&&authorizationLost)authorizationLost();stopPackage();
+    menuLease_.clear();if(swingMenuAccessChanged)swingMenuAccessChanged(false);
+    ++productEpoch_;product_=product;lease_.clear();leaseToken_.clear();packagePath_.clear();packageHash_.clear();
+    renewing_=wasValid_=menuChecking_=menuWanted_=menuOpenRequested_=menuWasValid_=executionWanted_=false;
+    renewAt_=menuRenewAt_=0;nativeError_.clear();nativeConfigurationError_.clear();nativeSettings_={};
+}
 void AccountClient::setStatus(const QString& value){status_=value;if(changed)changed();}
 void AccountClient::signIn(){
     if(!issuer_.startsWith("https://") || !issuer_.endsWith('/') || authority.size()!=91){setStatus("This build has no trusted licensing server configured. Use an owner development build or a configured customer build.");return;}
@@ -133,7 +142,7 @@ void AccountClient::signOut(){
     scannedThisSession_=false;collector_.kill();
     menuLease_.clear();menuChecking_=menuWanted_=menuOpenRequested_=menuWasValid_=false;
     if(swingMenuAccessChanged)swingMenuAccessChanged(false);
-    if(authorizationLost)authorizationLost();setStatus("Signed out. Paid execution is stopped.");
+    if(authorizationLost)authorizationLost();stopPackage();executionWanted_=false;setStatus("Signed out. Paid execution is stopped.");
 }
 void AccountClient::post(const QString& path,const QJsonObject& value,Done done){
     request(path,value,std::move(done),false);
@@ -218,7 +227,7 @@ void AccountClient::redeemKey(const QString& key){
         if(status!=200){
             const auto error=reply["error"].toString();
             if(error=="transfer_required")overview_["needsTransfer"]=true;
-            setStatus(error=="transfer_required"?"Your license is linked to another PC. Open Privacy & device details to move it; this key has not been used.":
+            setStatus(error=="transfer_required"?"Your license is linked to another PC. Choose Move my license to this PC in Account; this key has not been used.":
                 error=="reauthentication_required"?"For security, sign in again and then enter the same key. It has not been used.":
                 error=="profile_acceptance_required"?"Review your privacy settings and accept the current technical-profile policy before using a license key.":
                 error=="key_unavailable"?"That key is invalid, expired or already used. Check your license status before entering another key.":
@@ -241,71 +250,128 @@ void AccountClient::activate(bool transfer){
 void AccountClient::renew(){
     if(device_.isEmpty() || packageHash_.isEmpty() || renewing_ || settings_.value("sharingWithdrawn/"+keyId_,false).toBool())return;renewing_=true;renewAt_=mono()+60000;
     const auto requestedPackage=packageHash_;
-    signedPost("lease","api/leases",{{"deviceId",device_},{"product","auto-swing"},{"packageSha256",requestedPackage}},[this,requestedPackage](int status,const QJsonObject& reply){
+    const auto generation=productEpoch_;
+    signedPost("lease","api/leases",{{"deviceId",device_},{"product",product_},{"packageSha256",requestedPackage}},[this,requestedPackage,generation](int status,const QJsonObject& reply){
+        if(generation!=productEpoch_)return;
         renewing_=false;
         if(settings_.value("sharingWithdrawn/"+keyId_,false).toBool())return;
         if(requestedPackage!=packageHash_)return;
-        if(status==200 && lease_.accept(reply["token"].toString().toUtf8(),authority,issuer_,device_,keyId_,packageHash_,utc(),mono())){
+        if(status==200 && lease_.accept(reply["token"].toString().toUtf8(),authority,issuer_,device_,keyId_,packageHash_,utc(),mono(),product_)){
             leaseToken_=reply["token"].toString().toUtf8();
             renewAt_=mono()+qBound(10,reply["renewAfterSeconds"].toInt(60),300)*1000;
-            wasValid_=true;setStatus("Package lease valid until "+QDateTime::fromSecsSinceEpoch(lease_.expiry()).toString(Qt::ISODate)+". Commercial execution remains blocked: native engine not shipped. Device ID: "+keyId_);
+            wasValid_=true;nativeError_.clear();
+            if(protectedExecutionRunning()) {
+                const auto error=native_->renew(leaseToken_,utc(),mono());
+                if(!error.isEmpty()){if(authorizationLost)authorizationLost();stopPackage();}
+            }
+            if(executionWanted_)prepareNative();
+            setStatus((QString("%1 license verified for this PC. Access valid until ").arg(productName(product_)))+QDateTime::fromSecsSinceEpoch(lease_.expiry()).toString(Qt::ISODate)+".");
         }else if(acceptanceRequired(status,reply["error"].toString())){
             stopSharing();setStatus("Technical-profile acceptance is required for new paid access. Any existing lease expires at its original deadline. Read and explicitly accept the current policy to resume.");
-        }else if(invalidatesLease(status,reply["error"].toString())){lease_.clear();leaseToken_.clear();if(authorizationLost)authorizationLost();setStatus("Access unavailable: "+reply["error"].toString("sign_in_required"));}
-        else setStatus("Renewal unavailable. An existing valid lease remains usable until its expiry. "+reply["error"].toString());
+        }else if(invalidatesLease(status,reply["error"].toString())){lease_.clear();leaseToken_.clear();if(authorizationLost)authorizationLost();stopPackage();nativeError_=(QString("%1 access unavailable: ").arg(productName(product_)))+reply["error"].toString("sign_in_required");setStatus(nativeError_);}
+        else {if(!executionAllowed())nativeError_=(QString("Could not verify %1 access. ").arg(productName(product_)))+reply["error"].toString("Check the connection and retry.");setStatus("Renewal unavailable. An existing valid lease remains usable until its expiry. "+reply["error"].toString());}
     });
 }
 bool AccountClient::swingMenuAllowed() const{return signedIn() && menuLease_.valid(utc(),mono());}
 void AccountClient::requestSwingMenu(bool openWhenReady){
     menuWanted_=true;menuOpenRequested_|=openWhenReady;
-    if(swingMenuAllowed() && openWhenReady){menuOpenRequested_=false;if(swingMenuAccessChanged)swingMenuAccessChanged(true);return;}
-    if(!signedIn()){menuOpenRequested_=false;setStatus("Sign in and redeem an Auto Swing key to open its menu.");if(swingMenuAccessChanged)swingMenuAccessChanged(false);return;}
+    if(swingMenuAllowed() && openWhenReady){requestSwingExecution();menuOpenRequested_=false;if(swingMenuAccessChanged)swingMenuAccessChanged(true);return;}
+    if(!signedIn()){menuOpenRequested_=false;setStatus(QString("Sign in and redeem a key for %1 to open its menu.").arg(productName(product_)));if(swingMenuAccessChanged)swingMenuAccessChanged(false);return;}
     if(settings_.value("sharingWithdrawn/"+keyId_,false).toBool()){
         menuOpenRequested_=false;menuRenewAt_=mono()+60000;
-        if(openWhenReady)setStatus("Read and accept the technical-profile policy in My account before requesting new menu access.");
+        if(openWhenReady)setStatus("Technical-profile sharing is disabled on this PC. This build has no in-app sharing controls; new menu access remains blocked.");
         return;
     }
     if(menuChecking_)return;
     menuChecking_=true;menuRenewAt_=mono()+60000;
     const auto nonce=QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if(openWhenReady)setStatus("Checking Auto Swing license and registered PC...");
-    signedPost("menu-access","api/menus/authorize",{{"deviceId",device_},{"product","auto-swing"},{"nonce",nonce}},[this,nonce](int status,const QJsonObject& reply){
+    const auto generation=productEpoch_;
+    if(openWhenReady)setStatus((QString("Checking %1 license and registered PC...").arg(productName(product_))));
+    signedPost("menu-access","api/menus/authorize",{{"deviceId",device_},{"product",product_},{"nonce",nonce}},[this,nonce,generation](int status,const QJsonObject& reply){
+        if(generation!=productEpoch_)return;
         menuChecking_=false;
         if(settings_.value("sharingWithdrawn/"+keyId_,false).toBool()){menuOpenRequested_=false;return;}
-        if(status==200 && menuLease_.accept(reply["token"].toString().toUtf8(),authority,issuer_,device_,keyId_,nonce,utc(),mono())){
+        if(status==200 && menuLease_.accept(reply["token"].toString().toUtf8(),authority,issuer_,device_,keyId_,nonce,utc(),mono(),product_)){
             menuWasValid_=true;menuRenewAt_=mono()+120000;
             const bool open=std::exchange(menuOpenRequested_,false);
-            if(open)setStatus("Auto Swing menu unlocked for this PC. Commercial execution remains unavailable.");
+            if(open)setStatus((QString("%1 menu unlocked for this PC.").arg(productName(product_))));
+            requestSwingExecution();
             if(swingMenuAccessChanged)swingMenuAccessChanged(open);
             return;
         }
         if(acceptanceRequired(status,reply["error"].toString()))stopSharing();
         if(status==200 || (status>=400 && status<500 && status!=429 && !acceptanceRequired(status,reply["error"].toString())))menuLease_.clear();
         const bool opening=std::exchange(menuOpenRequested_,false);
-        if(opening)setStatus("Auto Swing menu locked: "+reply["error"].toString("could_not_verify_access")+". Check your key, sign-in and PC assignment in My account.");
+        if(opening)setStatus((QString("%1 menu locked: ").arg(productName(product_)))+reply["error"].toString("could_not_verify_access")+". Check your key, sign-in and PC assignment in My account.");
         if(!swingMenuAllowed() && swingMenuAccessChanged)swingMenuAccessChanged(false);
     });
 }
 void AccountClient::selectPackage(const QString& path){
     // Explicit commercial selection. Renaming cannot change the signed product
     // or route this native payload to the unrestricted custom Python runner.
-    lease_.clear();leaseToken_.clear();wasValid_=false;if(authorizationLost)authorizationLost();packagePath_.clear();packageHash_.clear();
-    const auto checked=ProtectedPackage::inspect(path,publisher,"auto-swing");
-    if(!checked.package){setStatus("Commercial package rejected: "+checked.error);return;}
+    if((protectedExecutionRunning()||wasValid_)&&authorizationLost)authorizationLost();
+    lease_.clear();leaseToken_.clear();wasValid_=false;stopPackage();packagePath_.clear();packageHash_.clear();
+    const auto checked=ProtectedPackage::inspect(path,publisher,product_);
+    if(!checked.package){nativeError_=(QString("%1 package rejected: ").arg(productName(product_)))+checked.error;setStatus(nativeError_);return;}
     packagePath_=path;packageHash_=checked.package->sha256();renewAt_=0;
-    setStatus("Verified product "+checked.package->product()+", package "+checked.package->id()+" "+checked.package->version()+". Native engine unavailable; commercial execution is blocked.");
+    nativeError_.clear();setStatus((QString("Verified %1 package ").arg(productName(product_)))+checked.package->version()+". Checking access for this PC.");
 }
 void AccountClient::startPackage(){
-    // There is deliberately no Python fallback, including in owner Debug builds.
-    ProtectedExecution boundary({publisher,authority,issuer_,device_,keyId_});
-    const auto error=boundary.start(packagePath_,leaseToken_,utc(),mono());
-    setStatus("Commercial execution blocked: "+error+". No process, capture or controller output was started.");
+    executionWanted_=true;prepareNative();
+}
+void AccountClient::requestSwingExecution(){
+    executionWanted_=true;
+    if(!signedIn())return;
+    if(packagePath_.isEmpty()) {
+        const auto path=QCoreApplication::applicationDirPath()+"/packages/"+product_+".apkg";
+        if(!QFileInfo::exists(path)){nativeError_=(QString("This installation is missing its signed %1 package.").arg(productName(product_)));return;}
+        selectPackage(path);
+    }
+    if(packagePath_.isEmpty())return;
+    if(executionAllowed())prepareNative();else if(mono()>=renewAt_)renew();
+}
+QString AccountClient::swingExecutionError() const {
+    if(!signedIn())return (QString("Sign in and activate your %1 license in Account.").arg(productName(product_)));
+    if(!nativeError_.isEmpty())return nativeError_;
+    if(packagePath_.isEmpty())return (QString("This installation is missing its signed %1 package.").arg(productName(product_)));
+    if(!executionAllowed())return (QString("Checking %1 access for this PC. Wait for Account to finish, then retry Start vision.").arg(productName(product_)));
+    if(!protectedExecutionRunning())return nativeStarting_?QString("Preparing the licensed %1 engine. Please wait.").arg(productName(product_)):QString("%1 engine is not ready. Reopen its controls to retry.").arg(productName(product_));
+    return {};
+}
+void AccountClient::stopPackage(){++nativeEpoch_;nativeStarting_=false;if(native_)native_->stop();native_.reset();}
+void AccountClient::prepareNative(){
+    if(!executionWanted_ || !executionAllowed() || nativeStarting_ || protectedExecutionRunning())return;
+    nativeStarting_=true;nativeError_.clear();
+    const auto generation=nativeEpoch_,accountEpoch=epoch_;
+    const auto path=packagePath_,hash=packageHash_;const auto token=leaseToken_;
+    const ProtectedIdentity identity{publisher,authority,issuer_,device_,keyId_,product_};
+    using Prepared=std::pair<std::shared_ptr<ProtectedExecution>,QString>;
+    auto* watcher=new QFutureWatcher<Prepared>(this);
+    connect(watcher,&QFutureWatcher<Prepared>::finished,this,[this,watcher,generation,accountEpoch,hash]{
+        const auto result=watcher->result();watcher->deleteLater();
+        if(generation!=nativeEpoch_ || accountEpoch!=epoch_ || hash!=packageHash_)return;
+        nativeStarting_=false;
+        if(!result.second.isEmpty() || !executionAllowed()){nativeError_=result.second.isEmpty()?QString("%1 authorization expired during startup.").arg(productName(product_)):QString("%1 could not start: ").arg(productName(product_))+result.second;return;}
+        native_=result.first;
+        if(!native_->renew(leaseToken_,utc(),mono()).isEmpty()){native_.reset();nativeError_=QString("%1 authorization changed during startup. Reopen its controls.").arg(productName(product_));return;}
+        configureSwing(nativeSettings_);if(changed)changed();
+    });
+    // Package verification and TPM possession happen outside UI/capture loops.
+    watcher->setFuture(QtConcurrent::run([identity,path,token]{auto runtime=std::make_shared<ProtectedExecution>(identity);const auto error=runtime->start(path,token,utc(),mono());return Prepared{std::move(runtime),error};}));
+}
+void AccountClient::configureSwing(const QJsonObject& settings){
+    nativeSettings_=settings;
+    if(protectedExecutionRunning())nativeConfigurationError_=native_->configure(settings);
+}
+mlb::Output AccountClient::processSwing(const cv::FrameResult& frame,const cv::ControllerInput& controller){
+    if(!native_)return {{},swingExecutionError(),{}, {}};
+    return native_->process(frame.feedback,frame.width,frame.height,static_cast<qint64>(frame.capturedNs),controller);
 }
 void AccountClient::tick(){
     if(menuWasValid_ && !swingMenuAllowed()) {menuWasValid_=false;if(swingMenuAccessChanged)swingMenuAccessChanged(false);}
     if(menuWanted_ && signedIn() && mono()>=menuRenewAt_)requestSwingMenu(false);
     const bool valid=lease_.valid(packageHash_,utc(),mono());
-    if(wasValid_ && !valid){wasValid_=false;if(authorizationLost)authorizationLost();setStatus("Script access expired. Paid execution and scheduled output have stopped.");}
+    if(wasValid_ && !valid){wasValid_=false;if(authorizationLost)authorizationLost();stopPackage();setStatus("Script access expired. Paid execution and scheduled output have stopped.");}
     if(!device_.isEmpty() && mono()>=renewAt_)renew();
     if(signedIn() && mono()>=accountRefreshAt_)refreshAccount();
     if(sharing_ && !uploading_ && mono()>=profileRetryAt_){if(!pendingProfile_.isEmpty())uploadProfile();else collectProfile();}

@@ -29,6 +29,7 @@ public:
     bool selectModel(const QString& path);
     bool selectContactCalibration(const QString& path);
     void setAvailability(bool running, bool available, const QString& reason);
+    void setExecutionAvailability(bool available,const QString& reason);
     void setStatus(const QString& text);
     int editBox() const { return editBox_; }
     // Normalized controller axes [-1, 1]. Positive Y is downward.
@@ -53,6 +54,8 @@ private:
     void updateAvailability();
     void updateBoxSummary();
     void updateContactControls();
+    void updateConsoleLabels();
+    QString calibrationRoot() const;
     void restoreContactCalibration();
     void persistContactCalibration();
     bool loadContactCalibration(const QString& path, bool allowButtonBaseline = false);
@@ -69,6 +72,8 @@ private:
     QSpinBox *pciX_{}, *pciY_{}, *pciLead_{}, *pciSmoothing_{}, *pciCaptureDelay_{};
     QSpinBox *pciXOffset_{}, *pciYOffset_{};
     QComboBox *button_{}, *pciMode_{};
+    QComboBox* consoleProfile_{};
+    QString console_{"playstation"};
     QCheckBox *enable_{}, *strikesOnly_{}, *pitchWindow_{}, *focusDetection_{};
     QCheckBox *pciEnabled_{}, *pciInvertY_{}, *pciSquaredResponse_{};
     QCheckBox *autoZone_{};
@@ -81,6 +86,8 @@ private:
     Box pitchBox_{.35, .15, .30, .40};
     Box zoneBox_{.40, .52, .20, .32};
     QString onnxPath_, availabilityReason_;
+    bool executionAvailable_{true};
+    QString executionReason_;
     quint32 revision_{1};
     bool running_{}, transportAvailable_{}, available_{}, modelValid_{}, pendingBoxUpdate_{};
     int editBox_{};

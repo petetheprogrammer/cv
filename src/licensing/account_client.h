@@ -12,6 +12,7 @@
 #include <QProcess>
 #include <functional>
 #include <memory>
+namespace apollo::cv { struct FrameResult; }
 namespace apollo::licensing {
 class AccountClient final : public QObject {
 public:
@@ -36,11 +37,22 @@ public:
     QString serverUrl() const;
     QString scriptVersion() const;
     bool executionAllowed() const;
+    QString currentProduct() const{return product_;}
+    void selectProduct(const QString& product);
     void requestSwingMenu(bool openWhenReady=true);
     bool swingMenuAllowed() const;
     std::function<void(bool)> swingMenuAccessChanged;
     bool profileAcceptanceNeeded() const{return !device_.isEmpty() && !sharing_;}
-    bool protectedExecutionRunning() const{return false;} // Native engine not shipped.
+    bool protectedExecutionRunning() const{return native_ && native_->running();}
+    void requestSwingExecution();
+    void configureSwing(const QJsonObject& settings);
+    void stopPackage();
+    QString swingExecutionError() const;
+    QString swingConfigurationError() const{return nativeConfigurationError_;}
+    bool swingOutputReady() const{return executionAllowed() && native_ && native_->configured();}
+    bool executionPreparing() const{return signedIn() && nativeError_.isEmpty() && (renewing_ || nativeStarting_);}
+    mlb::Output processSwing(const cv::FrameResult& frame,const cv::ControllerInput& controller={});
+    QJsonObject swingDiagnostic() const{return native_?native_->diagnostic():QJsonObject{};}
     std::function<void()> changed;
     std::function<void()> authorizationLost;
     std::function<QJsonObject()> profileContext;
@@ -59,6 +71,8 @@ private:
     QString device_,status_{"Sign in, then enter your license key."},subject_,message_,email_;
     QString keyId_,protection_;
     QString packagePath_,packageHash_;
+    QString product_{"auto-swing"};
+    quint64 productEpoch_{};
     QByteArray publicSpki_;
     quint64 epoch_{};
     quint64 collectorEpoch_{};
@@ -81,5 +95,11 @@ private:
     bool menuChecking_{},menuWanted_{},menuOpenRequested_{},menuWasValid_{};
     qint64 menuRenewAt_{};
     QByteArray leaseToken_;
+    void prepareNative();
+    std::shared_ptr<ProtectedExecution> native_;
+    bool executionWanted_{},nativeStarting_{};
+    quint64 nativeEpoch_{};
+    QString nativeError_,nativeConfigurationError_;
+    QJsonObject nativeSettings_;
 };
 }

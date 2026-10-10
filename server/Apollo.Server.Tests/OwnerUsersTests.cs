@@ -135,7 +135,7 @@ public sealed class OwnerUsersTests : IAsyncLifetime
         foreach (var status in new[] { "Active", "Expired", "Revoked", "Not started" }) Assert.Contains($"<td>{status}</td>", html);
         Assert.Contains("selected-account-ticket", html); Assert.DoesNotContain("different-account-ticket", html); Assert.DoesNotContain(b.Email, html);
         Assert.Contains(DeviceProof.KeyId(a.Key.ExportSubjectPublicKeyInfo()), html); Assert.DoesNotContain(DeviceProof.KeyId(b.Key.ExportSubjectPublicKeyInfo()), html);
-        await server.WithDb(async db => { (await db.Products.SingleAsync()).IsActive = false; await db.SaveChangesAsync(); });
+        await server.WithDb(async db => { (await db.Products.SingleAsync(x => x.Key == "auto-swing")).IsActive = false; await db.SaveChangesAsync(); });
         Assert.Contains("Product disabled", await owner.Browser.GetStringAsync($"/owner/users/{a.AccountId}"));
         Assert.Contains("0 license(s)", await owner.Browser.GetStringAsync("/owner/users?q=" + Uri.EscapeDataString(a.Email)));
         Assert.Equal(HttpStatusCode.NotFound, (await owner.Browser.GetAsync($"/owner/users/{Guid.NewGuid()}")).StatusCode);

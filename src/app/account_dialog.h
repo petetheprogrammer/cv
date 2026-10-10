@@ -10,10 +10,9 @@ public:
 private:
     void refresh();
     licensing::AccountClient& account_;
-    QDialog* privacy_;
-    QLabel *identity_,*status_,*license_,*device_;
+    QLabel *identity_,*status_,*license_;
     QLineEdit* key_;
-    QPushButton *signIn_,*signOut_,*redeem_,*refresh_,*accept_,*withdraw_,*move_;
+    QPushButton *signIn_,*signOut_,*redeem_,*refresh_,*move_;
     bool wasSignedIn_{};
 };
 }

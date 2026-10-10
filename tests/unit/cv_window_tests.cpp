@@ -9,6 +9,7 @@
 #include <QEventLoop>
 #include <QDockWidget>
 #include <QDialog>
+#include <QDir>
 #include <QMainWindow>
 #include <QFile>
 #include <QFileInfo>
@@ -183,6 +184,10 @@ int main(int argc,char** argv) {
     if(qEnvironmentVariableIsSet("APOLLO_MENU_SCREENSHOT")){
         const auto font=qEnvironmentVariable("WINDIR")+"/Fonts/segoeui.ttf";
         check(QFontDatabase::addApplicationFont(font)>=0,"load installed UI font for menu screenshot");
+        for(const auto* face:{"segoeuib.ttf","seguisb.ttf"}) {
+            const auto path=qEnvironmentVariable("WINDIR")+"/Fonts/"+face;
+            if(QFileInfo::exists(path))QFontDatabase::addApplicationFont(path);
+        }
         application.setFont(QFont("Segoe UI",9));
     }
     {
@@ -234,13 +239,44 @@ int main(int argc,char** argv) {
         check(menu->isVisible() && !menu->isModal(),"authorized MLB opens a modeless menu");
         check(host.status().processId==pid && !host.status().visionRunning && window.selectedScriptPath()==script.fileName(),
             "opening licensed settings neither equips Python nor interrupts existing capture");
+        auto* startMlb=menu->findChild<QPushButton*>("swingStartVision");
+        check(startMlb,"licensed menu provides explicit MLB start action");
+        host.authorizeScript=[](const QString&){return QString("Package license pending");};
+        startMlb->click();
+        check(!host.status().visionRunning && window.selectedScriptPath()==script.fileName(),"MLB start cannot replace the selected script before execution authorization");
+        check(window.swingControls().statusText()=="Package license pending","MLB start explains the missing execution authorization");
+        host.authorizeScript={};
         auto* navigation=menu->findChild<QListWidget*>("swingNavigation");
         auto* pages=menu->findChild<QStackedWidget*>("swingPages");
         check(navigation && pages && navigation->count()==4,"MLB has four real settings sections");
         for(int i=0;i<4;++i){navigation->setCurrentRow(i);check(pages->currentIndex()==i,"sidebar switches settings pages");}
         navigation->setCurrentRow(0);
         if(qEnvironmentVariableIsSet("APOLLO_MENU_SCREENSHOT")){
-            QCoreApplication::processEvents();check(menu->grab().save(qEnvironmentVariable("APOLLO_MENU_SCREENSHOT")),"save isolated menu visual evidence");
+            const auto destination=qEnvironmentVariable("APOLLO_MENU_SCREENSHOT");
+            const QDir screenshots(QFileInfo(destination).absolutePath());
+            QCoreApplication::processEvents();check(menu->grab().save(destination),"save isolated menu visual evidence");
+            for(int page=1;page<4;++page) {
+                navigation->setCurrentRow(page);QCoreApplication::processEvents();
+                check(menu->grab().save(screenshots.filePath(QString("swing-page-%1.png").arg(page))),"save remaining Swing controls pages");
+            }
+            navigation->setCurrentRow(0);
+            // Render actual dialogs with inert scripts and isolated settings.
+            // No hardware discovery, capture, sign-in or controller output.
+            QTemporaryDir previewDirectory;
+            check(previewDirectory.isValid(),"isolated control previews");
+            for(const auto* name:{"green_meter.py","aim_engine.py","minecraft_fishing.py"}) {
+                QFile placeholder(previewDirectory.filePath(name));
+                check(placeholder.open(QIODevice::WriteOnly),"create inert preview script");
+                placeholder.write("# Visual preview only; never executed.\n");placeholder.close();
+                CvWindow preview(previewDirectory.path(),nullptr,[]{return CaptureDevices{};});
+                preview.selectScript(placeholder.fileName());
+                preview.findChild<QPushButton*>("cvSettingsToggle")->click();
+                auto* controls=preview.findChild<QDialog*>("cvScriptSettingsWindow");
+                controls->resize(560,740);QCoreApplication::processEvents();
+                check(controls->grab().save(screenshots.filePath(QString::fromLatin1(name)+".png")),"save script controls visual evidence");
+                controls->resize(440,540);QCoreApplication::processEvents();
+                check(controls->grab().save(screenshots.filePath(QString::fromLatin1(name)+"-compact.png")),"save compact script controls visual evidence");
+            }
         }
         allowed=false;
         check(waitFor([&]{return !menu->isVisible();}),"expiry locks the open menu without an input event");

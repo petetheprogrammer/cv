@@ -1,4 +1,5 @@
 #include "titan/native_protocol.h"
+#include "app/controller_labels.h"
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
@@ -42,6 +43,27 @@ int main(int argc,char** argv) {
         if(c.value("name")=="released")released=p;
     }
     NativeInputDecoder decoder;
+    // Synthetic vendor-documented GPC slots, not captured Xbox hardware data.
+    // Keep the wire positions stable, especially BUTTON_2 (View) versus
+    // BUTTON_18 (PlayStation Create/Share).
+    using apollo::core::Button;
+    for(const auto [gpc,button]:std::array<std::pair<unsigned,Button>,14>{{
+        {16,Button::South},{15,Button::East},{17,Button::West},{14,Button::North},
+        {7,Button::LeftBumper},{4,Button::RightBumper},{3,Button::Start},
+        {9,Button::LeftStick},{6,Button::RightStick},{10,Button::Up},{11,Button::Down},
+        {12,Button::Left},{13,Button::Right},{1,Button::Home}}}) {
+        QByteArray payload(172,'\0');payload[(gpc-1)*4+1]=100;
+        const auto state=feed(decoder,packets(payload));
+        check(state && state->buttons==(1u<<static_cast<unsigned>(button)),"Xbox shared GPC button has exactly the expected normalized bit");
+    }
+    QByteArray viewPayload(172,'\0');viewPayload[5]=100; // BUTTON_2 = View.
+    const auto view=feed(decoder,packets(viewPayload));
+    check(view && view->pressed(Button::Touch) && !view->pressed(Button::Back),"Xbox View uses the touch-click slot, not the PS Share slot");
+    const auto labels=apollo::app::titanControlLabels();
+    check(labels[15]=="Touchpad / View" && labels[6].contains("PlayStation"),"Xbox View and PlayStation-only Share labels match the actual wire slots");
+    QByteArray triggerPayload(172,'\0');triggerPayload[7*4+1]=100;triggerPayload[4*4+1]=100;
+    const auto triggers=feed(decoder,packets(triggerPayload));
+    check(triggers && triggers->buttons==0 && triggers->triggers[0]==1 && triggers->triggers[1]==1,"Xbox LT/RT use shared trigger slots without generating face buttons");
     check(!decoder.accept(released[1],1'000'000),"orphan middle fragment rejected");
     check(!decoder.accept(released[2],1'100'000),"orphan last fragment rejected");
     decoder.accept(released[0],2'000'000);

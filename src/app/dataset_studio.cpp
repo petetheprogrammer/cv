@@ -519,6 +519,11 @@ DatasetStudio::DatasetStudio(const QString& directory,QWidget* parent):QWidget(p
         if(busy())return;
         workflow_->setCurrentWidget(training_);training_->selectParentModel(path);
     };
+    models_->removalBlockReason=[this]{
+        if(busy())return QString("Wait for the current Studio job to finish before deleting models.");
+        if(canRunInference&&!canRunInference())return QString("Stop live vision before deleting models. Capture can stay open.");
+        return QString{};
+    };
     training_->startBlockReason=[this]{if(canRunInference&&!canRunInference())return QString("Stop live vision before training to free GPU memory. Capture can remain open.");return releaseIdleModels()?QString{}:QString("Wait for the frame suggestion to finish before training.");};
     training_->onLoadModel=[this](const QString& path){return onLoadModel&&onLoadModel(path);};
     training_->onBusyChanged=[this]{updateControls();};

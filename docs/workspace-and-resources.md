@@ -75,6 +75,24 @@ output while leaving capture running. Click **Start vision** to run the new
 script, then enable its controller action in **Script settings** when ready.
 Changing the Python script does not program or activate a Titan memory slot.
 
+## Script controls appearance
+
+Auto Swing, Aim Engine, Auto Green and Auto Fishing share a dark theme with
+violet accents. Section cards group related options, status messages have a
+colored border, and enabled output checkboxes use a green highlight. Disabled
+controls remain visibly muted. Smaller windows scroll their contents while
+keeping the start/stop and Done buttons available.
+
+The theme lives in `src/app/script_controls_style.h`; small checkbox and arrow
+images are embedded from `assets/controls/`. This presentation change preserves
+saved settings, calibration and control behavior and requires no migration.
+Local validation covers the `cv_window`, `swing_controls` and `fishing_controls`
+CTest suites. Set `APOLLO_MENU_SCREENSHOT` to a PNG path in an existing directory
+when running `cv_window` on Windows to render isolated previews of all four
+panels, Swing's four pages and compact dialog sizes. Preview scripts are inert;
+these renders do not exercise actual capture or controller output. The October
+9, 2026 previews were visually inspected; no GitHub CI was requested.
+
 ## Preview sizing
 
 **Fit** shows the complete frame at its original aspect ratio. Unused workspace

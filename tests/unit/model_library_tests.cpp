@@ -1,5 +1,6 @@
 #include "app/model_library.h"
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -7,11 +8,20 @@
 #include <QJsonDocument>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTextBrowser>
+#include <QTimer>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <cstdlib>
 #include <iostream>
 
@@ -221,6 +231,207 @@ int main(int argc, char** argv) {
     models = apollo::app::discoverLocalModels(settings, {root});
     check(find(models, partial)->state == "Interrupted (last saved: training)", "reused PID cannot pretend an old training run is alive");
 #endif
+
+    // Filtering must preserve model identity through sorting, refresh, and action routing.
+    const auto retro4 = root + "/retro-family/run-20260925-180715";
+    const auto retro5 = root + "/retro-family/run-20260926-183432";
+    for (const auto& run : {retro4, retro5}) {
+        exported(run);
+        json(run + "/detector.json", {{"schema", "apollo.aim-model/1"}, {"model", "detector.onnx"}, {"classes", QJsonArray{"ball"}}});
+        json(run + "/training-receipt.json", {{"model_name", "mlb-retro"}, {"classes", QJsonArray{"ball"}},
+            {"model_data", QJsonObject{{"version", run == retro4 ? 4 : 5},
+                {"sources", QJsonArray{QJsonObject{{"name", "Reviewed practice pitches"}}}}}}});
+        json(run + "/final-status.json", {{"state", "complete"}, {"started_unix", run == retro4 ? 1790374036.0 : 1790462072.0}});
+    }
+    library.refreshModels();
+    auto* search = library.findChild<QLineEdit*>("modelLibrarySearch");
+    auto* folderFilter = library.findChild<QComboBox*>("modelLibraryFolderFilter");
+    auto* classFilter = library.findChild<QComboBox*>("modelLibraryClassFilter");
+    auto* availability = library.findChild<QComboBox*>("modelLibraryAvailability");
+    auto* sort = library.findChild<QComboBox*>("modelLibrarySort");
+    auto* clear = library.findChild<QPushButton*>("modelLibraryClearFilters");
+    check(search && folderFilter && classFilter && availability && sort && clear, "model filters available");
+    search->setText("RETRO practice");
+    check(list->count() == 2 && library.selectedModelPath() == retro5 + "/detector.json",
+        "case-insensitive search matches model names and dataset sources together; newest selected");
+    check(list->item(0)->text().contains("Revision 5") && list->item(1)->text().contains("Revision 4"),
+        "repeated model names distinguished by recorded revision");
+    check(library.findChild<QTextBrowser*>("modelLibraryDetails")->toPlainText().contains("Run: run-20260926-183432"),
+        "full run identity shown in details");
+    folderFilter->setCurrentIndex(folderFilter->findData("retro-family"));
+    classFilter->setCurrentIndex(classFilter->findData("ball"));
+    availability->setCurrentIndex(availability->findData("retrain"));
+    sort->setCurrentIndex(sort->findData("oldest"));
+    check(list->count() == 2 && list->item(0)->data(Qt::UserRole).toString() == retro4 + "/detector.json" &&
+        library.selectedModelPath() == retro5 + "/detector.json", "sorting preserves selection while reordering visible models");
+    list->setCurrentRow(0);
+    parentCheckpoint.clear();
+    improve->click();
+    check(parentCheckpoint == retro4 + "/training/weights/best.pt", "filtered and sorted action uses the highlighted checkpoint");
+    library.refreshModels();
+    check(list->count() == 2 && library.selectedModelPath() == retro4 + "/detector.json", "refresh keeps filters and selected revision");
+    {
+        apollo::app::ModelLibrary reopened(settings, nullptr, {root});
+        check(reopened.findChild<QLineEdit*>("modelLibrarySearch")->text() == "RETRO practice" &&
+            reopened.findChild<QListWidget*>("modelLibraryList")->count() == 2 &&
+            reopened.selectedModelPath() == retro4 + "/detector.json", "filters, sort and chosen revision survive reopening");
+    }
+    classFilter->setCurrentIndex(classFilter->findData("enemy"));
+    check(list->count() == 0 && library.selectedModelPath().isEmpty() && !use->isEnabled() && !useSwing->isEnabled() &&
+        !improve->isEnabled() && !library.findChild<QPushButton*>("modelLibraryOpen")->isEnabled(),
+        "combined filters with no matches clear selection and every model action");
+    check(library.findChild<QLabel*>("modelLibrarySummary")->text().contains("No matches"), "empty filter result explains recovery");
+    parentCheckpoint.clear();
+    improve->click();
+    check(parentCheckpoint.isEmpty(), "no-match view cannot retrain a hidden stale selection");
+    clear->click();
+    check(list->count() == library.modelCount() && search->text().isEmpty(), "clear filters restores the full library");
+    classFilter->setCurrentIndex(classFilter->findData("ball"));
+    availability->setCurrentIndex(availability->findData("retrain"));
+    check(QFile::remove(retro5 + "/training/weights/best.pt"), "remove retraining fixture checkpoint");
+    library.refreshModels();
+    check(list->count() == 1 && library.selectedModelPath() == retro4 + "/detector.json", "can-retrain filter notices removed checkpoints");
+    availability->setCurrentIndex(availability->findData("ready"));
+    check(list->count() == 2, "ready export does not require a training checkpoint");
+    availability->setCurrentIndex(availability->findData("unfinished"));
+    check(list->count() == 0, "no-ready-export filter excludes completed exports");
+    search->setText("does-not-exist");
+    check(library.selectModel(retro4) && list->count() == library.modelCount() && search->text().isEmpty(),
+        "explicit model selection reveals a model hidden by filters");
+    sort->setCurrentIndex(sort->findData("name"));
+    QString previousName;
+    for (int index = 0; index < list->count(); ++index) {
+        const auto name = list->item(index)->text().section('\n', 0, 0);
+        check(previousName.isEmpty() || QString::compare(previousName, name, Qt::CaseInsensitive) <= 0, "name sort orders display names");
+        previousName = name;
+    }
+    // A selected MLB model outside the normal roots is still discoverable.
+    const auto swingOutside = temporary.path() + "/outside-mlb";
+    exported(swingOutside);
+    cv.setValue("swing/model", swingOutside + "/detector.json");
+    cv.sync();
+    models = apollo::app::discoverLocalModels(settings, {root});
+    check(find(models, swingOutside), "saved MLB model included in bounded discovery");
+
+    // Deletion tests use only tiny temporary models; real model roots below are read-only.
+    {
+        QTemporaryDir deletionFixture;
+        check(deletionFixture.isValid(), "temporary deletion fixture");
+        const auto deleteRoot = deletionFixture.path() + "/models";
+        const auto deleteSettings = deletionFixture.path() + "/settings";
+        const auto family = deleteRoot + "/apollo-recycle-test";
+        const auto first = family + "/run-20260101-120000";
+        const auto second = family + "/run-20260102-120000";
+        const auto neighbor = deleteRoot + "/apollo-recycle-test-keep/run-20260103-120000";
+        exported(first); exported(second); exported(neighbor);
+        write(family + "/dataset/data.yaml", "temporary retained data fixture");
+        QSettings configured(deleteSettings + "/cv.ini", QSettings::IniFormat);
+        configured.setValue("swing/model", second + "/detector.json");
+        configured.sync();
+        auto records = apollo::app::discoverLocalModels(deleteSettings, {deleteRoot});
+        const auto single = apollo::app::planModelRemoval(*find(records, first), deleteSettings, {deleteRoot}, false);
+        const auto group = apollo::app::planModelRemoval(*find(records, first), deleteSettings, {deleteRoot}, true);
+        check(single.error.isEmpty() && single.targetPath == QDir::cleanPath(first) && single.runs.size() == 1,
+            "single deletion scope is exactly the selected run");
+        check(group.error.isEmpty() && group.targetPath == QDir::cleanPath(family) && group.runs.size() == 2 &&
+            group.selectedBy.contains("MLB Vision") && !group.runs.contains(neighbor),
+            "whole-folder scope includes siblings and saved selections but excludes prefix-matching neighbor");
+        apollo::app::LocalModelRecord forbidden;
+        forbidden.runDirectory = deleteRoot;
+        check(!apollo::app::planModelRemoval(forbidden, deleteSettings, {deleteRoot}, true).error.isEmpty(), "library root protected");
+        const auto outsideRoot = deletionFixture.path() + "/outside";
+        exported(outsideRoot);
+        forbidden.runDirectory = deleteRoot + "/../outside";
+        check(!apollo::app::planModelRemoval(forbidden, deleteSettings, {deleteRoot}, false).error.isEmpty(), "canonical outside path rejected");
+#ifdef Q_OS_WIN
+        const auto link = deleteRoot + "/redirected";
+        const auto linkNative = QDir::toNativeSeparators(link).toStdWString();
+        const auto outsideNative = QDir::toNativeSeparators(outsideRoot).toStdWString();
+        if (CreateSymbolicLinkW(linkNative.c_str(), outsideNative.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY | 0x2)) {
+            forbidden.runDirectory = link;
+            check(!apollo::app::planModelRemoval(forbidden, deleteSettings, {deleteRoot}, true).error.isEmpty(), "redirected model folder rejected");
+            check(RemoveDirectoryW(linkNative.c_str()), "remove temporary symlink without touching its target");
+        }
+        json(first + "/status.json", {{"state", "training"}, {"pid", double(QCoreApplication::applicationPid())},
+            {"started_unix", double(QDateTime::currentSecsSinceEpoch())}});
+        records = apollo::app::discoverLocalModels(deleteSettings, {deleteRoot});
+        check(apollo::app::planModelRemoval(*find(records, first), deleteSettings, {deleteRoot}, true).error.contains("training process"),
+            "live recorded training process prevents folder deletion");
+        check(QFile::remove(first + "/status.json"), "clear live-process fixture");
+#endif
+        apollo::app::ModelLibrary removable(deleteSettings, nullptr, {deleteRoot});
+        auto* deleteModel = removable.findChild<QPushButton*>("modelLibraryDeleteModel");
+        auto* deleteFolder = removable.findChild<QPushButton*>("modelLibraryDeleteFolder");
+        auto* deleteStatus = removable.findChild<QLabel*>("modelLibraryStatus");
+        auto* deleteSearch = removable.findChild<QLineEdit*>("modelLibrarySearch");
+        check(deleteModel && deleteFolder && removable.findChild<QPushButton*>("modelLibraryRecycleBin"), "removal and restore controls present");
+        check(removable.selectModel(first), "select first deletion fixture");
+        removable.setBusy(true);
+        check(!deleteModel->isEnabled() && !deleteFolder->isEnabled(), "Studio jobs disable removal controls");
+        removable.setBusy(false);
+        removable.removalBlockReason = [] { return QString("Stop live vision first."); };
+        deleteModel->click();
+        check(deleteStatus->text().contains("Stop live vision") && QFileInfo::exists(first), "live-vision guard blocks removal before confirmation");
+        removable.removalBlockReason = {};
+        deleteSearch->setText("20260101");
+        check(removable.findChild<QListWidget*>("modelLibraryList")->count() == 1, "sibling hidden by search");
+        bool previewed = false;
+        QTimer::singleShot(0, &removable, [&] {
+            auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            check(dialog && dialog->objectName() == "modelLibraryDeleteConfirm", "delete opens concrete confirmation");
+            check(dialog->informativeText().contains("2 listed model") && dialog->detailedText().contains(second) &&
+                dialog->informativeText().contains("MLB Vision"), "folder preview includes filtered-out run and configured model warning");
+            check(dialog->defaultButton() == dialog->button(QMessageBox::Cancel), "deletion confirmation defaults to Cancel");
+            previewed = true;
+            dialog->button(QMessageBox::Cancel)->click();
+        });
+        deleteFolder->click();
+        check(previewed && QFileInfo::exists(first) && QFileInfo::exists(second), "cancel leaves every run intact");
+        // The recheck after the dialog must reject a newly added sibling.
+        const auto newRun = family + "/run-20260104-120000";
+        QTimer::singleShot(0, &removable, [&] {
+            auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            check(dialog, "changed-folder confirmation opened");
+            exported(newRun);
+            for (auto* button : dialog->buttons())
+                if (dialog->buttonRole(button) == QMessageBox::DestructiveRole) { button->click(); break; }
+        });
+        deleteFolder->click();
+        check(deleteStatus->text().contains("folder changed") && QFileInfo::exists(first) && QFileInfo::exists(newRun),
+            "new model added during confirmation requires a new preview");
+        QTimer::singleShot(0, &removable, [&] {
+            auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            check(dialog, "busy-after-confirmation fixture opened");
+            removable.setBusy(true);
+            for (auto* button : dialog->buttons())
+                if (dialog->buttonRole(button) == QMessageBox::DestructiveRole) { button->click(); break; }
+        });
+        deleteModel->click();
+        check(QFileInfo::exists(first) && deleteStatus->text().contains("current Studio job"), "job starting during confirmation blocks deletion");
+        removable.setBusy(false);
+        deleteSearch->setText("no-matching-model");
+        check(!deleteModel->isEnabled() && !deleteFolder->isEnabled(), "no filter match cannot delete a hidden model");
+        check(removable.selectModel(first), "reveal intended deletion fixture");
+        if (QFile::supportsMoveToTrash()) {
+            const auto confirmTrash = [&] {
+                auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                check(dialog, "native recycle confirmation opened");
+                for (auto* button : dialog->buttons())
+                    if (dialog->buttonRole(button) == QMessageBox::DestructiveRole) { button->click(); return; }
+                check(false, "explicit recycle button present");
+            };
+            QTimer::singleShot(0, &removable, confirmTrash);
+            deleteModel->click();
+            check(!QFileInfo::exists(first) && QFileInfo::exists(second) && QFileInfo::exists(family + "/dataset/data.yaml") &&
+                QFileInfo::exists(neighbor) && deleteStatus->text().startsWith("Moved"), "native single-run recycle preserves sibling models and retained data");
+            check(removable.modelCount() == 3 && !removable.selectModel(first), "successful removal refreshes discovery");
+            check(removable.selectModel(second), "select remaining family for whole-folder recycle");
+            QTimer::singleShot(0, &removable, confirmTrash);
+            deleteFolder->click();
+            check(!QFileInfo::exists(family) && QFileInfo::exists(neighbor) && QFileInfo::exists(outsideRoot) &&
+                removable.modelCount() == 1, "native whole-folder recycle removes all contained runs and data, preserves neighbors");
+        }
+    }
 
     // Optional read-only acceptance against a real, bounded models folder.
     if (argc > 1) {

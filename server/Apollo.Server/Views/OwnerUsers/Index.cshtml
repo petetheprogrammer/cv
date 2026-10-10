@@ -4,9 +4,9 @@
 <p>All registered accounts appear here, even before they activate a PC or submit a ticket. Account access is owner-only and audited.</p>
 <form method="get" action="/owner/users"><label>Search email or account ID <input name="q" value="@Model.Search" maxlength="320" placeholder="Email or account ID"></label><button>Search users</button> <a href="/owner/users">Clear search</a></form>
 <p>@Model.Total account(s) found · Page @Model.Page · Up to @Model.PageSize per page</p>
-<div class="table-scroll"><table><thead><tr><th>Email / account</th><th>Role / status</th><th>Email verified</th><th>Active licenses / PCs</th><th>Created (UTC)</th></tr></thead><tbody>
+<div class="table-scroll"><table><thead><tr><th>Email / account</th><th>Role / status</th><th>Email verified</th><th>Active licenses / PCs</th><th>Created (Eastern)</th></tr></thead><tbody>
 @foreach (var user in Model.Users) {
-<tr data-account-id="@user.Id"><td><a href="/owner/users/@user.Id">@(user.Email ?? "No email recorded")</a><br><small>@user.Id</small></td><td>@user.Role<br>@(user.DisabledAt == null ? "Enabled" : "Disabled")</td><td>@(!user.HasLogin ? "Login not provisioned" : user.EmailConfirmed ? "Verified" : "Not verified")</td><td>@user.ActiveLicenses license(s)<br>@user.RegisteredPcs PC(s)</td><td>@user.CreatedAt.ToString("u")</td></tr>
+<tr data-account-id="@user.Id"><td><a href="/owner/users/@user.Id">@(user.Email ?? "No email recorded")</a><br><small>@user.Id</small></td><td>@user.Role<br>@(user.DisabledAt == null ? "Enabled" : "Disabled")</td><td>@(!user.HasLogin ? "Login not provisioned" : user.EmailConfirmed ? "Verified" : "Not verified")</td><td>@user.ActiveLicenses license(s)<br>@user.RegisteredPcs PC(s)</td><td>@OwnerTime.Format(user.CreatedAt)</td></tr>
 }
 </tbody></table></div>
 @if (Model.Users.Count == 0) { <p>No accounts on this page. Try a different search or return to the first page.</p> }

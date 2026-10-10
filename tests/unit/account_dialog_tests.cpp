@@ -7,7 +7,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QFile>
 #include <iostream>
@@ -43,13 +42,12 @@ int main(int argc,char** argv){
     use->click();check(key->text()==fixture,"disabled submission does not discard the draft");
     QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(key,&enter);
     check(!client.signedIn()&&!client.busy()&&key->text()==fixture,"Enter cannot redeem or accidentally start browser sign-in while signed out");
-    auto tabs=dialog.findChild<QTabWidget*>("accountTabs");check(tabs&&tabs->count()==2&&tabs->tabText(0)=="My account"&&tabs->tabText(1)=="Support","account and support separated");
+    check(!dialog.findChild<QPushButton*>("sendSupportTicket")&&!dialog.findChild<QPushButton*>("openSupportPortal"),"account does not expose in-app ticket actions");
     const auto buttons=dialog.findChildren<QPushButton*>();
     for(const auto button:buttons)check(!button->text().contains("commercial",Qt::CaseInsensitive)&&button->text()!="Activate this PC"&&button->text()!="Transfer access to this PC","unfinished developer/activation controls absent");
-    auto privacy=dialog.findChild<QDialog*>("accountPrivacyDialog");check(privacy&&!privacy->isVisible(),"privacy controls are secondary");
-    auto withdraw=dialog.findChild<QPushButton*>("withdrawProfile");check(withdraw&&withdraw->window()==privacy,"withdrawal remains discoverable in privacy dialog");
-    check(!dialog.findChild<QPushButton*>("moveLicense")->isVisible(),"transfer recovery hidden unless needed");
-    dialog.findChild<QPushButton*>("accountPrivacy")->click();app.processEvents();check(privacy->isVisible(),"privacy controls accessible without hidden menu tricks");privacy->close();
+    check(!dialog.findChild<QPushButton*>("accountPrivacy")&&!dialog.findChild<QDialog*>("accountPrivacyDialog")&&!dialog.findChild<QLabel*>("accountDeviceId"),"privacy and device-details UI is absent");
+    auto move=dialog.findChild<QPushButton*>("moveLicense");
+    check(move&&move->window()==&dialog&&!move->isVisible(),"transfer recovery remains in Account and hidden unless needed");
     client.redeemKey("SV-inert-test-key");check(client.status().startsWith("Sign in first"),"no anonymous key submission");
     check(key->text()==fixture,"status refresh while signed out preserves the pending key");
     QApplication::clipboard()->setText("SV-SECOND-INERT-FIXTURE");
@@ -87,6 +85,13 @@ int main(int argc,char** argv){
     overview["entitlements"]=QJsonArray{QJsonObject{{"product","auto-swing"},{"expiresAt","invalid"}}};check(!accountHasAccess(overview,1000),"malformed expiry fails closed for display");
     overview["entitlements"]=QJsonArray{QJsonObject{{"product","auto-swing"},{"expiresAt",QJsonValue::Null}}};check(accountHasAccess(overview,1000),"explicit non-expiring grant is displayed");
     check(!client.executionAllowed(),"account display never becomes execution authorization");
-    if(argc==2){dialog.resize(560,540);privacy->close();app.processEvents();check(dialog.grab().save(QString::fromLocal8Bit(argv[1])),"save isolated account preview");}
+    client.selectProduct("aim-engine");
+    check(client.currentProduct()=="aim-engine"&&!client.executionAllowed()&&!client.swingMenuAllowed(),"switching to Aim Engine creates no license or menu access");
+    client.requestSwingMenu();check(client.status().contains("Aim Engine")&&!client.executionPreparing(),"signed-out aim request names its required product");
+    client.selectProduct("auto-green");client.requestSwingMenu();
+    check(client.currentProduct()=="auto-green"&&client.status().contains("Auto Green")&&!client.executionAllowed(),"Auto Green has separate signed-out access");
+    client.selectProduct("unknown");check(client.currentProduct()=="auto-green","unknown product cannot redirect account requests");
+    client.selectProduct("auto-swing");check(!client.swingMenuAllowed()&&!client.executionAllowed(),"returning to Auto Swing never restores old access");
+    if(argc==2){dialog.resize(560,540);app.processEvents();check(dialog.grab().save(QString::fromLocal8Bit(argv[1])),"save isolated account preview");}
     std::cout<<"Account experience: "<<checks<<" checks passed; no login, database, network, device key or controller output.\n";
 }

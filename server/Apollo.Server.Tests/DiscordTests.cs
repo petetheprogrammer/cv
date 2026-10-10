@@ -52,7 +52,7 @@ public sealed class DiscordTests : IAsyncLifetime
     }
     private Task Pay(Customer c) => server.WithDb(async db =>
     {
-        var product = await db.Products.SingleAsync();
+        var product = await db.Products.SingleAsync(x => x.Key == "auto-swing");
         var price = new BillingPrice { ProductId = product.Id, Provider = "disposable-test", ProviderPriceId = Guid.NewGuid().ToString(), Currency = "usd", UnitAmountMinor = 1000 };
         var subscription = new Subscription { AccountId = c.AccountId, BillingPrice = price, Provider = "disposable-test", ProviderSubscriptionId = Guid.NewGuid().ToString(), State = SubscriptionState.Active, PaidThrough = server.Clock.Now.AddDays(1) };
         db.Entitlements.Add(new Entitlement { AccountId = c.AccountId, ProductId = product.Id, Source = EntitlementSource.Subscription,
@@ -183,7 +183,7 @@ public sealed class DiscordTests : IAsyncLifetime
     public async Task Owner_grants_and_self_reported_checkout_success_do_not_unlock_discord()
     {
         using var c = await New(); await Link(c);
-        await server.WithDb(async db => { db.Entitlements.Add(new Entitlement { AccountId = c.AccountId, ProductId = (await db.Products.SingleAsync()).Id, Source = EntitlementSource.OwnerGrant }); await db.SaveChangesAsync(); });
+        await server.WithDb(async db => { db.Entitlements.Add(new Entitlement { AccountId = c.AccountId, ProductId = (await db.Products.SingleAsync(x => x.Key == "auto-swing")).Id, Source = EntitlementSource.OwnerGrant }); await db.SaveChangesAsync(); });
         Assert.False(await Paid(c)); await Sync();
         Assert.DoesNotContain(FakeDiscord.Role, server.Discord.Roles);
         await c.Browser.GetAsync("/community?paid=true&subscription=active");

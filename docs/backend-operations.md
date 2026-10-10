@@ -1,5 +1,27 @@
 # Licensing/support staging, CI and recovery
 
+## Local owner-report and product update - October 10
+
+The owner dashboard now shows customer email and PC name, labeled hardware/app
+fields, the observed IP at collection, and expandable device/record identifiers.
+It defaults to the latest retained report per account/PC; Show report history
+restores older snapshots. Email search and the existing hardware/version/script
+filters are combined; lists remain bounded to 100 rows. The displayed device key
+is an Apollo registration identity, not a hardware serial number. Private access,
+MFA, retention and view auditing are unchanged.
+
+Owner report, account, key and sign-in-check dates use America/New_York Eastern
+time, e.g. `Oct 10, 2026 at 12:46 PM EDT`. Winter dates use EST and daylight-saving
+transitions use the offset at the recorded instant. Database timestamps and
+license deadlines remain UTC. No browser setting or fixed UTC-5 offset changes
+security calculations.
+
+Backend initialization now seeds Aim Engine and Auto Green alongside Auto Swing.
+Keys, menu capabilities and run leases remain product-specific; see
+[separate script licenses](licensed-products.md). This section describes local
+source and tests only; the host will retain its old UI/catalog until the approved
+backend deployment runs.
+
 ## Current host operation - October 8 public testing
 
 Customer testing now uses `https://api.sleetvision.com/`; browser login is
@@ -83,8 +105,10 @@ private PROX relay until public native testing succeeds. New native builds need
 the final issuer and unchanged lease SPKI; production mode never enables owner
 bypass. The commercial native engine remains a separate release blocker.
 
-Sign-in support: ask the user only for the random support reference and fixed
-result codes in Privacy & device details, never credentials or callback URLs.
+Sign-in support: older desktop builds expose a random support reference and fixed
+result codes in Privacy & device details. The current local build removes that
+dialog, so those diagnostics have no desktop entry point. Never ask for
+credentials or callback URLs.
 Match it at local `/owner/sign-in-checks` (owner/MFA required when configured,
 public ingress denied). Its transient buffer is not an account/profile database.
 It expires after 20 minutes and holds at most 128 outcomes; restarts clear it.
@@ -95,7 +119,7 @@ MLB menu update: deploy the matched desktop/backend to private staging before
 testing Auto Swing. No migration, key rotation or public route is required.
 Use the guarded backup/restore and staging upgrade procedures below; an older
 backend without `/api/menus/authorize` leaves the new menu locked. After sign-in,
-redeem an owner-issued Auto Swing key for this PC in Account / Support, then
+redeem an owner-issued Auto Swing key for this PC in Account, then
 click Auto Swing. Existing active entitlements also work. Do not grant test
 access by changing real database rows or enabling a release bypass. Menu access
 is short-lived UI authorization, not permission to run the unfinished native
@@ -327,7 +351,7 @@ were unchanged, every installed bundle file matched the tested package, and
 isolated installed startup/layout-restart checks passed without hardware/output.
 The previous desktop bundle remains under ignored `artifacts/previous-bundles/`.
 The existing Apollo desktop shortcut still targets `dist/Apollo/Apollo.exe`.
-Open Account / Support and start sign-in from Apollo, then return after the browser
+Open Account and start sign-in from Apollo, then return after the browser
 completes it; the desktop should show the account email. Native tokens are not
 persisted, so signing in again after replacing/restarting the app is expected.
 This is an explicit private test installation, not a passed hosted release gate
@@ -359,7 +383,7 @@ The strict form policy is retained; password forms are never permitted to POST
 to loopback or external origins. The exact static script path is allowlisted for
 future public ingress; this change enables no listener, hostname or public route.
 
-To connect: open Account / Support in Apollo, choose Sign in / create account,
+To connect: open Account in Apollo, choose Sign in / create account,
 submit **Sign in and connect Apollo**, and finish any remaining browser step.
 Keep Apollo open. The browser should reach **Return to Apollo**; the app first
 verifies the response and registers its protected device key, then shows the
@@ -405,7 +429,7 @@ is required for this directory; existing accounts and credentials are retained.
    never put a private key or database password into CMake. Each customer release
    must pin the production issuer/key explicitly, not trust a downloaded key on
    first use. A default build with no issuer blocks paid execution safely.
-2. Start Apollo without --connect. Open **Account / Support**, choose sign-in,
+2. Start Apollo without --connect. Open **Account**, choose sign-in,
    then create a customer account in the browser. Read/check the technical-profile
    short disclosure/expandable details. Registration continues without a second
    password prompt. Existing old-policy accounts must explicitly accept the
@@ -420,13 +444,13 @@ callback on 127.0.0.1:52891. Cancelling/timing out cannot activate a device.
    signed leases using disposable fixtures, without claiming a working engine.
 4. In the revised desktop use **My account → Use license key**. Redemption and PC
    assignment are atomic; an existing active account license is linked on sign-in.
-   It displays the signed-in email and license status. Device ID/HWID lives under
-   **Privacy & device details**. No Titan connection or output is started.
-   The same Device ID appears in the customer's support portal.
-5. Submit a ticket from Apollo. It refreshes the technical profile in the
-   background first, then attaches the latest successful report. If collection
-   or upload fails, the latest retained report (possibly none) is used; the portal
-   always displays collection time. Owner dashboard filters by GPU, driver,
+   It displays the signed-in email and license status. Device ID/HWID remains in
+   the customer's browser support portal; the current desktop no longer exposes
+   its Privacy & device details dialog. No Titan connection or output is started.
+5. The current desktop no longer submits tickets; customer support is handled in
+   Discord. The existing browser ticket route attaches the latest retained report
+   (possibly none) and displays its collection time. Desktop background collection
+   continues under existing acceptance. Owner dashboard filters by GPU, driver,
    Windows build, Apollo version and script, and permits comparing collected rows.
 6. Use a second customer account to verify the ticket URL returns 404. Revoke
    sharing/delete reports; old ticket attachments disappear and subsequent uploads
@@ -434,7 +458,7 @@ callback on 127.0.0.1:52891. Cancelling/timing out cannot activate a device.
    customer explicitly accepts policy apollo-profile/2 again. Issued leases keep
    their original expiry; upload failures do not withdraw acceptance.
 7. To test transfer, sign in on another Windows user/PC with its own protected
-   key. In **Privacy & device details**, choose the contextual **Move my license
+   key. In **Account**, choose the contextual **Move my license
    to this PC** and confirm. It only appears when another PC is linked. The
    account's default cooldown is 24 hours;
    new paid execution waits until all outstanding old-PC leases expire (at most

@@ -1,5 +1,6 @@
 #include "app/model_library.h"
 #include <QDesktopServices>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -7,8 +8,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
+#include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
@@ -96,6 +100,28 @@ QString key(const QString& path) {
 #endif
     return value;
 }
+bool within(const QString& path, const QString& directory) {
+    return !path.isEmpty() && !directory.isEmpty() &&
+        (key(path) == key(directory) || key(path).startsWith(key(directory) + '/'));
+}
+QStringList modelRoots(const QStringList& explicitRoots) {
+    if (!explicitRoots.isEmpty()) return explicitRoots;
+    QStringList roots{QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/Apollo/Models",
+        QDir::homePath() + "/Documents/Apollo/Models",
+        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + "/models"};
+    roots.removeDuplicates();
+    return roots;
+}
+bool redirectedDirectory(const QFileInfo& info) {
+    if (info.isSymbolicLink() || info.isJunction()) return true;
+#ifdef Q_OS_WIN
+    const auto path = QDir::toNativeSeparators(info.absoluteFilePath()).toStdWString();
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    return attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    return false;
+#endif
+}
 QString basename(const QString& path) {
     return QFileInfo(QDir::fromNativeSeparators(path)).fileName();
 }
@@ -134,6 +160,26 @@ QString classNames(const QJsonValue& value) {
         for (auto item = object.begin(); item != object.end(); ++item) names.append(item.value().toString());
     }
     return names.isEmpty() ? "Not recorded" : names.join(", ");
+}
+QStringList modelClasses(const LocalModelRecord& model) {
+    QStringList names;
+    for (const auto& value : {model.manifest["classes"], model.receipt["classes"]}) {
+        if (value.isArray()) {
+            for (const auto& item : value.toArray()) if (item.isString()) names.append(item.toString());
+        } else if (value.isObject()) {
+            const auto object = value.toObject();
+            for (auto item = object.begin(); item != object.end(); ++item) names.append(item.value().toString());
+        }
+    }
+    names.removeAll(QString{});
+    names.removeDuplicates();
+    return names;
+}
+QString revisionLabel(const LocalModelRecord& model) {
+    const auto version = model.receipt["model_data"].toObject()["version"];
+    if (version.isDouble() && version.toDouble() >= 1 && std::floor(version.toDouble()) == version.toDouble())
+        return "Revision " + QString::number(version.toDouble(), 'f', 0);
+    return {};
 }
 QString row(const QString& title, const QString& value) {
     return "<tr><td width='155' style='color:#9cacc3'>" + text(title) + "</td><td>" + text(value) + "</td></tr>";
@@ -359,8 +405,7 @@ QString runFromPath(const QString& path) {
 bool savedTrainingProcessEnded(const QJsonObject& status){return savedProcessState(status)==SavedProcessState::Ended;}
 
 std::vector<LocalModelRecord> discoverLocalModels(const QString& settingsDirectory, const QStringList& explicitRoots) {
-    QStringList roots = explicitRoots;
-    if (roots.isEmpty()) roots.append(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + "/models");
+    const auto roots = modelRoots(explicitRoots);
     QStringList exact;
     QSettings training(settingsDirectory + "/training.ini", QSettings::IniFormat);
     QSettings cv(settingsDirectory + "/cv.ini", QSettings::IniFormat);
@@ -368,7 +413,7 @@ std::vector<LocalModelRecord> discoverLocalModels(const QString& settingsDirecto
         const auto path = training.value(name).toString();
         if (!path.isEmpty()) exact.append(path);
     }
-    for (const auto& name : {"aim/model", "fishing/model", "meter/model"}) {
+    for (const auto& name : {"aim/model", "fishing/model", "meter/model", "swing/model"}) {
         const auto path = cv.value(name).toString();
         if (!path.isEmpty()) exact.append(path);
     }
@@ -402,6 +447,71 @@ std::vector<LocalModelRecord> discoverLocalModels(const QString& settingsDirecto
     return models;
 }
 
+ModelRemovalPlan planModelRemoval(const LocalModelRecord& model, const QString& settingsDirectory,
+                                  const QStringList& roots, bool wholeFolder) {
+    ModelRemovalPlan plan;
+    const QFileInfo runInfo(model.runDirectory);
+    const auto run = runInfo.canonicalFilePath();
+    if (!runInfo.isDir() || run.isEmpty() || redirectedDirectory(runInfo)) {
+        plan.error = "This model folder is missing or redirected. Refresh the library and check its location.";
+        return plan;
+    }
+    QString root;
+    for (const auto& candidate : modelRoots(roots)) {
+        const QFileInfo info(candidate);
+        const auto canonical = info.canonicalFilePath();
+        if (canonical.isEmpty()) continue;
+        if (key(run) == key(canonical)) {
+            plan.error = "The model is stored directly in a library root. Use Open folder to manage its files individually.";
+            return plan;
+        }
+        if (!redirectedDirectory(info) && within(run, canonical) && canonical.size() > root.size()) root = canonical;
+    }
+    if (root.isEmpty()) {
+        plan.error = "This model is outside the library's model folders. Use Open folder to manage it.";
+        return plan;
+    }
+    // Validate every directory between the original path and the allowed root.
+    QDir cursor(runInfo.absoluteFilePath());
+    while (true) {
+        const QFileInfo info(cursor.absolutePath());
+        if (redirectedDirectory(info) || !within(info.canonicalFilePath(), root)) {
+            plan.error = "This path includes a redirected folder. Use Open folder to inspect it first.";
+            return plan;
+        }
+        if (key(info.canonicalFilePath()) == key(root)) break;
+        if (!cursor.cdUp()) { plan.error = "Could not verify the model folder location."; return plan; }
+    }
+    const auto relative = QDir(root).relativeFilePath(run);
+    plan.targetPath = wholeFolder ? QDir(root).filePath(relative.section('/', 0, 0)) : run;
+    if (key(plan.targetPath) == key(root) || !within(plan.targetPath, root)) {
+        plan.error = "The library root cannot be deleted.";
+        return plan;
+    }
+    const auto all = discoverLocalModels(settingsDirectory, roots);
+    bool selectedExists = false;
+    for (const auto& entry : all) {
+        const auto entryRun = QFileInfo(entry.runDirectory).canonicalFilePath();
+        if (key(entryRun) == key(run)) selectedExists = true;
+        if (!within(entryRun, plan.targetPath)) continue;
+        plan.runs.append(entry.runDirectory);
+        const auto state = entry.status["state"].toString();
+        if (state != "complete" && state != "error" && state != "cancelled" &&
+            savedProcessState(entry.status) == SavedProcessState::Running) {
+            plan.error = "A training process is still using this folder. Stop that job before deleting it.";
+            return plan;
+        }
+    }
+    if (!selectedExists) { plan.error = "This model is no longer in the library. Refresh and try again."; return plan; }
+    plan.runs.sort();
+    QSettings cv(settingsDirectory + "/cv.ini", QSettings::IniFormat);
+    for (const auto& entry : std::vector<std::pair<QString, QString>>{{"aim/model", "Aim Engine"},
+        {"swing/model", "MLB Vision"}, {"fishing/model", "Auto Fishing"}, {"meter/model", "Auto Green"}}) {
+        if (within(cv.value(entry.first).toString(), plan.targetPath)) plan.selectedBy.append(entry.second);
+    }
+    return plan;
+}
+
 QString modelHistoryHtml(const LocalModelRecord& model) {
     const auto receipt = model.receipt;
     const auto history = receipt["model_data"].toObject();
@@ -414,6 +524,8 @@ QString modelHistoryHtml(const LocalModelRecord& model) {
     html += "<h2>" + text(model.name) + "</h2><p class='muted'>" + text(model.state) + " · " +
         text(model.updated.toString("MMM d, yyyy  h:mm AP")) + "</p>";
     html += "<p class='muted'>Folder: " + text(model.context) + "</p>";
+    if (!revisionLabel(model).isEmpty()) html += "<p><b>" + text(revisionLabel(model)) + "</b></p>";
+    html += "<p class='muted'>Run: " + text(QFileInfo(model.runDirectory).fileName()) + "</p>";
     if (!model.progress.isEmpty()) html += "<p><b>" + text(model.progress) + "</b></p>";
     if (!model.processNote.isEmpty()) {
         html += "<p class='muted'>" + text(model.processNote);
@@ -541,7 +653,63 @@ ModelLibrary::ModelLibrary(const QString& directory, QWidget* parent, const QStr
     auto* refresh = new QPushButton("Refresh");
     refresh->setObjectName("modelLibraryRefresh");
     top->addWidget(refresh);
+    auto* recycleBin = new QPushButton("Recycle Bin");
+    recycleBin->setObjectName("modelLibraryRecycleBin");
+    recycleBin->setToolTip("Restore deleted folders in the Recycle Bin, then refresh this list.");
+    top->addWidget(recycleBin);
+    connect(recycleBin, &QPushButton::clicked, this, [this] {
+#ifdef Q_OS_WIN
+        const bool opened = QProcess::startDetached("explorer.exe", {"shell:RecycleBinFolder"});
+#else
+        const bool opened = QDesktopServices::openUrl(QUrl("trash:/"));
+#endif
+        if (!opened) status_->setText("Open the Recycle Bin from your desktop to restore a deleted folder.");
+    });
     layout->addLayout(top);
+    auto* searchRow = new QHBoxLayout;
+    search_ = new QLineEdit;
+    search_->setObjectName("modelLibrarySearch");
+    search_->setAccessibleName("Search models");
+    search_->setPlaceholderText("Search name, run, class, or dataset (e.g. retro)");
+    search_->setClearButtonEnabled(true);
+    searchRow->addWidget(search_, 1);
+    auto* clear = new QPushButton("Clear filters");
+    clear->setObjectName("modelLibraryClearFilters");
+    searchRow->addWidget(clear);
+    layout->addLayout(searchRow);
+    auto* filters = new QHBoxLayout;
+    const auto addFilter = [&](const QString& title, const QString& id) {
+        auto* column = new QVBoxLayout;
+        column->setSpacing(3);
+        auto* caption = new QLabel(title);
+        auto* combo = new QComboBox;
+        combo->setObjectName(id);
+        combo->setAccessibleName(title);
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(8);
+        combo->setMinimumWidth(0);
+        combo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        caption->setBuddy(combo);
+        column->addWidget(caption);
+        column->addWidget(combo);
+        filters->addLayout(column, 1);
+        return combo;
+    };
+    folderFilter_ = addFilter("Folder", "modelLibraryFolderFilter");
+    folderFilter_->addItem("All folders", "");
+    classFilter_ = addFilter("Class", "modelLibraryClassFilter");
+    classFilter_->addItem("All classes", "");
+    availability_ = addFilter("Show", "modelLibraryAvailability");
+    availability_->addItem("All models", "all");
+    availability_->addItem("Can retrain", "retrain");
+    availability_->addItem("Ready exports", "ready");
+    availability_->addItem("No ready export", "unfinished");
+    availability_->setToolTip("Can retrain means a local training checkpoint is present. The training runtime must also be installed.");
+    sort_ = addFilter("Sort", "modelLibrarySort");
+    sort_->addItem("Newest first", "newest");
+    sort_->addItem("Oldest first", "oldest");
+    sort_->addItem("Name A-Z", "name");
+    layout->addLayout(filters);
     summary_ = new QLabel;
     summary_->setObjectName("modelLibrarySummary");
     summary_->setProperty("role", "muted");
@@ -580,12 +748,21 @@ ModelLibrary::ModelLibrary(const QString& directory, QWidget* parent, const QStr
     actions->addWidget(useSwing_);
     actions->addStretch(1);
     layout->addLayout(actions);
-    auto* manage=new QHBoxLayout;manage->addWidget(improve_);manage->addWidget(folder_);manage->addStretch(1);layout->addLayout(manage);
+    deleteModel_ = new QPushButton("Delete model...");
+    deleteModel_->setObjectName("modelLibraryDeleteModel");
+    deleteModel_->setToolTip("Move this run's folder, checkpoints, exports and history to the Recycle Bin.");
+    deleteFolder_ = new QPushButton("Delete folder...");
+    deleteFolder_->setObjectName("modelLibraryDeleteFolder");
+    deleteFolder_->setToolTip("Move the entire model family folder, including all runs and data inside it, to the Recycle Bin.");
+    auto* manage=new QHBoxLayout;manage->addWidget(improve_);manage->addWidget(folder_);manage->addStretch(1);
+    manage->addWidget(deleteModel_);manage->addWidget(deleteFolder_);layout->insertLayout(4,manage);
+    connect(deleteModel_, &QPushButton::clicked, this, [this] { removeSelected(false); });
+    connect(deleteFolder_, &QPushButton::clicked, this, [this] { removeSelected(true); });
     status_ = new QLabel;
     status_->setObjectName("modelLibraryStatus");
     status_->setProperty("role", "muted");
     status_->setWordWrap(true);
-    layout->addWidget(status_);
+    layout->insertWidget(5,status_);
     connect(refresh, &QPushButton::clicked, this, [this] { refreshModels(); });
     connect(list_, &QListWidget::currentRowChanged, this, [this] { updateSelection(); });
     connect(list_, &QListWidget::itemSelectionChanged, this, [this] {
@@ -622,12 +799,20 @@ ModelLibrary::ModelLibrary(const QString& directory, QWidget* parent, const QStr
         if (model && !QDesktopServices::openUrl(QUrl::fromLocalFile(model->runDirectory)))
             status_->setText("Could not open " + model->runDirectory);
     });
+    QSettings saved(directory_ + "/model-library.ini", QSettings::IniFormat);
+    search_->setText(saved.value("search").toString());
+    availability_->setCurrentIndex(std::max(0, availability_->findData(saved.value("availability", "all"))));
+    sort_->setCurrentIndex(std::max(0, sort_->findData(saved.value("sort", "newest"))));
     refreshModels();
+    connect(search_, &QLineEdit::textChanged, this, [this] { applyFilters(); saveFilters(); });
+    for (auto* combo : {folderFilter_, classFilter_, availability_, sort_})
+        connect(combo, &QComboBox::currentIndexChanged, this, [this] { applyFilters(); saveFilters(); });
+    connect(clear, &QPushButton::clicked, this, [this] { clearFilters(); });
 }
 
 const LocalModelRecord* ModelLibrary::selected() const {
     const int row = list_->currentRow();
-    return row >= 0 && row < int(models_.size()) ? &models_[row] : nullptr;
+    return row >= 0 && row < int(visibleModels_.size()) ? &models_[visibleModels_[row]] : nullptr;
 }
 
 QString ModelLibrary::selectedModelPath() const {
@@ -638,37 +823,124 @@ QString ModelLibrary::selectedModelPath() const {
 void ModelLibrary::refreshModels() {
     const auto* current = selected();
     const auto selectedRun = current ? current->runDirectory : QString{};
+    QSettings saved(directory_ + "/model-library.ini", QSettings::IniFormat);
+    const auto folder = folderFilter_->count() > 1 ? folderFilter_->currentData().toString() : saved.value("folder").toString();
+    const auto targetClass = classFilter_->count() > 1 ? classFilter_->currentData().toString() : saved.value("class").toString();
     models_ = discoverLocalModels(directory_, roots_);
+    visibleModels_.clear();
+    searchTexts_.clear();
+    QStringList folders, classes;
+    for (const auto& model : models_) {
+        folders.append(model.context);
+        classes.append(modelClasses(model));
+        searchTexts_.append((QStringList{model.name, model.context, QFileInfo(model.runDirectory).fileName(),
+            revisionLabel(model), modelClasses(model).join(' '), model.receipt["architecture"].toString(),
+            QString::fromUtf8(QJsonDocument(model.receipt["model_data"].toObject()).toJson(QJsonDocument::Compact)),
+            QString::fromUtf8(QJsonDocument(model.receipt["dataset_sources"].toArray()).toJson(QJsonDocument::Compact))}).join(' '));
+    }
+    const auto populate = [](QComboBox* combo, QStringList values, const QString& all, const QString& previous) {
+        const QSignalBlocker blocked(combo);
+        values.removeDuplicates();
+        values.removeAll(QString{});
+        values.sort(Qt::CaseInsensitive);
+        combo->clear();
+        combo->addItem(all, "");
+        for (const auto& value : values) combo->addItem(value, value);
+        combo->setCurrentIndex(std::max(0, combo->findData(previous)));
+    };
+    populate(folderFilter_, folders, "All folders", folder);
+    populate(classFilter_, classes, "All classes", targetClass);
+    applyFilters(selectedRun.isEmpty() ? saved.value("selectedRun").toString() : selectedRun);
+}
+
+void ModelLibrary::applyFilters(const QString& preferredRun) {
+    const auto* current = selected();
+    const QString selectedRun = preferredRun.isEmpty() && current ? current->runDirectory : preferredRun;
+    visibleModels_.clear();
+    const auto words = search_->text().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+    const auto folder = folderFilter_->currentData().toString();
+    const auto targetClass = classFilter_->currentData().toString();
+    const auto availability = availability_->currentData().toString();
+    for (int index = 0; index < int(models_.size()); ++index) {
+        const auto& model = models_[index];
+        if (!folder.isEmpty() && model.context != folder) continue;
+        if (!targetClass.isEmpty() && !modelClasses(model).contains(targetClass)) continue;
+        if (availability == "retrain" && model.checkpointPath.isEmpty()) continue;
+        if (availability == "ready" && !model.completedExport) continue;
+        if (availability == "unfinished" && model.completedExport) continue;
+        if (!std::all_of(words.begin(), words.end(), [&](const QString& word) {
+            return searchTexts_[index].contains(word, Qt::CaseInsensitive);
+        })) continue;
+        visibleModels_.push_back(index);
+    }
+    const auto order = sort_->currentData().toString();
+    std::sort(visibleModels_.begin(), visibleModels_.end(), [&](int left, int right) {
+        const auto& a = models_[left];
+        const auto& b = models_[right];
+        if (order == "name") {
+            const auto compared = QString::compare(a.name, b.name, Qt::CaseInsensitive);
+            if (compared != 0) return compared < 0;
+        }
+        if (a.updated != b.updated) return order == "oldest" ? a.updated < b.updated : a.updated > b.updated;
+        return a.runDirectory < b.runDirectory;
+    });
     {
         const QSignalBlocker blocked(list_);
         list_->clear();
-        for (const auto& model : models_) {
-            QString itemText = model.name + "\n" + model.context + " · " + model.updated.toString("MMM d, yyyy") + "\n" + model.state;
+        for (const int index : visibleModels_) {
+            const auto& model = models_[index];
+            QString itemText = model.name + "\n";
+            if (!revisionLabel(model).isEmpty()) itemText += revisionLabel(model) + " · ";
+            itemText += model.updated.toString("MMM d, yyyy h:mm AP") + "\n" + model.context + "\n" + model.state;
             if (!model.progress.isEmpty()) itemText += "\n" + model.progress;
             auto* item = new QListWidgetItem(itemText);
             item->setToolTip(model.runDirectory);
             item->setData(Qt::UserRole, model.manifestPath);
-            item->setSizeHint(QSize(190, model.progress.isEmpty() ? 94 : 112));
+            item->setData(Qt::UserRole + 1, model.runDirectory);
+            item->setSizeHint(QSize(190, model.progress.isEmpty() ? 112 : 130));
             list_->addItem(item);
         }
     }
     summary_->setText(models_.empty() ? "No saved models found. Completed training exports will appear here." :
-        QString("%1 local models and training runs. Select one to see its data, starting point and training results.").arg(models_.size()));
-    if (!selectedRun.isEmpty() && selectModel(selectedRun)) return;
+        visibleModels_.empty() ? QString("No matches among %1 models. Change or clear the filters.").arg(models_.size()) :
+        QString("Showing %1 of %2 models and training runs.").arg(visibleModels_.size()).arg(models_.size()));
+    if (!selectedRun.isEmpty() && selectVisibleModel(selectedRun)) return;
     if (selectedRun.isEmpty()) {
         QSettings settings(directory_ + "/cv.ini", QSettings::IniFormat);
-        if (selectModel(settings.value("aim/model").toString())) return;
-        if (selectModel(settings.value("fishing/model").toString())) return;
+        if (selectVisibleModel(settings.value("swing/model").toString())) return;
+        if (selectVisibleModel(settings.value("aim/model").toString())) return;
+        if (selectVisibleModel(settings.value("fishing/model").toString())) return;
     }
-    if (!models_.empty()) list_->setCurrentRow(0);
+    if (!visibleModels_.empty()) list_->setCurrentRow(0);
     else updateSelection();
 }
 
-bool ModelLibrary::selectModel(const QString& path) {
+void ModelLibrary::saveFilters() {
+    QSettings saved(directory_ + "/model-library.ini", QSettings::IniFormat);
+    saved.setValue("search", search_->text());
+    saved.setValue("folder", folderFilter_->currentData());
+    saved.setValue("class", classFilter_->currentData());
+    saved.setValue("availability", availability_->currentData());
+    saved.setValue("sort", sort_->currentData());
+}
+
+void ModelLibrary::clearFilters() {
+    {
+        const QSignalBlocker searchBlock(search_), folderBlock(folderFilter_), classBlock(classFilter_), availabilityBlock(availability_);
+        search_->clear();
+        folderFilter_->setCurrentIndex(0);
+        classFilter_->setCurrentIndex(0);
+        availability_->setCurrentIndex(0);
+    }
+    applyFilters();
+    saveFilters();
+}
+
+bool ModelLibrary::selectVisibleModel(const QString& path) {
     if (path.isEmpty()) return false;
     const auto wanted = key(path);
-    for (int index = 0; index < int(models_.size()); ++index) {
-        const auto& model = models_[index];
+    for (int index = 0; index < int(visibleModels_.size()); ++index) {
+        const auto& model = models_[visibleModels_[index]];
         for (const auto& candidate : {model.manifestPath, model.checkpointPath, model.modelPath, model.runDirectory}) {
             if (!candidate.isEmpty() && key(candidate) == wanted) {
                 list_->setCurrentRow(index);
@@ -680,6 +952,20 @@ bool ModelLibrary::selectModel(const QString& path) {
     return false;
 }
 
+bool ModelLibrary::selectModel(const QString& path) {
+    if (selectVisibleModel(path)) return true;
+    if (path.isEmpty()) return false;
+    const auto wanted = key(path);
+    for (const auto& model : models_) {
+        for (const auto& candidate : {model.manifestPath, model.checkpointPath, model.modelPath, model.runDirectory}) {
+            if (!candidate.isEmpty() && key(candidate) == wanted) {
+                clearFilters();
+                return selectVisibleModel(path);
+            }
+        }
+    }
+    return false;
+}
 void ModelLibrary::setBusy(bool busy) {
     if (busy_ == busy) return;
     busy_ = busy;
@@ -687,6 +973,61 @@ void ModelLibrary::setBusy(bool busy) {
     use_->setEnabled(!busy_ && model && model->completedExport);
     useSwing_->setEnabled(!busy_ && model && model->completedExport && hasBallClass(model));
     improve_->setEnabled(!busy_ && model && !model->checkpointPath.isEmpty());
+    deleteModel_->setEnabled(!busy_ && model);
+    deleteFolder_->setEnabled(!busy_ && model);
+}
+
+void ModelLibrary::removeSelected(bool wholeFolder) {
+    const auto* current = selected();
+    if (busy_ || !current) return;
+    if (removalBlockReason) {
+        const auto reason = removalBlockReason();
+        if (!reason.isEmpty()) { status_->setText(reason); return; }
+    }
+    const auto model = *current;
+    const auto plan = planModelRemoval(model, directory_, roots_, wholeFolder);
+    if (!plan.error.isEmpty()) { status_->setText(plan.error); return; }
+    if (!QFile::supportsMoveToTrash()) { status_->setText("The Recycle Bin is unavailable. No files were deleted."); return; }
+    const auto name = wholeFolder ? QFileInfo(plan.targetPath).fileName() :
+        model.name + (revisionLabel(model).isEmpty() ? QString{} : " - " + revisionLabel(model));
+    QMessageBox confirm(QMessageBox::Warning, wholeFolder ? "Delete model folder" : "Delete model run",
+        "Move " + name + " to the Recycle Bin?", QMessageBox::NoButton, this);
+    confirm.setObjectName("modelLibraryDeleteConfirm");
+    confirm.setTextFormat(Qt::PlainText);
+    QString information = QDir::toNativeSeparators(plan.targetPath) + "\n\n";
+    information += wholeFolder ?
+        "The entire folder will be moved, including all versions, checkpoints, exports, training history and any datasets stored inside it.\n" :
+        "This run's entire folder will be moved, including its checkpoints, exports, training history and any other files inside it.\n";
+    information += QString("%1 listed model run(s) are inside this folder, including runs hidden by filters.\n").arg(plan.runs.size());
+    if (!plan.selectedBy.isEmpty()) information += "Currently selected for: " + plan.selectedBy.join(", ") +
+        ". Choose another model or restore this folder before using it again.\n";
+    information += "You can restore it from the Recycle Bin, then Refresh. Deleting a parent checkpoint or retained dataset can affect later retraining.";
+    confirm.setInformativeText(information);
+    confirm.setDetailedText("Model run folders included:\n" + plan.runs.join('\n'));
+    auto* remove = confirm.addButton("Move to Recycle Bin", QMessageBox::DestructiveRole);
+    auto* cancel = confirm.addButton(QMessageBox::Cancel);
+    confirm.setDefaultButton(cancel);
+    confirm.setEscapeButton(cancel);
+    confirm.exec();
+    if (confirm.clickedButton() != remove) return;
+    // A dialog can stay open while a job starts or the filesystem changes.
+    if (busy_) { status_->setText("Wait for the current Studio job to finish before deleting models."); return; }
+    if (removalBlockReason) {
+        const auto reason = removalBlockReason();
+        if (!reason.isEmpty()) { status_->setText(reason); return; }
+    }
+    const auto checked = planModelRemoval(model, directory_, roots_, wholeFolder);
+    if (!checked.error.isEmpty() || checked.targetPath != plan.targetPath || checked.runs != plan.runs || checked.selectedBy != plan.selectedBy) {
+        status_->setText(checked.error.isEmpty() ? "The folder changed while confirmation was open. Refresh and review it again." : checked.error);
+        return;
+    }
+    QFile target(checked.targetPath);
+    const bool moved = target.moveToTrash();
+    const auto error = target.errorString();
+    refreshModels();
+    saveFilters();
+    status_->setText(moved ? "Moved " + name + " to the Recycle Bin. Restore it there, then Refresh, to undo." :
+        "Could not move the folder to the Recycle Bin: " + error + ". No permanent delete was attempted.");
 }
 
 void ModelLibrary::updateSelection() {
@@ -695,10 +1036,19 @@ void ModelLibrary::updateSelection() {
     useSwing_->setEnabled(!busy_ && model && model->completedExport && hasBallClass(model));
     improve_->setEnabled(!busy_ && model && !model->checkpointPath.isEmpty());
     folder_->setEnabled(model != nullptr);
+    deleteModel_->setEnabled(!busy_ && model);
+    deleteFolder_->setEnabled(!busy_ && model);
     use_->setToolTip(model && !model->completedExport ? "A completed Apollo ONNX export is needed to equip this model." : "Select this model for Aim Engine. If vision is running, reload detection while capture continues. Titan output turns off during the change.");
     useSwing_->setToolTip(!model||!model->completedExport?"A completed Apollo ONNX export is needed.":!hasBallClass(model)?"MLB Vision needs a ball or baseball class; player and pitch-marker-only models cannot track the baseball.":"Select this ball model for Auto Swing. If vision is running, reload detection while capture continues. Your boxes and timing are kept; Auto Swing turns off during the change.");
     improve_->setToolTip(model && model->checkpointPath.isEmpty() ? "The training checkpoint best.pt is missing." : "Open training setup using this checkpoint as the starting point.");
-    detail_->setHtml(model ? modelHistoryHtml(*model) : "<p>Select a saved model to see its training history.</p>");
-    status_->setText(model ? QString{} : "Train a model in Dataset Studio, then refresh this list.");
+    detail_->setHtml(model ? modelHistoryHtml(*model) : models_.empty() ?
+        "<p>Select a saved model to see its training history.</p>" : visibleModels_.empty() ?
+        "<p>No models match these filters. Change or clear the filters to see your models.</p>" :
+        "<p>Select a model from the filtered list.</p>");
+    status_->setText(model || !models_.empty() ? QString{} : "Train a model in Dataset Studio, then refresh this list.");
+    if (model) {
+        QSettings saved(directory_ + "/model-library.ini", QSettings::IniFormat);
+        saved.setValue("selectedRun", model->runDirectory);
+    }
 }
 } // namespace apollo::app

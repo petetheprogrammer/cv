@@ -4,6 +4,7 @@
 #include "app/vision_start.h"
 #include <QWidget>
 #include <QImage>
+#include <QJsonArray>
 #include <QList>
 #include <QTimer>
 #include <future>
@@ -38,6 +39,13 @@ public:
     bool isAimScript() const;
     bool isFishingScript() const;
     bool isSwingScript() const;
+    bool isMeterScript() const;
+    QString paidProduct() const;
+    std::function<bool(const QString&)> productMenuAccessValid;
+    std::function<void(const QString&)> onProductMenuRequested;
+    std::function<void(const QString&,const QJsonObject&)> onPaidSettings;
+    void completeProductMenuRequest(const QString& product);
+    void lockProductMenu(const QString& product);
     int meterTimingMs() const;
     QString meterCalibrationContext() const;
     void selectScript(const QString& path);
@@ -51,6 +59,8 @@ public:
     std::function<bool()> swingMenuAccessValid;
     std::function<void()> onSwingMenuRequested;
     void completeSwingMenuRequest();
+    void startSwingVision();
+    void setNativeSwingZone(const QJsonArray& box);
     void lockSwingMenu();
     std::function<VisionPreparation(const QString&)> prepareVisionStart;
     std::function<void()> onCancelVisionStart;
@@ -80,6 +90,7 @@ protected:
     bool eventFilter(QObject* object, QEvent* event) override;
 
 private:
+    QJsonArray nativeSwingZone_;
     void refreshSources(bool startAfterDiscovery = false);
     void pollDiscovery();
     void startWorker();
@@ -97,7 +108,6 @@ private:
     void advanceScriptSwitch();
     bool selectModelForScript(const QString& path, bool swing);
     void applyScriptSelection(const QString& path);
-    bool isMeterScript() const;
     void updateFeedbackLabel();
     void syncMeterBackend();
     void applyLiveMeterSettings();

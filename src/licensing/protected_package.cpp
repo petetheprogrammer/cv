@@ -5,6 +5,13 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QtEndian>
+#include <QDateTime>
+#include <QRandomGenerator>
+#include <cstring>
+#include "cv/worker_host.h"
+#include "mlb_build.h"
+#include "paid_build.h"
+#include "products.h"
 namespace apollo::licensing {
 namespace {
 constexpr qsizetype maximumPackage=32*1024*1024;
@@ -33,7 +40,7 @@ PackageCheck ProtectedPackage::verify(const QByteArray& bytes,const QByteArray& 
     const QSet<QString> expected{"schema","product","packageId","version","runtime","payloadSha256","payloadBytes"};
     const auto keys=object.keys();if(QSet<QString>(keys.begin(),keys.end())!=expected)return reject("invalid_package_fields");
     const auto payload=bytes.mid(10+length+64);
-    if(object["schema"]!=1 || object["product"]!=product || product!="auto-swing" ||
+    if(object["schema"]!=1 || object["product"]!=product || !paidProduct(product) ||
        !QRegularExpression("^[a-z0-9][a-z0-9.-]{2,79}$").match(object["packageId"].toString()).hasMatch() ||
        !QRegularExpression("^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$").match(object["version"].toString()).hasMatch())return reject("invalid_package_identity");
     if(object["runtime"]!="apollo-native-v1")return reject("editable_commercial_runtime_forbidden");
@@ -43,13 +50,91 @@ PackageCheck ProtectedPackage::verify(const QByteArray& bytes,const QByteArray& 
 }
 QString ProtectedExecution::start(const QString& path,const QByteArray& token,qint64 utc,qint64 monotonic){
     stop();
-    const auto checked=ProtectedPackage::inspect(path,identity_.publisher,"auto-swing");
+    const auto checked=ProtectedPackage::inspect(path,identity_.publisher,identity_.product);
     if(!checked.package)return checked.error;
-    if(!lease_.accept(token,identity_.leaseAuthority,identity_.issuer,identity_.device,identity_.deviceKey,checked.package->sha256(),utc,monotonic))
+    if(!lease_.accept(token,identity_.leaseAuthority,identity_.issuer,identity_.device,identity_.deviceKey,checked.package->sha256(),utc,monotonic,identity_.product))
         return "paid_access_required_or_expired";
-    // NEVER execute a verified payload as Python (or load an unimplemented DLL
-    // ABI). A real engine must own/recheck this lease at its execution boundary,
-    // including direct invocation and per-frame expiry/output cancellation.
-    stop();return "commercial_native_engine_unavailable";
+    if(checked.package->payload_!=nativeDescriptor(identity_.product)){stop();return "native_engine_package_mismatch";}
+    // Derive possession here: caller identity strings cannot replace this key.
+    DeviceKey device;
+    if(!device.open(keyName_) || device.id()!=identity_.deviceKey){stop();return "native_device_key_mismatch";}
+    QByteArray nonce(32,0);for(int i=0;i<32;i+=4){const auto n=QRandomGenerator::system()->generate();std::memcpy(nonce.data()+i,&n,4);}
+    const auto challenge=QByteArray("apollo-native-device-v1\n")+nonce+checked.package->sha256().toLatin1()+QCryptographicHash::hash(token,QCryptographicHash::Sha256);
+    if(!DeviceKey::verify(device.publicSpki(),challenge,device.sign(challenge))){stop();return "native_device_proof_failed";}
+    hash_=checked.package->sha256();running_=true;return {};
+}
+QByteArray ProtectedExecution::nativeDescriptor(const QString& product){
+    if(product=="aim-engine" || product=="auto-green")return QJsonDocument(QJsonObject{{"schema",1},
+        {"engine",product=="aim-engine"?"apollo.aim.tracker/1":"apollo.green.planner/1"},
+        {"implementationSha256",QStringLiteral(APOLLO_PAID_IMPLEMENTATION_SHA256)},
+        {"input",product=="aim-engine"?"apollo.aim-detections/1":"apollo.meter-detections/1"},
+        {"output",product=="aim-engine"?"APAI/1":"APMG/1"}}).toJson(QJsonDocument::Compact);
+    if(product!="auto-swing")return {};
+    return QJsonDocument(QJsonObject{{"schema",1},{"engine","apollo.mlb.calibrated/1"},{"implementationSha256",QStringLiteral(APOLLO_MLB_IMPLEMENTATION_SHA256)},
+        {"input","apollo.ball-detections/1"},{"output","APSW/3"}}).toJson(QJsonDocument::Compact);
+}
+QString ProtectedExecution::renew(const QByteArray& token,qint64 utc,qint64 monotonic){
+    if(!running_ || !lease_.valid(hash_,utc,monotonic) || !lease_.accept(token,identity_.leaseAuthority,identity_.issuer,identity_.device,identity_.deviceKey,hash_,utc,monotonic,identity_.product)){
+        stop();return "paid_access_required_or_expired";
+    }
+    return {};
+}
+QString ProtectedExecution::configure(const QJsonObject& settings){
+    configured_=previewConfigured_=false;
+    settings_.reset();calibration_.reset();modelHash_.clear();frameError_.clear();
+    const auto utc=QDateTime::currentSecsSinceEpoch(),mono=static_cast<qint64>(cv::WorkerHost::monotonicMs());
+    if(!running_ || !lease_.valid(hash_,utc,mono)){stop();return "paid_access_required_or_expired";}
+    if(identity_.product!="auto-swing"){
+        const auto path=settings[identity_.product=="aim-engine"?"aim_model":"meter_model"].toString();
+        QByteArray modelHash(32,0);
+        if(!path.isEmpty()||identity_.product=="aim-engine"){
+            QFile file(path);if(!file.open(QIODevice::ReadOnly)||file.size()>65536){paid_.stop();return "Choose a valid detection model.";}
+            modelHash=QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256);
+        }
+        QString error;configured_=previewConfigured_=paid_.configure(identity_.product,settings,modelHash,error);
+        return error;
+    }
+    QString error;const auto config=mlb::Settings::read(settings,error);if(!config){engine_.stop();return error;}
+    QFile model(settings["swing_model"].toString());
+    if(!model.open(QIODevice::ReadOnly) || model.size()>65536){engine_.stop();return "Choose a ball model before enabling Auto Swing.";}
+    const auto modelHash=QCryptographicHash::hash(model.readAll(),QCryptographicHash::Sha256);
+    previewConfigured_=engine_.configurePreview(*config,modelHash,error);
+    if(!previewConfigured_)return error;
+    settings_=*config;modelHash_=modelHash;
+    QFile calibration(settings["swing_contact_profile"].toString());
+    if(!calibration.open(QIODevice::ReadOnly) || calibration.size()>256000)return "Import a reviewed timing calibration for this model and swing button.";
+    const auto reference=mlb::Calibration::read(QJsonDocument::fromJson(calibration.readAll()).object(),QString::fromLatin1(modelHash.toHex()),error);
+    if(!reference)return error;
+    configured_=engine_.configure(*config,*reference,modelHash,error);
+    if(configured_)calibration_=*reference;
+    return error;
+}
+mlb::Output ProtectedExecution::process(const QByteArray& detections,int width,int height,qint64 capturedNs,const cv::ControllerInput& controller){
+    return processAt(detections,width,height,capturedNs,static_cast<qint64>(cv::WorkerHost::monotonicNs()),QDateTime::currentSecsSinceEpoch(),static_cast<qint64>(cv::WorkerHost::monotonicMs()),controller);
+}
+mlb::Output ProtectedExecution::processAt(const QByteArray& detections,int width,int height,qint64 capturedNs,qint64 nowNs,qint64 utc,qint64 mono,const cv::ControllerInput& controller){
+    // Mandatory check even when callers skip the GUI/account layer. No IO,
+    // network, key-store access or signature verification in this frame path.
+    if(!running_ || !lease_.valid(hash_,utc,mono)){stop();return {{},productName(identity_.product)+" license expired. Sign in and check your license.",{}, {}};}
+    if(identity_.product!="auto-swing")return configured_?paid_.process(detections,width,height,capturedNs,nowNs,controller):mlb::Output{{},"Configure the licensed detector before starting output.",{}, {}};
+    if(!previewConfigured_ && frameError_.isEmpty())return {{},"Auto Swing needs a ball model.",{}, {}};
+    QString error;const auto frame=mlb::Frame::decode(detections,width,height,capturedNs,nowNs,error);
+    if(!frame){
+        engine_.stop();configured_=previewConfigured_=false;frameError_=error;
+        if(settings_){settings_->enabled=false;settings_->pciEnabled=false;}
+        return {{},error,{}, {}};
+    }
+    if(!frameError_.isEmpty()){
+        if(!settings_ || !frame->fresh || !frame->newFrame || !frame->modelReady || frame->overflow ||
+           frame->modelHash!=modelHash_ || frame->revision!=settings_->revision)
+            return {{},"Waiting for fresh ball detections from the selected model. Auto Swing is off.",{}, {}};
+        // Cancelled commands and tracking history stay discarded. A new engine
+        // session may preview again; enabling output requires a settings change.
+        if(calibration_)configured_=engine_.configure(*settings_,*calibration_,modelHash_,error);
+        previewConfigured_=configured_ || engine_.configurePreview(*settings_,modelHash_,error);
+        if(!previewConfigured_)return {{},error,{}, {}};
+        frameError_.clear();
+    }
+    return engine_.step(*frame);
 }
 }

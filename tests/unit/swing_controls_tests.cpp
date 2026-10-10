@@ -377,6 +377,11 @@ int main(int argc, char** argv) {
     check(!controls.enabled(), "disconnect disarms immediately");
     controls.setAvailability(true, true, {});
     check(!controls.enabled(), "reconnect does not rearm");
+    controls.setExecutionAvailability(false,"Auto Swing license expired.");
+    enabled->setChecked(true);
+    check(!controls.enabled() && !enabled->isChecked() && !enabled->isEnabled(),"native authorization denial cannot be bypassed by checking the box");
+    controls.setExecutionAvailability(true,{});
+    check(!controls.enabled(),"license recovery never automatically rearms swing");
 
     auto* timing = controls.findChild<QSpinBox*>("swingTiming");
     auto* slider = controls.findChild<QSlider*>("swingTimingSlider");
@@ -416,6 +421,40 @@ int main(int argc, char** argv) {
     check(contactRestored.settings()["swing_contact_enabled"].toBool() && !store.contains("swing/contactEnabled") &&
         !contactRestored.enabled(),"calibration restores automatically without an optional preference or arming output");
     check(!timing->isEnabled() && timing->value()==-300 && contactTiming->isEnabled(),"required calibration keeps legacy tuning inactive");
+    {
+        QSettings consoles(temporary.path()+"/consoles.ini",QSettings::IniFormat);
+        consoles.setValue("swing/model",model);consoles.setValue("swing/button",2);
+        consoles.setValue("swing/contactProfile",ownedContact);consoles.setValue("swing/contactTimingMs",-8);
+        apollo::app::SwingControls platform(consoles);
+        auto* console=platform.findChild<QComboBox*>("swingConsole");
+        auto* swingButton=platform.findChild<QComboBox*>("swingButton");
+        auto* fine=platform.findChild<QSpinBox*>("swingContactTiming");
+        platform.setAvailability(true,true,{});platform.setOutputEnabled(true);
+        check(platform.enabled(),"legacy PlayStation profile can still arm with valid fixtures");
+        int stopped=0;platform.onEnabledChanged=[&](bool enabled){if(!enabled)++stopped;};
+        const auto revision=platform.revision();
+        console->setCurrentIndex(console->findData("xbox"));
+        check(stopped==1 && platform.revision()!=revision && !platform.enabled() && !platform.outputAvailable(),"changing console cancels active output and blocks uncalibrated Xbox");
+        check(!platform.settings()["swing_contact_enabled"].toBool() && fine->value()==0 &&
+            consoles.value("swing/contactProfile").toString()==ownedContact && consoles.value("swing/contactTimingMs").toInt()==-8,
+            "Xbox never borrows or overwrites the legacy PlayStation calibration");
+        check(swingButton->itemText(0)=="A" && swingButton->itemText(1)=="X" && swingButton->itemText(2)=="B" &&
+            platform.findChild<QLabel*>("swingShortcutHelp")->text().contains("RT + D-pad Left"),"Xbox has its own swing and shortcut labels");
+        auto xboxCalibration=calibration;xboxCalibration["console"]="xbox";xboxCalibration["button"]=1;
+        const auto xboxPath=temporary.path()+"/xbox-contact.json";write(xboxPath,QJsonDocument(xboxCalibration).toJson());
+        check(platform.selectContactCalibration(xboxPath),"explicit Xbox calibration import accepted");
+        fine->setValue(11);platform.setOutputEnabled(true);
+        check(platform.enabled() && consoles.contains("swing/xbox/calibrations/"+hash+"/buttons/1/profile"),"Xbox stores its own reviewed profile without changing the receiver button IDs");
+        console->setCurrentIndex(console->findData("playstation"));
+        check(!platform.enabled() && fine->value()==-8 && swingButton->currentData().toInt()==2 && swingButton->currentText()=="Square",
+            "returning to PlayStation restores its exact saved button and timing while disarmed");
+        check(!platform.selectContactCalibration(xboxPath),"explicit Xbox calibration cannot be imported as PlayStation");
+        console->setCurrentIndex(console->findData("xbox"));
+        check(!platform.enabled() && fine->value()==11 && swingButton->currentText()=="A","returning to Xbox restores its independent timing without arming");
+        apollo::app::SwingControls restartedConsole(consoles);
+        check(restartedConsole.settings()["swing_console"].toString()=="xbox" && restartedConsole.settings()["swing_contact_timing_ms"].toInt()==11 && !restartedConsole.enabled(),
+            "Xbox selection and timing survive restart without restoring active output");
+    }
     calibration["model_sha256"]="wrong";write(contactPath,QJsonDocument(calibration).toJson());
     check(!controls.selectContactCalibration(contactPath),"calibration for a different detector is rejected");
     check(QFile::remove(contactPath),"original imported calibration can be removed");

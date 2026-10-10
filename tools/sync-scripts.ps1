@@ -15,8 +15,10 @@ New-Item -ItemType Directory -Force -Path $destination | Out-Null
 if ($Configuration -eq 'Debug' -and $OwnerDevelopment -eq '1') {
     Get-ChildItem -LiteralPath "$repo/scripts/cv" -Filter *.py -File | Copy-Item -Destination $destination
 } else {
-    foreach ($name in @('aim_engine.py','green_meter.py','minecraft_fishing.py','frame_diagnostic.py')) {
+    foreach ($name in @('minecraft_fishing.py','frame_diagnostic.py','rectangle_detection.py','detection_recording.py')) {
         Copy-Item -LiteralPath "$repo/scripts/cv/$name" -Destination $destination
     }
-    Copy-Item -LiteralPath "$repo/distribution/customer-scripts/mlb_auto_swing.py" -Destination $destination
+    foreach ($name in @('mlb_auto_swing.py','aim_engine.py','green_meter.py')) {
+        Copy-Item -LiteralPath "$repo/distribution/customer-scripts/$name" -Destination $destination
+    }
 }

@@ -145,3 +145,15 @@ Qt Core, Gui, and Widgets provide the application shell. Qt Network is linked sp
 Controller and video schedules are already distinct, and stale CV results expire. Capture stalls, Python garbage collection, and GPU synchronization must remain outside a future physical controller loop. Device watchdogs, receiver acknowledgements and output recovery need their own acceptance evidence before that routing is enabled.
 
 The output design is detailed in [Titan output and reusable scripts](titan-output-design.md). The user's chosen direction is Apollo-owned CV and direct delivery to a shared GPC2 receiver, with one exclusive Titan session and one output arbiter. Native GCV delivery remains pending protocol evidence; KMG is retained as a researched alternative. GPC2 device modules are separate from the planned original PC ACL runtime. A successfully loaded diagnostic script does not establish a verified native output command or PS5 watchdog behavior.
+
+
+## Native MLB customer execution (local implementation)
+
+The raw ball-detection adapter supplies bounded measurements to the compiled
+`src/mlb` engine through the existing supervised worker pipe. `ProtectedExecution`
+owns native configuration and decisions, independently verifies the pinned signed
+package/run lease and local CNG key, and checks expiry for every frame. Main routes
+only its validated output to the existing Titan swing router. There is no engine
+DLL/Python export in customer artifacts. Signed descriptors identify the compiled
+implementation; see [the runtime contract](commercial-package-boundary.md) for
+package registration, calibration, validation and remaining release limitations.

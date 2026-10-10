@@ -1,6 +1,7 @@
 #include "main_window.h"
 #include "workspace_dock.h"
 #include "branding.h"
+#include "controller_labels.h"
 #include "plugins/catalog.h"
 #include <QApplication>
 #include <QCloseEvent>
@@ -20,6 +21,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPlainTextEdit>
@@ -157,7 +159,7 @@ protected:
         for(int side = 0; side < 2; ++side) {
             const qreal x = side ? 151 : 49;
             painter.setPen(QColor("#a0a7b2"));
-            painter.drawText(QRectF(x - 38, 0, 76, 16), Qt::AlignCenter, side ? "R2" : "L2");
+            painter.drawText(QRectF(x - 38, 0, 76, 16), Qt::AlignCenter, side ? "R2 / RT" : "L2 / LT");
             painter.setPen(Qt::NoPen); painter.setBrush(QColor("#222429"));
             painter.drawRoundedRect(QRectF(x - 34, 18, 68, 5), 2, 2);
             if(available_) { painter.setBrush(active); painter.drawRoundedRect(QRectF(x - 34, 18, 68 * state_.triggers[side], 5), 2, 2); }
@@ -211,6 +213,14 @@ MainWindow::MainWindow(QString directory) {
     auto* tools = menuBar()->addMenu("Tools");
     tools->addAction("Computer Vision", this, [this] { if(onComputerVisionRequested) onComputerVisionRequested(); })->setObjectName("openComputerVision");
     tools->addAction("Titan memory slots", this, [this] { if(onTitanSlotsRequested) onTitanSlotsRequested(); })->setObjectName("openTitanSlots");
+    tools->addAction("Xbox / Titan setup",this,[this] {
+        QMessageBox::information(this,"Xbox through Titan Two - preview",
+            "1. In Gtuner IV, set Titan's output protocol to USB Xbox Series X|S for a Series console, or USB Xbox One for Xbox One. Close Gtuner before connecting Apollo.\n\n"
+            "2. Connect the console's official Xbox controller to Titan INPUT-B for authentication, Titan OUTPUT to the Xbox, and Titan PROG to this PC. Confirm normal controller input works on the console first.\n\n"
+            "3. Use your capture card in Apollo and select the matching Apollo receiver in Titan's memory slot.\n\n"
+            "4. In Auto Swing > General, choose Xbox via Titan (preview). Import timing measured on that console, then deliberately enable Auto Swing when ready. A/X/B select the swing button; RT + D-pad Left toggles output; B stops it.\n\n"
+            "Xbox hardware, console authentication and gameplay have not been verified on this build. This guide does not change Titan configuration. Xbox Remote Play is not implemented.");
+    })->setObjectName("xboxTitanSetup");
     tools->setObjectName("workspaceTools");
     auto* navigation = addToolBar("Workspace"); navigation->setObjectName("workspaceNavigation");
     navigation->setMovable(false); navigation->setFloatable(false);
@@ -560,8 +570,7 @@ void MainWindow::refreshInputDisplay() {
         return;
     }
     inputStatus_->setText("Live hardware input");
-    const QStringList names = {"Cross", "Circle", "Square", "Triangle", "L1", "R1",
-        "Create / Share", "Options", "L3", "R3", "Up", "Down", "Left", "Right", "PS", "Touchpad"};
+    const auto names = titanControlLabels().mid(0,16);
     QStringList pressed;
     for(int i = 0; i < names.size(); ++i) if(controllerState_.pressed(static_cast<core::Button>(i))) pressed << names[i];
     buttons_->setText("Buttons  " + (pressed.isEmpty() ? "None pressed" : pressed.join("   ")));

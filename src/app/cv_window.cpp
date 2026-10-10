@@ -3,6 +3,7 @@
 #include "fishing_controls.h"
 #include "swing_controls.h"
 #include "value_controls.h"
+#include "script_controls_style.h"
 
 #include <QCloseEvent>
 #include <QCheckBox>
@@ -186,14 +187,17 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     settingsButton->setToolTip("Open this script's controls. They also open automatically when you start vision.");
     settingsDialog_=new QDialog(this); settingsDialog_->setObjectName("cvScriptSettingsWindow");
     settingsDialog_->setWindowTitle("Script controls"); settingsDialog_->setModal(false);
-    settingsDialog_->setStyleSheet(panelStyle); settingsDialog_->setMinimumSize(440,400);
+    settingsDialog_->setStyleSheet(scriptControlsStyle()); settingsDialog_->setMinimumSize(440,400);
     const auto available=settingsDialog_->screen()->availableGeometry().size();
     settingsDialog_->resize(qMin(520,available.width()-60),qMin(680,available.height()-80));
-    auto* dialogLayout=new QVBoxLayout(settingsDialog_); dialogLayout->setContentsMargins(10,10,10,10); dialogLayout->setSpacing(8);
+    auto* dialogLayout=new QVBoxLayout(settingsDialog_); dialogLayout->setContentsMargins(18,16,18,16); dialogLayout->setSpacing(14);
+    auto* controlsEyebrow=new QLabel("APOLLO  /  SCRIPT CONTROLS");controlsEyebrow->setProperty("role","eyebrow");dialogLayout->addWidget(controlsEyebrow);
     auto* tabs=new QTabWidget; tabs->setObjectName("cvSettingsTabs"); dialogLayout->addWidget(tabs,1);
-    auto* tuningContent=new QWidget; auto* tuningLayout=new QVBoxLayout(tuningContent); tuningLayout->setContentsMargins(10,10,10,10); tuningLayout->setSpacing(10);
+    auto* tuningContent=new QWidget; auto* tuningLayout=new QVBoxLayout(tuningContent); tuningLayout->setContentsMargins(16,18,16,16); tuningLayout->setSpacing(16);
     meterControls_ = new QWidget; meterControls_->setObjectName("cvMeterControls");
-    auto* meterLayout = new QVBoxLayout(meterControls_); meterLayout->setContentsMargins(0, 0, 0, 0); meterLayout->setSpacing(8);
+    auto* meterLayout = new QVBoxLayout(meterControls_); meterLayout->setContentsMargins(0, 0, 0, 0); meterLayout->setSpacing(16);
+    meterLayout->addWidget(scriptHeading("TIMING", "Auto Green", "Tune the release to your shot meter. Changes apply to the next shot."));
+    auto* processingGroup=new QGroupBox("Detection");auto* processingLayout=new QVBoxLayout(processingGroup);processingLayout->setSpacing(10);meterLayout->addWidget(processingGroup);
     auto* processingRow = new QHBoxLayout;
     meterBackend_ = new ValueComboBox; meterBackend_->setObjectName("cvMeterBackend");
     meterBackend_->setAccessibleName("Meter processing");
@@ -201,24 +205,26 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     meterBackend_->addItem("CPU", "cpu"); meterBackend_->addItem("CUDA", "cuda");
     meterBackend_->setPlaceholderText("Choose processing");
     processingRow->addWidget(new QLabel("Processing")); processingRow->addStretch(); processingRow->addWidget(meterBackend_);
-    meterLayout->addLayout(processingRow);
+    processingLayout->addLayout(processingRow);
     auto* processingHint = new QLabel("CUDA can speed up full-frame search; small tracking regions may stay on CPU. Stop vision to change processing. See the Script log in Advanced for the backend in use.");
-    processingHint->setWordWrap(true); processingHint->setProperty("role", "hint"); meterLayout->addWidget(processingHint);
+    processingHint->setWordWrap(true); processingHint->setProperty("role", "hint"); processingLayout->addWidget(processingHint);
+    auto* timingGroup=new QGroupBox("Release timing");auto* timingLayout=new QVBoxLayout(timingGroup);timingLayout->setSpacing(10);meterLayout->addWidget(timingGroup);
     auto* timingRow = new QHBoxLayout;
     meterDelay_ = new ValueSpinBox; meterDelay_->setObjectName("cvMeterDelay");
     meterDelay_->setRange(-350, 250); meterDelay_->setSuffix(" ms"); meterDelay_->setKeyboardTracking(false);
     meterDelay_->setValue(settings_->value("meterDelayMs", 0).toInt()); meterDelay_->setMaximumWidth(115);
     meterDelay_->setAccessibleName("Shot release timing offset");
     meterDelay_->setToolTip("Negative earlier; positive later. Changes apply to the next shot.");
-    timingRow->addWidget(new QLabel("Timing")); timingRow->addStretch(); timingRow->addWidget(meterDelay_); meterLayout->addLayout(timingRow);
+    timingRow->addWidget(new QLabel("Timing")); timingRow->addStretch(); timingRow->addWidget(meterDelay_); timingLayout->addLayout(timingRow);
     auto* meterSlider=new ValueSlider(Qt::Horizontal); meterSlider->setObjectName("cvMeterDelaySlider");
     meterSlider->setRange(meterDelay_->minimum(),meterDelay_->maximum()); meterSlider->setValue(meterDelay_->value());
-    meterSlider->setAccessibleName("Shot release timing offset"); meterLayout->addWidget(meterSlider);
+    meterSlider->setAccessibleName("Shot release timing offset"); meterSlider->setMinimumHeight(26);timingLayout->addWidget(meterSlider);
     connect(meterSlider,&QSlider::valueChanged,meterDelay_,&QSpinBox::setValue);
     connect(meterDelay_,&QSpinBox::valueChanged,meterSlider,&QSlider::setValue);
     auto* meterHint=new QLabel("Negative releases earlier; positive releases later. Changes apply to the next shot.");
-    meterHint->setWordWrap(true); meterHint->setProperty("role","hint"); meterLayout->addWidget(meterHint);
-    feedbackEnabled_ = new QCheckBox("Auto-release Square"); feedbackEnabled_->setObjectName("cvTitanFeedbackEnabled");
+    meterHint->setWordWrap(true); meterHint->setProperty("role","hint"); timingLayout->addWidget(meterHint);
+    feedbackEnabled_ = new QCheckBox("Auto-release Square / X"); feedbackEnabled_->setObjectName("cvTitanFeedbackEnabled");
+    feedbackEnabled_->setProperty("role","output");
     feedbackEnabled_->setChecked(false); feedbackEnabled_->setEnabled(false);
     meterLayout->addWidget(feedbackEnabled_); tuningLayout->addWidget(meterControls_);
     aimControls_=new AimControls(*settings_);
@@ -232,24 +238,20 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     swingSettingsDialog_->setWindowTitle("Apollo | MLB Auto Swing");
     swingSettingsDialog_->setModal(false);swingSettingsDialog_->resize(810,590);
     swingSettingsDialog_->setMinimumSize(660,440);
-    swingSettingsDialog_->setStyleSheet(panelStyle+QStringLiteral(R"(
-        QDialog { background: #111925; color: #e7eef9; }
-        QListWidget { background: #0b1220; color: #9aaecb; border: 1px solid #27374e; border-radius: 8px; padding: 6px; }
-        QListWidget::item { padding: 13px 8px; border-radius: 5px; }
-        QListWidget::item:selected { background: #263f63; color: #ffffff; }
-        QScrollArea, QStackedWidget { border: none; background: transparent; }
-        QWidget#swingPage { background: #111925; }
-    )"));
+    swingSettingsDialog_->setStyleSheet(scriptControlsStyle());
     auto* swingLayout=new QVBoxLayout(swingSettingsDialog_);
     swingLayout->setContentsMargins(18,18,18,16);swingLayout->setSpacing(14);
-    auto* swingHeading=new QLabel("MLB / AUTO SWING");swingHeading->setProperty("role","heading");
+    auto* swingHeading=new QLabel("APOLLO  /  MLB THE SHOW");swingHeading->setProperty("role","eyebrow");
     swingLayout->addWidget(swingHeading);
-    auto* accessNote=new QLabel("Licensed settings for this PC. Protected commercial execution is not yet available.");
+    auto* swingTitle=new QLabel("Auto Swing");swingTitle->setProperty("role","heading");swingLayout->addWidget(swingTitle);
+    auto* accessNote=new QLabel("Choose your ball model and timing calibration. Start MLB vision, check the live detection, then enable Auto Swing when ready.");
     accessNote->setObjectName("swingMenuAccessStatus");accessNote->setWordWrap(true);accessNote->setProperty("role","hint");
     swingLayout->addWidget(accessNote);swingLayout->addWidget(swingControls_,1);
     auto* swingDone=new QPushButton("Done");swingDone->setObjectName("swingMenuDone");
     swingDone->setAutoDefault(false);auto* swingFooter=new QHBoxLayout;
-    swingFooter->addStretch();swingFooter->addWidget(swingDone);swingLayout->addLayout(swingFooter);
+    auto* startMlb=new QPushButton("Start MLB vision");startMlb->setObjectName("swingStartVision");startMlb->setAutoDefault(false);
+    connect(startMlb,&QPushButton::clicked,this,&CvWindow::startSwingVision);
+    swingFooter->addWidget(startMlb);swingFooter->addStretch();swingFooter->addWidget(swingDone);swingLayout->addLayout(swingFooter);
     connect(swingDone,&QPushButton::clicked,swingSettingsDialog_,&QDialog::close);
     connect(swingSettingsDialog_,&QDialog::finished,this,[this]{
         settings_->setValue("swingMenuGeometry",swingSettingsDialog_->saveGeometry());
@@ -348,7 +350,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     swingOutputStatus_ = new QLabel; swingOutputStatus_->setObjectName("cvSwingOutputStatus");
     swingOutputStatus_->setTextFormat(Qt::PlainText); swingOutputStatus_->setWordWrap(true);
     swingOutputToggle_ = new QPushButton; swingOutputToggle_->setObjectName("cvSwingOutputToggle");
-    swingOutputToggle_->setToolTip("Enable or stop automatic swing and PCI output. Controller shortcut: hold R2 and press D-pad Left; release D-pad Left before toggling again. Ball detection continues.");
+    swingOutputToggle_->setToolTip("Enable or stop automatic swing and PCI output. Controller shortcut: hold R2 / RT and press D-pad Left; release D-pad Left before toggling again. Ball detection continues.");
     swingOutputLayout->addWidget(swingOutputStatus_,1); swingOutputLayout->addWidget(swingOutputToggle_);
     videoLayout->addWidget(swingOutputBar_);
     connect(swingOutputToggle_, &QPushButton::clicked, this, [this] {
@@ -504,6 +506,13 @@ QString CvWindow::findPython() const {
 }
 
 QString CvWindow::selectedScriptPath() const { return script_->text(); }
+QString CvWindow::paidProduct() const {return isSwingScript()?"auto-swing":isAimScript()?"aim-engine":isMeterScript()?"auto-green":QString{};}
+void CvWindow::completeProductMenuRequest(const QString& product){if(product==paidProduct())showScriptSettings();}
+void CvWindow::lockProductMenu(const QString& product){
+    if(product=="auto-swing"){lockSwingMenu();return;}
+    if(product!=paidProduct())return;
+    settingsDialog_->hide();aimControls_->disarm();feedbackEnabled_->setChecked(false);
+}
 
 void CvWindow::selectScript(const QString& path) {
     const QFileInfo info(path);
@@ -553,8 +562,8 @@ void CvWindow::advanceScriptSwitch() {
         const bool selected=isSwingScript()?swingControls_->selectModel(model):isAimScript()&&aimControls_->selectModel(model);
         if(!selected) {localError_="Could not select the new model. Capture is still available; check its export and try again.";return;}
         settings_->sync();
-        if(resume&&host_.state()==cv::WorkerState::Running)startVision();
     }
+    if(resume&&host_.state()==cv::WorkerState::Running)startVision();
 }
 
 void CvWindow::applyScriptSelection(const QString& path) {
@@ -685,7 +694,7 @@ void CvWindow::advanceCaptureRestart() {
 void CvWindow::requestSwingMenu() {
     swingMenuRequested_=true;
     if(swingMenuAccessValid && swingMenuAccessValid()){completeSwingMenuRequest();return;}
-    localError_="Auto Swing menu locked. Sign in and enter your license key in Account / Support.";
+    localError_="Auto Swing menu locked. Sign in and enter your license key in Account.";
     refreshStatus();if(onSwingMenuRequested)onSwingMenuRequested();
 }
 void CvWindow::completeSwingMenuRequest() {
@@ -694,11 +703,29 @@ void CvWindow::completeSwingMenuRequest() {
     swingControls_->show();swingSettingsDialog_->showNormal();
     swingSettingsDialog_->raise();swingSettingsDialog_->activateWindow();
 }
+void CvWindow::startSwingVision() {
+    if(!swingMenuAccessValid || !swingMenuAccessValid()){requestSwingMenu();return;}
+    const auto path=findResource("scripts/cv/mlb_auto_swing.py","scripts/cv/mlb_auto_swing.py");
+    if(path.isEmpty()){swingControls_->setStatus("Auto Swing detection files are missing. Reinstall this build.");return;}
+    if(host_.authorizeScript){const auto reason=host_.authorizeScript(path);if(!reason.isEmpty()){swingControls_->setStatus(reason);return;}}
+    if(host_.status().visionPending || host_.state()==cv::WorkerState::Starting || host_.state()==cv::WorkerState::Stopping){swingControls_->setStatus("Wait for the current capture or script change to finish.");return;}
+    selectScript(path);
+    if(!pendingScript_.isEmpty()){resumeVisionAfterScript_=true;return;}
+    if(host_.state()==cv::WorkerState::Running){startVision();return;}
+    if(host_.state()==cv::WorkerState::Stopped && sources_->currentIndex()>=0 && sources_->currentData().isValid() && sources_->currentData().toInt()>=0 && !discovery_.valid()){
+        closing_=false;resumeVisionAfterCapture_=true;startWorker();return;
+    }
+    swingControls_->setStatus("Choose a capture source, then select Start MLB vision again.");
+}
 void CvWindow::lockSwingMenu() {
     swingSettingsDialog_->hide();swingControls_->lockMenu();
 }
 void CvWindow::showScriptSettings(bool selectDefaultTab) {
     if(isSwingScript()){requestSwingMenu();return;}
+    const auto product=paidProduct();
+    if(!product.isEmpty()&&productMenuAccessValid&&!productMenuAccessValid(product)){
+        if(onProductMenuRequested)onProductMenuRequested(product);return;
+    }
     settingsDialog_->setWindowTitle(scriptControlsTitle(script_->text()));
     if(selectDefaultTab) settingsDialog_->findChild<QTabWidget*>("cvSettingsTabs")->setCurrentWidget(
         isAimScript() || isMeterScript() || isFishingScript() || isSwingScript() ? aimScroll_ : advancedScroll_);
@@ -772,6 +799,7 @@ void CvWindow::startVision(bool prepared) {
         if(result.state==VisionPreparation::Failed) {localError_=result.detail;refreshStatus();return;}
     }
     settings_->setValue("scriptPath",script_->text()); settings_->setValue("scriptSettings",text); settings_->sync();
+    if(onPaidSettings)onPaidSettings(script_->text(),settings);
     if(!host_.setVision(script_->text(),settings)) localError_="Could not start vision. Check the script and capture source.";
     refreshStatus();
 }
@@ -798,6 +826,7 @@ void CvWindow::applyLiveMeterSettings() {
         localError_="Script settings must be a JSON object: "+error.errorString(); refreshStatus(); return;
     }
     auto settings=document.object(); settings.insert("delay_ms",meterDelay_->value()); localError_.clear();
+    if(onPaidSettings)onPaidSettings(script_->text(),settings);
     if (!host_.updateSettings(settings)) localError_=host_.status().settingsError;
     refreshStatus();
 }
@@ -808,6 +837,7 @@ void CvWindow::applyLiveAimSettings() {
     auto value=QJsonDocument::fromJson(scriptSettings_->toPlainText().toUtf8()).object();
     const auto aim=aimControls_->settings();
     for(auto i=aim.begin();i!=aim.end();++i) value.insert(i.key(),i.value());
+    if(onPaidSettings)onPaidSettings(script_->text(),value);
     if(!host_.updateSettings(value)) aimControls_->setStatus(host_.status().settingsError);
 }
 
@@ -829,10 +859,17 @@ void CvWindow::applyLiveSwingSettings() {
     auto value=QJsonDocument::fromJson(scriptSettings_->toPlainText().toUtf8()).object();
     const auto swing=swingControls_->settings();
     for(auto i=swing.begin();i!=swing.end();++i)value.insert(i.key(),i.value());
+    if(nativeSwingZone_.size()==4)value.insert("swing_detect_zone",nativeSwingZone_);
     if(!host_.updateSettings(value)) {
         swingControls_->disarm();
         swingControls_->setStatus(host_.status().settingsError);
     }
+}
+
+void CvWindow::setNativeSwingZone(const QJsonArray& box) {
+    if(nativeSwingZone_==box)return;
+    nativeSwingZone_=box;
+    applyLiveSwingSettings();
 }
 
 void CvWindow::syncMeterBackend() {
@@ -891,7 +928,7 @@ void CvWindow::refreshStatus() {
     feedbackEnabled_->setEnabled(canTransmit);
     feedbackEnabled_->setToolTip(!feedbackAvailable_ && !feedbackUnavailableReason_.isEmpty()
         ? feedbackUnavailableReason_ : !status.fresh ? "Start vision and wait for live frames to enable auto-release."
-        : "Release a held Square using the detected meter. Turns off when vision or the Titan connection stops.");
+        : "Release a held Square / X using the detected meter. Turns off when vision or the Titan connection stops.");
     sources_->setEnabled(!changingMode && !active && !discovering); refresh_->setEnabled(!changingMode && !active && !discovering); choose_->setEnabled(!closing_);
     const bool modeEditable=!closing_ && !discovering && (status.state!=cv::WorkerState::Stopping || captureRestartConfig_);
     resolution_->setEnabled(modeEditable); fps_->setEnabled(modeEditable); scriptSettings_->setEnabled(!changingMode && !status.visionRunning && !status.visionPending);
@@ -899,7 +936,7 @@ void CvWindow::refreshStatus() {
     stopCapture_->setEnabled(changingMode || startAfterDiscovery_ || (active && status.state!=cv::WorkerState::Stopping));
     startCapture_->setText(status.state==cv::WorkerState::Starting?"Starting capture...":"Start capture");
     start_->setEnabled(!preparingVision_ && !changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && QFileInfo(script_->text()).isFile());
-    start_->setText(preparingVision_?"Preparing slot 3...":status.visionPending?"Updating vision...":"Start vision");
+    start_->setText(preparingVision_?"Preparing vision...":status.visionPending?"Updating vision...":"Start vision");
     start_->setToolTip(active?"Built-in scripts automatically equip their Titan receiver in slot 3 before vision starts. Existing slot 3 contents are replaced when necessary.":"Start capture first.");
     stop_->setEnabled(preparingVision_ || resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && status.visionRunning && !status.visionPending));
     settingsStart_->setEnabled(start_->isEnabled()); settingsStart_->setText(start_->text());
