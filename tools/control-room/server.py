@@ -1,4 +1,4 @@
-"""Local, read-only Apollo CI dashboard. Standard library only; no agent/LLM calls."""
+"""Local Apollo CI dashboard with explicit owner controls. No agent/LLM calls."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import hashlib
 import hmac
 import io
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -28,7 +29,10 @@ GITHUB = f'https://github.com/{REPOSITORY}'
 API = f'https://api.github.com/repos/{REPOSITORY}/'
 HERE = Path(__file__).resolve().parent
 LIMIT = 2 * 1024 * 1024
-VERSION = hashlib.sha256(b''.join((HERE / name).read_bytes() for name in ('server.py', 'app.js', 'style.css', 'index.html'))).hexdigest()[:16]
+VERSION = hashlib.sha256(b''.join((HERE / name).read_bytes() for name in ('server.py', 'host_operations.py', 'app.js', 'operations.js', 'style.css', 'index.html'))).hexdigest()[:16]
+_spec = importlib.util.spec_from_file_location('apollo_host_operations', HERE / 'host_operations.py')
+_operations = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_operations)
 
 
 def utc_now():
@@ -101,6 +105,20 @@ class GitHubClient:
         except (OSError, ValueError):
             raise DashboardError('Cannot reach GitHub. The last observed result is shown; checking will retry automatically.') from None
 
+    def dispatch_host(self, operation):
+        # The only remote mutation this dashboard supports. No arbitrary endpoint/ref.
+        request = self.request('actions/workflows/host-operations.yml/dispatches')
+        request.method = 'POST'
+        request.add_header('Content-Type', 'application/json')
+        request.data = json.dumps({'ref':'main','inputs':{'request':json.dumps(operation,separators=(',',':'))}}).encode()
+        try:
+            with self.opener.open(request, timeout=20) as response:
+                if response.status != 204:
+                    raise DashboardError('Unexpected approval response. Check workflow activity before trying again.')
+        except (OSError, ValueError):
+            # Never retry a dispatch automatically: GitHub may already have accepted it.
+            raise DashboardError('Approval could not be confirmed. Check Host operations on GitHub before submitting again.') from None
+
     def small_artifact(self, artifact):
         if artifact.get('expired') or not 0 < artifact.get('size_in_bytes', 0) <= 65536:
             raise DashboardError('The deployment summary is expired or unavailable.')
@@ -127,7 +145,7 @@ class GitHubClient:
                 raise DashboardError('The deployment summary digest did not match.')
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 names = archive.namelist()
-                if names != ['request.json'] or archive.getinfo('request.json').file_size > 16384:
+                if names != ['request.json'] or archive.getinfo('request.json').file_size > 65536:
                     raise DashboardError('The deployment summary format was not recognized.')
                 return json.loads(archive.read('request.json'))
         except (OSError, ValueError, zipfile.BadZipFile):
@@ -214,6 +232,18 @@ def explain_failure(log, steps):
 
 
 def safe_request(value):
+    if isinstance(value,dict) and value.get('schema') == 2:
+        action=value.get('action')
+        if action not in ('deploy','register','pause','resume','cancel','status') or not re.fullmatch('[a-z][a-z0-9-]{0,31}',str(value.get('hostId',''))):
+            raise DashboardError('Unrecognized host operation.')
+        normalized=dict(value,schema=1,action='deploy' if action=='register' else 'pause' if action=='status' else action)
+        result=safe_request(normalized)
+        result.update(schema=2,action=action,hostId=value['hostId'])
+        if action in ('deploy','register'):
+            if type(value.get('allowAdditiveSchema')) is not bool or not isinstance(value.get('packages'),list) or len(value['packages'])>3:
+                raise DashboardError('Invalid maintenance approval.')
+            result.update(allowAdditiveSchema=value['allowAdditiveSchema'],packageCount=len(value['packages']))
+        return result
     if not isinstance(value, dict) or value.get('schema') != 1 or value.get('action') not in ('deploy', 'pause', 'resume', 'cancel'):
         raise DashboardError('Unrecognized deployment request.')
     result = {key: value.get(key) for key in ('schema', 'action', 'approvalRun')}
@@ -261,6 +291,7 @@ class Dashboard:
         self.github = github or GitHubClient()
         self.cache = {}
         self.lock = threading.Lock()
+        self.operations = _operations.HostOperations(self.github, REPOSITORY, DashboardError)
 
     def cached(self, key, getter, ttl=20):
         with self.lock:
@@ -320,8 +351,10 @@ class Dashboard:
             'mainRuns': lambda: self.cached('mainRuns', lambda: [run_view(x) for x in self.github.get('actions/workflows/verify.yml/runs?branch=main&event=push&per_page=5')['workflow_runs']]),
             'deployments': lambda: self.cached('deployments', lambda: [run_view(x) for x in self.github.get('actions/workflows/backend-deployment.yml/runs?branch=main&per_page=8')['workflow_runs']]),
             'health': lambda: self.cached('health', self.health, 30),
+            'hostReport': lambda: self.cached('hostReport', self.operations.report, 20),
+            'hostOperations': lambda: self.cached('hostOperations', lambda: [run_view(x) for x in self.github.get('actions/workflows/host-operations.yml/runs?branch=main&per_page=8')['workflow_runs']]),
         }
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        with ThreadPoolExecutor(max_workers=7) as pool:
             futures = {name: pool.submit(action) for name, action in tasks.items()}
             result = {name: future.result() for name, future in futures.items()}
         return dict(result, repository=REPOSITORY, host=self.host_status(), serverTime=utc_now())
@@ -339,13 +372,14 @@ class Dashboard:
                     # browser-supplied arbitrary log/proxy endpoint.
                     job['failure'] = self.cached('failure:' + str(job['id']),
                         lambda job=job: explain_failure(self.github.job_log(job['id']), job['steps']), 300)
-            if raw.get('path') == '.github/workflows/backend-deployment.yml' and raw.get('conclusion') == 'success':
+            if raw.get('path') in ('.github/workflows/backend-deployment.yml','.github/workflows/host-operations.yml') and raw.get('conclusion') == 'success':
                 def request_summary():
                     owner = REPOSITORY.split('/')[0]
                     if raw.get('event') != 'workflow_dispatch' or raw.get('head_branch') != 'main' or raw.get('actor', {}).get('login') != owner or raw.get('triggering_actor', {}).get('login') != owner:
                         raise DashboardError('This run is not an owner approval on main.')
                     artifacts = self.github.get(f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
-                    small = next((x for x in artifacts if x.get('name') == f'backend-control-{run_id}'), None)
+                    prefix='host' if raw.get('path') == '.github/workflows/host-operations.yml' else 'backend'
+                    small = next((x for x in artifacts if x.get('name') == f'{prefix}-control-{run_id}'), None)
                     # Legacy pause/resume/cancel archives are tiny; never download server packages just to read status.
                     if small is None:
                         small = next((x for x in artifacts if x.get('name') == f'backend-request-{run_id}' and x.get('size_in_bytes', LIMIT) <= 65536), None)
@@ -354,7 +388,7 @@ class Dashboard:
                     request = safe_request(self.github.small_artifact(small))
                     if str(request['approvalRun']) != str(run_id):
                         raise DashboardError('The deployment summary belongs to a different approval.')
-                    if request['action'] == 'deploy' and request['commit'] != raw.get('head_sha'):
+                    if request['action'] in ('deploy','register') and request['commit'] != raw.get('head_sha'):
                         raise DashboardError('The deployment summary source does not match its approval.')
                     return request
                 result['request'] = self.cached('request:' + str(run_id), request_summary, 300)
@@ -400,6 +434,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed(self.path.startswith('/api/')):
             return
         files = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
+                 '/operations.js': ('operations.js', 'text/javascript; charset=utf-8'),
                  '/style.css': ('style.css', 'text/css; charset=utf-8'), '/icon.svg': ('icon.svg', 'image/svg+xml')}
         try:
             if self.path in files:
@@ -419,14 +454,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(True):
             return
-        if self.path != '/api/host-receipt':
-            return self.reply(404, {'error': 'No such operation. This dashboard cannot deploy or change workflows.'})
+        if self.path not in ('/api/host-receipt','/api/operations/preview','/api/operations/approve'):
+            return self.reply(404, {'error': 'No such operation.'})
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= 32768 or self.headers.get_content_type() != 'application/json':
-                return self.reply(400, {'error': 'Choose a host status JSON file under 32 KB.'})
+            limit = 32768 if self.path == '/api/host-receipt' else 60000
+            if not 0 < length <= limit or self.headers.get_content_type() != 'application/json':
+                return self.reply(400, {'error': 'Invalid JSON request size or content type.'})
             value = json.loads(self.rfile.read(length).decode('utf-8-sig'))
-            self.reply(200, self.server.dashboard.import_host(value))
+            if self.path == '/api/host-receipt':
+                result = self.server.dashboard.import_host(value)
+            elif self.path.endswith('/preview'):
+                result = self.server.dashboard.operations.preview(value)
+            else:
+                result = self.server.dashboard.operations.dispatch(value)
+                with self.server.dashboard.lock:
+                    self.server.dashboard.cache.clear()
+            self.reply(200, result)
         except DashboardError as error:
             self.reply(400, {'error': str(error)})
         except (ValueError, KeyError, TypeError, OSError):

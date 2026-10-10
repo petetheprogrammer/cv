@@ -24,7 +24,7 @@ foreach ($sid in @($userSid, [Security.Principal.SecurityIdentifier]::new('S-1-5
 [IO.Directory]::SetAccessControl($homeDirectory, $acl)
 $versionDirectory = Join-Path $homeDirectory ('versions/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 $null = New-Item -ItemType Directory -Path $versionDirectory
-foreach ($name in @('server.py','index.html','app.js','style.css','icon.svg')) {
+foreach ($name in @('server.py','host_operations.py','index.html','app.js','operations.js','style.css','icon.svg')) {
     Copy-Item -LiteralPath (Join-Path $source $name) -Destination $versionDirectory
 }
 Copy-Item -LiteralPath (Join-Path $repo 'assets/branding/apollo.ico') -Destination $versionDirectory

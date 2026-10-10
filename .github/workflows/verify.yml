@@ -83,6 +83,8 @@ jobs:
           ./server/scripts/Test-PublicHostingTransition.ps1 -Results artifacts/verification/public-transition
           ./server/scripts/Test-AccountMailSetup.ps1 -Results artifacts/verification/mail-setup
           ./server/scripts/deployment/Test-Deployment.ps1
+          ./server/scripts/deployment/Test-HostOperations.ps1
+          ./server/scripts/deployment/Test-HostAgent.ps1
       - name: Tunnel and staging provisioning safety (inert fixtures only)
         shell: powershell
         run: |
@@ -152,10 +154,14 @@ jobs:
           $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
           $env:APOLLO_TEST_NATIVE_CLIENT = "$PWD/build/native_signin_fixture.exe"
           if (!(Test-Path -LiteralPath $env:APOLLO_TEST_NATIVE_CLIENT -PathType Leaf)) { throw 'Actual native sign-in fixture is required.' }
-          ./server/scripts/Test-Backend.ps1 -PostgresRoot "$PWD/.tools/postgres-test/17.11/pgsql" -Dotnet (Get-Command dotnet).Source -Results artifacts/verification/native-signin -Filter FullyQualifiedName~Actual_Qt_client -MaxBuildJobs 2
-          if ($LASTEXITCODE) { throw 'Actual Qt / ASP.NET sign-in and registration failed.' }
+          ./server/scripts/Test-Backend.ps1 -PostgresRoot "$PWD/.tools/postgres-test/17.11/pgsql" -Dotnet (Get-Command dotnet).Source -Results artifacts/verification/native-signin -Filter 'FullyQualifiedName~Actual_Qt_client|FullyQualifiedName~Maintenance' -MaxBuildJobs 2
+          if ($LASTEXITCODE) { throw 'Native sign-in or host maintenance acceptance failed.' }
           [xml]$evidence = Get-Content -LiteralPath artifacts/verification/native-signin/backend.trx
-          if ($evidence.TestRun.ResultSummary.Counters.passed -ne '1' -or $evidence.TestRun.ResultSummary.Counters.notExecuted -ne '0') { throw 'Native sign-in evidence missing or skipped.' }
+          if ([int]$evidence.TestRun.ResultSummary.Counters.passed -lt 6 -or $evidence.TestRun.ResultSummary.Counters.notExecuted -ne '0') { throw 'Native sign-in or maintenance evidence missing or skipped.' }
+          foreach ($required in @('Actual_Qt_client_exchanges_code_and_registers_Cng_device','Real_dump_restore_and_installed_wrapper_rehearse_before_apply')) {
+            $match=@($evidence.TestRun.Results.UnitTestResult | Where-Object { $_.testName.EndsWith('.'+$required) -and $_.outcome -ceq 'Passed' })
+            if ($match.Count -ne 1) { throw "Required acceptance result missing: $required" }
+          }
       - name: Private update staging build boundary (no login credentials)
         shell: powershell
         run: ./tools/Test-UpdateAccessBuild.ps1 -OutputDirectory artifacts/verification/update-access-build

@@ -31,6 +31,7 @@ class Fixture(room.Dashboard):
     missing_log=False
     top_id=53
     title='Require Update or Exit before Apollo startup'
+    live_host=None
 
     def wrap(self, value):
         return dict(data=value,observedAt=room.utc_now(),error='GitHub is temporarily unavailable.' if self.offline else None,stale=self.offline)
@@ -42,7 +43,8 @@ class Fixture(room.Dashboard):
     def overview(self):
         runs=self.runs()
         return dict(repository=room.REPOSITORY,activity=self.wrap(runs),main=self.wrap('a'*40),mainRuns=self.wrap([runs[2]]),
-                    deployments=self.wrap([runs[1]]),health=self.wrap(dict(online=True,milliseconds=83)),host=self.host_status(),serverTime=room.utc_now())
+                    deployments=self.wrap([runs[1]]),health=self.wrap(dict(online=True,milliseconds=83)),host=self.host_status(),
+                    hostReport=self.wrap(self.live_host),serverTime=room.utc_now())
 
     def details(self, run_id):
         selected=next(r for r in self.runs() if r['id']==run_id)
@@ -74,7 +76,7 @@ def main():
         worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
         try:
             with sync_playwright() as playwright:
-                browser=playwright.chromium.launch(headless=True)
+                browser=playwright.chromium.launch(headless=True,args=['--disable-gpu'])
                 context=browser.new_context(viewport={'width':1440,'height':1150},device_scale_factor=1)
                 # Check copying without modifying the user's real clipboard.
                 context.add_init_script("Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => {window.copiedReport=text;}}});")
@@ -150,6 +152,41 @@ def main():
                 page.get_by_role('button',name='↻ Refresh').click()
                 expect(panel).to_contain_text('The failed job log is not available')
                 expect(panel.get_by_role('link',name='Open failed step ↗')).to_be_visible()
+                # Exercise the real preview/ticket/dispatch UI against a fake GitHub.
+                fake_spec=importlib.util.spec_from_file_location('host_fixture',ROOT/'tests/unit/host_operations_tests.py')
+                fake=importlib.util.module_from_spec(fake_spec);fake_spec.loader.exec_module(fake)
+                github=fake.GitHub()
+                fixture.operations=room._operations.HostOperations(github,room.REPOSITORY,room.DashboardError)
+                fixture.live_host=fixture.operations.report()
+                fixture.offline=False
+                page.locator('#refresh').click()
+                assert page.evaluate("easternInstant('2030-07-01T02:00')")=='2030-07-01T06:00:00Z'
+                assert page.evaluate("easternInstant('2030-12-01T02:00')")=='2030-12-01T07:00:00Z'
+                assert page.evaluate("(()=>{try{easternInstant('2027-03-14T02:30');return false}catch{return true}})()")
+                assert page.evaluate("(()=>{try{easternInstant('2026-11-01T01:30');return false}catch{return true}})()")
+                expect(page.locator('#host-status')).to_contain_text('Host report connected')
+                page.locator('#operation-timing').select_option('now')
+                page.locator('#preview-operation').click()
+                expect(page.locator('#operation-preview')).to_contain_text('Review deploy on primary')
+                expect(page.locator('#operation-preview')).to_contain_text('a'*40)
+                assert not github.sent
+                page.locator('#deployment').screenshot(path=str(args.output/'host-controls.png'))
+                page.locator('#approve-operation').click()
+                expect(page.locator('#operation-message')).to_contain_text('Approval workflow submitted')
+                expect(page.locator('#approve-operation')).to_be_disabled()
+                assert len(github.sent)==1 and github.sent[0]['timing']=='now'
+                page.locator('#preview-operation').click()
+                expect(page.locator('#approve-operation')).to_be_enabled()
+                page.locator('#operation-action').select_option('pause')
+                expect(page.locator('#approve-operation')).to_be_disabled()
+                page.locator('#preview-operation').click()
+                expect(page.locator('#operation-preview')).to_contain_text('Review pause')
+                page.locator('#approve-operation').click()
+                expect(page.locator('#operation-message')).to_contain_text('Approval workflow submitted')
+                assert len(github.sent)==2 and github.sent[1]['action']=='pause'
+                page.set_viewport_size({'width':390,'height':844})
+                page.locator('#deployment').screenshot(path=str(args.output/'host-controls-mobile.png'))
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
                 assert not errors,errors
                 context.close();browser.close()
         finally:

@@ -39,9 +39,12 @@ reuses the helper or starts it again after a reboot.
 The UI refreshes every 20 seconds while visible. API reads have a 20-second
 cache, and the public endpoint check has a 30-second cache. Hidden tabs pause
 refreshing. If a source becomes unreachable, its last observation remains
-visible with a stale/error label. Deployment approval, pause, resume and timing
-changes use the existing **Open deployment controls** link on GitHub; the local
-helper has no deployment, merge or workflow-dispatch API.
+visible with a stale/error label. **Host controls** now supports reviewed owner
+approvals for deploy/register/pause/resume/cancel/status, with immediate, recurring
+Eastern or scheduled timing. Single-use previews bind the exact checked main.
+Polling never dispatches; the helper cannot merge/push source.
+See [Host automation](host-operations.md) for the required agent upgrade,
+permissions, safeguards and activation status.
 
 When a verification run fails, keep that commit out of deployment. Read the
 failure panel and open the failed step or copy its report for investigation.
@@ -55,7 +58,8 @@ to 16 MiB and cached for five minutes by job ID, separate from rerun attempts.
 ## Install or update
 
 Requires Windows, Python 3.12+ with `pythonw.exe`, and the user's existing Git
-Credential Manager sign-in with read access to this private repository. No new
+Credential Manager sign-in with read access to this private repository. Approvals
+also require the owner's Actions dispatch permission. No new
 PAT is entered in the UI. From the reviewed development checkout:
 
 ```powershell
@@ -81,10 +85,10 @@ receives no GitHub credential either.
 
 ## Host receipt
 
-The currently installed deployment agent has a read-only GitHub token, so it
-cannot post host installation status back to GitHub. Live host telemetry has
-not been added by this dashboard. Use **How to get it** for the read-only host
-command, then copy the resulting JSON to PROX and choose **Import host receipt**.
+The legacy agent has a read-only GitHub token and cannot report automatically.
+The upgraded agent uses limited Deployments write permission. Fresh owner-authored
+reports replace routine imports; stale reports are labeled and block approvals.
+Until upgrade, **How to get it** shows the read-only legacy import command.
 Only a bounded, allowlisted subset is retained; backup paths, configuration and
 extra properties are discarded. Importing a receipt performs no host or GitHub
 operation. Its original `lastPoll` and import time are shown separately so an

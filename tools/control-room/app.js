@@ -27,7 +27,7 @@ async function api(path, body) {
   const response=await fetch(path,options);const result=await response.json();if(!response.ok)throw new Error(result.error || 'The dashboard could not load this result.');return result;
 }
 function rows(){if(!overview)return [];const combined=[...(overview.activity.data || []),...(overview.mainRuns.data || []),...(overview.deployments.data || [])];return [...new Map(combined.map(r=>[r.id,r])).values()].sort((a,b)=>b.id-a.id);}
-function filtered(){return rows().filter(r=>filter==='all'||filter==='main'&&r.head_branch==='main'||filter==='pr'&&r.event==='pull_request'||filter==='deploy'&&r.path==='.github/workflows/backend-deployment.yml');}
+function filtered(){return rows().filter(r=>filter==='all'||filter==='main'&&r.head_branch==='main'||filter==='pr'&&r.event==='pull_request'||filter==='deploy'&&['.github/workflows/backend-deployment.yml','.github/workflows/host-operations.yml'].includes(r.path));}
 function setFollow(value){following=value;$('follow').setAttribute('aria-pressed',String(value));text('follow',value?'● Following latest':'Follow latest');}
 function choose(id){selected=id;detailFingerprint='';renderRuns();loadDetails();}
 function renderRuns(){
@@ -61,13 +61,14 @@ function renderSummary(){
   renderDeployment();
 }
 function renderDeployment(){
-  const latest=overview.deployments.data?.[0];const box=$('approval');box.replaceChildren();
+  const latest=[...(overview.deployments.data||[]),...(overview.hostOperations?.data||[])].sort((a,b)=>b.id-a.id)[0];const box=$('approval');box.replaceChildren();
   if(!latest){box.append(el('h3','',overview.deployments.error?'Approval history unavailable':'No approvals yet'));}
   else {const s=status(latest);box.append(badge(overview.deployments.stale?'neutral':s,s==='success'?'Request workflow passed':names[s]));box.append(el('h3','',latest.display_title||'Backend deployment controls'),el('p','',date(latest.created_at)+' · '+sha(latest.head_sha)));
     box.append(el('p','hint','A passed request workflow does not confirm that the host has installed the update.'));
     const button=el('button','quiet-button','Inspect this request →');button.addEventListener('click',()=>{setFollow(false);choose(latest.id);$('activity').scrollIntoView({behavior:'smooth'});});box.append(button);
   }
   renderHost(overview.host);
+  if(typeof renderLiveHost==='function')renderLiveHost();
 }
 function facts(pairs){const dl=el('dl','host-facts');for(const [name,value] of pairs){dl.append(el('dt','',name),el('dd','',value));}return dl;}
 function renderHost(receipt){
