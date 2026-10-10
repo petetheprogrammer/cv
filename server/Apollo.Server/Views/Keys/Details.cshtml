@@ -1,7 +1,7 @@
 @model Apollo.Server.Models.OwnerKeyDetails
 @using System.Globalization
 @functions {
-    private static string Date(DateTimeOffset? date) => date?.UtcDateTime.ToString("MMM d, yyyy 'at' HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "Not yet";
+    private static string Date(DateTimeOffset? date) => OwnerTime.Format(date);
 }
 <p><a href="/owner/keys">&larr; All license keys</a></p>
 <h1>Key ending @Model.Key.Hint</h1>

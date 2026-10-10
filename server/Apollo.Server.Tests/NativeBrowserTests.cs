@@ -33,6 +33,48 @@ public sealed class NativeBrowserTests : IAsyncLifetime
     public Task InitializeAsync() => server.InitializeAsync();
     public Task DisposeAsync() => ((IAsyncLifetime)server).DisposeAsync();
 
+    [Fact]
+    public async Task Owner_reports_are_readable_on_desktop_and_mobile_with_search_and_history()
+    {
+        using var owner = new Customer(server) { Email = "owner@example.test" }; await owner.Create(true);
+        using var customer = new Customer(server) { Email = "player@example.test" }; await customer.Create(); await customer.Register();
+        await server.WithDb(async db => {
+            var device = await db.DeviceRegistrations.SingleAsync(x => x.Id == customer.DeviceId); device.DisplayName = "Gaming PC";
+            foreach (var age in new[] { 0, 1 }) db.DiagnosticReports.Add(new DiagnosticReport {
+                AccountId = customer.AccountId, DeviceId = customer.DeviceId, CollectedAt = DateTimeOffset.Parse("2026-10-10T16:46:03Z").AddDays(-age),
+                ReceivedAt = server.Clock.Now, DeleteAfter = server.Clock.Now.AddDays(10), Gpu = "Intel(R) Graphics; NVIDIA GeForce RTX 5070 Ti",
+                Driver = "32.0.101.8801; 32.0.15.9186", WindowsBuild = "26200", ApolloVersion = "0.4.0", Script = "auto-swing", ObservedIp = "192.0.2.10", ProfileJson = "{}" });
+            await db.SaveChangesAsync();
+        });
+        var origin = server.ClientOptions.BaseAddress.GetLeftPart(UriPartial.Authority);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ServiceWorkers = ServiceWorkerPolicy.Block, ViewportSize = new() { Width = 1440, Height = 1000 } });
+        await context.RouteAsync("**/*", async route => { if (new Uri(route.Request.Url).GetLeftPart(UriPartial.Authority) == origin) await route.ContinueAsync(); else await route.AbortAsync(); });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(origin + "/account/login");
+        await page.GetByLabel("Email", new() { Exact = true }).FillAsync(owner.Email);
+        await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Customer.Password);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to website", Exact = true }).ClickAsync();
+        await AssertSignedInSupportPage(page, origin, owner.Email);
+        await page.GotoAsync(origin + "/owner");
+        await Assertions.Expect(page.Locator(".report-card")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator(".report-card h3")).ToHaveTextAsync(customer.Email);
+        await Assertions.Expect(page.Locator(".report-collected time")).ToHaveTextAsync("Oct 10, 2026 at 12:46 PM EDT");
+        await Assertions.Expect(page.Locator(".report-identifiers code").First).ToBeHiddenAsync();
+        var screenshots = Environment.GetEnvironmentVariable("APOLLO_TEST_OWNER_REPORTS_SCREENSHOTS");
+        if (!string.IsNullOrEmpty(screenshots)) { Directory.CreateDirectory(screenshots); await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "reports-desktop.png"), FullPage = true }); }
+        await page.SetViewportSizeAsync(390, 844);
+        await page.WaitForFunctionAsync("document.documentElement.scrollWidth <= window.innerWidth", null, new() { Timeout = 5000 });
+        if (!string.IsNullOrEmpty(screenshots)) await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "reports-mobile.png"), FullPage = true });
+        await page.GetByLabel("Show report history", new() { Exact = true }).CheckAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Filter reports", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator(".report-card")).ToHaveCountAsync(2);
+        await page.GetByPlaceholder("Search customer email").FillAsync("no-match@example.test");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Filter reports", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator(".report-card")).ToHaveCountAsync(0);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

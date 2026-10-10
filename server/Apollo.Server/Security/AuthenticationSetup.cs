@@ -107,8 +107,9 @@ public static class AuthenticationSetup
         var existingDesktop = await manager.FindByClientIdAsync("apollo-desktop");
         if (existingDesktop is null) await manager.CreateAsync(desktop);
         else await manager.UpdateAsync(existingDesktop, desktop);
-        if (!await db.Products.AnyAsync(x => x.Key == "auto-swing"))
-            db.Products.Add(new Product { Key = "auto-swing", DisplayName = "Auto Swing" });
+        foreach (var product in Apollo.Server.Licensing.PaidProducts.All)
+            if (!await db.Products.AnyAsync(x => x.Key == product.Key))
+                db.Products.Add(new Product { Key = product.Key, DisplayName = product.Value });
 
         // Explicit operator provisioning only. Public registration cannot choose a role.
         var email = configuration["Bootstrap:OwnerEmail"];

@@ -1,5 +1,10 @@
 # Green meter vision script
 
+The customer distribution now uses the measurement-only adapter plus separately
+licensed native Auto Green planning. This page also documents the retained owner
+Python reference implementation. See [separate script licenses](licensed-products.md)
+for the local implementation status and pending live acceptance.
+
 [`scripts/cv/green_meter.py`](../scripts/cv/green_meter.py) is an original Apollo
 Python script for the meter in the two supplied `greenbar` screenshots. It
 waits for a fresh physical Square hold, then tracks the outlined straight bar

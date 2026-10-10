@@ -3,7 +3,7 @@
 @{ ViewData["MainClass"] = "owner-keys-page"; }
 <h1>License keys</h1>
 <p><a href="/owner/users">Users &amp; accounts</a> &middot; <a href="/owner">Owner dashboard</a></p>
-<p>See who redeemed each key and when its access ends. All times below are UTC.</p>
+<p>See who redeemed each key and when its access ends. Times use Eastern time (EST / EDT).</p>
 <details class="key-generator">
     <summary>Generate a license key</summary>
     <form method="post" action="/owner/keys">@Html.AntiForgeryToken()
@@ -12,7 +12,7 @@
         <button>Generate one key</button>
     </form>
     <p>Single-use keys must be redeemed within 90 days. Access starts on redemption; another key extends the account's remaining access.</p>
-    <p>Keys grant account access. The protected commercial engine is not shipped; these are not a ready commercial product.</p>
+    <p>Each key unlocks its selected product only. The customer also needs the matching Apollo build and script package.</p>
 </details>
 <p class="key-list-note">Showing the latest @Model.Keys.Count key(s), up to 100. Open details to see dates or reveal a saved key.</p>
 @if (Model.Keys.Count == 0) {
@@ -21,7 +21,7 @@
 <div class="table-scroll" role="region" aria-label="License keys" tabindex="0">
 <table class="key-table"><thead><tr>
     <th scope="col">Key ending</th><th scope="col">Product</th><th scope="col">Account email</th>
-    <th scope="col">Status</th><th scope="col">Days added</th><th scope="col">Access ends (UTC)</th><th scope="col">Manage</th>
+    <th scope="col">Status</th><th scope="col">Days added</th><th scope="col">Access ends (Eastern)</th><th scope="col">Manage</th>
 </tr></thead><tbody>
 @foreach (var key in Model.Keys) {
     var status = key.Status(Model.Now);
@@ -34,7 +34,7 @@
         <td><span class="key-status" data-status="@status">@status</span></td>
         <td>@key.Days days</td>
         <td class="key-date">@if (key.HasGrant && key.AccessEndsAt is { } end) {
-            <time datetime="@end.ToUniversalTime().ToString("O")">@end.UtcDateTime.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)<br><small>@end.UtcDateTime.ToString("HH:mm 'UTC'", CultureInfo.InvariantCulture)</small></time>
+            <time datetime="@end.ToUniversalTime().ToString("O")">@OwnerTime.Format(end)</time>
         } else { <span class="key-muted">@(key.RedeemedAt == null ? "Starts on redemption" : key.HasGrant ? "No expiry" : "Unavailable")</span> }</td>
         <td><a href="/owner/keys/@key.Id" aria-label="Details for key ending @key.Hint">Details</a></td>
     </tr>

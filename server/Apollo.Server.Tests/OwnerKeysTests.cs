@@ -59,7 +59,7 @@ public sealed class OwnerKeysTests : IAsyncLifetime
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains($"href=\"/owner/users/{customer.AccountId}\">current-email@example.test", html);
         Assert.DoesNotContain(customer.Email, html);
-        Assert.Contains("Account email", html); Assert.Contains("Days added", html); Assert.Contains("Access ends (UTC)", html);
+        Assert.Contains("Account email", html); Assert.Contains("Days added", html); Assert.Contains("Access ends (Eastern)", html);
         Assert.Contains("Ready to redeem", html); Assert.Contains("Active", html); Assert.Contains("Not redeemed", html);
         foreach (var key in new[] { first, second, unused })
         {

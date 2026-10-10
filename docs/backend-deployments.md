@@ -4,10 +4,11 @@ Development and builds happen on PROX and GitHub-hosted CI. The hosting PC runs
 Apollo and a small Windows scheduled task that downloads an approved package,
 backs up local state, switches the application service and checks its health.
 
-Implementation is prepared on `feat/approved-backend-deployments`. It is **not
-installed on the hosting PC yet**. The existing public-hosting changes and this
-workflow must reach `main` before the first automatic deployment. The account
-forms changes are included in this branch. Existing live services are unchanged.
+The host session reported successful agent installation, initially paused, with
+no update queued. The workflow is now on `main`. That installation report is not
+proof of the host's current pause state or installed commit: use its latest
+`-Status` receipt before claiming an update was installed. Existing services and
+account data remain subject to the safeguards below.
 
 ## Everyday controls from PROX
 

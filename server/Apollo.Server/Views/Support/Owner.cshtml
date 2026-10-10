@@ -1,15 +1,46 @@
-@model List<Apollo.Server.Data.DiagnosticReport>
-@{ var tickets = (List<Apollo.Server.Data.SupportTicket>)ViewData["Tickets"]!; }
+@model OwnerReports
+@{ ViewData["MainClass"] = "owner-reports-page"; }
 <h1>Owner dashboard</h1>
-<p><a href="/owner/sign-in-checks">Recent native sign-in checks</a></p>
-<section class="owner-users-link"><h2><a href="/owner/users">Users &amp; accounts</a></h2><p>@ViewData["UserCount"] registered account(s). View emails, verification status, licenses, linked PCs and tickets, including users without support reports.</p></section>
-<h2>Support reports</h2><p>Profile access is audited. Each row shows a collected version for comparison; results are limited to 100.</p>
-<p><a href="/owner/keys">Generate and manage access keys</a> · <a href="/account/authenticator">Owner authenticator setup</a></p>
-<form method="get"><label>GPU <input name="gpu"></label><label>Driver <input name="driver"></label><label>Windows build <input name="windowsBuild"></label><label>Apollo version <input name="apolloVersion"></label><label>Script <input name="script"></label><button>Filter reports</button></form>
-<table><thead><tr><th>Customer/device</th><th>Collected</th><th>GPU / driver</th><th>Windows / Apollo / script</th></tr></thead><tbody>
-@foreach(var p in Model){<tr><td>@p.AccountId<br>@p.DeviceId</td><td>@p.CollectedAt.ToString("u")</td><td>@p.Gpu<br>@p.Driver</td><td>@p.WindowsBuild<br>@p.ApolloVersion<br>@p.Script</td></tr>}
-</tbody></table>
-<h2>Tickets</h2><ul>@foreach(var t in tickets){<li><a href="/support/tickets/@t.Id">@t.Subject</a> · @t.AccountId · @t.CreatedAt.ToString("u")</li>}</ul>
-<h2>Grant Auto Swing test access</h2><p>Use the SHA-256 of the reviewed script/package bytes. This grants test access and records an immutable beta version; it does not upload a package.</p>
-<form action="/owner/revoke" method="post">@Html.AntiForgeryToken()<label>Revoke Auto Swing grants for email <input name="email" type="email" required></label><button>Revoke future leases</button><p>Offline leases expire within 15 minutes. Daily diagnostics are not the revocation mechanism.</p></form>
-<form action="/owner/grants" method="post">@Html.AntiForgeryToken()<label>Customer email <input name="email" type="email" required></label><label>Days <input type="number" name="days" min="1" max="31" value="7" required></label><label>Version <input name="version" maxlength="50" required></label><label>Package SHA-256 <input name="packageSha256" pattern="[a-f0-9]{64}" required></label><button>Grant test access</button></form>
+<p><a href="/owner/keys">License keys</a> &middot; <a href="/owner/users">Users &amp; accounts (@Model.UserCount)</a> &middot; <a href="/owner/sign-in-checks">Sign-in checks</a></p>
+<h2>Customer PCs</h2>
+<p>Latest report per PC by default. Times use Eastern time (EST / EDT). Viewing reports is audited.</p>
+<form method="get" class="report-filters">
+    <label>Customer email<input name="q" value="@Model.Search" maxlength="320" placeholder="Search customer email"></label>
+    <label>GPU<input name="gpu" value="@Model.Gpu"></label>
+    <label>Driver<input name="driver" value="@Model.Driver"></label>
+    <label>Windows build<input name="windowsBuild" value="@Model.WindowsBuild"></label>
+    <label>Apollo version<input name="apolloVersion" value="@Model.ApolloVersion"></label>
+    <label>Script<input name="script" value="@Model.Script"></label>
+    <label class="report-history"><input type="checkbox" name="history" value="true" checked="@Model.History">Show report history</label>
+    <div><button>Filter reports</button> <a href="/owner">Clear</a></div>
+</form>
+<p>@Model.Reports.Count report(s) shown, up to 100. @(Model.History ? "Report history is on." : "Older snapshots are hidden.")</p>
+@if (Model.Reports.Count == 0) { <p class="key-empty">No matching reports. Try clearing the filters or showing history.</p> }
+<div class="report-list">
+@foreach (var report in Model.Reports) {
+    <article class="report-card" data-report-id="@report.Id">
+        <header><div><h3><a href="/owner/users/@report.AccountId">@report.Email</a></h3><p>@report.DeviceName</p></div>
+            <div class="report-collected"><span>Collected</span><time datetime="@report.CollectedAt.ToUniversalTime().ToString("O")">@OwnerTime.Format(report.CollectedAt)</time></div></header>
+        <dl class="report-facts">
+            <div><dt>Graphics</dt><dd>@report.Gpu</dd></div>
+            <div><dt>Graphics driver</dt><dd>@report.Driver</dd></div>
+            <div><dt>Windows build</dt><dd>@report.WindowsBuild</dd></div>
+            <div><dt>Apollo version</dt><dd>@report.ApolloVersion</dd></div>
+            <div><dt>Script</dt><dd>@(report.Script == "unknown" ? "Not reported" : Apollo.Server.Licensing.PaidProducts.All.GetValueOrDefault(report.Script, report.Script))</dd></div>
+            <div><dt>IP when collected</dt><dd>@report.ObservedIp</dd></div>
+        </dl>
+        <details class="report-identifiers"><summary>Device and record IDs</summary><dl class="account-facts">
+            <dt>Device key / HWID</dt><dd><code>@report.DeviceKey</code></dd>
+            <dt>PC registration</dt><dd><code>@report.DeviceId</code></dd>
+            <dt>Account ID</dt><dd><code>@report.AccountId</code></dd>
+        </dl><p>The device key identifies this Apollo registration; it is not a hardware serial number.</p></details>
+    </article>
+}
+</div>
+<details class="owner-history"><summary>Existing support tickets (@Model.Tickets.Count)</summary>
+<ul>@foreach (var ticket in Model.Tickets) { <li><a href="/support/tickets/@ticket.Id">@ticket.Subject</a> &middot; <a href="/owner/users/@ticket.AccountId">@ticket.Email</a> &middot; @OwnerTime.Format(ticket.CreatedAt)</li> }</ul></details>
+<details class="owner-history"><summary>Advanced test access</summary>
+<p>Test grants record the reviewed package hash and a beta version. They do not upload a package.</p>
+<form action="/owner/revoke" method="post">@Html.AntiForgeryToken()<label>Product<select name="productKey">@foreach (var product in Apollo.Server.Licensing.PaidProducts.All) { <option value="@product.Key">@product.Value</option> }</select></label><label>Revoke grants for email <input name="email" type="email" required></label><button>Revoke future leases</button><p>Offline leases expire within 15 minutes.</p></form>
+<form action="/owner/grants" method="post">@Html.AntiForgeryToken()<label>Product<select name="productKey">@foreach (var product in Apollo.Server.Licensing.PaidProducts.All) { <option value="@product.Key">@product.Value</option> }</select></label><label>Customer email <input name="email" type="email" required></label><label>Days <input type="number" name="days" min="1" max="31" value="7" required></label><label>Version <input name="version" maxlength="50" required></label><label>Package SHA-256 <input name="packageSha256" pattern="[a-f0-9]{64}" required></label><button>Grant test access</button></form>
+</details>

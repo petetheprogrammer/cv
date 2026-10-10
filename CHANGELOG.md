@@ -2,6 +2,141 @@
 
 ## Unreleased
 
+### Release candidate preparation - October 10, 2026
+
+- Consolidate the recent local native-engine, model-library, control styling,
+  account UI, Xbox-preview and owner-dashboard changes into one reviewable
+  version. The owner has now authorized push/CI and immediate backend deployment
+  after approved checks. Earlier local-only entries below describe their original
+  implementation sessions, not the current deployment state.
+- Preserve separate script keys, private owner routes and the existing deployment
+  gates. A passing PR still needs merge and successful main-push verification.
+  The host must register the two reviewed Aim/Green package hashes separately;
+  automated backend deployment does not publish a customer desktop release.
+- Physical Aim/Green gameplay/revocation, Xbox acceptance and customer update
+  delivery remain outstanding. Keep `customerReleaseReady=false`.
+- Make mocked queue-launcher tests independent of a developer's installed
+  training runtime by using an isolated repository-shaped fixture. No training
+  process is launched by these tests.
+
+### Readable owner reports and separate script licenses - local work, October 10, 2026
+
+- Replace the UUID-heavy report table with customer/PC cards, latest report per
+  PC by default, email search, optional history and expandable device identifiers.
+  Show readable Eastern dates with correct EST/EDT across owner reports, keys,
+  accounts and sign-in checks; keep stored timestamps and expiry calculations UTC.
+- Add separate Aim Engine and Auto Green products to key issuance, menu access
+  and package-bound leases. Move aim tracking and meter release planning into
+  native licensed execution; customer Python supplies bounded measurements only.
+  Clear permissions on product switches and cancel output on denial or expiry.
+- Local backend/browser tests, native authorization/controls/protocol tests and
+  detector regressions passed. Native parity covers 431 reference scenarios and
+  10,219 decisions. Three optional Python meter fixtures remain skipped.
+- No push, GitHub CI, host deployment or live entitlement change. Live Aim/Green
+  package registration and physical/gameplay/revocation acceptance are still
+  required. Customer release readiness remains false; see
+  `docs/licensed-products.md` for the deployment and acceptance sequence.
+
+### MLB automatic-zone preview - local work, October 10, 2026
+
+- Fix the customer Live view drawing the saved manual strike zone even after
+  native automatic alignment confirmed a different rectangle. Draw the confirmed
+  zone with the native 20% edge allowance, and distinguish searching, editing and
+  manual mode with visible labels. Preserve the manual search guide, detection
+  crop, raw feedback and licensed native execution.
+- Reproduced the old overlay in regression tests; all nine local detector tests
+  and four commercial-boundary tests pass. Installed the adapter locally and
+  verified Live view progresses from the gray searching guide to a resized cyan
+  confirmed zone against the running game. Vision was restarted with output
+  left off; Apollo stayed signed in. No push, GitHub CI or backend change.
+
+### MLB detector startup recovery - local work, October 10, 2026
+
+- Fix rejected or empty detector feedback permanently clearing the native setup
+  and leaving Auto Swing disabled with a misleading missing-model message.
+  Retain validated configuration in memory, discard pending output and tracking,
+  and recover only on fresh input for the matching model and settings revision.
+- Recovery keeps swing and PCI output off until explicit enablement. Missing
+  calibration, lease expiry, package verification and device binding still block
+  execution. No model or calibration file is reread in the frame callback.
+- Reproduced the stuck state in a regression test, then passed the local desktop
+  build and four focused CTest suites, including recovery, neutral output,
+  mismatched model, loading detector, missing calibration and lease expiry.
+  Installed locally with the signed package unchanged. After fresh sign-in and
+  capture startup, verified both Auto Swing controls become available in the
+  running app; output was left off. Gameplay timing is still unverified.
+  No push, GitHub CI or backend deployment.
+
+### Script controls styling - local work, October 9, 2026
+
+- Give Auto Swing, Aim Engine, Auto Green and Auto Fishing a shared dark theme
+  with violet accents, section cards, clearer headings, status messages and
+  distinct enabled, disabled, hover and focus states.
+- Group detection and timing controls and improve spacing. Retain existing
+  settings, calibration, licensing and controller behavior; no migration needed.
+- The local desktop build and three focused CTest suites pass. Inspected isolated
+  screenshots of all four panels, every Swing page and compact dialog sizes.
+  Installed into the current local bundle and reopened normally with the same
+  profile; the signed engine package is unchanged.
+  No push, GitHub CI, backend deployment or physical-device verification.
+
+### Xbox through Titan preview - local work, October 9, 2026
+
+- Add Xbox labels to shared Titan controls and an in-app Xbox setup guide. Preserve
+  existing wire/receiver IDs; label View on its actual touch-click slot.
+- Add an MLB console selector with independent Xbox swing-button/calibrated-timing
+  storage. Preserve PlayStation settings and disarm when changing consoles; never
+  automatically reuse PlayStation timing on Xbox.
+- The local desktop build and eight focused CTest suites pass. No Xbox hardware is available,
+  so console authentication, input/output and gameplay remain unverified. Remote
+  Play is a separate future feature. Installed into the current local bundle and
+  reopened normally; the signed engine package is unchanged. No push or GitHub CI.
+
+### Device-details UI removal - local work, October 9, 2026
+
+- Remove the desktop Privacy & device details button and dialog for now. Keep
+  contextual license transfer in Account with its existing confirmation.
+- Preserve device identity, observed-IP recording, accepted technical-profile
+  collection and consent enforcement. Browser privacy controls remain available;
+  an existing local withdrawal still blocks sharing and has no reacceptance UI in
+  this build. No stored settings or server behavior are changed.
+- Local desktop build and all 45 account-dialog checks pass. Installed in the
+  current local bundle after a normal app close and reopened using the same
+  profile; the signed engine package is unchanged. No push or GitHub CI.
+
+### Account window - local work, October 9, 2026
+
+- Remove the desktop Support tab, ticket form and ticket-portal button; customer
+  support is handled in Discord. Rename Account / Support to Account and present
+  account controls directly. Preserve sign-in, license redemption, status and
+  privacy/device controls. No server or stored support records are changed.
+- The desktop build and 52 existing account-dialog checks passed. Installed the
+  update in the current local bundle after a normal close; the registered engine
+  package is unchanged. No push or GitHub CI is part of this change.
+
+### Licensed native MLB implementation - local work, October 9, 2026
+
+- Compile calibrated contact tracking, swing scheduling and PCI into Apollo;
+  retain GPU detection as a measurements-only adapter. Verify matching signed
+  package, device possession and run lease at the native execution boundary.
+- Add explicit Start MLB vision and explain missing engine authorization/setup
+  at the disabled checkbox. Preserve disarming, receiver and freshness checks.
+- Add a local nonexportable-key package signer and bounded calibration evidence
+  recording. Preserve model/calibration formats and the separate owner prototype.
+- Validate 61 replay scenarios / 2,189 frame decisions plus local native, licensing,
+  controls, CV-window and detection tests. Check the selected model's CUDA loading.
+- Carry forward the existing local model-library filtering/deletion changes into
+  this isolated test checkout; the original dirty workspace is unchanged.
+- Recover the original Retro v4 calibration from the USB backup and verify its
+  model fingerprint. Stage a separate licensed test app/profile with those saved
+  settings; preserve the currently running installation and its settings.
+- Eight relevant local CTests and the staged desktop smoke check pass. No push,
+  CI or host deployment. The host subsequently reported signed test-package
+  registration, and PROX verified the matching local hash. The user confirmed
+  successful model loading and enabled Auto Swing through the licensed UI;
+  application events confirm enablement. Actual pitch/timing acceptance remains
+  pending; customerReleaseReady is false.
+
 ### Pull-request consolidation - October 9, 2026
 
 - Integrate the pending compact workspace and slot-3 startup coordinator with

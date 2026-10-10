@@ -17,7 +17,7 @@ inline QString accountLicenseSummary(const QJsonObject& account, qint64 now) {
     }
     if(licenses.isEmpty())return "No active license. Enter your license key below.";
     const auto executableAfter=QDateTime::fromString(account["executableAfter"].toString(),Qt::ISODateWithMs);
-    const auto device=account["needsTransfer"].toBool()?QString("Linked to another PC. Open Privacy & device details to move your license."):
+    const auto device=account["needsTransfer"].toBool()?QString("Linked to another PC. Choose Move my license to this PC below."):
         account["activeHere"].toBool() && executableAfter.isValid() && executableAfter.toSecsSinceEpoch()>now?QString("Linked to this PC. Waiting for the previous PC's signed access to expire."):
         account["activeHere"].toBool()?QString("License linked to this PC."):QString("License saved to your account; this PC is not linked yet. Sign in again to link it.");
     return device+"\n"+licenses.join('\n');

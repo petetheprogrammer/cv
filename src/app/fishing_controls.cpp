@@ -1,5 +1,7 @@
 #include "fishing_controls.h"
 #include "value_controls.h"
+#include "script_controls_style.h"
+#include <QGroupBox>
 #include <QCheckBox>
 #include <QDir>
 #include <QFile>
@@ -20,15 +22,16 @@ namespace apollo::app {
 FishingControls::FishingControls(QSettings& store,QWidget* parent):QWidget(parent),store_(store) {
     setObjectName("fishingControls");
     auto* layout=new QVBoxLayout(this);layout->setContentsMargins(0,0,0,0);layout->setSpacing(14);
-    auto* intro=new QLabel("Minecraft auto-fishing\nEquip a rod and face open water. Apollo reads the top two-thirds of the picture. Keep the bobber above the preview guide; Apollo reels when it moves down, then casts again.");
-    intro->setWordWrap(true);layout->addWidget(intro);
+    layout->addWidget(scriptHeading("MINECRAFT", "Auto Fishing", "Equip a rod and face open water. Keep the bobber above the preview guide; Apollo reels when it moves down, then casts again."));
+    auto* detectionGroup=new QGroupBox("Detection model");auto* detectionLayout=new QVBoxLayout(detectionGroup);detectionLayout->setSpacing(10);layout->addWidget(detectionGroup);
     auto* row=new QHBoxLayout;
     model_=new QLineEdit(store_.value("fishing/model").toString());model_->setObjectName("fishingModel");
     model_->setReadOnly(true);model_->setPlaceholderText("Minecraft bobber model (.json)");
     model_->setMinimumWidth(0);model_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);model_->setToolTip(model_->text());
     browse_=new QPushButton("Choose model...");browse_->setObjectName("fishingBrowseModel");
-    row->addWidget(model_,1);row->addWidget(browse_);layout->addLayout(row);
-    auto* form=new QFormLayout;
+    row->addWidget(model_,1);row->addWidget(browse_);detectionLayout->addLayout(row);
+    auto* detectionHelp=new QLabel("Apollo reads the top two-thirds of the picture. Choose your trained bobber model.");detectionHelp->setWordWrap(true);detectionHelp->setProperty("role","hint");detectionLayout->addWidget(detectionHelp);
+    auto* timingGroup=new QGroupBox("Bite and recast");auto* form=new QFormLayout(timingGroup);form->setVerticalSpacing(12);layout->addWidget(timingGroup);
     confidence_=new ValueSpinBox;confidence_->setObjectName("fishingConfidence");confidence_->setRange(1,95);
     confidence_->setSuffix(" %");confidence_->setKeyboardTracking(false);confidence_->setValue(store_.value("fishing/confidence",40).toInt());
     confidence_->setToolTip("Minimum detection confidence. Lower values may find faint bobbers but add false detections.");
@@ -37,12 +40,14 @@ FishingControls::FishingControls(QSettings& store,QWidget* parent):QWidget(paren
     drop_=new ValueSpinBox;drop_->setObjectName("fishingDrop");drop_->setRange(4,60);drop_->setSuffix(" px");drop_->setKeyboardTracking(false);
     drop_->setValue(store_.value("fishing/dropPx",12).toInt());
     drop_->setToolTip("How far the tracked box center must move below its resting height to reel. Requires consecutive frames. Values refer to 1080p and scale with capture resolution. Lower catches smaller dips; higher ignores more bobbing. Keep the view steady.");
-    form->addRow("Detection confidence",confidence_);form->addRow("Bite drop",drop_);form->addRow("Wait before recasting",recast_);layout->addLayout(form);
+    form->addRow("Detection confidence",confidence_);form->addRow("Bite drop",drop_);form->addRow("Wait before recasting",recast_);
     recast_->setToolTip("Wait after a detected bite and reel before casting again. This is not a repeating cast timer.");
     store_.remove("fishing/lineOut");
     enable_=new QCheckBox("Auto-fishing");enable_->setObjectName("fishingEnabled");enable_->setEnabled(false);layout->addWidget(enable_);
+    enable_->setProperty("role","output");
     status_=new QLabel("Choose a model, then start vision.");status_->setObjectName("fishingStatus");status_->setWordWrap(true);layout->addWidget(status_);
-    auto* hint=new QLabel("If no bobber is detected for 4 seconds, Apollo presses L2 once and restarts that timer. A detected bobber resets the timer. Turning this off cancels pending input; pressing L2 manually also stops automation.");
+    status_->setProperty("role","status");
+    auto* hint=new QLabel("If no bobber is detected for 4 seconds, Apollo presses L2 / LT once and restarts that timer. A detected bobber resets the timer. Turning this off cancels pending input; pressing L2 / LT manually also stops automation.");
     hint->setWordWrap(true);hint->setProperty("role","hint");layout->addWidget(hint);
     connect(browse_,&QPushButton::clicked,this,[this]{
         const auto path=QFileDialog::getOpenFileName(this,"Choose Minecraft fishing model",model_->text(),"Apollo model (*.json)");

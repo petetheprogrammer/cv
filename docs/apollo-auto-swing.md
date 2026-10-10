@@ -1,12 +1,37 @@
 # Apollo MLB Auto Swing
 
+Customer builds use the [licensed native engine](commercial-package-boundary.md):
+sign in, open Auto Swing, and choose **Start MLB vision**. A server-authorized
+signed engine package and matching reviewed calibration are required before
+automatic output can be enabled. This local implementation is awaiting live
+customer/Titan acceptance. Its detection preview shows raw ball boxes; native
+tracking and swing status appear in the controls. The richer trajectory overlays
+and legacy timing described below belong to the existing owner prototype.
+
+An empty or malformed detector frame pauses native output and clears pending
+commands and tracking history. Apollo keeps the validated model/calibration in
+memory and recovers on fresh, ready detections for the same model and settings
+revision. Recovery leaves both swing and PCI output disarmed until explicitly
+enabled again; it cannot restore an expired lease or supply missing calibration.
+This fixes the former stuck-checkbox state where a startup frame discarded the
+setup and subsequent frames incorrectly reported that a ball model was missing.
+Local regression checks cover rejected IPC, neutral recovery through a complete
+pitch, loading/mismatched detectors, missing calibration and expired access.
+
 Auto Swing provides box setup and a ball-tracking script. Select a trained MLB
 ball model; none is bundled. Without a model, the preview shows the
 pitch acquisition box, strike box and setup status; controller feedback stays
 neutral. It does not invent ball detections or swing on a timer.
 
-The default swing button is **Cross/X**. Square and Circle are selectable for
-game bindings that use them. This script sends a bounded button press; it cannot
+Under **General > Console**, PlayStation keeps the existing Cross/Square/Circle
+labels; **Xbox via Titan (preview)** uses A/X/B and a separate timing registry.
+Switching consoles disarms output and never automatically copies PlayStation
+timing into Xbox. Xbox hardware/gameplay remain unverified; see the
+[setup and mapping guide](xbox-titan.md). Shared model, capture and PCI settings
+still need review when changing consoles.
+
+The default swing button is **Cross (PlayStation) / A (Xbox)**. Square/X and
+Circle/B are selectable for game bindings that use them. This script sends a bounded button press; it cannot
 change the game's bat speed, batter attributes or animation.
 
 Receiver v1.04 optionally positions the PCI in standard Zone hitting, with
@@ -152,6 +177,14 @@ height and is always calculated from the measured rectangle, so repeated
 alignment never compounds it. The manual
 box remains the search guide and fallback when automatic mode is turned off;
 it is not overwritten by transient detections.
+
+The customer preview draws the native engine's confirmed zone, including that
+20% swing allowance, with the label **Auto strike zone (+20%)**. Before a match,
+it shows a gray manual guide labeled **Searching for game strike zone**; while
+editing, it shows **Adjusting strike-zone search guide**. Turning automatic mode
+off restores the cyan **Manual strike zone**. Raw, unconfirmed rectangle
+candidates never move the displayed automatic zone. Enable vision to see these
+live alignment results; checking the alignment option alone does not start it.
 
 Strike classification counts any overlap between the projected baseball and
 this expanded swing rectangle, including a ball that only touches an edge. A ball's

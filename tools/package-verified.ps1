@@ -6,12 +6,13 @@ if (!(Test-Path -LiteralPath "$bundle/Apollo.exe")) { throw 'Build and deploy th
 & (Join-Path $PSScriptRoot 'Assert-ControllerDistribution.ps1') -BundleRoot $bundle
 & (Join-Path $PSScriptRoot 'Assert-InternalToolsDistribution.ps1') -BundleRoot $bundle
 $policy = Get-Content -Raw -LiteralPath "$bundle/distribution-policy.json" | ConvertFrom-Json
-if ($policy.ownerDevelopment -ne $false -or $policy.commercialEngineAvailable -ne $false -or $policy.customerReleaseReady -ne $false) { throw 'Only an explicitly non-commercial-ready, non-owner staging bundle may be packaged.' }
+if ($policy.ownerDevelopment -ne $false -or $policy.commercialEngineAvailable -ne $true -or $policy.customerReleaseReady -ne $false) { throw 'Only an explicitly non-commercial-ready, non-owner native-engine staging bundle may be packaged.' }
 # Fixed distribution inputs, not a filename-based runtime licensing classifier.
 $scripts = @{
-    'aim_engine.py'='scripts/cv/aim_engine.py'; 'green_meter.py'='scripts/cv/green_meter.py'
+    'aim_engine.py'='distribution/customer-scripts/aim_engine.py'; 'green_meter.py'='distribution/customer-scripts/green_meter.py'
     'minecraft_fishing.py'='scripts/cv/minecraft_fishing.py'; 'frame_diagnostic.py'='scripts/cv/frame_diagnostic.py'
     'mlb_auto_swing.py'='distribution/customer-scripts/mlb_auto_swing.py'
+    'rectangle_detection.py'='scripts/cv/rectangle_detection.py'; 'detection_recording.py'='scripts/cv/detection_recording.py'
 }
 $installedScripts = @(Get-ChildItem -LiteralPath "$bundle/scripts/cv" -Recurse -File)
 if ($installedScripts.Count -ne $scripts.Count) { throw 'Unexpected script/helper in customer bundle; owner Auto Swing sources must not be distributed.' }
@@ -36,5 +37,5 @@ if (Test-Path -LiteralPath $archive) { throw 'A versioned artifact already exist
 Compress-Archive -LiteralPath $bundle -DestinationPath $archive
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$archive.sha256", "$hash  Apollo-$Commit.zip`n")
-[IO.File]::WriteAllText((Join-Path $out "Apollo-$Commit.json"), (@{commit=$Commit;sha256=$hash;artifact="Apollo-$Commit.zip";gpuVerified=$false;physicalTitanVerified=$false;commercialEngineAvailable=$false;customerReleaseReady=$false} | ConvertTo-Json))
+[IO.File]::WriteAllText((Join-Path $out "Apollo-$Commit.json"), (@{commit=$Commit;sha256=$hash;artifact="Apollo-$Commit.zip";gpuVerified=$false;physicalTitanVerified=$false;commercialEngineAvailable=$true;customerReleaseReady=$false} | ConvertTo-Json))
 Write-Output "Versioned staging artifact: $archive"

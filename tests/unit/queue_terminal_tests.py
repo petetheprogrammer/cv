@@ -1,6 +1,7 @@
 """Queue terminal snapshots and mocked Windows launch calls; no windows/GPU jobs."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -43,6 +44,15 @@ class QueueTerminalTests(unittest.TestCase):
         return self.powershell(WATCH, '-QueueDirectory', self.queue, '-Once')
 
     def mocked_start(self, switch='-NoWindow'):
+        # Exercise the actual launcher in an isolated repository-shaped fixture.
+        # Start-Process is mocked below; no installed training runtime is needed
+        # and this inert executable is never launched.
+        launcher = self.root/'fixture repo/tools/aim/start_queue.ps1'
+        launcher.parent.mkdir(parents=True)
+        shutil.copyfile(START, launcher)
+        python = self.root/'fixture repo/.deps/ApolloTraining/Scripts/python.exe'
+        python.parent.mkdir(parents=True)
+        python.touch()
         config = self.root/'requested config.json'
         config.write_text(json.dumps({'epochs': 60, 'sources': [{}, {}, {}, {}]}))
         calls = self.root/'calls.json'
@@ -54,7 +64,7 @@ function Start-Process {
  $global:LaunchCalls+=@{file=$FilePath;arguments=@($ArgumentList);window=$WindowStyle;stdout=$RedirectStandardOutput;stderr=$RedirectStandardError}
  if($PassThru){return [pscustomobject]@{Id=2147483646}}
 }
-"""+f"& {quote(START)} -Config {quote(config)} -QueueDirectory {quote(self.queue)} {switch}\n"
+"""+f"& {quote(launcher)} -Config {quote(config)} -QueueDirectory {quote(self.queue)} {switch}\n"
         +f"ConvertTo-Json -InputObject @($global:LaunchCalls) -Depth 10 | Set-Content -LiteralPath {quote(calls)} -Encoding UTF8\n")
         output = self.powershell(stub)
         return json.loads(calls.read_text(encoding='utf-8-sig')), output

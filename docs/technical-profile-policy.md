@@ -79,11 +79,12 @@ minute retry); restart recollects instead of persisting diagnostic content. A
 collection timeout stops only the collector. Licensing renewal uses its own timer;
 an upload failure does not invalidate a signed lease or interrupt capture.
 
-Customer portal or native **Account / Support → Privacy & device details** can
-revoke sharing and delete reports. These remain accessible secondary controls,
-not part of the everyday license-key form; removing the old primary buttons does
-not remove withdrawal/deletion or change acceptance.
-Both operations revoke future uploads and remove current attachments transactionally,
+The customer portal at `/support` can revoke sharing and delete reports; the
+public policy page at `/account/technical-profile` links to those controls.
+The current local desktop build removes **Privacy & device details**, including
+its sharing controls. Device identity, observed-IP recording, collection and
+acceptance requirements are unchanged. Browser withdrawal and report deletion
+revoke future uploads and remove current attachments transactionally,
 including reports referenced by tickets (ticket attachment becomes null). Existing
 device identities remain usable for support and reacceptance, but activation,
 transfer and lease issuance/renewal are denied until current acceptance is explicit
@@ -91,11 +92,13 @@ again. Previously issued leases keep their original deadline (at most 15 minutes
 withdrawal does not extend or immediately erase them. Expiry still cancels paid
 execution/output. Temporary network/upload failures are not withdrawal.
 
-Native withdrawal stops collection immediately, drops pending profiles, and stores
-a local withdrawn flag, including when server deletion cannot be confirmed. It
-never silently clears that flag at sign-in: use **Review and enable sharing** in
-the native privacy dialog to
-explicitly reaccept. The portal also supports explicit policy-version acceptance.
+The retained native withdrawal implementation stops collection immediately, drops
+pending profiles, and stores a local withdrawn flag, including when server deletion
+cannot be confirmed. It never silently clears that flag at sign-in. Builds with
+the previous privacy dialog can explicitly reaccept using **Review and enable
+sharing**; the current local build has no native reacceptance entry point. Browser
+policy acceptance alone does not clear a pre-existing local withdrawn flag. The
+portal continues to support explicit policy-version acceptance on the server.
 Portal-side withdrawal is observed at the next upload/lease response; the server
 rejects uploads/new leases immediately under the account lock. No collection
 permission or valid lease is inferred from an upload error.

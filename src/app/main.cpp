@@ -126,24 +126,41 @@ int main(int argc,char** argv) {
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
     apollo::app::AccountDialog accountDialog(account,&window);
-    cvWindow.swingMenuAccessValid=[&]{return account.swingMenuAllowed();};
+    const auto scriptProduct=[](const QString& path){const auto name=QFileInfo(path).fileName().toLower();return name=="mlb_auto_swing.py"?QString("auto-swing"):name=="aim_engine.py"?QString("aim-engine"):name=="green_meter.py"?QString("auto-green"):QString{};};
+    cvWindow.swingMenuAccessValid=[&]{return account.currentProduct()=="auto-swing"&&account.swingMenuAllowed();};
     cvWindow.onSwingMenuRequested=[&]{
+        account.selectProduct("auto-swing");
         account.requestSwingMenu();
         if(!account.swingMenuAllowed()){accountDialog.show();accountDialog.raise();accountDialog.activateWindow();}
     };
     account.swingMenuAccessChanged=[&](bool open){
-        if(!account.swingMenuAllowed())cvWindow.lockSwingMenu();
-        else if(open)cvWindow.completeSwingMenuRequest();
+        if(!account.swingMenuAllowed())cvWindow.lockProductMenu(account.currentProduct());
+        else if(open){if(account.currentProduct()=="auto-swing")cvWindow.completeSwingMenuRequest();else cvWindow.completeProductMenuRequest(account.currentProduct());}
     };
-    QObject::connect(window.menuBar()->addAction("Account / Support"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
-    // Custom Python is trusted owner/user code, never a commercial package.
-    // Commercial execution has its own mandatory native boundary and is blocked
-    // while that engine is unfinished; it cannot enter WorkerHost's Python IPC.
+    QObject::connect(window.menuBar()->addAction("Account"),&QAction::triggered,&accountDialog,[&]{accountDialog.show();accountDialog.raise();});
+    // Python supplies raw detections only. Licensed timing/PCI stays in native
+    // code and verifies package, device possession and per-frame lease expiry.
+#ifndef APOLLO_DEVELOPMENT
+    cvWindow.productMenuAccessValid=[&](const QString& product){return product==account.currentProduct()&&account.swingMenuAllowed();};
+    cvWindow.onProductMenuRequested=[&](const QString& product){account.selectProduct(product);account.requestSwingMenu();if(!account.swingMenuAllowed()){accountDialog.show();accountDialog.raise();accountDialog.activateWindow();}};
+    cvWindow.onPaidSettings=[&](const QString& path,const QJsonObject& settings){const auto product=scriptProduct(path);if(!product.isEmpty()&&product==account.currentProduct()&&product!="auto-swing")account.configureSwing(settings);};
+    const auto swingSettingsChanged=cvWindow.swingControls().onSettingsChanged;
+    cvWindow.swingControls().onSettingsChanged=[&,swingSettingsChanged]{
+        if(account.currentProduct()=="auto-swing")account.configureSwing(cvWindow.swingControls().settings());
+        if(swingSettingsChanged)swingSettingsChanged();
+    };
+    account.configureSwing(cvWindow.swingControls().settings());
+    cvWindow.workerHost().authorizeScript=[&](const QString& path){
+        const auto product=scriptProduct(path);if(product.isEmpty())return QString{};
+        account.selectProduct(product);
+        account.requestSwingExecution();return account.swingExecutionError();
+    };
+#endif
     account.profileContext=[&]{
         const auto config=cvWindow.workerHost().configuration();const auto status=cvWindow.workerHost().status();
-        const auto model=config.settings["swing_model"].toString(config.settings["aim_model"].toString(cvWindow.swingControls().settings()["swing_model"].toString()));
-        return QJsonObject{{"apolloVersion",APOLLO_VERSION},{"scriptId",cvWindow.isSwingScript()?"auto-swing":"unknown"},
-            {"scriptVersion",cvWindow.isSwingScript()?account.scriptVersion():"unknown"},{"_qtVersion",QString(qVersion())},{"_pythonExecutable",cvWindow.supportPython()},
+        const auto model=config.settings[cvWindow.isMeterScript()?"meter_model":cvWindow.isAimScript()?"aim_model":"swing_model"].toString();
+        return QJsonObject{{"apolloVersion",APOLLO_VERSION},{"scriptId",cvWindow.paidProduct().isEmpty()?"unknown":cvWindow.paidProduct()},
+            {"scriptVersion",!cvWindow.paidProduct().isEmpty()&&cvWindow.paidProduct()==account.currentProduct()?account.scriptVersion():"unknown"},{"_qtVersion",QString(qVersion())},{"_pythonExecutable",cvWindow.supportPython()},
             {"_modelPath",model},{"_captureName",cvWindow.supportCaptureName()},
             {"captureConfiguration",config.deviceIndex<0?QString("unknown"):QString("%1x%2@%3").arg(config.width).arg(config.height).arg(config.fps)},
             {"titanConnection",nativeBridge.status().hasControllerData?"connected":"disconnected"},
@@ -260,7 +277,7 @@ int main(int argc,char** argv) {
         fishingEnabledNs=apollo::titan::NativeBridge::monotonicNs();
         stopFishingFeedback();
         cvWindow.fishingControls().setStatus(enabled?"Starting fishing - watch the preview countdown.":"Auto-fishing off.");
-        window.appendEvent("titan.fishing_output",enabled?"Auto-fishing enabled.":"Auto-fishing disabled; pending L2 input cancelled.");
+        window.appendEvent("titan.fishing_output",enabled?"Auto-fishing enabled.":"Auto-fishing disabled; pending L2 / LT input cancelled.");
     };
     cvWindow.fishingControls().onStatusChanged=[&](const QString& reason) {
         window.appendEvent("titan.fishing_status",reason);
@@ -299,7 +316,7 @@ int main(int argc,char** argv) {
         aimReadyForHold=false;
         if(!enabled) stopAimFeedback();
         cvWindow.aimControls().setStatus(enabled?(cvWindow.aimControls().recoilEnabled()?
-            "Release R2 and the aim button, then hold them as needed.":"Release the activation button, then hold it to aim."):"Aiming is off.");
+            "Release R2 / RT and the aim button, then hold them as needed.":"Release the activation button, then hold it to aim."):"Aiming is off.");
         window.appendEvent("titan.aim_output",enabled?"Titan aiming enabled.":"Titan aiming disabled.");
     };
     cvWindow.aimControls().onHoldButtonChanged=[&] {
@@ -314,17 +331,32 @@ int main(int argc,char** argv) {
         aimReadyForHold=false;
         stopAimFeedback();
         if(cvWindow.aimControls().enabled())
-            cvWindow.aimControls().setStatus("Recoil setting updated. Release R2 and the aim button, then hold them as needed.");
+            cvWindow.aimControls().setStatus("Recoil setting updated. Release R2 / RT and the aim button, then hold them as needed.");
     };
     cvWindow.onFeedbackEnabledChanged=[&](bool enabled) {
         if(!enabled) stopFeedback();
-        cvWindow.setTitanFeedbackStatus(enabled?"Auto-release armed. Hold Square while the meter is visible.":QString{});
-        window.appendEvent("titan.meter_output",enabled?"Vision-assisted Square release enabled.":"Vision-assisted Square release disabled.");
+        cvWindow.setTitanFeedbackStatus(enabled?"Auto-release armed. Hold Square / X while the meter is visible.":QString{});
+        window.appendEvent("titan.meter_output",enabled?"Vision-assisted Square / X release enabled.":"Vision-assisted Square / X release disabled.");
     };
     account.authorizationLost=[&]{
-        if(!account.protectedExecutionRunning())return;
+        if(cvWindow.paidProduct().isEmpty())return;
+        if(cvWindow.paidProduct()!=account.currentProduct())return;
+        if(!cvWindow.isSwingScript()){
+            const bool aim=cvWindow.isAimScript();
+            const auto aimNeutral=aimRouter.stop();const auto meterNeutral=meterRouter.stop();
+            const auto receiver=aim?lastAimReceiver:lastMeterReceiver;
+            cvWindow.stopForAuthorizationLoss();account.stopPackage();
+            // Disarming other controls also clears this shared queue. Cancel LAST.
+            nativeBridge.clearFeedback();
+            if(receiver && nativeBridge.status().hasControllerData){
+                if(aim && aimNeutral)(void)nativeBridge.submitFeedback(*aimNeutral,nativeBridge.monotonicNs()+10'000'000ULL,receiver);
+                if(!aim && meterNeutral)(void)nativeBridge.submitFeedback(*meterNeutral,nativeBridge.monotonicNs()+10'000'000ULL,receiver);
+            }
+            window.appendEvent("account.access_ended","Paid execution stopped; pending controller commands cancelled.");return;
+        }
         const auto neutral=swingRouter.stop();
         cvWindow.stopForAuthorizationLoss();
+        account.stopPackage();
         // Disarming controls can clear the queue several times. Submit the saved
         // cancellation LAST so no later disarm removes it from the queue.
         nativeBridge.clearFeedback();
@@ -346,17 +378,33 @@ int main(int argc,char** argv) {
     // Explicit diagnostic sessions only; sample actual Titan input/output before
     // routing this frame. Output is asynchronous, never an acknowledgement of
     // this particular command. QPC/sequence fields allow offline alignment.
-    QFile swingTrace;
+    QFile swingTrace,nativeSwingTrace;
     const auto swingTraceRoot=qEnvironmentVariable("APOLLO_SWING_DIAGNOSTICS");
     if(!swingTraceRoot.isEmpty() && QDir().mkpath(swingTraceRoot)) {
         swingTrace.setFileName(QDir(swingTraceRoot).filePath(QString("titan-%1.jsonl").arg(nativeBridge.monotonicNs())));
         if(!swingTrace.open(QIODevice::WriteOnly|QIODevice::NewOnly))
             window.appendEvent("titan.swing_diagnostic", "Could not open requested diagnostic log.");
+#ifndef APOLLO_DEVELOPMENT
+        nativeSwingTrace.setFileName(QDir(swingTraceRoot).filePath(QString("native-vision-%1.jsonl").arg(nativeBridge.monotonicNs())));
+        if(!nativeSwingTrace.open(QIODevice::WriteOnly|QIODevice::NewOnly))window.appendEvent("titan.swing_diagnostic","Could not open requested native measurement log.");
+#endif
     }
     const auto swingTraceStart=nativeBridge.monotonicNs();
     cvWindow.onFrame=[&](const apollo::cv::FrameResult& frame) {
+        QByteArray paidFeedback=frame.feedback;
         // In-memory signature-verified lease snapshot only; no networking or disk access here.
         if(account.protectedExecutionRunning() && !account.executionAllowed()){account.authorizationLost();return;}
+#ifndef APOLLO_DEVELOPMENT
+        const auto visionState=cvWindow.workerHost().status();
+        const bool activeVision=visionState.visionRunning&&!visionState.visionPending;
+        // Capture-only frames can arrive before any script or license is started.
+        // They must neither stop capture nor advance an engine's initial handshake.
+        if(activeVision&&!cvWindow.paidProduct().isEmpty()&&cvWindow.paidProduct()!=account.currentProduct()){cvWindow.stopForAuthorizationLoss();return;}
+        if(activeVision&&(cvWindow.isAimScript()||cvWindow.isMeterScript())){
+            const auto result=account.processSwing(frame,readControllerInput());paidFeedback=result.feedback;
+            if(paidFeedback.isEmpty()){cvWindow.aimControls().disarm();if(cvWindow.isAimScript())stopAimFeedback();else stopFeedback();cvWindow.aimControls().setStatus(result.status);cvWindow.setTitanFeedbackStatus(result.status);return;}
+        }
+#endif
 #ifdef APOLLO_INTERNAL_TOOLS
         datasetStudio.offerPitchFrame(frame);
 #endif
@@ -384,9 +432,26 @@ int main(int argc,char** argv) {
             }
             auto& controls=cvWindow.swingControls();
             const auto receiver=swingReceiver();
+            QByteArray swingFeedback=frame.feedback;
+            QString nativeSwingStatus;
+#ifndef APOLLO_DEVELOPMENT
+            const auto nativeResult=account.processSwing(frame);
+            QJsonArray runtimeZone;
+            if(nativeResult.alignedZone)for(double value:*nativeResult.alignedZone)runtimeZone.append(value);
+            cvWindow.setNativeSwingZone(runtimeZone);
+            if(nativeSwingTrace.isOpen()){
+                if(nativeBridge.monotonicNs()-swingTraceStart>240'000'000'000ULL || nativeSwingTrace.size()>32*1024*1024)nativeSwingTrace.close();
+                else {auto row=account.swingDiagnostic();row["sequence"]=qint64(frame.sequence);row["captured_ns"]=qint64(frame.capturedNs);nativeSwingTrace.write(QJsonDocument(row).toJson(QJsonDocument::Compact)+'\n');}
+            }
+            swingFeedback=nativeResult.feedback;nativeSwingStatus=nativeResult.status;
+            if(swingFeedback.isEmpty()){
+                controls.disarm();stopSwingFeedback();controls.setStatus(nativeSwingStatus);return;
+            }
+            controls.setStatus(nativeSwingStatus);
+#endif
             if(!controls.enabled() || deviceMaintenance || !nativeBridge.status().hasControllerData ||
                !receiver || frame.capturedNs<swingEnabledNs)return;
-            const auto bytes=std::span(reinterpret_cast<const std::uint8_t*>(frame.feedback.constData()),static_cast<std::size_t>(frame.feedback.size()));
+            const auto bytes=std::span(reinterpret_cast<const std::uint8_t*>(swingFeedback.constData()),static_cast<std::size_t>(swingFeedback.size()));
             if(bytes.size()==apollo::titan::SwingFeedbackRouter::Payload{}.size()) {
                 std::uint32_t revision=0;for(int i=22;i<26;++i)revision=(revision<<8)|bytes[i];
                 if(revision!=controls.revision())return;
@@ -412,7 +477,7 @@ int main(int argc,char** argv) {
             if(!nativeBridge.submitFeedback(*packet,expiry,receiver)) {
                 controls.disarm();controls.setStatus("Auto Swing stopped: Titan feedback unavailable.");return;
             }
-            controls.setStatus((*packet)[5]==3?"One swing scheduled. Watch the pitch prediction in the preview.":
+            controls.setStatus(!nativeSwingStatus.isEmpty()?nativeSwingStatus:(*packet)[5]==3?"One swing scheduled. Watch the pitch prediction in the preview.":
                 "Auto Swing enabled. Waiting for a confirmed strike prediction.");
             return;
         }
@@ -465,7 +530,7 @@ int main(int argc,char** argv) {
             if(!hold.held && (!controls.recoilEnabled() || !fire.held)) aimReadyForHold=true;
             const bool held=aimReadyForHold && hold.held && frame.capturedNs>=hold.pressedNs;
             const bool firing=aimReadyForHold && fire.held && frame.capturedNs>=fire.pressedNs;
-            const auto bytes=std::span(reinterpret_cast<const std::uint8_t*>(frame.feedback.constData()),static_cast<std::size_t>(frame.feedback.size()));
+            const auto bytes=std::span(reinterpret_cast<const std::uint8_t*>(paidFeedback.constData()),static_cast<std::size_t>(paidFeedback.size()));
             const auto packet=aimRouter.prepare(bytes,frame.capturedNs,now,controls.button(),controls.revision(),held,
                 {controls.recoilEnabled(),controls.recoilX(),controls.recoilY(),firing});
             if(!packet) { stopAimFeedback(); controls.setStatus(QString::fromStdString(aimRouter.error())); return; }
@@ -477,18 +542,18 @@ int main(int argc,char** argv) {
             if(!nativeBridge.submitFeedback(*packet,expiry,receiver,std::nullopt,requirement,recoilRequirement)) {
                 stopAimFeedback(); controls.setStatus("Aim feedback dropped; waiting for fresh input."); return;
             }
-            controls.setStatus(!aimReadyForHold?(controls.recoilEnabled()?"Release R2 and the aim button to arm output.":"Release the activation button to arm aiming."):
+            controls.setStatus(!aimReadyForHold?(controls.recoilEnabled()?"Release R2 / RT and the aim button to arm output.":"Release the activation button to arm aiming."):
                 (*packet)[5]==3?"Tracking with recoil resistance while firing.":
                 (*packet)[5]==2?"Recoil resistance active while firing; no target assistance.":
                 (*packet)[5]==1?"Tracking; stick correction queued for Titan.":
-                !hold.held?(controls.recoilEnabled()?"Hold the aim button to assist; hold R2 for recoil resistance.":"Hold your activation button to aim."):
+                !hold.held?(controls.recoilEnabled()?"Hold the aim button to assist; hold R2 / RT for recoil resistance.":"Hold your activation button to aim."):
                 "No target inside the aiming radius.");
             return;
         }
         const auto receiver=meterReceiver();
         if(!cvWindow.titanFeedbackEnabled() || deviceMaintenance || !nativeBridge.status().hasControllerData || !receiver) return;
         const auto now=apollo::titan::NativeBridge::monotonicNs();
-        const auto bytes=std::span(reinterpret_cast<const std::uint8_t*>(frame.feedback.constData()),static_cast<std::size_t>(frame.feedback.size()));
+        const auto bytes=std::span(reinterpret_cast<const std::uint8_t*>(paidFeedback.constData()),static_cast<std::size_t>(paidFeedback.size()));
         const auto packet=meterRouter.prepare(bytes,frame.capturedNs,now);
         if(!packet) {
             const auto reason=QString::fromStdString(meterRouter.lastError());
@@ -501,7 +566,7 @@ int main(int argc,char** argv) {
         const auto flags=(*packet)[5];
         if (flags && !cvWindow.hasCurrentControllerPress(frame)) {
             stopFeedback();
-            cvWindow.setTitanFeedbackStatus("Waiting for a fresh frame from the current Square press.");
+            cvWindow.setTitanFeedbackStatus("Waiting for a fresh frame from the current Square / X press.");
             return;
         }
         const auto ttl=(static_cast<unsigned>((*packet)[20])<<8)|(*packet)[21];
@@ -515,7 +580,7 @@ int main(int argc,char** argv) {
         }
         cvWindow.setTitanFeedbackStatus(flags==3?"Release queued for Titan.":
             flags==1?"Meter tracked. Waiting for the release point.":
-            physicalInput.squareHeld?"Auto-release armed. Looking for the meter.":"Hold Square to look for your shot meter.");
+            physicalInput.squareHeld?"Auto-release armed. Looking for the meter.":"Hold Square / X to look for your shot meter.");
     };
     auto refreshDevices=[&]{
         // Disconnected verification must not query real HID devices. A driver
@@ -632,6 +697,14 @@ int main(int argc,char** argv) {
             return slotsWindow.programStartupSource(path,title);
         }});
     cvWindow.prepareVisionStart=[&](const QString& path) {
+#ifndef APOLLO_DEVELOPMENT
+        const auto product=scriptProduct(path);
+        if(!product.isEmpty()){
+            account.selectProduct(product);account.requestSwingExecution();
+            const auto error=account.swingExecutionError();
+            if(!error.isEmpty())return apollo::app::VisionPreparation{account.executionPreparing()?apollo::app::VisionPreparation::Pending:apollo::app::VisionPreparation::Failed,error};
+        }
+#endif
         return scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
     };
     cvWindow.onCancelVisionStart=[&]{scriptStart.cancel();};
@@ -665,10 +738,22 @@ int main(int argc,char** argv) {
         if(!deviceMaintenance)slotsWindow.setActiveSlot(activeSlot?activeSlot->slot:0);
         slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());
         cvWindow.setControllerInput(readControllerInput());
-        cvWindow.setTitanFeedbackAvailable(!deviceMaintenance && s.hasControllerData && devicePresent && meterReceiverActive(),
-            "Connect the Titan directly and select the installed Apollo Green Meter receiver.");
+        bool aimLicensed=true,meterLicensed=true;
+        QString paidReason;
+#ifndef APOLLO_DEVELOPMENT
+        aimLicensed=account.currentProduct()=="aim-engine"&&account.swingOutputReady();
+        meterLicensed=account.currentProduct()=="auto-green"&&account.swingOutputReady();
+        paidReason=account.swingExecutionError();if(paidReason.isEmpty())paidReason=account.swingConfigurationError();
+#endif
+        cvWindow.setTitanFeedbackAvailable(meterLicensed && !deviceMaintenance && s.hasControllerData && devicePresent && meterReceiverActive(),
+            !meterLicensed&&!paidReason.isEmpty()?paidReason:QString("Connect the Titan directly and select the installed Apollo Green Meter receiver."));
         const auto aimState=cvWindow.workerHost().status();
         const auto swingScript=swingReceiver();
+#ifndef APOLLO_DEVELOPMENT
+        const auto executionError=account.swingExecutionError();
+        cvWindow.swingControls().setExecutionAvailability(account.currentProduct()=="auto-swing" && executionError.isEmpty() && account.swingOutputReady(),
+            !executionError.isEmpty()?executionError:account.swingConfigurationError());
+#endif
         cvWindow.swingControls().setAvailability(cvWindow.isSwingScript() && (aimState.visionRunning || aimState.visionPending),
             !deviceMaintenance && s.hasControllerData && devicePresent && swingScript.has_value() &&
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
@@ -697,7 +782,7 @@ int main(int argc,char** argv) {
         lastSwingAdjustmentNs=swingNow;
         if(cvWindow.swingControls().enabled() && swingStopHeld) {
             cvWindow.swingControls().disarm();
-            const auto reason=QString("Stopped by Circle. Press R2 + D-pad Left or click Enable Auto Swing to resume swing and PCI.");
+            const auto reason=QString("Stopped by Circle / B. Press R2 / RT + D-pad Left or click Enable Auto Swing to resume swing and PCI.");
             cvWindow.swingControls().setStatus(reason);
             window.appendEvent("titan.swing_manual_stop",QString("%1 Input buttons: %2; output buttons: %3.")
                 .arg(reason).arg(s.input.buttons).arg(s.output.buttons));
@@ -708,13 +793,13 @@ int main(int argc,char** argv) {
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
             "Connect Titan and select the installed Apollo Fishing receiver.");
         if(cvWindow.fishingControls().enabled() && nativeBridge.aimHold(16).held) {
-            cvWindow.fishingControls().disarm("Stopped by manual L2 input. Enable Auto-fishing to resume.");
+            cvWindow.fishingControls().disarm("Stopped by manual L2 / LT input. Enable Auto-fishing to resume.");
         }
         const bool aimBusy=cvWindow.isAimScript() && (aimState.visionRunning || aimState.visionPending) && (aimState.state==apollo::cv::WorkerState::Running ||
             aimState.state==apollo::cv::WorkerState::Starting || aimState.state==apollo::cv::WorkerState::Stopping);
-        cvWindow.aimControls().setAvailability(aimBusy,!deviceMaintenance && s.hasControllerData &&
+        cvWindow.aimControls().setAvailability(aimBusy,aimLicensed && !deviceMaintenance && s.hasControllerData &&
             devicePresent && aimReceiver().has_value() && aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            "Connect Titan and select Apollo Aim Engine v1.04 (update the receiver if needed).");
+            !aimLicensed&&!paidReason.isEmpty()?paidReason:QString("Connect Titan and select Apollo Aim Engine v1.04 (update the receiver if needed)."));
         const bool autoRelease=cvWindow.titanFeedbackEnabled();
         const auto cvState=cvWindow.workerHost().state();
         const QString cvNotice=cvState==apollo::cv::WorkerState::Running?(aimState.visionRunning?" · Computer Vision active":" · Capture active"):
@@ -736,7 +821,7 @@ int main(int argc,char** argv) {
         if(s.hasControllerData&&devicePresent) {
             connectionTimeout.stop();
             window.setControllerState(s.input,(
-                autoRelease?QStringLiteral("Titan Two · Direct USB · Square auto-release enabled"):
+                autoRelease?QStringLiteral("Titan Two · Direct USB · Square / X auto-release enabled"):
                 cvWindow.fishingControls().enabled()?QStringLiteral("Titan Two - Direct USB - Auto-fishing enabled"):
                 cvWindow.aimControls().enabled()?QStringLiteral("Titan Two · Direct USB · Aim assistance enabled"):QStringLiteral("Titan Two · Direct USB · Read only"))+cvNotice);
             if(s.sequence!=lastSequence) {
@@ -756,10 +841,10 @@ int main(int argc,char** argv) {
         const auto stickMonitor=QString("\nPhysical right stick: %1, %2%\nTitan right-stick output: %3")
             .arg(s.input.sticks[2]*100,0,'f',2).arg(s.input.sticks[3]*100,0,'f',2)
             .arg(s.output.connected?QString("%1, %2% (device monitor)").arg(s.output.sticks[2]*100,0,'f',2).arg(s.output.sticks[3]*100,0,'f',2):QString("unavailable"));
-        const auto squareMonitor=QString("\nPhysical Square: %1\nTitan Square output: %2")
+        const auto squareMonitor=QString("\nPhysical Square / X: %1\nTitan Square / X output: %2")
             .arg(s.hasControllerData ? (s.input.pressed(apollo::core::Button::West) ? "held" : "released") : "unavailable")
             .arg(s.output.connected ? (s.output.pressed(apollo::core::Button::West) ? "held" : "released") : "unavailable");
-        window.setDiagnostics(QString("Source: %1\nTitan USB detected: %2\nFresh controller data: %3\nReceived sequence: %4\nTransport: %5\nNative receive rate: %6 Hz\nSquare auto-release enabled: %7\nGCV messages written: %8; dropped: %9\nActive script: %10\n\n%11")
+        window.setDiagnostics(QString("Source: %1\nTitan USB detected: %2\nFresh controller data: %3\nReceived sequence: %4\nTransport: %5\nNative receive rate: %6 Hz\nSquare / X auto-release enabled: %7\nGCV messages written: %8; dropped: %9\nActive script: %10\n\n%11")
             .arg(source,devicePresent?"yes":"no",s.hasControllerData?"yes":"no").arg(s.sequence).arg(transport)
             .arg(nativeBridge.receivedHz(),0,'f',1).arg(autoRelease?"yes":"no")
             .arg(feedback.sent).arg(feedback.dropped).arg(scriptName,s.detail)+stickMonitor+squareMonitor+

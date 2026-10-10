@@ -96,7 +96,7 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
     {
         ProfilePolicy.RequireAcceptance(account);
         var request = DeviceProof.Read<MenuAccessRequest>(operation.Payload);
-        if (request.Product != "auto-swing" || request.Nonce == Guid.Empty) throw new ApiFault(400, "invalid_product_or_nonce");
+        if (string.IsNullOrEmpty(request.Product) || !PaidProducts.All.ContainsKey(request.Product) || request.Nonce == Guid.Empty) throw new ApiFault(400, "invalid_product_or_nonce");
         var now = clock.GetUtcNow();
         var device = await GetDevice(http, account.Id, request.DeviceId);
         var assignment = await db.DeviceAssignments.SingleOrDefaultAsync(x => x.AccountId == account.Id);

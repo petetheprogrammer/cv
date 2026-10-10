@@ -1,5 +1,11 @@
 # Apollo Green Meter receiver and feedback contract
 
+October 10 local customer implementation: Auto Green requires its own key and
+signed native package. The customer adapter measures pixels; release planning
+runs through the licensed native boundary and still needs fresh physical hold
+input. See [separate script licenses](licensed-products.md) for deployment and
+live acceptance still required before customer release.
+
 The original [Apollo Green Meter GPC2 script](../gpc/apollo_green_meter.gpc)
 releases a physically held Square after Apollo observes a shot meter and sends
 a valid release deadline. It never creates a button press or changes another
