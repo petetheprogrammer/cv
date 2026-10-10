@@ -115,8 +115,11 @@ try {
     # A heartbeat reports actual local health, not just whether the last install passed.
     if (!(Test-HostIdentity $settings $state)) { $state.phase='offline'; $state.reason='identity_changed' }
     elseif (!(Test-BackendHealth $settings.root)) { $state.phase='offline'; $state.reason='health_failed' }
-    elseif ($state.paused -and $state.phase -ne 'recovery') { $state.phase='paused' }
-    elseif ($null -ne $state.pending -and !$state.paused) { $state.phase='queued' }
+    else {
+        if ($state.phase -eq 'offline') { $state.phase='healthy'; $state.reason='' }
+        if ($state.paused -and $state.phase -ne 'recovery') { $state.phase='paused' }
+        elseif ($null -ne $state.pending -and !$state.paused) { $state.phase='queued' }
+    }
     Report-Host
 } catch {
     if ($null -ne $state) {

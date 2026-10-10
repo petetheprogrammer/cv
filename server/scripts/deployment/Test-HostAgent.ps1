@@ -103,6 +103,16 @@ $passed++
 $r=RunFixture 'success' 'register'
 Require ($r.exit -eq 0 -and $r.state.phase -eq 'registered' -and $null -eq $r.state.installed -and $null -eq $r.state.pending)
 $passed++
+foreach ($mode in @('network','unhealthy')) {
+    $r=RunFixture $mode
+    $scenario=Get-Content -LiteralPath (Join-Path $fixture 'scenario.json') -Raw | ConvertFrom-Json
+    $scenario.mode='success'; $scenario.runs=@()
+    Write-DeploymentJson (Join-Path $fixture 'scenario.json') $scenario
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Invoke-HostAgent.ps1') -AgentHome $r.home *> (Join-Path $r.home 'recovery-poll.log')
+    $observed=Get-Content -LiteralPath (Join-Path $r.home 'state.json') -Raw | ConvertFrom-Json
+    Require ($LASTEXITCODE -eq 0 -and $observed.phase -eq 'healthy' -and $observed.reason -eq '' -and !$observed.paused)
+    $passed++; Write-Output "PASS: Real host agent / recovered $mode"
+}
 Write-DeploymentJson (Join-Path $resultsRoot 'summary.json') @{passed=$passed;liveHostContacted=$false}
 Write-Output "$passed host agent tests passed with inert transport and service adapters."
 $global:LASTEXITCODE=0

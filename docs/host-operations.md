@@ -153,7 +153,7 @@ dump/restore/rehearsal. They do not prove SYSTEM-task installation, production
 service switching, off-site recovery or customer gameplay.
 
 Local results on October 10: 206 backend tests passed, one optional native-client
-fixture skipped; real backup/restore checks passed. Fifty PowerShell
+fixture skipped; real backup/restore checks passed. Fifty-two PowerShell
 deployment/operation/poller checks, 40 Control Room/operation unit tests,
 14 CI policy tests and browser acceptance passed. The Windows CI job additionally
 requires the real native-client and maintenance-wrapper results without skips.
