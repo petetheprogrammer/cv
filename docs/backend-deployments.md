@@ -1,5 +1,10 @@
 # Approved backend deployments
 
+See [Host automation](host-operations.md) for the new reviewed PROX controls,
+automatic reports and eligible maintenance. It needs a one-time v1-to-v2 agent
+upgrade after CI; local edits do not activate it. The remainder documents the
+legacy v1 agent and its separate schema-maintenance procedure.
+
 Development and builds happen on PROX and GitHub-hosted CI. The hosting PC runs
 Apollo and a small Windows scheduled task that downloads an approved package,
 backs up local state, switches the application service and checks its health.

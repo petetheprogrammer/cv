@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Apollo Control Room</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/operations.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -13,7 +14,7 @@
     <a class="nav-item active" href="#activity"><span>◫</span> Activity</a>
     <a class="nav-item" href="#deployment"><span>↗</span> Deployment</a>
     <a class="nav-item" href="https://github.com/petetheprogrammer/cv/actions" target="_blank" rel="noopener noreferrer"><span>⌘</span> GitHub Actions ↗</a>
-    <div class="sidebar-bottom"><div class="local-dot"></div><strong>Runs on PROX</strong><p>No chat session needed.<br>No AI calls or token usage.</p><span class="small">Read-only monitoring</span></div>
+    <div class="sidebar-bottom"><div class="local-dot"></div><strong>Runs on PROX</strong><p>No chat session needed.<br>No AI calls or token usage.</p><span class="small">Monitoring + owner approvals</span></div>
   </aside>
   <main>
     <header class="topbar"><span>WORKSPACE <span class="slash">/</span> <strong>Overview</strong></span><span id="clock" class="mono"></span></header>
@@ -33,15 +34,31 @@
         </div>
       </section>
       <section id="deployment" class="deployment-section">
-        <div class="section-heading"><h2>Deployment</h2><a class="text-link" href="https://github.com/petetheprogrammer/cv/actions/workflows/backend-deployment.yml" target="_blank" rel="noopener noreferrer">Open deployment controls ↗</a></div>
+        <article id="operation-controls" class="deployment-card operation-controls">
+          <h2>Host controls</h2>
+          <p class="hint">Review an exact checked version, then approve. The host runs the operation and reports back here.</p>
+          <div class="operation-fields">
+            <label>Operation<select id="operation-action"><option value="deploy">Deploy backend</option><option value="register">Register native packages</option><option value="pause">Pause updates</option><option value="resume">Resume updates</option><option value="cancel">Cancel queued update</option><option value="status">Request host status</option></select></label>
+            <label>Timing<select id="operation-timing"><option value="window">Daily maintenance window (Eastern)</option><option value="now">Now — next host poll</option><option value="at">One-time scheduled date</option></select></label>
+            <label>Window starts<input id="operation-start" type="time" value="02:00"></label>
+            <label>Window ends<input id="operation-end" type="time" value="03:00"></label>
+            <label class="operation-wide">Scheduled date and time (Eastern)<input id="operation-at" type="datetime-local"></label>
+            <label class="operation-wide">Signed native packages (optional for deploy)<input id="operation-packages" type="file" accept=".apkg" multiple></label>
+          </div>
+          <label class="schema-approval"><input id="operation-schema" type="checkbox"> Approve compatible database additions during this deployment</label>
+          <p class="hint">Backups are restored and checked before database writes. Destructive migrations require separate review. Times follow Eastern daylight saving.</p>
+          <div class="receipt-actions"><button id="preview-operation" class="button secondary">Review operation</button><button id="approve-operation" class="button" disabled>Approve reviewed operation</button></div>
+          <p id="operation-message" role="status"></p><div id="operation-preview"></div>
+        </article>
+        <div class="section-heading"><h2>Deployment</h2><a class="text-link" href="https://github.com/petetheprogrammer/cv/actions/workflows/host-operations.yml" target="_blank" rel="noopener noreferrer">Open deployment controls ↗</a></div>
         <div class="deployment-grid">
-          <article class="deployment-card"><div class="card-label">01 / GITHUB APPROVAL</div><div id="approval"></div><p class="hint">Deploy, pause, resume, or change the schedule in GitHub. Approval still targets an exact checked main commit.</p></article>
-          <article class="deployment-card"><div class="card-label">02 / HOST INSTALLATION <span class="badge neutral">Receipt</span></div><div id="host-status"></div><div class="receipt-actions"><button id="import-receipt" class="button secondary">Import host receipt</button><button id="receipt-help" class="quiet-button">How to get it</button><input id="receipt-file" type="file" accept=".json,application/json" hidden></div><p id="receipt-message" class="small" role="status"></p></article>
+          <article class="deployment-card"><div class="card-label">01 / GITHUB APPROVAL</div><div id="approval"></div><p class="hint">Review an operation above. Approval targets an exact checked main commit; the host reports execution separately.</p></article>
+          <article class="deployment-card"><div class="card-label">02 / HOST INSTALLATION <span class="badge neutral">Receipt</span></div><div id="host-status"></div><div class="receipt-actions"><button id="import-receipt" class="button secondary">Import legacy receipt</button><button id="receipt-help" class="quiet-button">How to get it</button><input id="receipt-file" type="file" accept=".json,application/json" hidden></div><p id="receipt-message" class="small" role="status"></p></article>
         </div>
       </section>
       <footer><span><span class="local-dot"></span> Local dashboard · GitHub credentials stay on this PC</span><span>Closing this page stops refreshes. CI and the host agent keep running.</span></footer>
     </div>
   </main>
-  <dialog id="help"><div class="dialog-heading"><h2>Host deployment receipt</h2><button id="close-help" class="quiet-button" aria-label="Close">✕</button></div><p>GitHub confirms a request was queued. The hosting PC confirms what actually installed.</p><p>On the host, run this in administrator PowerShell. It only reads the existing deployment state and saves a JSON file on the desktop:</p><pre>powershell -NoProfile -File D:\ApolloLicensingStaging\deployment-agent\deployment\Invoke-BackendAgent.ps1 -AgentHome D:\ApolloLicensingStaging\deployment-agent -Status | Set-Content -Encoding UTF8 "$env:USERPROFILE\Desktop\Apollo-host-status.json"</pre><p>Copy the file to PROX, then choose <strong>Import host receipt</strong>. The dashboard labels its observation time; it is a snapshot, not a live host connection.</p><p class="hint">No host installation, service restart, or new server credential is required.</p></dialog>
+  <dialog id="help"><div class="dialog-heading"><h2>Legacy host receipt</h2><button id="close-help" class="quiet-button" aria-label="Close">✕</button></div><p>GitHub confirms a request was queued. The hosting PC confirms what actually installed.</p><p>On the host, run this in administrator PowerShell. It only reads the existing deployment state and saves a JSON file on the desktop:</p><pre>powershell -NoProfile -File D:\ApolloLicensingStaging\deployment-agent\deployment\Invoke-BackendAgent.ps1 -AgentHome D:\ApolloLicensingStaging\deployment-agent -Status | Set-Content -Encoding UTF8 "$env:USERPROFILE\Desktop\Apollo-host-status.json"</pre><p>Copy the file to PROX, then choose <strong>Import legacy receipt</strong>. The dashboard labels its observation time; it is a snapshot, not a live host connection.</p><p class="hint">After the one-time agent upgrade, live host reports replace routine receipt imports.</p></dialog>
 </body>
 </html>

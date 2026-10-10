@@ -33,6 +33,9 @@ try {
     $started = $true
     $env:APOLLO_TEST_PG_CONNECTION = "Host=127.0.0.1;Port=$port;Database=postgres;Username=postgres;Password=$password"
     $env:APOLLO_TEST_DATABASE_IS_DISPOSABLE = 'true'
+    $env:APOLLO_TEST_REPO = $repo
+    $env:APOLLO_TEST_POSTGRES = $PostgresRoot
+    $env:APOLLO_TEST_DOTNET = $Dotnet
     $env:APOLLO_TEST_CONTRACT_PATH = Join-Path $Results 'lease-contract.json'
     $selection = @()
     if ($Filter) { $selection = @('--filter', $Filter); Write-Output 'Focused diagnostic run only; full verification remains required.' }
@@ -47,6 +50,9 @@ try {
 } finally {
     $env:APOLLO_TEST_PG_CONNECTION = $prior
     $env:APOLLO_TEST_DATABASE_IS_DISPOSABLE = $null
+    $env:APOLLO_TEST_REPO = $null
+    $env:APOLLO_TEST_POSTGRES = $null
+    $env:APOLLO_TEST_DOTNET = $null
     $env:APOLLO_TEST_CONTRACT_PATH = $null
     if ($started) { & (Join-Path $PostgresRoot 'bin\pg_ctl.exe') -D $data -m fast -w stop }
     if (Test-Path -LiteralPath $passwordPath) { [IO.File]::Delete($passwordPath) }

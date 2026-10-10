@@ -11,6 +11,13 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+// Fixed maintenance commands never start Kestrel, email/Discord workers or initialization.
+if (args.FirstOrDefault() == "--maintenance")
+{
+    Environment.ExitCode = await Apollo.Server.Operations.MaintenanceCli.Run(args.Skip(1).ToArray());
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var protectedConfig = Environment.GetEnvironmentVariable("APOLLO_SERVER_CONFIG");
 if (!string.IsNullOrEmpty(protectedConfig))

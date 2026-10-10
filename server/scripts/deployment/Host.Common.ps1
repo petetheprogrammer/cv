@@ -92,7 +92,7 @@ function Restore-BackendTransaction($Settings, [string]$JournalPath) {
     [IO.File]::Delete($JournalPath)
 }
 
-function Invoke-PublicBackendInstall($Settings, $Request, [string]$RequestDirectory, [string]$AgentHome, [scriptblock]$StillApproved) {
+function Invoke-PublicBackendInstall($Settings, $Request, [string]$RequestDirectory, [string]$AgentHome, [scriptblock]$StillApproved, $Operation=$null) {
     $root = Assert-LocalDeploymentPath $Settings.root
     $manifest = Get-Content -LiteralPath (Join-Path $RequestDirectory "server-$($Request.commit).json") -Raw | ConvertFrom-Json
     $archive = Join-Path $RequestDirectory "server-$($Request.commit).zip"
@@ -118,7 +118,7 @@ function Invoke-PublicBackendInstall($Settings, $Request, [string]$RequestDirect
         $pgArguments = @('-h','127.0.0.1','-p','15432','-U',$context.connection.get_Item('username'),'-d','apollo_staging','-w')
         $migrations = @('SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId";' | & "$($context.postgres)/bin/psql.exe" @pgArguments -X -t -A -v ON_ERROR_STOP=1)
         if ($LASTEXITCODE) { throw 'AUTO_SCHEMA_QUERY_FAILED' }
-        if (($migrations -join "`n") -cne (@($manifest.migrations | Sort-Object) -join "`n")) { throw 'AUTO_SCHEMA_CHANGE_BLOCKED' }
+        if ($null -eq $Operation -and ($migrations -join "`n") -cne (@($manifest.migrations | Sort-Object) -join "`n")) { throw 'AUTO_SCHEMA_CHANGE_BLOCKED' }
         $backup = Join-Path $root ('backups/auto-' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $backup
         Protect-DeploymentDirectory $backup
@@ -126,6 +126,9 @@ function Invoke-PublicBackendInstall($Settings, $Request, [string]$RequestDirect
             $path = Assert-LocalDeploymentPath (Join-Path $root $name) $root
             Copy-Item -LiteralPath $path -Destination $backup -Recurse
         }
+        if ($null -ne $Operation) {
+            Prepare-HostMaintenance $context $candidate $backup $Settings $Operation $AgentHome
+        } else {
         # Online consistent dump: no stop of PostgreSQL, no migration or row reset.
         $dumpArguments = $pgArguments + @('-Fc','-f',(Join-Path $backup 'database.dump'))
         $quoted = ($dumpArguments | ForEach-Object {'"' + ($_ -replace '(\\*)"','$1$1\"' -replace '(\\+)$','$1$1') + '"'}) -join ' '
@@ -135,6 +138,7 @@ function Invoke-PublicBackendInstall($Settings, $Request, [string]$RequestDirect
         & "$($context.postgres)/bin/pg_restore.exe" --list (Join-Path $backup 'database.dump') *> (Join-Path $backup 'archive-list.log')
         if ($LASTEXITCODE) { throw 'Database archive listing failed.' }
         Write-DeploymentJson (Join-Path $backup 'receipt.json') @{commit=$Request.commit;approvalRun=$Request.approvalRun;dumpSha256=(Get-FileHash -LiteralPath (Join-Path $backup 'database.dump')).Hash;restoreTested=$false;schemaChanged=$false;previous=$context.previous;createdAt=[DateTimeOffset]::UtcNow.ToString('o')}
+        }
     } finally { $env:PGPASSWORD = $priorPassword }
     # Avoid a late download/backup beginning an install after the window closes.
     if (!(Test-DeploymentDue $Request $false) -or !(& $StillApproved)) { return @{status='deferred';backup=$backup} }
@@ -145,6 +149,16 @@ function Invoke-PublicBackendInstall($Settings, $Request, [string]$RequestDirect
     Assert-BackendPreservation $context $adjacent $lease
     if (!(Test-DeploymentDue $Request $false) -or !(& $StillApproved)) { return @{status='deferred';backup=$backup} }
     $journalPath = Join-Path $AgentHome 'transaction.json'
+    if ($null -ne $Operation) {
+        Apply-HostMaintenance $context $candidate $backup $AgentHome $Operation
+        Assert-BackendPreservation $context $adjacent $lease
+        if ($Operation.action -eq 'register') {
+            $result=@{status='registered';commit=$Request.commit;approvalRun=$Request.approvalRun;backup=$backup;completedAt=[DateTimeOffset]::UtcNow.ToString('o')}
+            Write-DeploymentJson (Join-Path $AgentHome "completed-$($Request.approvalRun).json") $result
+            [IO.File]::Delete((Join-Path $AgentHome 'maintenance.json'))
+            return $result
+        }
+    }
     $journal = @{previous=$context.previous;candidate=$candidate;previousExeHash=(Get-FileHash -LiteralPath $context.previous).Hash;previousDllHash=(Get-FileHash -LiteralPath (Join-Path (Split-Path $context.previous -Parent) 'Apollo.Server.dll')).Hash;approvalRun=$Request.approvalRun}
     Invoke-DeploymentSwitch -SaveJournal { Write-DeploymentJson $journalPath $journal } -Switch {
         Stop-Service ApolloLicensingStaging
@@ -156,8 +170,9 @@ function Invoke-PublicBackendInstall($Settings, $Request, [string]$RequestDirect
         Assert-BackendPreservation $context $adjacent $lease
     } -Rollback { Restore-BackendTransaction $Settings $journalPath } -Finish {
         Write-DeploymentJson (Join-Path $backup 'deployed.json') @{commit=$Request.commit;approvalRun=$Request.approvalRun;previous=$context.previous;candidate=$candidate;deployedAt=[DateTimeOffset]::UtcNow.ToString('o');healthVerified=$true}
-        Write-DeploymentJson (Join-Path $AgentHome "completed-$($Request.approvalRun).json") @{status='deployed';commit=$Request.commit;approvalRun=$Request.approvalRun;backup=$backup;candidate=$candidate;deployedAt=[DateTimeOffset]::UtcNow.ToString('o')}
+        Write-DeploymentJson (Join-Path $AgentHome "completed-$($Request.approvalRun).json") @{status='deployed';commit=$Request.commit;approvalRun=$Request.approvalRun;backup=$backup;candidate=$candidate;exeHash=(Get-FileHash -LiteralPath $candidate).Hash;dllHash=(Get-FileHash -LiteralPath (Join-Path $candidateDirectory 'Apollo.Server.dll')).Hash;deployedAt=[DateTimeOffset]::UtcNow.ToString('o')}
         [IO.File]::Delete($journalPath)
+        if ($null -ne $Operation) { [IO.File]::Delete((Join-Path $AgentHome 'maintenance.json')) }
     }
-    return @{status='deployed';commit=$Request.commit;approvalRun=$Request.approvalRun;backup=$backup;candidate=$candidate;deployedAt=[DateTimeOffset]::UtcNow.ToString('o')}
+    return @{status='deployed';commit=$Request.commit;approvalRun=$Request.approvalRun;backup=$backup;candidate=$candidate;exeHash=(Get-FileHash -LiteralPath $candidate).Hash;dllHash=(Get-FileHash -LiteralPath (Join-Path $candidateDirectory 'Apollo.Server.dll')).Hash;deployedAt=[DateTimeOffset]::UtcNow.ToString('o')}
 }

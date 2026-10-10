@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Host automation from PROX — local work, October 10, 2026
+
+- Add reviewed Control Room approvals with immediate/Eastern scheduled timing,
+  single-use previews and automatic host reports. The host never builds code.
+- Add explicit compatible-schema maintenance and signed native metadata
+  registration, consistent restore-tested backups, preservation checks,
+  transactional/idempotent writes and interruption journals. No grant/key or
+  owner/public-route bypass is added.
+- Provide a verified-source Windows agent upgrade. Main CI, activation and live
+  acceptance remain outstanding. This task does not authorize a push or CI run.
+- Document the separate-house XPS as a proposed standby with tested off-site
+  recovery and one writable database. No second host/failover is configured.
+
 ### Release candidate preparation - October 10, 2026
 
 - Consolidate the recent local native-engine, model-library, control styling,

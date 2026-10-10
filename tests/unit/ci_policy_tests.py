@@ -268,7 +268,10 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn('Get-PostgresTestTool.ps1', step['run'])
         self.assertIn('Counters.passed', step['run'])
         self.assertIn('Counters.notExecuted', step['run'])
-        self.assertIn("throw 'Native sign-in evidence missing or skipped.'", step['run'])
+        self.assertIn("throw 'Native sign-in or maintenance evidence missing or skipped.'", step['run'])
+        self.assertIn('Real_dump_restore_and_installed_wrapper_rehearse_before_apply', step['run'])
+        self.assertIn("Counters.notExecuted -ne '0'", step['run'])
+        self.assertIn("$_.outcome -ceq 'Passed'", step['run'])
 
 
 if __name__ == '__main__':
