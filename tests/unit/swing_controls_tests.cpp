@@ -104,6 +104,18 @@ int main(int argc, char** argv) {
     check(!controls.selectModel(model), "model cannot switch while worker running");
     controls.setAvailability(false, false, {});
     check(controls.selectModel(model), "Apollo baseball model accepted");
+    check(!controls.findChild<QWidget*>("swingModel") && !controls.findChild<QPushButton*>("swingBrowseModel"),
+        "the equipped model has no path field or picker in script controls");
+    auto* confidence=controls.findChild<QSpinBox*>("swingConfidence");
+    for(int percent=1;percent<5;++percent){
+        confidence->setValue(percent);
+        check(controls.settings()["swing_confidence"].toDouble()==percent/100.0 &&
+            store.value("swing/confidence").toInt()==percent, "sub-five-percent confidence is applied and saved");
+        apollo::app::SwingControls reopened(store);
+        check(reopened.settings()["swing_confidence"].toDouble()==percent/100.0 &&
+            reopened.settings()["swing_model"].toString()==model, "confidence and equipped model survive reopening without a picker");
+    }
+    confidence->setValue(35);
     const auto invalid = temporary.path() + "/invalid.json";
     write(invalid, R"({"schema":"apollo.aim-model/1","model":"ball.onnx","classes":["enemy"]})");
     check(!controls.selectModel(invalid), "unrelated detector rejected");

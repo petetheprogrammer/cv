@@ -49,7 +49,7 @@ public:
     int meterTimingMs() const;
     void setRemotePlay(bool remote);
     QString meterCalibrationContext() const;
-    void selectScript(const QString& path);
+    void selectScript(const QString& path, bool keepSwingMenuOpen = false);
     QString selectedScriptPath() const;
     QString supportCaptureName() const{return requestedDeviceName_;}
     QString supportPython() const{return findPython();}

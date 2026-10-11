@@ -6,7 +6,6 @@
 #include <functional>
 
 class QSettings;
-class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QComboBox;
@@ -67,8 +66,8 @@ private:
     Box loadBox(const QString& key, const Box& fallback) const;
 
     QSettings& store_;
-    QLineEdit* model_{};
-    QPushButton *browse_{}, *editPitch_{}, *editZone_{}, *done_{};
+    QString modelPath_;
+    QPushButton *editPitch_{}, *editZone_{}, *done_{};
     QSpinBox *confidence_{}, *timing_{}, *lead_{}, *pulse_{}, *cooldown_{}, *lateGrace_{};
     QSpinBox *pciX_{}, *pciY_{}, *pciLead_{}, *pciSmoothing_{}, *pciCaptureDelay_{};
     QSpinBox *pciXOffset_{}, *pciYOffset_{};

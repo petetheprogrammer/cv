@@ -108,8 +108,21 @@ class DetectorTests(unittest.TestCase):
         self.assertIn('Searching for game strike zone',[call.args[1] for call in text.call_args_list])
 
     def test_invalid_settings_cannot_be_coerced(self):
-        for key,value in [('swing_revision',0),('swing_confidence',float('nan')),('swing_auto_zone',1),('swing_edit_box',1.5)]:
+        for key,value in [('swing_revision',0),('swing_confidence',float('nan')),('swing_confidence',.009),('swing_auto_zone',1),('swing_edit_box',1.5)]:
             with self.subTest(key=key),self.assertRaises(ValueError):detector._read({key:value})
+
+    def test_low_confidence_reaches_detector_without_being_clamped(self):
+        for confidence in (.01,.02,.03,.04):
+            with self.subTest(confidence=confidence):
+                detector.configure({'swing_confidence':confidence})
+                seen=[]
+                def detect(frame,settings):
+                    seen.append(settings.confidence)
+                    return [Detection((10,10,20,20),confidence,0)]
+                detector._detector=SimpleNamespace(detect=detect)
+                result=detector.process(np.zeros((100,100,3),np.uint8),SimpleNamespace(sequence=1,captured_ns=time.perf_counter_ns(),preview_requested=False))
+                self.assertEqual(seen,[confidence])
+                self.assertAlmostEqual(struct.unpack('>5f',result.feedback[60:])[4],confidence)
 
 
 if __name__=='__main__':unittest.main()

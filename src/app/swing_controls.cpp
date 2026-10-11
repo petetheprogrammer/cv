@@ -13,7 +13,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
-#include <QLineEdit>
 #include <QListWidget>
 #include <QScrollArea>
 #include <QStackedWidget>
@@ -88,21 +87,9 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     consoleProfile_->setToolTip("Select the console receiving Titan output. Keeps swing calibration separate. Configure Titan's output protocol separately; this selector does not change the device.");
     consoleRow->addRow("Console",consoleProfile_);layout->addLayout(consoleRow);
     auto* consoleHelp=label({},"hint");consoleHelp->setObjectName("swingConsoleHelp");layout->addWidget(consoleHelp);
-    layout->addWidget(label("First, align the pitching box and strike zone with your camera. Auto Swing needs a ball model and timing calibration before it can swing.", "hint"));
-    auto* modelRow = new QHBoxLayout;
-    model_ = new QLineEdit(store_.value("swing/model").toString());
-    model_->setObjectName("swingModel");
-    model_->setReadOnly(true);
-    model_->setPlaceholderText("Ball detection model (.json) — optional for box setup");
-    model_->setMinimumWidth(0);
-    model_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    model_->setToolTip(model_->text());
-    browse_ = new QPushButton("Choose model…");
-    browse_->setObjectName("swingBrowseModel");
-    modelRow->addWidget(model_, 1);
-    modelRow->addWidget(browse_);
-    layout->addLayout(modelRow);
-    modelValid_ = validateModel(model_->text(), &onnxPath_);
+    layout->addWidget(label("Align the pitching box and strike zone with your camera, then check your saved timing before enabling Auto Swing.", "hint"));
+    modelPath_ = store_.value("swing/model").toString();
+    modelValid_ = validateModel(modelPath_, &onnxPath_);
 
     layout = detection;
     layout->addWidget(label("Set the tracking areas", "section"));
@@ -186,7 +173,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     };
     auto* battingForm = form;
     form = new QFormLayout;detection->addLayout(form);
-    confidence_ = range("Detection confidence", "swingConfidence", "swing/confidence", 5, 95, 35, 1, " %",
+    confidence_ = range("Detection confidence", "swingConfidence", "swing/confidence", 1, 95, 35, 1, " %",
         "Minimum confidence for a ball detection. Lower settings may see faint balls but can include false detections.");
     form = battingForm;
     lead_ = range("Button-to-contact lead", "swingLead", "swing/leadMs", 0, 500, 120, 5, " ms",
@@ -287,10 +274,6 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
             contactSummary_->setText(QString("Choose a reviewed %1 calibration for this ball model, with at least three distinct pitches.").arg(button_->currentText()));
     });
 
-    connect(browse_, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getOpenFileName(this, "Choose MLB ball model", model_->text(), "Apollo model (*.json)");
-        if (!path.isEmpty() && !selectModel(path)) setStatus("Choose an Apollo model with a ball or baseball class and an existing ONNX file.");
-    });
     connect(editPitch_, &QPushButton::clicked, this, [this] { editBox_ == 1 ? finishEdit() : beginEdit(1); });
     connect(editZone_, &QPushButton::clicked, this, [this] { editBox_ == 2 ? finishEdit() : beginEdit(2); });
     connect(done_, &QPushButton::clicked, this, [this] { finishEdit(); });
@@ -334,7 +317,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     connect(pciSquaredResponse_, &QCheckBox::toggled, this, [this] { changed(); });
     connect(autoZone_, &QCheckBox::toggled, this, [this] { updateBoxSummary(); changed(); });
     connect(enable_, &QCheckBox::toggled, this, [this](bool on) {
-        if (on && (!available_ || editBox_ != 0 || !validateModel(model_->text()) || !hasContactCalibration())) {
+        if (on && (!available_ || editBox_ != 0 || !validateModel(modelPath_) || !hasContactCalibration())) {
             const QSignalBlocker block(enable_);
             enable_->setChecked(false);
             setStatus(editBox_ ? "Finish box setup before enabling Auto Swing." : !hasContactCalibration() ?
@@ -366,7 +349,7 @@ SwingControls::Box SwingControls::loadBox(const QString& key, const Box& fallbac
 }
 
 QJsonObject SwingControls::settings() const {
-    return {{"swing_console",console_},{"swing_model", model_->text()}, {"swing_confidence", confidence_->value() / 100.0},
+    return {{"swing_console",console_},{"swing_model", modelPath_}, {"swing_confidence", confidence_->value() / 100.0},
         {"swing_enabled", enabled()}, {"swing_revision", qint64(revision_)}, {"swing_button", button_->currentData().toInt()},
         {"swing_timing_ms", timing_->value()}, {"swing_lead_ms", lead_->value()}, {"swing_pulse_ms", pulse_->value()},
         {"swing_cooldown_ms", cooldown_->value()}, {"swing_strikes_only", strikesOnly_->isChecked()},
@@ -414,7 +397,7 @@ void SwingControls::advanceRevision() { if (++revision_ == 0) ++revision_; }
 void SwingControls::disarm() { enable_->setChecked(false); }
 
 void SwingControls::persist() {
-    store_.setValue("swing/model", model_->text());
+    store_.setValue("swing/model", modelPath_);
     store_.setValue("swing/confidence", confidence_->value());
     store_.setValue(calibrationRoot()+"/button", button_->currentData());
     store_.setValue("swing/timingMs", timing_->value());
@@ -481,12 +464,11 @@ bool SwingControls::validateModel(const QString& path, QString* onnx) const {
 }
 
 bool SwingControls::selectModel(const QString& path) {
-    if (!browse_->isEnabled()) return false;
+    if (!isEnabled() || running_ || editBox_ != 0) return false;
     QString onnx;
     if (!validateModel(path, &onnx)) return false;
     persist(); // Retain this model's calibration before changing selection.
-    model_->setText(QFileInfo(path).absoluteFilePath());
-    model_->setToolTip(model_->text());
+    modelPath_ = QFileInfo(path).absoluteFilePath();
     onnxPath_ = onnx;
     modelValid_ = true;
     restoreContactCalibration();
@@ -545,7 +527,7 @@ void SwingControls::updateConsoleLabels() {
 }
 
 QString SwingControls::contactModelKey() const {
-    QFile model(model_->text());
+    QFile model(modelPath_);
     if (!modelValid_ || !model.open(QIODevice::ReadOnly) || model.size() > 65536) return {};
     return calibrationRoot()+"/calibrations/" + QString::fromLatin1(
         QCryptographicHash::hash(model.readAll(), QCryptographicHash::Sha256).toHex());
@@ -605,7 +587,7 @@ void SwingControls::restoreContactCalibration() {
 }
 
 bool SwingControls::loadContactCalibration(const QString& path, bool allowButtonBaseline) {
-    QFile file(path),model(model_->text());
+    QFile file(path),model(modelPath_);
     if(!file.open(QIODevice::ReadOnly) || file.size()>256000 || !model.open(QIODevice::ReadOnly))return false;
     const auto data=file.readAll();
     const auto doc=QJsonDocument::fromJson(data).object();
@@ -681,7 +663,7 @@ void SwingControls::updateContactControls() {
 }
 
 void SwingControls::setAvailability(bool running, bool available, const QString& reason) {
-    const bool filesPresent = modelValid_ && QFileInfo(model_->text()).isFile() && QFileInfo(onnxPath_).isFile();
+    const bool filesPresent = modelValid_ && QFileInfo(modelPath_).isFile() && QFileInfo(onnxPath_).isFile();
     const bool nextAvailable = executionAvailable_ && running && available && filesPresent && hasContactCalibration();
     if (running_ == running && transportAvailable_ == available && availabilityReason_ == reason && available_ == nextAvailable) return;
     running_ = running;
@@ -691,13 +673,12 @@ void SwingControls::setAvailability(bool running, bool available, const QString&
 }
 
 void SwingControls::updateAvailability() {
-    available_ = executionAvailable_ && running_ && transportAvailable_ && modelValid_ && QFileInfo(model_->text()).isFile() && QFileInfo(onnxPath_).isFile() && hasContactCalibration();
+    available_ = executionAvailable_ && running_ && transportAvailable_ && modelValid_ && QFileInfo(modelPath_).isFile() && QFileInfo(onnxPath_).isFile() && hasContactCalibration();
     if (!available_ || editBox_) disarm();
     enable_->setEnabled(available_ && editBox_ == 0);
-    browse_->setEnabled(!running_ && editBox_ == 0);
     if (!executionAvailable_) setStatus(executionReason_);
     else if (editBox_) setStatus("Box setup active. Auto Swing is off until you finish and enable it again.");
-    else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus("Choose a ball model before enabling Auto Swing. You can set up the boxes now.");
+    else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus("The equipped ball model is missing or invalid. Restore its files before enabling Auto Swing. You can set up the boxes now.");
     else if (!hasContactCalibration()) setStatus(QString("Calibration required for %1 and this ball model. Detection and box setup are still available.").arg(button_->currentText()));
     else if (!running_) setStatus("Model and calibration ready. Start vision, then enable Auto Swing.");
     else if (!transportAvailable_) setStatus(availabilityReason_);

@@ -551,7 +551,10 @@ class SwingTests(unittest.TestCase):
 
     def test_settings_strict_validation(self):
         self.assertEqual(swing.Settings.read({}), swing.Settings())
+        for confidence in (.01,.02,.03,.04):
+            self.assertEqual(swing.Settings.read({'swing_confidence':confidence}).confidence,confidence)
         for value in ({'swing_enabled':1}, {'swing_confidence':float('nan')},
+                      {'swing_confidence':.009},
                       {'swing_button':1.2}, {'swing_revision':True}, {'swing_timing_ms':-301},
                       {'swing_lead_ms':501}, {'swing_pulse_ms':39}, {'swing_pulse_ms':601}, {'swing_cooldown_ms':799},
                       {'swing_late_grace_ms':151}, {'swing_late_grace_ms':-1},

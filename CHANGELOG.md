@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### MLB controls cleanup and lower confidence - staged locally, October 11, 2026
+
+- Keep the Auto Swing controls open when Start MLB vision selects or starts the
+  script; repeated starts preserve capture, and denied starts remain visible.
+  Menu revocation still hides the window and disarms output.
+- Remove the model path/picker from these controls while restoring the existing
+  saved model and calibration internally. Preserve model validation and the
+  restriction on switching models during vision or box editing.
+- Allow 1–95% detection confidence in one-percent steps across the UI, customer
+  detector, owner prototype and native engine, including saved low values.
+- Release build, five native/UI/parity suites, 142 Python tests, 23 compiled-module
+  checks and staged desktop smoke passed. A matching signed native package is
+  staged; its new engine identity requires server registration before installation.
+  Owner chose local staging: no push, CI, host change or installed-app replacement.
+
 ### Reuse identical PR verification on main - October 11, 2026
 
 - Check the full tested PR merge tree, latest successful attempt, required jobs

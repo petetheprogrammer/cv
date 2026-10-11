@@ -264,6 +264,7 @@ int main(int argc,char** argv) {
         host.authorizeScript=[](const QString&){return QString("Package license pending");};
         startMlb->click();
         check(!host.status().visionRunning && window.selectedScriptPath()==script.fileName(),"MLB start cannot replace the selected script before execution authorization");
+        check(menu->isVisible(),"a blocked MLB start keeps its controls and explanation visible");
         check(window.swingControls().statusText()=="Package license pending","MLB start explains the missing execution authorization");
         host.authorizeScript={};
         auto* navigation=menu->findChild<QListWidget*>("swingNavigation");
@@ -943,11 +944,18 @@ int main(int argc,char** argv) {
         const auto after=window.swingControls().settings()["swing_pitch_box"].toArray();
         check(after[0].toDouble()>before[0].toDouble() && !window.swingControls().enabled(),"Controller calibration moves the pitching box before a model exists");
         window.findChild<QPushButton*>("swingEditDone")->click();
-        window.findChild<QPushButton*>("cvStart")->click();
-        check(waitFor([&]{return host.status().visionRunning && !host.status().visionPending;}),"Swing vision starts on current capture");
+        window.findChild<QPushButton*>("cvScript_mlb_auto_swing")->click();
         auto* swingSettings=window.findChild<QDialog*>("cvSwingSettingsWindow");
+        check(swingSettings && swingSettings->isVisible(),"licensed controls open before explicit MLB start");
+        auto* startMlb=swingSettings->findChild<QPushButton*>("swingStartVision");
+        startMlb->click();
+        check(swingSettings->isVisible(),"Start MLB vision keeps controls open during script selection and loading");
+        check(waitFor([&]{return host.status().visionRunning && !host.status().visionPending;}),"Swing vision starts on current capture");
         check(swingSettings && swingSettings->isVisible() && !swingSettings->isModal() && swingSettings->windowTitle()=="Apollo | MLB Auto Swing",
               "Authorized Swing startup opens the dedicated licensed controls without blocking the workspace");
+        startMlb->click();
+        check(swingSettings->isVisible() && host.status().visionRunning && host.status().processId==pid,
+              "repeated MLB start keeps the existing vision session and controls open");
         swingSettings->close();
         check(host.status().visionRunning && host.status().processId==pid,
               "Dismissing automatically opened controls keeps the existing capture and script running");

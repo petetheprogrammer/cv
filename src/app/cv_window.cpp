@@ -247,7 +247,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     auto* swingHeading=new QLabel("APOLLO  /  MLB THE SHOW");swingHeading->setProperty("role","eyebrow");
     swingLayout->addWidget(swingHeading);
     auto* swingTitle=new QLabel("Auto Swing");swingTitle->setProperty("role","heading");swingLayout->addWidget(swingTitle);
-    auto* accessNote=new QLabel("Choose your ball model and timing calibration. Start MLB vision, check the live detection, then enable Auto Swing when ready.");
+    auto* accessNote=new QLabel("Start MLB vision, check the live detection and your saved timing, then enable Auto Swing when ready.");
     accessNote->setObjectName("swingMenuAccessStatus");accessNote->setWordWrap(true);accessNote->setProperty("role","hint");
     swingLayout->addWidget(accessNote);swingLayout->addWidget(swingControls_,1);
     auto* swingDone=new QPushButton("Done");swingDone->setObjectName("swingMenuDone");
@@ -521,10 +521,11 @@ void CvWindow::lockProductMenu(const QString& product){
     settingsDialog_->hide();aimControls_->disarm();feedbackEnabled_->setChecked(false);
 }
 
-void CvWindow::selectScript(const QString& path) {
+void CvWindow::selectScript(const QString& path, bool keepSwingMenuOpen) {
     const QFileInfo info(path);
     if (!cv::pythonModuleFile(path)) return;
-    swingMenuRequested_=false;swingSettingsDialog_->hide();
+    swingMenuRequested_=false;
+    if(!keepSwingMenuOpen)swingSettingsDialog_->hide();
     if(pendingScript_.isEmpty() && info.absoluteFilePath()==QFileInfo(script_->text()).absoluteFilePath()) return;
     cancelVisionStart();
     closing_=false;
@@ -716,7 +717,7 @@ void CvWindow::startSwingVision() {
     if(path.isEmpty()){swingControls_->setStatus("Auto Swing detection files are missing. Reinstall this build.");return;}
     if(host_.authorizeScript){const auto reason=host_.authorizeScript(path);if(!reason.isEmpty()){swingControls_->setStatus(reason);return;}}
     if(host_.status().visionPending || host_.state()==cv::WorkerState::Starting || host_.state()==cv::WorkerState::Stopping){swingControls_->setStatus("Wait for the current capture or script change to finish.");return;}
-    selectScript(path);
+    selectScript(path, true);
     if(!pendingScript_.isEmpty()){resumeVisionAfterScript_=true;return;}
     if(host_.state()==cv::WorkerState::Running){startVision();return;}
     if(host_.state()==cv::WorkerState::Stopped && sources_->currentIndex()>=0 && sources_->currentData().isValid() && sources_->currentData().toInt()>=0 && !discovery_.valid()){
