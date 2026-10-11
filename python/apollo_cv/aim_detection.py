@@ -278,13 +278,9 @@ class Detector:
         self.size = manifest.get("input_size")
         if type(self.size) is not int or self.size < 160 or self.size > 1280 or self.size % 32:
             raise ValueError("Model input_size must be a multiple of 32 between 160 and 1280")
-        model = (path.parent / manifest["model"]).resolve(strict=True)
-        if model.suffix.lower() != ".onnx" or model.stat().st_size > 512*1024*1024:
-            raise ValueError("Expected a local ONNX model of at most 512 MiB")
-        with model.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        if digest != manifest.get("sha256"):
-            raise ValueError("Aim model hash does not match its manifest")
+        model = path.parent / manifest["model"]
+        from apollo_cv.model_crypto import load_model
+        model_input = load_model(path, manifest)
         from apollo_cv.cuda import prepare_cuda
         ort = prepare_cuda()
         if "CUDAExecutionProvider" not in ort.get_available_providers():
@@ -302,7 +298,7 @@ class Detector:
         # CUDA does the model work; CPU helper threads need not busy-wait.
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         options.log_severity_level = 3
-        self.session = ort.InferenceSession(str(model), sess_options=options,
+        self.session = ort.InferenceSession(model_input, sess_options=options,
                                            providers=[("CUDAExecutionProvider", self._gpu_input.provider_options if self._gpu_input else {"device_id": 0}), "CPUExecutionProvider"])
         if self.session.get_providers()[0] != "CUDAExecutionProvider":
             raise RuntimeError("The model failed to initialize CUDA; CPU fallback is disabled for this profile")

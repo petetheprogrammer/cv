@@ -6,6 +6,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QMenu>
+#include <QLabel>
 #include <QSettings>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -480,6 +481,21 @@ int main(int argc, char** argv) {
         maximizedMigrationProportions(temporary.path() + "/native-migration", QString::fromLocal8Bit(argv[1]));
         std::cout << "PASS: " << checks << " native Windows migration checks (no hardware or Python started)\n";
         return 0;
+    }
+    {
+        MainWindow window(temporary.path()+"/transports");install(window);window.show();events();
+        window.setRemotePlay(true);events();
+        check(window.panel("titanSlotsDock")->isHidden()&&!window.findChild<QAction*>("openTitanSlots")->isVisible()&&
+            !window.panel("titanSlotsDock")->panelAction()->isVisible(),"Remote Play hides memory slots and their actions");
+        check(window.findChild<QLabel*>("connectionHeading")->text()=="PS5 Remote Play","Remote panel is labeled for its actual transport");
+        window.findChild<QAction*>("resetWorkspaceLayout")->trigger();events();
+        check(window.panel("titanSlotsDock")->isHidden(),"Reset layout cannot expose Titan slots in Remote Play");
+        window.saveLayout();window.restoreLayout();window.setRemotePlay(true);events();
+        check(window.panel("titanSlotsDock")->isHidden(),"Remote restart/restored layout keeps slots hidden");
+        window.setRemotePlay(false);events();
+        check(!window.panel("titanSlotsDock")->isHidden()&&window.findChild<QAction*>("openTitanSlots")->isVisible(),"Titan selection restores its slots");
+        window.panel("titanSlotsDock")->hide();window.setRemotePlay(true);window.setRemotePlay(false);
+        check(window.panel("titanSlotsDock")->isHidden(),"Switching preserves deliberately hidden Titan slots");window.close();
     }
     defaultsAndMovement(temporary.path() + "/defaults");
     datasetPanel(temporary.path()+"/dataset-panel");

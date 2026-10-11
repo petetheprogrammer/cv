@@ -4,14 +4,17 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [Parameter(Mandatory=$true)][string[]]$Notes,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
-    [ValidateSet('stable','staging')][string]$Channel = 'stable',
+    [ValidateSet('stable','staging','beta')][string]$Channel = 'stable',
     [switch]$PrivateTest,
+    [switch]$UnsignedBeta,
     [string]$WindowsSigningMetadata,
     [string]$ExpectedPublisherSubject
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-if (!$PrivateTest) { throw 'Customer release readiness is not approved. Only explicitly private test installers are supported (-PrivateTest).' }
+if ($PrivateTest.IsPresent -eq $UnsignedBeta.IsPresent) { throw 'Choose exactly one mode: -PrivateTest or -UnsignedBeta. Stable customer promotion remains separate.' }
+if ($UnsignedBeta -and ($Channel -cne 'beta' -or $WindowsSigningMetadata -or $ExpectedPublisherSubject)) { throw 'Unsigned beta requires the beta channel and no Windows publisher-signing options.' }
+if ($Channel -ceq 'beta' -and !$UnsignedBeta) { throw 'The beta channel requires explicit -UnsignedBeta packaging.' }
 # pwsh -> Python -> powershell.exe can inherit incompatible PowerShell 7 module
 # paths. Load this engine's inbox modules explicitly, without changing the
 # caller's environment, installing modules, or bypassing the archive/hash checks.
@@ -55,8 +58,21 @@ if ($policy.ownerDevelopment -isnot [bool] -or $policy.ownerDevelopment -ne $fal
     $policy.customerReleaseReady -isnot [bool] -or $policy.customerReleaseReady -ne $false) { throw 'Only explicitly non-owner, non-customer-ready test bundles may be packaged.' }
 & (Join-Path $PSScriptRoot 'Assert-InternalToolsDistribution.ps1') -BundleRoot $bundle
 & (Join-Path $PSScriptRoot 'Assert-ControllerDistribution.ps1') -BundleRoot $bundle
+if ($UnsignedBeta) {
+    if ($policy.commercialEngineAvailable -isnot [bool] -or !$policy.commercialEngineAvailable) { throw 'Beta packaging requires the licensed native engine distribution.' }
+    & (Join-Path $PSScriptRoot 'Assert-ProtectedPythonDistribution.ps1') -BundleRoot $bundle
+    $forbidden = @(Get-ChildItem -LiteralPath $bundle -Recurse -Force | Where-Object {
+        ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (!$_.PSIsContainer -and ($_.Extension -in @('.log','.pfx','.pem','.key','.dpapi','.pt','.onnx','.safetensors','.ini','.mp4','.avi','.gpc','.gph','.gps','.gbc') -or $_.Name -match '^(auth|credentials|apollo-staging)\.json$'))
+    })
+    if ($forbidden.Count) { throw 'Beta bundle contains private, plaintext model, machine-specific or linked files.' }
+}
 $build = Get-Content -Raw -LiteralPath "$bundle/update-config.json" | ConvertFrom-Json
 if ($build.version -ne $Version -or $build.channel -ne $Channel) { throw 'Package version/channel must match the compiled desktop.' }
+if ($UnsignedBeta) {
+    . (Join-Path $PSScriptRoot 'UpdateReleasePolicy.ps1')
+    $null = Assert-ApolloBetaUpdateConfig $build
+}
 $hasAccessHelper = !!($build.accessTeam -or $build.accessAudience)
 if ($hasAccessHelper) {
     if ($Channel -ne 'staging' -or !$build.accessTeam -or !$build.accessAudience -or
@@ -74,11 +90,12 @@ if ($signing) {
     [IO.File]::WriteAllText("$output/windows-signing.json", ($signing | ConvertTo-Json))
     $signArgs = @('--azureTrustedSignFile', "$output/windows-signing.json", '--signParallel', '2', '--signExclude', '(?i)(?:\.dll$|[\\/]cloudflared-access\.exe$)')
 }
-& dotnet $vpk pack --packId ApolloProject.Apollo --packVersion $Version --packDir $bundle --mainExe Apollo.exe --packTitle 'Apollo private test' --channel $Channel --runtime win-x64 --delta None --icon "$repo/assets/branding/apollo.ico" --releaseNotes "$output/notes.md" --outputDir "$output/packages" @signArgs
+$title = if ($UnsignedBeta) { 'Apollo Beta' } else { 'Apollo private test' }
+& dotnet $vpk pack --packId ApolloProject.Apollo --packVersion $Version --packDir $bundle --mainExe Apollo.exe --packTitle $title --channel $Channel --runtime win-x64 --delta None --icon "$repo/assets/branding/apollo.ico" --releaseNotes "$output/notes.md" --outputDir "$output/packages" @signArgs
 if ($LASTEXITCODE -ne 0) { throw 'Updater packaging failed.' }
 if ($signing) {
     Assert-ApolloSignedPackage "$output/packages/ApolloProject.Apollo-$Version-$Channel-full.nupkg" "$output/packages/ApolloProject.Apollo-$Channel-Setup.exe" $ExpectedPublisherSubject "$output/signature-verification" $hasAccessHelper
 }
 $packages = @(Get-ChildItem -LiteralPath "$output/packages" -File | ForEach-Object { @{file=$_.Name;sha256=(Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant()} })
-[IO.File]::WriteAllText("$output/candidate.json", (@{commit=$Commit;version=$Version;channel=$Channel;files=$packages;privateTest=$true;windowsSigned=($null -ne $signing);publicRelease=$false;customerReleaseReady=$false;notes=$Notes} | ConvertTo-Json -Depth 4))
+[IO.File]::WriteAllText("$output/candidate.json", (@{schema=2;commit=$Commit;version=$Version;channel=$Channel;files=$packages;privateTest=$PrivateTest.IsPresent;unsignedBeta=$UnsignedBeta.IsPresent;windowsSigned=($null -ne $signing);publicRelease=$false;customerReleaseReady=$false;notes=$Notes;updateConfig=$build;archiveSha256=$receipt.sha256} | ConvertTo-Json -Depth 5))
 Write-Output "Local release candidate prepared at $output. Publisher signature verified: $($null -ne $signing). Nothing was published. Existing owner promotion and customer-readiness gates still apply."

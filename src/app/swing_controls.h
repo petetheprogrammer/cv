@@ -18,6 +18,7 @@ class SwingControls final : public QWidget {
 public:
     explicit SwingControls(QSettings& settings, QWidget* parent = nullptr);
     QJsonObject settings() const;
+    void setRemotePlay(bool remote);
     bool enabled() const;
     bool outputAvailable() const;
     void setOutputEnabled(bool enabled);
@@ -74,6 +75,7 @@ private:
     QComboBox *button_{}, *pciMode_{};
     QComboBox* consoleProfile_{};
     QString console_{"playstation"};
+    bool remotePlay_{};
     QCheckBox *enable_{}, *strikesOnly_{}, *pitchWindow_{}, *focusDetection_{};
     QCheckBox *pciEnabled_{}, *pciInvertY_{}, *pciSquaredResponse_{};
     QCheckBox *autoZone_{};

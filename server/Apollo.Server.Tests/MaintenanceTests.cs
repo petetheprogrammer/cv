@@ -106,7 +106,7 @@ public sealed class MaintenanceTests : IClassFixture<TestServer>
     }
 
     [Fact]
-    public async Task Nullable_migration_requires_approval_and_is_reversible_by_old_code()
+    public async Task New_model_table_requires_separate_review_without_weakening_the_agent_schema_gate()
     {
         // Separate fixture because this test deliberately starts with the previous schema.
         var isolated = new TestServer();
@@ -115,14 +115,18 @@ public sealed class MaintenanceTests : IClassFixture<TestServer>
             await using var db = MaintenanceExecutor.Context(isolated.Connection);
             var migrations = SchemaCatalog.Migrations(db).Keys.ToArray();
             var latest = migrations[^1];
-            Assert.Contains("RecoverableOwnerKeys",latest);
+            Assert.Contains("ProtectedModelKeys",latest);
             await db.GetService<IMigrator>().MigrateAsync(migrations[^2]);
             var request = new MaintenanceRequest(1,false,[],"",Guid.Empty,"124");
             Assert.Equal("schema_approval_required",(await Assert.ThrowsAsync<MaintenanceFault>(()=>
                 MaintenanceExecutor.Apply(isolated.Connection,request))).Message);
-            var result = await MaintenanceExecutor.Apply(isolated.Connection,request with { AllowAdditiveSchema=true });
-            Assert.Equal([latest],result.MigrationsApplied);
-            Assert.True(result.OriginalDataPreserved);
+            Assert.Equal("schema_manual_review",(await Assert.ThrowsAsync<MaintenanceFault>(()=>
+                MaintenanceExecutor.Apply(isolated.Connection,request with { AllowAdditiveSchema=true }))).Message);
+            Assert.Equal([latest],(await db.Database.GetPendingMigrationsAsync()).ToArray());
+            // Explicit migration is exercised only in this disposable database.
+            // Host automation must continue to reject unreviewed new tables.
+            await db.GetService<IMigrator>().MigrateAsync(latest);
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.Empty((await MaintenanceExecutor.Apply(isolated.Connection,request)).MigrationsApplied);
         } finally { await ((IAsyncLifetime)isolated).DisposeAsync(); }
     }

@@ -1,4 +1,5 @@
 #include "app/titan_script_start.h"
+#include "app/titan_startup_slot.h"
 #include "titan/builtin_controller.h"
 #include <QFileInfo>
 #include <utility>
@@ -24,7 +25,7 @@ VisionPreparation TitanScriptStart::finish(VisionPreparation::State state, const
     cancel(); return {state, detail};
 }
 bool TitanScriptStart::matches(const titan::SlotMetadata& entry) const {
-    return entry.number==3 && entry.hasScript && entry.author=="Apollo" && QString::fromStdString(entry.title)==requested_.title &&
+    return entry.number==titanStartupSlot && entry.hasScript && entry.author=="Apollo" && QString::fromStdString(entry.title)==requested_.title &&
         entry.majorVersion==requested_.major && entry.minorVersion==requested_.minor;
 }
 VisionPreparation TitanScriptStart::prepare(const QString& python, qint64 nowMs) {
@@ -49,50 +50,50 @@ VisionPreparation TitanScriptStart::prepare(const QString& python, qint64 nowMs)
     }
     const qint64 limit=stage_==Programming?120000:10000;
     if(nowMs-stageStartedMs_>limit)
-        return finish(VisionPreparation::Failed,"Titan slot 3 setup timed out. Check the Titan connection and slot diagnostics, then retry Start vision.");
+        return finish(VisionPreparation::Failed,"Titan slot 1 setup timed out. Check the Titan connection and slot diagnostics, then retry Start vision.");
     if(stage_==Connecting) {
-        if(!state.nativeSlots.connected)return {VisionPreparation::Pending,"Connecting Titan for slot 3..."};
+        if(!state.nativeSlots.connected)return {VisionPreparation::Pending,"Connecting Titan for slot 1..."};
         previousDirectoryNs_=state.nativeSlots.receivedNs;
         actions_.readSlots(); stage(Reading,nowMs);
-        return {VisionPreparation::Pending,"Checking Titan slot 3..."};
+        return {VisionPreparation::Pending,"Checking Titan slot 1..."};
     }
     if(stage_==Programming) {
-        if(state.programmerBusy)return {VisionPreparation::Pending,"Installing "+requested_.title+" in slot 3..."};
+        if(state.programmerBusy)return {VisionPreparation::Pending,"Installing "+requested_.title+" in slot 1..."};
         if(!state.programSucceeded.value_or(false))
-            return finish(VisionPreparation::Failed,"Slot 3 installation failed. "+state.programDetail);
+            return finish(VisionPreparation::Failed,"Slot 1 installation failed. "+state.programDetail);
         stage(ConfirmingInstall,nowMs);
         actions_.readSlots();
-        return {VisionPreparation::Pending,"Reconnecting and verifying Titan slot 3..."};
+        return {VisionPreparation::Pending,"Reconnecting and verifying Titan slot 1..."};
     }
     if(stage_==ConfirmingInstall && !state.nativeSlots.connected)
         return {VisionPreparation::Pending,"Reconnecting Titan after installation..."};
-    if(!state.nativeSlots.connected)return finish(VisionPreparation::Failed,"Titan disconnected during slot 3 setup. Reconnect it and retry Start vision.");
+    if(!state.nativeSlots.connected)return finish(VisionPreparation::Failed,"Titan disconnected during slot 1 setup. Reconnect it and retry Start vision.");
     if(state.programmerBusy)return finish(VisionPreparation::Failed,"Another Titan programming task interrupted script startup.");
     if(stage_==Activating) {
-        if(!state.nativeSlots.activationPending && state.nativeSlots.directory && matches((*state.nativeSlots.directory)[2]) &&
-           state.active && state.active->slot==3 && titan::matchesInstalledScript(*state.active,(*state.nativeSlots.directory)[2]))
+        if(!state.nativeSlots.activationPending && state.nativeSlots.directory && matches((*state.nativeSlots.directory)[titanStartupSlot-1]) &&
+           state.active && state.active->slot==titanStartupSlot && titan::matchesInstalledScript(*state.active,(*state.nativeSlots.directory)[titanStartupSlot-1]))
             return finish(VisionPreparation::Ready);
-        return {VisionPreparation::Pending,"Waiting for "+requested_.title+" to run in slot 3..."};
+        return {VisionPreparation::Pending,"Waiting for "+requested_.title+" to run in slot 1..."};
     }
     if(state.nativeSlots.pending || !state.nativeSlots.directory || state.nativeSlots.receivedNs<=previousDirectoryNs_)
         return {VisionPreparation::Pending,"Waiting for a fresh Titan slot directory..."};
     if(state.nativeSlots.activationPending)return {VisionPreparation::Pending,"Waiting for Titan slot selection..."};
-    const auto& installed=(*state.nativeSlots.directory)[2];
+    const auto& installed=(*state.nativeSlots.directory)[titanStartupSlot-1];
     if(!matches(installed)) {
         if(stage_==ConfirmingInstall)
-            return finish(VisionPreparation::Failed,"Slot 3 did not report the expected receiver after installation. Vision was not started.");
+            return finish(VisionPreparation::Failed,"Slot 1 did not report the expected receiver after installation. Vision was not started.");
         previousDirectoryNs_=state.nativeSlots.receivedNs;
-        if(!actions_.programSlot3(requested_.gpc,installedTitle(installed)))
-            return finish(VisionPreparation::Failed,"Could not prepare slot 3 for installation. Refresh its contents and retry Start vision.");
+        if(!actions_.programReceiver(requested_.gpc,installedTitle(installed)))
+            return finish(VisionPreparation::Failed,"Could not prepare slot 1 for installation. Refresh its contents and retry Start vision.");
         stage(Programming,nowMs);
-        return {VisionPreparation::Pending,"Installing "+requested_.title+" in slot 3..."};
+        return {VisionPreparation::Pending,"Installing "+requested_.title+" in slot 1..."};
     }
-    if(stage_==Reading && state.active && state.active->slot==3 && titan::matchesInstalledScript(*state.active,installed))
+    if(stage_==Reading && state.active && state.active->slot==titanStartupSlot && titan::matchesInstalledScript(*state.active,installed))
         return finish(VisionPreparation::Ready);
     // A replaced active slot can still be running its old code. Always reload
     // after installation, then wait for runtime metadata rather than a USB ACK.
-    if(!actions_.activate(3))return finish(VisionPreparation::Failed,"Titan could not select slot 3. Check the slot status and retry Start vision.");
+    if(!actions_.activate(titanStartupSlot))return finish(VisionPreparation::Failed,"Titan could not select slot 1. Check the slot status and retry Start vision.");
     stage(Activating,nowMs);
-    return {VisionPreparation::Pending,"Selecting Titan slot 3..."};
+    return {VisionPreparation::Pending,"Selecting Titan slot 1..."};
 }
 }

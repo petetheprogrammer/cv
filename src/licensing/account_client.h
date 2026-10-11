@@ -3,6 +3,7 @@
 #include "lease.h"
 #include "menu_lease.h"
 #include "protected_package.h"
+#include "session_store.h"
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QOAuth2AuthorizationCodeFlow>
@@ -12,12 +13,15 @@
 #include <QProcess>
 #include <functional>
 #include <memory>
+#include <vector>
 namespace apollo::cv { struct FrameResult; }
 namespace apollo::licensing {
 class AccountClient final : public QObject {
 public:
     AccountClient(const QString& settingsDirectory,QObject* parent=nullptr);
     ~AccountClient() override;
+    // Local, memory-only startup scan; linking/upload still requires verified sign-in.
+    void prepareDeviceProfile();
     void signIn(); void signOut(); void activate(bool transfer=false);
     void redeemKey(const QString& key);
     void refreshAccount(bool activateIfEligible=false);
@@ -29,8 +33,10 @@ public:
     QString accountEmail() const{return email_;}
     QString connectionDiagnostics() const;
     QString licenseStatus() const;
+    QString rememberedSignInStatus() const;
     bool signedIn() const{return !device_.isEmpty() && !oauth_.token().isEmpty();}
     bool signingIn() const{return signingIn_;}
+    bool restoringSignIn() const{return restoringSession_;}
     bool busy() const{return signingIn_ || redeeming_ || activating_;}
     bool transferNeeded() const{return overview_["needsTransfer"].toBool();}
     QString deviceId() const{return keyReady_?keyId_:QString("Not initialized");}
@@ -45,6 +51,7 @@ public:
     bool profileAcceptanceNeeded() const{return !device_.isEmpty() && !sharing_;}
     bool protectedExecutionRunning() const{return native_ && native_->running();}
     void requestSwingExecution();
+    void requestModelKey(const QJsonObject& request,std::function<void(QByteArray,QString)> done);
     void configureSwing(const QJsonObject& settings);
     void stopPackage();
     QString swingExecutionError() const;
@@ -64,10 +71,27 @@ private:
     void signedPost(const QString& purpose,const QString& path,const QJsonObject& value,Done done);
     void registerDevice();void renew();void tick();void setStatus(const QString& value);
     void uploadProfile();void sendTicket();void stopSharing();
+    void ensureDeviceKey(std::function<void(bool)> done);
+    void resetSession(bool preserveStartupProfile);
+    void startProfileCollector(bool startup);
+    void collectedProfile(int code,const QByteArray& output);
+    void queueProfile(QJsonObject profile);
+    bool useStartupProfile();
+    void restoreSession();void resumeDevice();void finishDeviceSignIn(const QJsonObject& reply,bool resumed);
+    void rememberSession(const QJsonObject& description);void persistSession();void failResume(bool retryable);
     std::shared_ptr<DeviceKey> key_=std::make_shared<DeviceKey>();
     bool keyReady_{},renewing_{},sharing_{},uploading_{},wasValid_{};
     bool scannedThisSession_{},signingIn_{},redeeming_{},activating_{},checkingAccount_{},accountOffline_{};
     bool accountRefreshQueued_{},accountActivateQueued_{};
+    bool keyOpening_{},startupRequested_{},startupProfileEnabled_{},collectorStartup_{};
+    bool restoringSession_{},resumeRetry_{},restoreAttempted_{};
+    bool sessionSaved_{},sessionRejected_{};
+    QString hardwareDigest_;
+    SessionStore sessionStore_;
+    std::optional<RememberedSession> remembered_;
+    qint64 sessionDeadline_{};
+    std::vector<std::function<void(bool)>> keyWaiters_;
+    quint64 startupGeneration_{};
     QString device_,status_{"Sign in, then enter your license key."},subject_,message_,email_;
     QString keyId_,protection_;
     QString packagePath_,packageHash_;
@@ -76,9 +100,10 @@ private:
     QByteArray publicSpki_;
     quint64 epoch_{};
     quint64 collectorEpoch_{};
+    quint64 collectionGeneration_{},collectorGeneration_{};
     QString profileFingerprint_;
     qint64 renewAt_{},profileRetryAt_{},accountRefreshAt_{};
-    QJsonObject pendingProfile_,overview_;
+    QJsonObject pendingProfile_,startupProfile_,overview_;
     // Compiled-in trust endpoint. Only the isolated test friend can replace it;
     // no settings/environment/server response can redirect customer credentials.
     QString issuer_;
@@ -87,7 +112,7 @@ private:
     QNetworkAccessManager network_;
     QOAuth2AuthorizationCodeFlow oauth_;
     QOAuthHttpServerReplyHandler callback_;
-    QTimer timer_,loginTimeout_;
+    QTimer timer_,loginTimeout_,collectorTimeout_;
     QSettings settings_;
     QProcess collector_;
     Lease lease_;

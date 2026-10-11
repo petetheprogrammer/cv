@@ -47,6 +47,12 @@ int main(int argc,char** argv){
     auto stagingTrust=trust;stagingTrust.channel="staging";
     check(updates::acceptRelease(sign(staging),stagingTrust,now,r,error),"explicit staging trust accepts staging package");
     check(!updates::acceptRelease(valid,stagingTrust,now,r,error),"stable feed cannot replace staging");
+    auto beta=obj;beta["channel"]="beta";a=artifact;a["fileName"]="ApolloProject.Apollo-1.2.3-beta-full.nupkg";beta["artifact"]=a;
+    auto betaTrust=trust;betaTrust.channel="beta";
+    check(updates::acceptRelease(sign(beta),betaTrust,now,r,error),"explicit beta trust accepts beta package");
+    check(!updates::acceptRelease(sign(beta),trust,now,r,error),"beta feed cannot replace stable");
+    check(!updates::acceptRelease(valid,betaTrust,now,r,error),"stable feed cannot replace beta");
+    check(!updates::acceptRelease(sign(staging),betaTrust,now,r,error),"private staging feed cannot replace beta");
     trust.sequence=11;check(!updates::acceptRelease(valid,trust,now,r,error),"replayed sequence rejected");
     trust.sequence=10;trust.digest=QByteArray(32,'x');check(!updates::acceptRelease(valid,trust,now,r,error),"same-sequence substitution rejected");
     trust.sequence=0;trust.digest.clear();trust.lastUtc=now+4000;check(!updates::acceptRelease(valid,trust,now,r,error),"saved clock high-water rejects expired manifest after clock rollback");trust.lastUtc=0;

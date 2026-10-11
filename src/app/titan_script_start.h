@@ -25,7 +25,7 @@ public:
         std::function<Snapshot()> snapshot;
         std::function<void()> connect, readSlots, cancelProgram;
         std::function<bool(int)> activate;
-        std::function<bool(const QString&, const QString&)> programSlot3;
+        std::function<bool(const QString&, const QString&)> programReceiver;
     };
     TitanScriptStart(std::vector<ScriptReceiver> receivers, Actions actions);
     VisionPreparation prepare(const QString& python, qint64 nowMs);

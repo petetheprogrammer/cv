@@ -1,4 +1,6 @@
 #include "cv/worker_host.h"
+#include "cv/python_module.h"
+#include "cv/model_path.h"
 #include <QCoreApplication>
 #include <QBuffer>
 #include <QElapsedTimer>
@@ -70,6 +72,17 @@ int fakeWorker() {
 #endif
     if (!jobBound) return 22;
     emitBytes(packet({{"version", 1}, {"event", "ready"}, {"pythonVersion", "3.13.7"}, {"opencvVersion", "test fixture"}}));
+    if(scenario.startsWith("model_")) {
+        emitBytes(packet({{"version",1},{"event","model_key_request"},{"requestId",1},{"keyId",QString(32,'1')},
+            {"product",scenario=="model_invalid"?"all-scripts":"auto-swing"},{"containerSha256",QString(64,'2')},{"manifestSha256",QString(64,'3')}}));
+        if(!std::getline(std::cin,input))return 30;
+        const auto reply=QJsonDocument::fromJson(QByteArray::fromStdString(input)).object();
+        if(reply["command"]=="stop") {emitBytes(packet({{"version",1},{"event","stopped"}}));return 0;}
+        const auto key=QByteArray::fromBase64(reply["key"].toString().toLatin1());
+        if(reply.size()!=5 || reply["command"]!="model_key" || reply["requestId"]!=1 ||
+           (scenario=="model_allowed" && (key!=QByteArray(32,'k') || !reply["error"].toString().isEmpty())) ||
+           (scenario=="model_denied" && (!key.isEmpty() || reply["error"].toString().isEmpty()))) return 31;
+    }
     auto value = sample();
     if (scenario.startsWith("ns_")) value["capturedNs"] = static_cast<qint64>(WorkerHost::monotonicNs());
     if (scenario == "ns_zero") value["capturedNs"] = 0;
@@ -261,6 +274,30 @@ int main(int argc, char** argv) {
     check(QJsonDocument::fromJson("{\"capturedNs\":9007199254740993}").object().value("capturedNs").toInteger(-1) == exactNs,
           "JSON nanosecond integers retain precision beyond 104 days");
     QFile script(directory.filePath("fixture.py")); check(script.open(QIODevice::WriteOnly), "Test script placeholder can be created"); script.write("# Test fixture; never imported.\n"); script.close();
+    {
+        QFile compiled(directory.filePath("binary.pyd"));check(compiled.open(QIODevice::WriteOnly),"Compiled-path fixture created");compiled.write("fixture");compiled.close();
+        check(pythonModulePath(directory.filePath("binary.py"))==compiled.fileName(),"Saved source paths resolve compiled siblings");
+        check(pythonSourceName(compiled.fileName())=="binary.py" && pythonModuleFile(compiled.fileName()),"Compiled script retains its logical product identity");
+        const auto arguments=pythonEntry(compiled.fileName());
+        check(arguments.size()==3 && arguments[0]=="-c" && arguments[2]==compiled.fileName() && !arguments[1].contains(compiled.fileName()),"Compiled entry paths remain argv values, not executable source");
+        QFile encrypted(directory.filePath("model.ennx"));check(encrypted.open(QIODevice::WriteOnly),"Encrypted-path fixture created");encrypted.write("fixture");encrypted.close();
+        check(distributedModelPath(directory.filePath("model.onnx"))==encrypted.fileName() && distributedModelFile(encrypted.fileName()),"Encrypted siblings preserve original manifest paths");
+    }
+    for(const auto scenario:{"model_allowed","model_denied","model_invalid","model_cancel"}) {
+        WorkerHost host;bool asked=false;WorkerHost::ModelKeyDone delayed;
+        if(QString(scenario)!="model_denied")host.requestModelKey=[&](const QJsonObject& value,WorkerHost::ModelKeyDone done){
+            asked=true;check(value["product"]=="auto-swing","Only validated model requests reach authorization");
+            if(QString(scenario)=="model_cancel")delayed=std::move(done);else done(QByteArray(32,'k'),{});
+        };
+        check(host.start(fixture(directory.path(),scenario)),"Model IPC fixture starts");
+        if(QString(scenario)=="model_invalid") {
+            check(waitFor([&]{return host.state()==WorkerState::Fault;}),"Invalid model product is rejected");check(!asked,"Invalid request never asks for a key");
+        } else if(QString(scenario)=="model_cancel") {
+            check(waitFor([&]{return asked;}),"Pending model authorization is observable");host.stop();delayed(QByteArray(32,'k'),{});
+            check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Late model key cannot revive a stopped worker");
+        } else check(waitFor([&]{return host.status().fresh;}),"Model IPC delivers a bounded key or useful denial");
+        stopAndCheck(host);
+    }
     {
         WorkerHost host;
         check(host.state() == WorkerState::Stopped && !host.status().fresh && !host.latest().sequence, "Default state has no generated live input");

@@ -55,6 +55,7 @@ Apollo.Server.Community.DiscordAuthentication.AddDiscordCommunity(builder, secur
 builder.Services.AddSingleton<LeaseSigner>();
 builder.Services.AddScoped<DeviceProof>();
 builder.Services.AddScoped<LicenseService>();
+builder.Services.AddScoped<ModelKeys>();
 builder.Services.AddScoped<SupportService>();
 builder.Services.AddHostedService<RetentionWorker>();
 builder.Services.AddRateLimiter(options =>
@@ -160,6 +161,8 @@ app.Use(async (http, next) =>
         if (user == null || http.User.FindFirst("astamp")?.Value != DeviceProof.Digest(user.SecurityStamp ?? "") ||
             hosting.RequireVerifiedEmail && !user.EmailConfirmed)
         { http.Response.StatusCode = 401; return; }
+        if (NativeSessionPolicy.Bound(http.User) && !NativeSessionPolicy.Valid(http, http.User, http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow()))
+        { http.Response.StatusCode = 401; await http.Response.WriteAsJsonAsync(new { error = "session_reauthentication_required" }); return; }
     }
     await next();
 });
@@ -168,9 +171,11 @@ app.MapControllers();
 var api = app.MapGroup("/api").RequireAuthorization("Api").RequireRateLimiting("api");
 api.MapPost("/devices/challenge", (HttpContext http, ChallengeRequest body, DeviceProof proof) => proof.Challenge(http, body));
 api.MapPost("/devices/register", (HttpContext http, SignedOperation body, LicenseService service) => service.Register(http, body));
+api.MapPost("/devices/resume", (HttpContext http, SignedOperation body, LicenseService service) => service.Resume(http, body));
 api.MapPost("/devices/activate", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, false));
 api.MapPost("/devices/transfer", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, true));
 api.MapPost("/leases", (HttpContext http, SignedOperation body, LicenseService service) => service.Lease(http, body));
+api.MapPost("/models/key", (HttpContext http, SignedOperation body, ModelKeys models) => models.Release(http, body));
 api.MapPost("/menus/authorize", (HttpContext http, SignedOperation body, LicenseService service) => service.Menu(http, body));
 api.MapPost("/keys/redeem", (HttpContext http, SignedOperation body, RedemptionService service) => service.Redeem(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/keys/activate", (HttpContext http, SignedOperation body, RedemptionService service) => service.Activate(http, body)).RequireRateLimiting("redeem");

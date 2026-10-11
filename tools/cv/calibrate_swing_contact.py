@@ -84,6 +84,8 @@ def build(review_path, output):
     return calibration
 
 
-if __name__=='__main__':
+def main():
     if len(sys.argv)!=3:raise SystemExit(__doc__)
     print(build(sys.argv[1],sys.argv[2]))
+
+if __name__=='__main__': main()

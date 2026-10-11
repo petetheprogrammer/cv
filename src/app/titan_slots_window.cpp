@@ -1,5 +1,7 @@
 #include "titan_slots_window.h"
+#include "titan_startup_slot.h"
 #include "titan/builtin_controller.h"
+#include "cv/python_module.h"
 #include <QCloseEvent>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -39,6 +41,7 @@ QString locate(const QString& suffix) {
     for(int i=0;i<5;++i) {
         const auto path=directory.filePath(suffix);
         if(QFileInfo::exists(path)) return QFileInfo(path).absoluteFilePath();
+        if(const auto module=cv::pythonModulePath(path);!module.isEmpty())return module;
         directory.cdUp();
     }
     return {};
@@ -392,11 +395,11 @@ void TitanSlotsWindow::programActiveSource(const QString& path,int slot,const QS
 bool TitanSlotsWindow::programStartupSource(const QString& path,const QString& expectedTitle) {
     if(busy() || (!titan::controllerFromReference(path) && !sourceFile(path)) || !nativeStatus_.connected || nativeReadPending_ ||
        nativeStatus_.activationPending || !nativeStatus_.directory)return false;
-    const auto& entry=(*nativeStatus_.directory)[2];
+    const auto& entry=(*nativeStatus_.directory)[titanStartupSlot-1];
     const auto title=entry.hasScript?QString("%1 v%2.%3").arg(QString::fromStdString(entry.title)).arg(entry.majorVersion).arg(entry.minorVersion,2,10,QChar('0')):QString{};
-    if(entry.number!=3 || title!=expectedTitle)return false;
+    if(entry.number!=titanStartupSlot || title!=expectedTitle)return false;
     startupProgramResult_.reset(); startupCancelled_=false;
-    beginImport(path,3,true,true,expectedTitle,true);
+    beginImport(path,titanStartupSlot,true,true,expectedTitle,true);
     return true;
 }
 void TitanSlotsWindow::cancelStartupProgram() {
@@ -507,7 +510,7 @@ void TitanSlotsWindow::program() {
 void TitanSlotsWindow::run(const QString& action) {
     if(process_.state()!=QProcess::NotRunning||completionPending_)return;
     if(fixedProgramRequest_ && startupCancelled_) {
-        autoInstallDrop_=false;releaseTitan();status_->setText("Script startup cancelled before programming slot 3.");updateActions();return;
+        autoInstallDrop_=false;releaseTitan();status_->setText("Script startup cancelled before programming slot 1.");updateActions();return;
     }
     if(activeProgramSlot_ && (activeProgramInvalidated_ || (!fixedProgramRequest_ && !deviceSuspended_ && activeSlot_!=activeProgramSlot_) || targetSlot_!=activeProgramSlot_)) {
         autoInstallDrop_=false;releaseTitan();status_->setText("The active Titan slot changed during preparation. Nothing was programmed; click the updated program button to try again.");updateActions();return;
@@ -548,7 +551,7 @@ void TitanSlotsWindow::run(const QString& action) {
         else args<<"--builtin"<<embedded->id<<"--slot"<<QString::number(targetSlot_)
                  <<"--expected-slot"<<selectedSlot().value("fingerprint").toString()<<"--expected-image"<<bytecodeHash_;
     } else {
-        args={"-E","-s",helper,"-Action",action,"-ProgrammerPath",programmer,"-ResultPath",resultPath_};
+        args=QStringList{"-E","-s"}+cv::pythonEntry(helper)+QStringList{"-Action",action,"-ProgrammerPath",programmer,"-ResultPath",resultPath_};
         if(action!="InspectSlots")args<<"-SourcePath"<<(preparedSource_.isEmpty()?sourcePath_:preparedSource_)<<"-Slot"<<QString::number(targetSlot_);
         if(action=="ProgramSlot")args<<programmingArguments();
     }

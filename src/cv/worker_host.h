@@ -111,6 +111,8 @@ public:
     // GUI-thread authorization snapshot. Must not perform network IO.
     std::function<QString(const QString&)> authorizeScript;
     std::function<void(const QString&)> onScriptChanged;
+    using ModelKeyDone=std::function<void(QByteArray,QString)>;
+    std::function<void(const QJsonObject&,ModelKeyDone)> requestModelKey;
 
     // 3 MiB JPEG expands to 4 MiB base64; retain room for frame metadata.
     static constexpr qsizetype maximumPreviewBytes = 3 * 1024 * 1024;
@@ -152,5 +154,7 @@ private:
     std::optional<ControllerInput> sentController_;
     quint64 controllerGeneration_{};
     quint64 controllerReceivedNs_{};
+    quint64 modelSession_{};
+    quint64 pendingModelRequest_{};
 };
 }

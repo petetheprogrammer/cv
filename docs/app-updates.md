@@ -1,6 +1,6 @@
 # Apollo application updates
 
-Updated October 9, 2026. A configured Setup installation checks for updates
+Updated October 11, 2026. A configured Setup installation checks for updates
 before constructing the main window or starting hardware/capture controls.
 A verified newer release shows **Update** and **Exit**. Update downloads,
 verifies, installs and restarts; closing the window or pressing Escape exits
@@ -18,6 +18,13 @@ see the verification record for actual interactive results. Customer-installer
 acceptance remains pending. Microsoft publisher-signing integration is prepared,
 but account enrollment/live signing and a production manifest key are not configured. Licensing
 and marketplace resource downloads remain separate. See [staging host](update-host-staging.md).
+
+The owner also approved implementation of an explicit unsigned **beta** channel.
+It retains pinned manifest signatures and HTTPS without Windows publisher
+signing. Packaging/publication and a separate beta origin mode are locally
+implemented; hosting and real customer installation remain pending. Follow
+[unsigned beta updates](unsigned-beta-updates.md) for this path. The historical
+private/stable procedure below retains its original readiness limits.
 
 ## Customer behavior
 
@@ -102,8 +109,9 @@ Setup is the recovery route for a broken launch. Do not delete user data.
 - The UI is `src/app/update_dialog.*`; `main.cpp` coordinates the live-work
   guards and shutdown. These controls are independent of script entitlement.
 - Manifest signing is separate from Windows Authenticode. Local fixture Setup
-  files are unsigned. A public release still needs the chosen Windows signing
-  workflow, pinned HTTPS feed, release-readiness approval and clean-machine
+  files are unsigned. Stable promotion retains Windows signing; explicit unsigned
+  beta uses the separate procedure above. Both need a pinned HTTPS feed, release
+  review and clean-machine
   validation. No anti-cracking guarantee is made.
 
 ## Build and local verification

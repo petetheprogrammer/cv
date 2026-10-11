@@ -100,7 +100,7 @@ Running a script remains an explicit action. A model's Open action selects it
 in the compatible vision profile. A GPC resource uses Apollo's existing slot
 import flow and replacement safeguards; installing an item never silently
 overwrites or activates a Titan slot. **Start vision** is a separate explicit
-action that now equips bundled receivers in slot 3; see [script startup](script-startup.md).
+action that now equips bundled receivers in slot 1; see [script startup](script-startup.md).
 Direct installation of downloaded compiled GBC packages still needs a supported
 import policy. The current [independent GPC source compiler/programmer](titan-independent-toolchain.md)
 must not be represented as a general marketplace bytecode installer.

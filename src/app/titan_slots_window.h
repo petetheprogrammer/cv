@@ -32,7 +32,7 @@ public:
     [[nodiscard]] bool requestClose();
     void importSource(const QString& path,int slot,bool autoInstallDrop=false);
     void programActiveSource(const QString& path,int slot,const QString& expectedTitle);
-    // Start vision explicitly authorizes replacing internal slot 3. The fresh
+    // Start vision explicitly authorizes replacing internal slot 1. The fresh
     // importer inspection still binds replacement to the observed old contents.
     bool programStartupSource(const QString& path,const QString& expectedTitle);
     void cancelStartupProgram();

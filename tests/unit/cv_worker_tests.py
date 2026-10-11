@@ -955,7 +955,7 @@ class WorkerTests(unittest.TestCase):
         seen = []
         queued = threading.Event()
 
-        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None):
+        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None, model_keys=None):
             updates.put((1, worker.freeze({"delay_ms": -90})))
             queued.set()
 
@@ -981,7 +981,7 @@ class WorkerTests(unittest.TestCase):
         process, close = unittest.mock.Mock(return_value=Result()), unittest.mock.Mock()
         queued = threading.Event()
 
-        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None):
+        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None, model_keys=None):
             updates.put((1, worker.freeze({"delay_ms": -90})))
             queued.set()
 
@@ -1008,7 +1008,7 @@ class WorkerTests(unittest.TestCase):
         process, close = unittest.mock.Mock(return_value=Result()), unittest.mock.Mock()
         queued = threading.Event()
 
-        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None):
+        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None, model_keys=None):
             updates.put((1, worker.freeze({"delay_ms": -90})))
             queued.set()
 
@@ -1035,7 +1035,7 @@ class WorkerTests(unittest.TestCase):
         now_ms = 1000
         seen = []
 
-        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None):
+        def commands(stream, stop, errors, updates, controller_updates, vision_updates=None, pitch_recorder=None, model_keys=None):
             updates.put((1, worker.freeze({"delay_ms": -90})))
             queued.set()
 

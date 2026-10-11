@@ -276,12 +276,19 @@ MainWindow::MainWindow(QString directory) {
     connectionLayout->setSpacing(8);
     auto* connectionHeading = new QHBoxLayout;
     connectionHeading->setSpacing(6);
-    connectionHeading->addWidget(label("Titan Two", "heading"));
+    connectionHeading_=label("Titan Two", "heading");connectionHeading_->setObjectName("connectionHeading");
+    connectionHeading->addWidget(connectionHeading_);
     connectionHeading->addStretch();
     connectionStatus_ = label("Checking device", "caption");
+    connectionStatus_->setWordWrap(true);
     connectionStatus_->setObjectName("connectionStatus");
     connectionHeading->addWidget(connectionStatus_);
     connectionLayout->addLayout(connectionHeading);
+    auto* setupConnection=new QPushButton("Choose connection / setup");setupConnection->setObjectName("chooseConnection");
+    connect(setupConnection,&QPushButton::clicked,this,[this]{if(onConnectionSetupRequested)onConnectionSetupRequested();});
+    connectionLayout->addWidget(setupConnection);
+    connectionHelp_=label("PROG to PC · OUTPUT to console", "hint");connectionHelp_->setWordWrap(true);connectionHelp_->setObjectName("connectionHelp");
+    connectionLayout->addWidget(connectionHelp_);
     deviceIdentity_ = label("USB connection", "caption");
     deviceIdentity_->setObjectName("deviceIdentity");
     deviceIdentity_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -293,6 +300,7 @@ MainWindow::MainWindow(QString directory) {
     connectionDetail_->setWordWrap(true);
     connectionBody->addWidget(connectionDetail_, 1);
     connectButton_ = new QPushButton("Connect Titan");
+    connectButton_->setMinimumHeight(32);
     connectButton_->setObjectName("connectButton");
     connectButton_->setMinimumWidth(160);
     connectButton_->setEnabled(false);
@@ -309,8 +317,12 @@ MainWindow::MainWindow(QString directory) {
     connect(details, &QPushButton::clicked, this, [this] { showDetails(); });
     connectionLayout->addWidget(details, 0, Qt::AlignLeft);
     auto* bridgePanel = new QWidget; bridgePanel->setObjectName("titanConnectionPanel"); bridgePanel->setMinimumWidth(250);
-    auto* bridgeLayout = new QVBoxLayout(bridgePanel); bridgeLayout->setContentsMargins(7, 7, 7, 7); bridgeLayout->addWidget(connectionCard); bridgeLayout->addStretch();
-    bridgeDock_ = new WorkspaceDock("Titan Bridge", "titanBridgeDock", this); bridgeDock_->setWidget(bridgePanel); addDockWidget(Qt::RightDockWidgetArea, bridgeDock_); panelsMenu_->addAction(bridgeDock_->panelAction());
+    auto* bridgeLayout = new QVBoxLayout(bridgePanel); bridgeLayout->setContentsMargins(7, 7, 7, 7); bridgeLayout->addWidget(connectionCard);
+    bridgeLayout->addStretch();
+    bridgeLayout->setSizeConstraint(QLayout::SetMinimumSize);
+    auto* bridgeScroll=new QScrollArea;bridgeScroll->setWidgetResizable(true);bridgeScroll->setFrameShape(QFrame::NoFrame);
+    bridgeScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);bridgeScroll->setMinimumSize(250,100);bridgeScroll->setWidget(bridgePanel);
+    bridgeDock_ = new WorkspaceDock("Titan Bridge", "titanBridgeDock", this); bridgeDock_->setWidget(bridgeScroll); addDockWidget(Qt::RightDockWidgetArea, bridgeDock_); panelsMenu_->addAction(bridgeDock_->panelAction());
 
     auto* inputCard = card("controllerCard");
     auto* inputLayout = new QVBoxLayout(inputCard);
@@ -473,6 +485,8 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
     onComputerVisionRequested = [this] { showPanel("computerVisionDock"); showPanel("captureDock"); showPanel("videoDisplayDock"); };
     onTitanSlotsRequested = [this] { showPanel("titanBridgeDock"); showPanel("titanSlotsDock"); };
     restoreLayout();
+    titanSlotsVisible_=settings_->value("titanSlotsVisible",!slotsDock_->isHidden()).toBool();
+    applyTransportVisibility();
     // Apply default proportions after Qt knows the window size. A schema-6
     // arrangement is user controlled and is never resized on subsequent starts.
     QTimer::singleShot(0, this, &MainWindow::sizeDefaultPanels);
@@ -499,22 +513,39 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
 }
 
 void MainWindow::showPanel(const QString& id) {
+    if(remotePlay_&&id=="titanSlotsDock")return;
     if(auto* dock = panel(id)) { dock->show(); dock->raise(); dock->setFocus(); }
 }
 
 QMenu* MainWindow::createPopupMenu() {
     auto* menu = new QMenu(this);
     for(auto* dock : {monitorDock_, cvDock_, slotsDock_, detailsDock_, filesDock_, bridgeDock_, videoDock_, captureDock_, datasetDock_, networkDock_, resourcesDock_})
-        if(dock) menu->addAction(dock->panelAction());
+        if(dock&&!(remotePlay_&&dock==slotsDock_)) menu->addAction(dock->panelAction());
     return menu;
 }
 
 void MainWindow::setSessionActive(bool active) {
     sessionActive_ = active;
-    connectButton_->setText(active ? "Disconnect" : "Connect Titan");
+    connectButton_->setText(active ? "Disconnect" : remotePlay_ ? "Connect PS5" : "Connect Titan");
     connectButton_->setEnabled(active || canConnect_);
 }
-
+void MainWindow::setRemotePlay(bool remote) {
+    if(remote&&!remotePlay_&&slotsDock_)titanSlotsVisible_=!slotsDock_->isHidden();
+    const bool restoreTitan=!remote&&remotePlay_;
+    remotePlay_=remote;setSessionActive(sessionActive_);
+    bridgeDock_->setWindowTitle(remote?"PS5 Remote Play":"Titan Bridge");
+    bridgeDock_->panelAction()->setText(remote?"PS5 Remote Play":"Titan Bridge");
+    connectionHeading_->setText(remote?"PS5 Remote Play":"Titan Two");
+    connectionHelp_->setText(remote?"DualSense USB to PC · PS5 on your local network. Pair once in setup, then reconnect here.":"PROG to PC · OUTPUT to console. Select the script's receiver in Memory slots.");
+    if(auto* tree=findChild<QTreeView*>("scriptFiles"))tree->setToolTip(remote?"Double-click a Python script. Apollo uses its Remote Play receiver automatically.":"Double-click a Python script. Drag a GPC receiver onto a Titan memory slot.");
+    applyTransportVisibility();
+    if(restoreTitan&&slotsDock_)slotsDock_->setVisible(titanSlotsVisible_);
+    setWindowTitle(remote?"Apollo · PS5 Remote Play preview":"Apollo");
+}
+void MainWindow::applyTransportVisibility() {
+    if(slotsDock_){slotsDock_->panelAction()->setVisible(!remotePlay_);slotsDock_->panelAction()->setEnabled(!remotePlay_);if(remotePlay_)slotsDock_->hide();}
+    for(const auto* name:{"openTitanSlots","xboxTitanSetup"})if(auto* action=findChild<QAction*>(name)){action->setVisible(!remotePlay_);action->setEnabled(!remotePlay_);}
+}
 void MainWindow::setBridgeStatus(const QString& title, const QString& detail, bool connected, bool canConnect) {
     bridgeConnected_ = connected;
     canConnect_ = canConnect;
@@ -527,7 +558,7 @@ void MainWindow::setBridgeStatus(const QString& title, const QString& detail, bo
     connectionDetail_->setText(detail);
     connectButton_->setEnabled(sessionActive_ || canConnect_);
     if(!connected) clearControllerState();
-    else if(!controllerDataAvailable_) footer_->setText("Titan connected. Waiting for controller state.");
+    else if(!controllerDataAvailable_) footer_->setText(remotePlay_?"PS5 connected. Waiting for controller state.":"Titan connected. Waiting for controller state.");
 }
 
 void MainWindow::setDeviceIdentity(const QString& identity) {
@@ -607,6 +638,8 @@ void MainWindow::discoverPlugins() {
 }
 
 void MainWindow::saveLayout() {
+    if(slotsDock_&&!remotePlay_)titanSlotsVisible_=!slotsDock_->isHidden();
+    settings_->setValue("titanSlotsVisible",titanSlotsVisible_);
     if(networkDock_) settings_->setValue("networkDockRegistered",true);
     if(datasetDock_) settings_->setValue("datasetDockRegistered",true);
     settings_->setValue("schemaVersion", layoutSchema);
@@ -669,6 +702,7 @@ void MainWindow::defaultDockLayout() {
     if(cvDock_) cvDock_->raise();
     if(slotsDock_) slotsDock_->raise();
     if(videoDock_) videoDock_->raise();
+    applyTransportVisibility();
     QTimer::singleShot(0, this, &MainWindow::sizeDefaultPanels);
 }
 

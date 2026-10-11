@@ -25,7 +25,26 @@ public sealed class LicenseService(ApolloDbContext db, DeviceProof proof, LeaseS
             db.DeviceRegistrations.Add(device);
         }
         device.LastIp = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        return new { device.Id, deviceId = device.KeyThumbprint, protection = device.Protection, attested = false, sharingEnabled = ProfilePolicy.Accepted(account), policyVersion = ProfilePolicy.Version };
+        return new { device.Id, deviceId = device.KeyThumbprint, protection = device.Protection, attested = false, sharingEnabled = ProfilePolicy.Accepted(account), policyVersion = ProfilePolicy.Version,
+            session = NativeSessionPolicy.Description(http, clock.GetUtcNow()) };
+    });
+
+    public Task<object> Resume(HttpContext http, SignedOperation operation) => proof.Execute<object>(http, "resume", operation, async account =>
+    {
+        var now = clock.GetUtcNow();
+        var request = DeviceProof.Read<ResumeDevice>(operation.Payload);
+        if (!NativeSessionPolicy.Valid(http, http.User, now) || request.ProfileDigest != http.User.FindFirst(NativeSessionPolicy.ProfileClaim)?.Value)
+            throw new ApiFault(401, "session_reauthentication_required");
+        ProfilePolicy.RequireAcceptance(account);
+        var key = DeviceProof.KeyClaim(http.User);
+        var device = await db.DeviceRegistrations.SingleOrDefaultAsync(x => x.AccountId == account.Id && x.KeyThumbprint == key && x.RevokedAt == null)
+            ?? throw new ApiFault(403, "device_revoked_or_missing");
+        device.LastSeenAt = now;
+        device.LastIp = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        // Resume only an existing identity. No registration, assignment, transfer,
+        // redemption, entitlement or execution authorization is created here.
+        return new { device.Id, deviceId = device.KeyThumbprint, protection = device.Protection, attested = false,
+            sharingEnabled = true, policyVersion = ProfilePolicy.Version, session = NativeSessionPolicy.Description(http, now) };
     });
 
     public Task<object> Assign(HttpContext http, SignedOperation operation, bool transfer) => proof.Execute<object>(http, transfer ? "transfer" : "activate", operation, async account =>

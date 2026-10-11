@@ -47,6 +47,7 @@ public:
     void completeProductMenuRequest(const QString& product);
     void lockProductMenu(const QString& product);
     int meterTimingMs() const;
+    void setRemotePlay(bool remote);
     QString meterCalibrationContext() const;
     void selectScript(const QString& path);
     QString selectedScriptPath() const;
@@ -134,6 +135,7 @@ private:
     QComboBox* sources_{};
     QLineEdit* script_{};
     QLabel* selectedScript_{};
+    QLabel* titanStartupNote_{};
     QList<QPushButton*> builtInScripts_;
     QString pendingScript_;
     QString pendingModel_;
@@ -178,6 +180,7 @@ private:
     bool closing_{};
     bool feedbackAvailable_{};
     bool meterSettingsValid_{true};
+    bool remotePlay_{};
     cv::ControllerInput controllerInput_;
 };
 }

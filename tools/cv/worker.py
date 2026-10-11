@@ -108,10 +108,11 @@ def validate_start(command):
     if not isinstance(path, str) or len(path) > 8192:
         raise ValueError("Invalid script path")
     script = Path(path)
-    if path and (not script.is_absolute() or script.suffix.lower() != ".py" or not script.is_file()):
-        raise ValueError("Select an existing absolute .py script path")
-    if path and script.stat().st_size > 1024 * 1024:
-        raise ValueError("Script exceeds 1 MiB")
+    if path and (not script.is_absolute() or script.suffix.lower() not in (".py", ".pyd") or not script.is_file()):
+        raise ValueError("Select an existing absolute .py or .pyd script path")
+    limit = 16*1024*1024 if script.suffix.lower() == '.pyd' else 1024*1024
+    if path and script.stat().st_size > limit:
+        raise ValueError("Script exceeds its size limit")
     if not isinstance(command["settings"], dict):
         raise ValueError("Settings must be a JSON object")
     # Revalidate direct callers, including finite numbers and nesting bounds.
@@ -307,7 +308,7 @@ def install_api_path(explicit_path=None):
                   [here.parents[2] / "python", here.parent / "python",
                    here.parent.parent / "python"])
     for candidate in candidates:
-        if (candidate / "apollo_cv" / "__init__.py").is_file():
+        if any((candidate / "apollo_cv" / name).is_file() for name in ('__init__.py','__init__.pyd')):
             sys.path.insert(0, str(candidate))
             return
     raise RuntimeError("Apollo CV Python API files are missing")
@@ -317,7 +318,7 @@ def load_script(path, settings):
     path = Path(path).resolve(strict=True)
     # User scripts may import neighboring source modules; they are trusted code.
     sys.path.insert(0, str(path.parent))
-    spec = importlib.util.spec_from_file_location("apollo_user_cv", path)
+    spec = importlib.util.spec_from_file_location(path.stem if path.suffix.lower()=='.pyd' else "apollo_user_cv", path)
     if spec is None or spec.loader is None:
         raise ValueError("Could not load selected Python script")
     module = importlib.util.module_from_spec(spec)
@@ -412,7 +413,65 @@ class PreviewEncoder:
         self.completed.take()
 
 
-def command_loop(stream, stopped, errors, settings_updates, controller_updates, vision_updates=None, pitch_recorder=None):
+class ModelKeyExchange:
+    """Single in-flight, memory-only request on the existing private IPC pipes."""
+    def __init__(self, writer, stopped):
+        self.writer, self.stopped = writer, stopped
+        self.lock = threading.Lock()
+        self.event = threading.Event()
+        self.sequence = 0
+        self.pending = None
+        self.result = None
+
+    def request(self, metadata):
+        with self.lock:
+            if self.pending is not None:
+                raise RuntimeError('A model authorization is already pending')
+            self.sequence += 1
+            self.pending = self.sequence
+            self.result = None
+            self.event.clear()
+            request_id = self.sequence
+        try:
+            self.writer.send(dict(version=1, event='model_key_request', requestId=request_id, **metadata))
+            deadline = time.monotonic()+40
+            while not self.event.wait(0.1):
+                if self.stopped.is_set(): raise RuntimeError('Model loading stopped')
+                if time.monotonic() >= deadline: raise RuntimeError('Model authorization timed out; check the connection and sign in again')
+            with self.lock:
+                key, error = self.result
+                self.result = None
+            if self.stopped.is_set():
+                key[:] = b'\0'*len(key)
+                raise RuntimeError('Model loading stopped')
+            if error: raise RuntimeError(error)
+            return key
+        finally:
+            with self.lock:
+                self.pending = None
+                if self.result is not None:
+                    key, _ = self.result
+                    key[:] = b'\0'*len(key)
+                    self.result = None
+
+    def reply(self, command):
+        if (set(command) != {'version','command','requestId','key','error'} or type(command['version']) is not int or command['version']!=1
+            or type(command['requestId']) is not int or not 0<command['requestId']<=2147483647
+            or not isinstance(command['key'],str) or len(command['key'])>44
+            or not isinstance(command['error'],str) or len(command['error'])>300):
+            raise ValueError('Invalid model authorization response')
+        try: key=bytearray(base64.b64decode(command['key'],validate=True))
+        except ValueError: raise ValueError('Invalid model authorization key') from None
+        if (command['error'] and key) or (not command['error'] and len(key)!=32):
+            key[:]=b'\0'*len(key)
+            raise ValueError('Invalid model authorization result')
+        with self.lock:
+            if command['requestId']==self.pending and self.result is None:
+                self.result=(key,command['error']); self.event.set()
+            else: key[:]=b'\0'*len(key)  # Discard a late reply after cancellation.
+
+
+def command_loop(stream, stopped, errors, settings_updates, controller_updates, vision_updates=None, pitch_recorder=None, model_keys=None):
     last_vision_revision = 0
     last_revision = 0
     last_controller_sequence = last_press_generation = last_controller_ns = 0
@@ -422,6 +481,9 @@ def command_loop(stream, stopped, errors, settings_updates, controller_updates, 
             if command is None:
                 stopped.set()
                 return
+            if command.get('command')=='model_key' and model_keys is not None:
+                model_keys.reply(command)
+                continue
             if command.get("command") == "pitch_capture" and pitch_recorder is not None:
                 if command.get('version') != 1 or not isinstance(command.get('settings'), dict):
                     raise ValueError('Invalid pitch recorder command')
@@ -535,21 +597,25 @@ def execute(start, writer, command_stream, stopped, api_path=None):
     from apollo_cv import Context, ControllerState, Result
 
     settings = freeze(start["settings"])
-    script = load_script(start["scriptPath"], settings) if start["scriptPath"] else None
+    script = None
     vision_revision = 0
     pending, errors, settings_updates, controller_updates = Latest(), Latest(), Latest(), Latest()
     vision_updates = Latest()
     from apollo_cv.pitch_capture import RecorderService
     pitch_recorder = RecorderService()
     controller_command = None
+    from apollo_cv.model_crypto import set_key_provider
+    model_keys = ModelKeyExchange(writer, stopped)
+    set_key_provider(model_keys.request)
     reader = threading.Thread(target=command_loop,
-                              args=(command_stream, stopped, errors, settings_updates, controller_updates, vision_updates, pitch_recorder), daemon=True,
+                              args=(command_stream, stopped, errors, settings_updates, controller_updates, vision_updates, pitch_recorder, model_keys), daemon=True,
                               name="ApolloCommands")
     reader.start()
     capture = None
     capture_thread = None
     preview_encoder = None
     try:
+        script = load_script(start["scriptPath"], settings) if start["scriptPath"] else None
         if stopped.is_set():
             error = errors.take()
             if error:
@@ -671,6 +737,7 @@ def execute(start, writer, command_stream, stopped, api_path=None):
             raise RuntimeError(error)
     finally:
         stopped.set()
+        set_key_provider(None)
         pitch_recorder.close()
         if preview_encoder is not None:
             preview_encoder.close()

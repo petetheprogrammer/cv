@@ -1,5 +1,9 @@
 # Private update staging (not a customer release)
 
+The separate [unsigned beta origin](unsigned-beta-updates.md) is now implemented
+locally, not activated. It does not change this private service or its Access
+rules. This document describes the existing private staging installation.
+
 The approved hostname is `updates-staging.sleetvision.com`. Cloudflare Zero Trust
 Free was visibly confirmed October 5, 2026. The separate update Windows service
 is now installed and the approved hostname routes through the existing healthy

@@ -126,15 +126,14 @@ class MeterModel:
             raise ValueError('Choose a single-class meter detection model with letterbox preprocessing')
         self.size=meta.get('input_size')
         if type(self.size) is not int or not 320<=self.size<=960 or self.size%32:raise ValueError('Invalid meter input size')
-        model=(path.parent/meta['model']).resolve(strict=True)
-        if model.suffix.lower()!='.onnx' or model.stat().st_size>128*1024*1024:raise ValueError('Expected a local meter ONNX model of at most 128 MiB')
-        with model.open('rb') as stream:checksum=hashlib.file_digest(stream,'sha256').hexdigest()
-        if checksum!=meta.get('sha256'):raise ValueError('Meter model checksum mismatch')
+        model=path.parent/meta['model']
+        from apollo_cv.model_crypto import load_model
+        model_input=load_model(path,meta,128*1024*1024)
         from apollo_cv.cuda import prepare_cuda
         ort=prepare_cuda()
         if 'CUDAExecutionProvider' not in ort.get_available_providers():raise RuntimeError('The meter model requires ONNX Runtime CUDA')
         options=ort.SessionOptions();options.intra_op_num_threads=2;options.log_severity_level=3
-        self.session=ort.InferenceSession(str(model),sess_options=options,
+        self.session=ort.InferenceSession(model_input,sess_options=options,
             providers=[('CUDAExecutionProvider',{'device_id':0}),'CPUExecutionProvider'])
         if self.session.get_providers()[0]!='CUDAExecutionProvider':raise RuntimeError('Meter CUDA initialization failed; CPU inference fallback is disabled')
         self.session.disable_fallback()

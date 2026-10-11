@@ -7,10 +7,10 @@ using System.Text.RegularExpressions;
 namespace Apollo.UpdateHost;
 
 public sealed record PublishedFile(string File, long Size, string Sha256);
-public sealed record PublicationIndex(int Schema, bool PrivateTest, PublishedFile[] Files);
+public sealed record PublicationIndex(int Schema, bool PrivateTest, PublishedFile[] Files, bool UnsignedBeta = false);
 
-/// <summary>Immutable, explicitly allowlisted origin. Access authorization belongs to the
-/// authenticated Cloudflare connector; never expose this loopback origin directly.</summary>
+/// <summary>Immutable, explicitly allowlisted loopback origin. In private mode Access
+/// authorization belongs to the authenticated connector; beta exposes only indexed artifacts.</summary>
 public sealed class Publication : IDisposable
 {
     public static readonly JsonSerializerOptions Json = new() {
@@ -20,8 +20,9 @@ public sealed class Publication : IDisposable
     private readonly Dictionary<string, (FileStream Stream, PublishedFile Metadata)> files = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim transfers = new(4);
     private static readonly Regex Name = new(@"\AApolloProject\.Apollo-(?:[0-9]+\.[0-9]+\.[0-9]+-(?:stable|staging)-full\.nupkg|(?:stable|staging)-Setup\.exe)\z", RegexOptions.CultureInvariant);
+    private static readonly Regex BetaName = new(@"\AApolloProject\.Apollo-(?:[0-9]+\.[0-9]+\.[0-9]+-beta-full\.nupkg|beta-Setup\.exe)\z", RegexOptions.CultureInvariant);
 
-    public Publication(string root)
+    public Publication(string root, bool allowUnsignedBeta = false)
     {
         try {
             if (!Path.IsPathFullyQualified(root) || root.StartsWith(@"\\", StringComparison.Ordinal))
@@ -31,11 +32,14 @@ public sealed class Publication : IDisposable
             RejectLinks(indexPath);
             if (new FileInfo(indexPath).Length > 16384) throw new InvalidDataException("Index too large.");
             var index = JsonSerializer.Deserialize<PublicationIndex>(File.ReadAllBytes(indexPath), Json);
-            if (index is null || index.Schema != 1 || !index.PrivateTest || index.Files is null || index.Files.Length is < 1 or > 8)
-                throw new InvalidDataException("Only bounded private-test publications are supported.");
+            var beta = index is { Schema: 2, PrivateTest: false, UnsignedBeta: true } && allowUnsignedBeta;
+            var staging = index is { Schema: 1, PrivateTest: true, UnsignedBeta: false } && !allowUnsignedBeta;
+            if ((!beta && !staging) || index!.Files is null || index.Files.Length is < 1 or > 8)
+                throw new InvalidDataException("Publication must match the explicitly configured private-test or unsigned-beta host mode.");
+            var names = beta ? BetaName : Name;
             foreach (var entry in index.Files) {
                 if (entry is null || entry.File is null || entry.Sha256 is null ||
-                    !(entry.File == "manifest.json" || Name.IsMatch(entry.File)) ||
+                    !(entry.File == "manifest.json" || names.IsMatch(entry.File)) ||
                     entry.Size < 1 || entry.Size > (entry.File == "manifest.json" ? 16384L : 2147483648L) ||
                     !Regex.IsMatch(entry.Sha256, @"\A[a-f0-9]{64}\z", RegexOptions.CultureInvariant))
                     throw new InvalidDataException("Invalid publication entry.");
@@ -50,6 +54,9 @@ public sealed class Publication : IDisposable
                 } catch { stream.Dispose(); throw; }
             }
             if (!files.ContainsKey("/manifest.json")) throw new InvalidDataException("A manifest is required.");
+            if (beta && (files.Count != 3 || !files.ContainsKey("/ApolloProject.Apollo-beta-Setup.exe") ||
+                files.Keys.Count(x => x.EndsWith("-beta-full.nupkg", StringComparison.Ordinal)) != 1))
+                throw new InvalidDataException("Beta publication requires exactly one manifest, full package and Setup.");
         } catch { Dispose(); throw; }
     }
 

@@ -1,4 +1,5 @@
 #include "aim_controls.h"
+#include "cv/model_path.h"
 #include "value_controls.h"
 #include "controller_labels.h"
 #include "script_controls_style.h"
@@ -45,7 +46,7 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     modelSummary_->setTextFormat(Qt::PlainText); modelSummary_->setProperty("role","hint"); modelLayout->addWidget(modelSummary_);
     updateModelSummary();
     layout->addWidget(modelGroup);
-    enable_=new QCheckBox("Enable Titan aiming"); enable_->setObjectName("aimEnabled"); enable_->setEnabled(false); layout->addWidget(enable_);
+    enable_=new QCheckBox("Enable aiming"); enable_->setObjectName("aimEnabled"); enable_->setEnabled(false); layout->addWidget(enable_);
     enable_->setProperty("role","output");
     enable_->setToolTip("Hold the selected button for aim assistance. Your right stick passes through: moving away takes priority, and larger movements fade out assistance.");
     auto* form=new QFormLayout; form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); layout->addLayout(form);
@@ -83,7 +84,7 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     auto* recoilLayout=new QVBoxLayout(recoilGroup); recoilLayout->setSpacing(12);
     recoil_=new QCheckBox("Enable recoil resistance while firing (R2 / RT)"); recoil_->setObjectName("aimRecoilEnabled");
     recoil_->setChecked(store_.value("aim/recoilEnabled",false).toBool()); recoilLayout->addWidget(recoil_);
-    auto* recoilHelp=new QLabel("Requires Enable Titan aiming and running vision. Applies while R2 / RT is held, even without a detected target. Release R2 / RT and your aim button after enabling. This adds a fixed stick correction; it does not measure the weapon's recoil.");
+    auto* recoilHelp=new QLabel("Requires Enable aiming and running vision. Applies while R2 / RT is held, even without a detected target. Release R2 / RT and your aim button after enabling. This adds a fixed stick correction; it does not measure the weapon's recoil.");
     recoilHelp->setWordWrap(true); recoilHelp->setProperty("role","hint"); recoilLayout->addWidget(recoilHelp);
     auto* recoilValues=new QWidget; auto* recoilRows=new QVBoxLayout(recoilValues); recoilRows->setContentsMargins(0,0,0,0); recoilRows->setSpacing(12);
     recoilX_=slider(recoilRows,"Horizontal resistance (X)","recoilX",-100,100,0,"%","0 leaves horizontal aim unchanged. Negative pulls left; positive pulls right. Manual stick movement keeps priority.");
@@ -122,6 +123,16 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     });
 }
 unsigned AimControls::button() const { return static_cast<unsigned>(button_->currentIndex()); }
+void AimControls::setRemotePlay(bool remote) {
+    if(remotePlay_==remote)return;
+    disarm();remotePlay_=remote;
+    for(auto* control:{lead_,smoothing_}) {
+        const QSignalBlocker blocker(control);
+        control->setValue(store_.value((remote?"remotePlay/aim/":"aim/")+control->objectName().mid(3),control==lead_?0:35).toInt());
+        if(auto* slider=findChild<QSlider*>(control->objectName()+"Slider")){const QSignalBlocker blockSlider(slider);slider->setValue(control->value());}
+    }
+    changed();
+}
 QJsonObject AimControls::settings() const {
     return {{"aim_model",model_->text()},{"aim_button",static_cast<int>(button())},{"aim_revision",static_cast<qint64>(revision_)},
         {"aim_y",point_->value()/100.0},{"aim_strength",strength_->value()},{"aim_radius",radius_->value()},
@@ -136,7 +147,7 @@ void AimControls::changed() {
     store_.setValue("aim/teamFilter",teamFilter_->currentData().toString());
     store_.setValue("aim/recoilEnabled",recoilEnabled());
     for(auto* control:{point_,strength_,radius_,smoothing_,confidence_,lead_,deadzone_,settle_,recoilX_,recoilY_}) if(control)
-        store_.setValue("aim/"+control->objectName().mid(3),control->value());
+        store_.setValue((remotePlay_&&(control==lead_||control==smoothing_)?"remotePlay/aim/":"aim/")+control->objectName().mid(3),control->value());
     if(onSettingsChanged) onSettingsChanged();
 }
 bool AimControls::enabled() const { return available_ && enable_->isChecked(); }
@@ -170,7 +181,7 @@ bool AimControls::acceptsModel(const QString& path) const {
     const auto manifest=QJsonDocument::fromJson(file.readAll()).object();
     const auto model=manifest["model"].toString();
     return manifest["schema"]=="apollo.aim-model/1"&&!manifest["classes"].toArray().isEmpty()&&
-        model.endsWith(".onnx",Qt::CaseInsensitive)&&QFileInfo(QDir(QFileInfo(path).absolutePath()).filePath(model)).isFile();
+        cv::distributedModelFile(QDir(QFileInfo(path).absolutePath()).filePath(model));
 }
 bool AimControls::selectModel(const QString& path) {
     if(!browse_->isEnabled()||!acceptsModel(path))return false;

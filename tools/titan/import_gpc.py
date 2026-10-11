@@ -45,7 +45,7 @@ def source_info(path, reader=None):
 
 def compiler_hash(programmer):
     entries = [(p.name, sha(p.read_bytes())) for p in sorted(Path(__file__).parent.iterdir())
-               if p.suffix in (".py", ".json")]
+               if p.suffix in (".py", ".pyd", ".json")]
     entries.append(("native-programmer", sha(programmer.read_bytes())))
     return sha(json.dumps(entries, separators=(",", ":")).encode())
 

@@ -39,6 +39,35 @@ public sealed class UpdateHostTests : IDisposable
     }
     [Fact] public void AlteredContentFailsStartup() { File.WriteAllText(Path.Combine(root, "manifest.json"), "changed"); Assert.Throws<InvalidDataException>(() => new Publication(root)); }
     [Fact] public void PublicPromotionIsNotSupported() { WriteIndex("manifest.json", [1], false); Assert.Throws<InvalidDataException>(() => new Publication(root)); }
+    private void WriteBetaIndex(string channel = "beta", bool includeSetup = true) {
+        var names = new List<string> { "manifest.json", $"ApolloProject.Apollo-1.0.1-{channel}-full.nupkg" };
+        if (includeSetup) names.Add($"ApolloProject.Apollo-{channel}-Setup.exe");
+        var entries = names.Select(name => {
+            var bytes = System.Text.Encoding.UTF8.GetBytes("inert fixture " + name);
+            File.WriteAllBytes(Path.Combine(root, name), bytes);
+            return new PublishedFile(name, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        }).ToArray();
+        File.WriteAllText(Path.Combine(root, "publication.json"), JsonSerializer.Serialize(new PublicationIndex(2, false, entries, true), Publication.Json));
+    }
+    [Fact] public async Task ExplicitBetaHostServesOnlyBetaPublication() {
+        WriteBetaIndex();
+        Assert.Throws<InvalidDataException>(() => new Publication(root));
+        using var host = new Publication(root, allowUnsignedBeta: true);
+        foreach (var name in new[] { "manifest.json", "ApolloProject.Apollo-1.0.1-beta-full.nupkg", "ApolloProject.Apollo-beta-Setup.exe" }) {
+            var context = Context("/" + name); await host.Handle(context);
+            Assert.Equal(200, context.Response.StatusCode);
+            Assert.Equal(File.ReadAllBytes(Path.Combine(root, name)), ((MemoryStream)context.Response.Body).ToArray());
+        }
+        var denied = Context("/owner/models"); await host.Handle(denied); Assert.Equal(404, denied.Response.StatusCode);
+    }
+    [Theory] [InlineData("stable")] [InlineData("staging")]
+    public void BetaHostCannotPublishOtherChannels(string channel) { WriteBetaIndex(channel); Assert.Throws<InvalidDataException>(() => new Publication(root, true)); }
+    [Fact] public void BetaHostRejectsIncompletePublication() { WriteBetaIndex(includeSetup: false); Assert.Throws<InvalidDataException>(() => new Publication(root, true)); }
+    [Fact] public void BetaHostRejectsPrivatePublication() { Assert.Throws<InvalidDataException>(() => new Publication(root, true)); }
+    [Fact] public void BetaContentCannotChangeAfterIndexing() {
+        WriteBetaIndex(); File.WriteAllText(Path.Combine(root, "ApolloProject.Apollo-beta-Setup.exe"), "changed");
+        Assert.Throws<InvalidDataException>(() => new Publication(root, true));
+    }
     [Fact] public void UnapprovedFilesFailStartup() { WriteIndex("secret.key", [1]); Assert.Throws<InvalidDataException>(() => new Publication(root)); }
     [Fact] public void RelativeRootFailsStartup() { Assert.Throws<InvalidDataException>(() => new Publication("relative")); }
     [Fact] public void RedirectedPublicationRootIsRejected() {

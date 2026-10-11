@@ -2,6 +2,7 @@
 #include "access_policy.h"
 #include "account_overview.h"
 #include "products.h"
+#include "profile_snapshot.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -24,7 +25,7 @@ qint64 utc(){return QDateTime::currentSecsSinceEpoch();}
 const QByteArray authority=QByteArray::fromBase64(QByteArray(APOLLO_LEASE_SPKI));
 const QByteArray publisher=QByteArray::fromBase64(QByteArray(APOLLO_PACKAGE_SPKI));
 }
-AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(parent),issuer_(QStringLiteral(APOLLO_AUTH_ISSUER)),oauth_(&network_),callback_(QHostAddress::LocalHost,0),
+AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(parent),sessionStore_(directory),issuer_(QStringLiteral(APOLLO_AUTH_ISSUER)),oauth_(&network_),callback_(QHostAddress::LocalHost,0),
     settings_(directory+"/account.ini",QSettings::IniFormat) {
     callback_.close();callback_.setCallbackPath("/callback");callback_.setCallbackHost("127.0.0.1");
     callback_.setCallbackText("<h1>Return to Apollo</h1><p>Your browser has sent the sign-in response to Apollo.</p><p>The app will show Signed in as, your email and license status when verification finishes. You can close this tab. If Apollo shows an error, start sign-in again from the app.</p>");
@@ -33,6 +34,9 @@ AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(p
     oauth_.setRequestedScopeTokens({"openid","apollo","offline_access"});oauth_.setPkceMethod(QOAuth2AuthorizationCodeFlow::PkceMethod::S256);oauth_.setAutoRefresh(true);
     oauth_.setModifyParametersFunction([this](QAbstractOAuth::Stage stage,QMultiMap<QString,QVariant>* values){
         if(stage==QAbstractOAuth::Stage::RequestingAuthorization){values->insert("device_key",keyId_);values->insert("prompt","login");}
+        if((stage==QAbstractOAuth::Stage::RequestingAccessToken || stage==QAbstractOAuth::Stage::RefreshingAccessToken) && !hardwareDigest_.isEmpty()){
+            values->insert("apollo_profile",hardwareDigest_);values->insert("device_key",keyId_);
+        }
     });
     network_.setTransferTimeout(15000);
     oauth_.setNetworkRequestModifier(this,[this](QNetworkRequest& request,QAbstractOAuth::Stage){request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);request.setRawHeader("X-Apollo-SignIn-Reference",signInReference_.toLatin1());});
@@ -41,12 +45,29 @@ AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(p
         QString stage;
         const auto path=reply->url().path();
         if(path=="/connect/token")stage="token";else if(path=="/api/devices/challenge")stage="challenge";
-        else if(path=="/api/devices/register")stage="registration";else if(path=="/api/account")stage="account";else return;
+        else if(path=="/api/devices/register")stage="registration";else if(path=="/api/devices/resume")stage="resume";else if(path=="/api/account")stage="account";else return;
         signInChecks_.append(stage+": HTTP "+QString::number(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt())+", network "+QString::number(int(reply->error())));
         while(signInChecks_.size()>8)signInChecks_.removeFirst();
+        // Qt can classify an HTTP 400 invalid_grant as NetworkError before
+        // delivering an OAuth error. Never keep retrying that rejected cache.
+        const auto http=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if(stage=="token" && http>=400 && http<500 && http!=429 && (restoringSession_||resumeRetry_||remembered_)){
+            sessionRejected_=true;
+            if(restoringSession_||resumeRetry_)failResume(false);
+            else {signOut();setStatus("Your saved sign-in is no longer valid. Sign in again.");}
+        }
         if(changed)changed();
     });
     connect(&oauth_,&QAbstractOAuth::authorizeWithBrowser,this,[this](const QUrl& url){if(!QDesktopServices::openUrl(url)){signOut();setStatus("Could not open your browser. Try sign-in again.");}});
+    connect(&oauth_,&QAbstractOAuth2::refreshTokenChanged,this,[this](const QString& token){if(remembered_&&!token.isEmpty())persistSession();});
+    connect(&oauth_,&QAbstractOAuth2::serverReportedErrorOccurred,this,[this](const QString& error,const QString&,const QUrl&){
+        if(error=="invalid_grant" || error=="invalid_token" || error=="unauthorized_client" || error=="access_denied"){
+            sessionRejected_=true;
+            if(restoringSession_ || resumeRetry_)failResume(false);
+            else if(remembered_){signOut();setStatus("Your saved sign-in is no longer valid. Sign in again.");}
+            else {signOut();setStatus("Sign-in failed or cancelled. Try again from Apollo.");}
+        }
+    });
     connect(&oauth_,&QAbstractOAuth::statusChanged,this,[this](QAbstractOAuth::Status status){
         if(signingIn_ && status==QAbstractOAuth::Status::TemporaryCredentialsReceived)
             setStatus("Browser response received. Verifying secure sign-in...");
@@ -54,41 +75,26 @@ AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(p
     connect(&oauth_,&QAbstractOAuth::granted,this,[this]{
         if(device_.isEmpty() && !loginTimeout_.isActive()){oauth_.setToken({});oauth_.setRefreshToken({});return;}
         loginTimeout_.stop();callback_.close();
-        if(device_.isEmpty()){setStatus("Browser verified. Connecting this PC to your account...");registerDevice();}else renew();
+        if(restoringSession_){resumeDevice();return;}
+        if(device_.isEmpty()){setStatus("Browser verified. Connecting this PC to your account...");registerDevice();}
+        else {persistSession();renew();}
     });
-    connect(&oauth_,&QAbstractOAuth::requestFailed,this,[this](QAbstractOAuth::Error){callback_.close();loginTimeout_.stop();signingIn_=false;setStatus("Sign-in failed or cancelled. Try again from Apollo.");});
+    connect(&oauth_,&QAbstractOAuth::requestFailed,this,[this](QAbstractOAuth::Error error){
+        if(sessionRejected_){sessionRejected_=false;return;}
+        const bool retryable=error==QAbstractOAuth::Error::NetworkError || error==QAbstractOAuth::Error::ServerError;
+        if(restoringSession_){failResume(retryable);return;}
+        if(remembered_ && !retryable){signOut();setStatus("Your saved sign-in is no longer valid. Sign in again.");return;}
+        callback_.close();loginTimeout_.stop();signingIn_=false;setStatus("Sign-in refresh unavailable. Try again from Account when connected.");
+    });
     loginTimeout_.setSingleShot(true);loginTimeout_.setInterval(180000);
-    connect(&loginTimeout_,&QTimer::timeout,this,[this]{signOut();setStatus("Sign-in timed out. Try again when ready.");});
+    connect(&loginTimeout_,&QTimer::timeout,this,[this]{if(restoringSession_){failResume(true);return;}signOut();setStatus("Sign-in timed out. Try again when ready.");});
     timer_.setInterval(500);connect(&timer_,&QTimer::timeout,this,&AccountClient::tick);timer_.start();
+    collectorTimeout_.setSingleShot(true);collectorTimeout_.setInterval(20000);
+    connect(&collectorTimeout_,&QTimer::timeout,&collector_,&QProcess::kill);
     connect(&collector_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus){
-        if(collectorEpoch_!=epoch_)return;
-        if(code==0 && sharing_) {
-            const auto output=collector_.readAllStandardOutput();
-            if(output.size()<=32768) {
-                pendingProfile_=QJsonDocument::fromJson(output).object();
-                if(!pendingProfile_.isEmpty()){
-                    pendingProfile_["deviceId"]=device_;pendingProfile_["collectedAt"]=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-                    const auto context=profileContext?profileContext():QJsonObject{};
-                    for(auto it=context.begin();it!=context.end();++it)if(pendingProfile_.contains(it.key()))pendingProfile_[it.key()]=it.value();
-                    pendingProfile_["dependencyVersions"]=pendingProfile_["dependencyVersions"].toString()+"; Qt "+context["_qtVersion"].toString("unknown");
-                    QJsonArray paths;
-                    for(const auto& path:pendingProfile_["paths"].toArray()){
-                        auto value=path.toString();value.replace(QRegularExpression("[A-Za-z]:[\\\\/]Users[\\\\/][^\\\\/]+",QRegularExpression::CaseInsensitiveOption),"%USERPROFILE%");
-                        paths.append(value.left(1024));
-                    }
-                    pendingProfile_["paths"]=paths;
-                    auto stable=pendingProfile_;stable.remove("collectedAt");stable.remove("events");
-                    profileFingerprint_=QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(stable).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
-                    const auto last=settings_.value("lastProfileUtc/"+device_,0).toLongLong();
-                    if(subject_.isEmpty() && utc()>=last && utc()-last<86400 && settings_.value("profileFingerprint/"+device_).toString()==profileFingerprint_){pendingProfile_={};return;}
-                    if(subject_.isEmpty() && utc()>=last && utc()-last<3600){profileRetryAt_=mono()+(3600-(utc()-last))*1000;return;}
-                    uploadProfile();return;
-                }
-            }
-        }
-        if(!subject_.isEmpty())sendTicket();
+        collectorTimeout_.stop();collectedProfile(code,collector_.readAllStandardOutput());
     });
-    connect(&collector_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError){if(collectorEpoch_==epoch_ && !subject_.isEmpty())sendTicket();});
+    connect(&collector_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError){collectorTimeout_.stop();if(collectorEpoch_==epoch_ && !subject_.isEmpty())sendTicket();});
 }
 AccountClient::~AccountClient(){
     changed={};authorizationLost={};swingMenuAccessChanged={};oauth_.disconnect(this);
@@ -96,6 +102,14 @@ AccountClient::~AccountClient(){
     collector_.disconnect(this);collector_.kill();collector_.waitForFinished(1000);
 }
 QString AccountClient::serverUrl() const{return issuer_;}
+QString AccountClient::rememberedSignInStatus() const{
+    if(restoringSession_)return "Checking your saved sign-in, PC and connection...";
+    if(remembered_ && signedIn())return (sessionSaved_?QString("Sign-in remembered until "):QString("Signed in until "))+QDateTime::fromSecsSinceEpoch(remembered_->expiresAt).toLocalTime().toString("MMM d, h:mm AP")+
+        (sessionSaved_?". Each script still requires its own current license.":". Windows could not save this sign-in; reopening will require sign-in.");
+    if(signedIn())return hardwareDigest_.isEmpty()?"This sign-in is not saved because matching PC details are unavailable.":
+        "This sign-in is not saved. The licensing server must enable remembered sign-in before reopening can restore it.";
+    return "Sign-in can be remembered for up to 24 hours on the same PC and public IP. Sign out forgets it.";
+}
 QString AccountClient::connectionDiagnostics() const{
     if(signInReference_.isEmpty())return {};
     return "Sign-in support reference: "+signInReference_+"\n"+signInChecks_.join('\n');
@@ -118,34 +132,87 @@ void AccountClient::selectProduct(const QString& product){
     renewAt_=menuRenewAt_=0;nativeError_.clear();nativeConfigurationError_.clear();nativeSettings_={};
 }
 void AccountClient::setStatus(const QString& value){status_=value;if(changed)changed();}
-void AccountClient::signIn(){
-    if(!issuer_.startsWith("https://") || !issuer_.endsWith('/') || authority.size()!=91){setStatus("This build has no trusted licensing server configured. Use an owner development build or a configured customer build.");return;}
-    if(busy())return;
-    signOut();signInReference_=QUuid::createUuid().toString(QUuid::Id128);signInChecks_.clear();signingIn_=true;setStatus("Preparing secure sign-in...");
-    const auto generation=epoch_;auto watcher=new QFutureWatcher<bool>(this);const auto key=key_;
-    // CNG/TPM IO is performed on a background thread, not the GUI or vision threads.
-    connect(watcher,&QFutureWatcher<bool>::finished,this,[this,watcher,generation]{
-        const bool ready=watcher->result();watcher->deleteLater();if(generation!=epoch_)return;
-        keyReady_=ready;if(!ready){signingIn_=false;setStatus("Protected device key unavailable. No elevation is required; contact support.");return;}
-        publicSpki_=key_->publicSpki();keyId_=key_->id();protection_=key_->protection();
-        if(!callback_.listen(QHostAddress::LocalHost,52891)){signingIn_=false;setStatus("Sign-in callback port is busy. Close another Apollo sign-in and retry.");return;}
-        setStatus("Waiting for the browser. Complete the email/password form and any remaining steps until it says Return to Apollo. A website-only sign-in does not connect the app.");loginTimeout_.start();oauth_.grant();
+void AccountClient::ensureDeviceKey(std::function<void(bool)> done){
+    if(keyReady_){done(true);return;}
+    keyWaiters_.push_back(std::move(done));if(keyOpening_)return;
+    keyOpening_=true;auto watcher=new QFutureWatcher<bool>(this);const auto key=key_;
+    connect(watcher,&QFutureWatcher<bool>::finished,this,[this,watcher]{
+        keyOpening_=false;keyReady_=watcher->result();watcher->deleteLater();
+        if(keyReady_){publicSpki_=key_->publicSpki();keyId_=key_->id();protection_=key_->protection();}
+        auto waiting=std::move(keyWaiters_);keyWaiters_.clear();
+        for(auto& callback:waiting)callback(keyReady_);
     });
     watcher->setFuture(QtConcurrent::run([key]{return key->open("Apollo.DeviceIdentity.v1");}));
 }
-void AccountClient::signOut(){
+void AccountClient::prepareDeviceProfile(){
+    if(startupRequested_)return;
+    startupRequested_=startupProfileEnabled_=true;const auto generation=startupGeneration_;
+    ensureDeviceKey([this,generation](bool ready){
+        if(!ready || generation!=startupGeneration_ || !startupProfileEnabled_)return;
+        if(settings_.value("sharingWithdrawn/"+keyId_,false).toBool()){startupProfileEnabled_=false;return;}
+        if(signedIn()){collectProfile();return;}
+        startProfileCollector(true);
+    });
+}
+void AccountClient::signIn(){
+    if(!issuer_.startsWith("https://") || !issuer_.endsWith('/') || authority.size()!=91){setStatus("This build has no trusted licensing server configured. Use an owner development build or a configured customer build.");return;}
+    if(busy())return;
+    sessionRejected_=false;
+    if(resumeRetry_){resumeRetry_=false;restoreSession();return;}
+    sessionStore_.clear();remembered_.reset();sessionDeadline_=0;restoringSession_=false;
+    resetSession(true);signInReference_=QUuid::createUuid().toString(QUuid::Id128);signInChecks_.clear();signingIn_=true;setStatus("Preparing secure sign-in...");
+    const auto generation=epoch_;
+    // CNG/TPM IO is performed on a background thread, not the GUI or vision threads.
+    ensureDeviceKey([this,generation](bool ready){
+        if(generation!=epoch_)return;
+        if(!ready){signingIn_=false;setStatus("Protected device key unavailable. No elevation is required; contact support.");return;}
+        if(!callback_.listen(QHostAddress::LocalHost,52891)){signingIn_=false;setStatus("Sign-in callback port is busy. Close another Apollo sign-in and retry.");return;}
+        setStatus("Waiting for the browser. Complete the email/password form and any remaining steps until it says Return to Apollo. A website-only sign-in does not connect the app.");loginTimeout_.start(180000);oauth_.grant();
+    });
+}
+void AccountClient::signOut(){sessionStore_.clear();remembered_.reset();sessionDeadline_=0;sessionSaved_=false;restoringSession_=resumeRetry_=false;resetSession(false);}
+void AccountClient::resetSession(bool preserveStartupProfile){
+    if(!preserveStartupProfile){++startupGeneration_;startupProfileEnabled_=false;startupProfile_={};}
     ++epoch_;callback_.close();loginTimeout_.stop();oauth_.setToken({});oauth_.setRefreshToken({});lease_.clear();leaseToken_.clear();device_.clear();sharing_=false;
     for(auto reply:network_.findChildren<QNetworkReply*>())reply->abort();
     subject_.clear();message_.clear();email_.clear();pendingProfile_={};overview_={};renewing_=uploading_=false;wasValid_=false;
     signingIn_=redeeming_=activating_=checkingAccount_=accountOffline_=false;accountRefreshAt_=0;
     accountRefreshQueued_=accountActivateQueued_=false;
-    scannedThisSession_=false;collector_.kill();
+    scannedThisSession_=false;
+    if(!preserveStartupProfile || !collectorStartup_){++collectionGeneration_;collectorTimeout_.stop();collector_.kill();}
     menuLease_.clear();menuChecking_=menuWanted_=menuOpenRequested_=menuWasValid_=false;
     if(swingMenuAccessChanged)swingMenuAccessChanged(false);
     if(authorizationLost)authorizationLost();stopPackage();executionWanted_=false;setStatus("Signed out. Paid execution is stopped.");
 }
 void AccountClient::post(const QString& path,const QJsonObject& value,Done done){
     request(path,value,std::move(done),false);
+}
+void AccountClient::requestModelKey(const QJsonObject& request,std::function<void(QByteArray,QString)> done) {
+    if(!signedIn() || !executionAllowed() || leaseToken_.isEmpty() || request["product"].toString()!=product_) {
+        done({},"A current license and run lease for this script are required to load its model.");return;
+    }
+    const auto productGeneration=productEpoch_;
+    const auto sessionGeneration=epoch_;
+    const QJsonObject payload{{"keyId",request["keyId"]},{"product",product_},{"containerSha256",request["containerSha256"]},
+        {"manifestSha256",request["manifestSha256"]},{"deviceId",device_},
+        {"leaseDigest",QString::fromLatin1(QCryptographicHash::hash(leaseToken_,QCryptographicHash::Sha256).toHex())}};
+    signedPost("model-key","api/models/key",payload,[this,payload,productGeneration,sessionGeneration,done=std::move(done)](int status,const QJsonObject& reply) {
+        if(productGeneration!=productEpoch_ || sessionGeneration!=epoch_ || !executionAllowed()) {
+            done({},"Script authorization changed while loading its model. Retry Start vision.");return;
+        }
+        if(status!=200) {
+            done({},status==404?"Encrypted models need the updated licensing server and owner model registration.":
+                "Model access was denied or unavailable. Check this script's license, active PC and connection.");return;
+        }
+        for(const auto& field:{"keyId","product","containerSha256","manifestSha256"})
+            if(reply[field]!=payload[field]) {done({},"The model authorization identity did not match.");return;}
+        const auto expiry=reply["expiresAt"].toInteger();
+        auto key=QByteArray::fromBase64Encoding(reply["key"].toString().toLatin1(),QByteArray::AbortOnBase64DecodingErrors);
+        if(!key || key.decoded.size()!=32 || expiry<=utc() || expiry>lease_.expiry()) {
+            key.decoded.fill('\0');done({},"The model authorization response was invalid.");return;
+        }
+        done(std::move(key.decoded),{});
+    });
 }
 void AccountClient::request(const QString& path,const QJsonObject& value,Done done,bool get){
     QNetworkRequest request{QUrl(issuer_+path)};request.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
@@ -190,10 +257,61 @@ void AccountClient::registerDevice(){
         [this](int status,const QJsonObject& reply){
         signingIn_=false;
         if(status!=200){setStatus("Browser sign-in completed, but Apollo could not connect this PC: "+reply["error"].toString("network_unavailable")+". Try signing in again.");return;}
-        device_=reply["id"].toString();sharing_=profileSharingAllowed(reply["sharingEnabled"].toBool(),reply["policyVersion"].toString(),settings_.value("sharingWithdrawn/"+keyId_,false).toBool());
-        setStatus("Signed in successfully. Checking your account...");
-        collectProfile();refreshAccount(true);
+        finishDeviceSignIn(reply,false);
     });
+}
+void AccountClient::finishDeviceSignIn(const QJsonObject& reply,bool resumed){
+    if(reply["id"].toString().isEmpty() || reply["deviceId"].toString()!=keyId_){signOut();setStatus("Could not verify this registered PC. Sign in again.");return;}
+    if(resumed && (reply["session"].toObject()["version"].toInt()!=1 || reply["session"].toObject()["profileDigest"].toString()!=hardwareDigest_)){failResume(false);return;}
+    signingIn_=restoringSession_=resumeRetry_=false;loginTimeout_.stop();
+    device_=reply["id"].toString();sharing_=profileSharingAllowed(reply["sharingEnabled"].toBool(),reply["policyVersion"].toString(),settings_.value("sharingWithdrawn/"+keyId_,false).toBool());
+    if(!sharing_){startupProfileEnabled_=false;startupProfile_={};++collectionGeneration_;collectorTimeout_.stop();collector_.kill();}
+    rememberSession(reply["session"].toObject());
+    if(!signedIn())return;
+    setStatus(resumed?"Saved sign-in verified. Checking your current licenses...":"Signed in successfully. Checking your account...");
+    if(!useStartupProfile())collectProfile();
+    // Restoration cannot register/assign a new PC or transfer a license.
+    refreshAccount(!resumed);
+}
+void AccountClient::restoreSession(){
+    if(busy() || signedIn() || !keyReady_ || hardwareDigest_.isEmpty())return;
+    sessionRejected_=false;
+    auto saved=sessionStore_.load(issuer_,keyId_,hardwareDigest_,utc());
+    if(!saved){sessionStore_.clear();remembered_.reset();return;}
+    resetSession(true);remembered_=std::move(saved);restoringSession_=signingIn_=true;sessionSaved_=sessionStore_.save(*remembered_,utc());
+    signInReference_=QUuid::createUuid().toString(QUuid::Id128);signInChecks_.clear();
+    setStatus("Restoring sign-in. Verifying this PC and connection...");
+    loginTimeout_.start(30000);oauth_.setRefreshToken(remembered_->refreshToken);oauth_.refreshTokens();
+}
+void AccountClient::resumeDevice(){
+    loginTimeout_.start(30000);
+    signedPost("resume","api/devices/resume",{{"profileDigest",hardwareDigest_}},[this](int status,const QJsonObject& reply){
+        if(status!=200){failResume(status==0 || status>=500 || status==429);return;}
+        finishDeviceSignIn(reply,true);
+    });
+}
+void AccountClient::failResume(bool retryable){
+    // A rotated refresh token may already have arrived before a temporary failure
+    // of the device-proof request. Preserve that new token without extending TTL.
+    if(retryable)persistSession();else sessionStore_.clear();
+    remembered_.reset();sessionDeadline_=0;restoringSession_=false;resumeRetry_=retryable;
+    resetSession(true);
+    setStatus(retryable?"Could not verify saved sign-in while offline. Reconnect and click Sign in to retry.":"Saved sign-in expired or this PC/connection changed. Sign in again.");
+}
+void AccountClient::rememberSession(const QJsonObject& description){
+    if(description["version"].toInt()!=1 || description["profileDigest"].toString()!=hardwareDigest_ || hardwareDigest_.isEmpty()){
+        remembered_.reset();sessionDeadline_=0;sessionStore_.clear();return;
+    }
+    RememberedSession record{issuer_,keyId_,hardwareDigest_,oauth_.refreshToken(),description["authenticatedAt"].toInteger(),description["expiresAt"].toInteger(),utc()};
+    if(!validRememberedSession(record,issuer_,keyId_,hardwareDigest_,utc()) ||
+       (remembered_ && (record.authenticatedAt!=remembered_->authenticatedAt || record.expiresAt!=remembered_->expiresAt))){signOut();return;}
+    remembered_=std::move(record);sessionDeadline_=mono()+qMax<qint64>(0,remembered_->expiresAt-utc())*1000;
+    persistSession();
+}
+void AccountClient::persistSession(){
+    if(!remembered_ || oauth_.refreshToken().isEmpty())return;
+    remembered_->refreshToken=oauth_.refreshToken();
+    sessionSaved_=sessionStore_.save(*remembered_,utc());if(!sessionSaved_)sessionStore_.clear();
 }
 void AccountClient::refreshAccount(bool activateIfEligible){
     if(!signedIn())return;
@@ -368,6 +486,9 @@ mlb::Output AccountClient::processSwing(const cv::FrameResult& frame,const cv::C
     return native_->process(frame.feedback,frame.width,frame.height,static_cast<qint64>(frame.capturedNs),controller);
 }
 void AccountClient::tick(){
+    if(remembered_ && !restoringSession_ && (utc()>=remembered_->expiresAt || (sessionDeadline_ && mono()>=sessionDeadline_))){
+        signOut();setStatus("Your 24-hour sign-in has expired. Sign in again to continue.");return;
+    }
     if(menuWasValid_ && !swingMenuAllowed()) {menuWasValid_=false;if(swingMenuAccessChanged)swingMenuAccessChanged(false);}
     if(menuWanted_ && signedIn() && mono()>=menuRenewAt_)requestSwingMenu(false);
     const bool valid=lease_.valid(packageHash_,utc(),mono());
@@ -377,24 +498,65 @@ void AccountClient::tick(){
     if(sharing_ && !uploading_ && mono()>=profileRetryAt_){if(!pendingProfile_.isEmpty())uploadProfile();else collectProfile();}
 }
 void AccountClient::collectProfile(bool ticketRefresh){
-    if(!sharing_ || device_.isEmpty() || collector_.state()!=QProcess::NotRunning)return;
+    if(!sharing_ || !signedIn() || collector_.state()!=QProcess::NotRunning)return;
     const auto last=settings_.value("lastProfileUtc/"+device_,0).toLongLong();
     // Startup checks use a daily refresh; ticket submissions deliberately bypass this throttle.
     if(scannedThisSession_ && !ticketRefresh && utc()-last<86400 && utc()>=last){profileRetryAt_=mono()+60000;return;}
+    startProfileCollector(false);
+}
+void AccountClient::startProfileCollector(bool startup){
+    if(collector_.state()!=QProcess::NotRunning)return;
+    if(startup){if(!startupProfileEnabled_ || !keyReady_ || settings_.value("sharingWithdrawn/"+keyId_,false).toBool())return;}
+    else if(!sharing_ || !signedIn())return;
     QString path=QCoreApplication::applicationDirPath()+"/support/collect-profile.ps1";
     if(!QFileInfo::exists(path))path=QCoreApplication::applicationDirPath()+"/../tools/support/collect-profile.ps1";
     profileRetryAt_=mono()+60000;
-    scannedThisSession_=true;collectorEpoch_=epoch_;
+    scannedThisSession_=true;collectorEpoch_=epoch_;collectorStartup_=startup;collectorGeneration_=++collectionGeneration_;
     const auto context=profileContext?profileContext():QJsonObject{};
     QStringList arguments{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",path};
     for(const auto& pair:QList<QPair<QString,QString>>{{"-PythonPath","_pythonExecutable"},{"-ModelPath","_modelPath"},{"-CaptureName","_captureName"}}){
         const auto value=context[pair.second].toString();if(!value.isEmpty())arguments<<pair.first<<value;
     }
-    collector_.start("powershell.exe",arguments);
-    QTimer::singleShot(20000,&collector_,[this]{if(collector_.state()!=QProcess::NotRunning)collector_.kill();});
+    collectorTimeout_.start();collector_.start("powershell.exe",arguments);
+}
+void AccountClient::collectedProfile(int code,const QByteArray& output){
+    if(collectorGeneration_!=collectionGeneration_)return;
+    const bool startup=collectorStartup_ && startupProfileEnabled_;
+    if(collectorEpoch_!=epoch_ && !startup)return;
+    if(code==0 && (startup || sharing_)){
+        auto profile=profileSnapshot(output,profileContext?profileContext():QJsonObject{},QDateTime::currentDateTimeUtc());
+        if(!profile.isEmpty()){
+            const auto digest=sessionProfileDigest(profile);
+            if(remembered_ && !hardwareDigest_.isEmpty() && digest!=hardwareDigest_){signOut();setStatus("Your PC details changed. Sign in again.");return;}
+            hardwareDigest_=digest;
+            if(startup){startupProfile_=std::move(profile);useStartupProfile();}
+            else queueProfile(std::move(profile));
+            if(!restoreAttempted_ && !busy() && !signedIn()){
+                restoreAttempted_=true;restoreSession();
+            }
+            return;
+        }
+    }
+    if(!subject_.isEmpty())sendTicket();
+}
+bool AccountClient::useStartupProfile(){
+    if(!sharing_ || !signedIn() || startupProfile_.isEmpty())return false;
+    auto profile=std::exchange(startupProfile_,{});startupProfileEnabled_=false;
+    if(!freshProfileSnapshot(profile,QDateTime::currentDateTimeUtc()))return false;
+    scannedThisSession_=true;queueProfile(std::move(profile));return true;
+}
+void AccountClient::queueProfile(QJsonObject profile){
+    if(!sharing_ || !signedIn() || profile.isEmpty())return;
+    profile["deviceId"]=device_;pendingProfile_=std::move(profile);
+    auto stable=pendingProfile_;stable.remove("collectedAt");stable.remove("events");
+    profileFingerprint_=QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(stable).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
+    const auto last=settings_.value("lastProfileUtc/"+device_,0).toLongLong();
+    if(subject_.isEmpty() && utc()>=last && utc()-last<86400 && settings_.value("profileFingerprint/"+device_).toString()==profileFingerprint_){pendingProfile_={};return;}
+    if(subject_.isEmpty() && utc()>=last && utc()-last<3600){profileRetryAt_=mono()+(3600-(utc()-last))*1000;return;}
+    uploadProfile();
 }
 void AccountClient::uploadProfile(){
-    if(uploading_ || !sharing_ || pendingProfile_.isEmpty())return;uploading_=true;
+    if(uploading_ || !sharing_ || !signedIn() || !keyReady_ || pendingProfile_.isEmpty())return;uploading_=true;
     signedPost("profile","api/support/profiles",pendingProfile_,[this](int status,const QJsonObject&){
         uploading_=false;profileRetryAt_=mono()+300000;
         if(status==200){settings_.setValue("lastProfileUtc/"+device_,utc());settings_.setValue("profileFingerprint/"+device_,profileFingerprint_);pendingProfile_={};}
@@ -414,7 +576,9 @@ void AccountClient::sendTicket(){
     signedPost("ticket","api/support/tickets",value,[this](int status,const QJsonObject& reply){setStatus(status==200?"Support ticket created: "+reply["id"].toString()+". Latest available profile attached; its collection time is shown in the portal.":"Ticket not sent. Retry when connected.");});
 }
 void AccountClient::stopSharing(){
-    sharing_=false;pendingProfile_={};collector_.kill();
+    sessionStore_.clear();remembered_.reset();sessionDeadline_=0;
+    ++startupGeneration_;startupProfileEnabled_=false;startupProfile_={};
+    sharing_=false;pendingProfile_={};++collectionGeneration_;collectorTimeout_.stop();collector_.kill();
     settings_.setValue("sharingWithdrawn/"+keyId_,true);
 }
 void AccountClient::revokeSharing(){

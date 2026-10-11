@@ -1,7 +1,8 @@
-# Built-in script startup and Titan slot 3
+# Built-in script startup and Titan slot 1
 
 Originally developed 2026-10-03; integrated with current licensing and embedded
-controllers on 2026-10-09. This behavior applies when an authorized **Start vision**
+controllers on 2026-10-09. The local preview switches the automatic destination
+to slot 1 on 2026-10-11. This behavior applies when an authorized **Start vision**
 starts a bundled script. Start capture remains a separate action. The commercial
 native-engine gate still applies before any receiver preparation; this does not
 enable unfinished commercial execution or bypass the licensed MLB menu.
@@ -11,15 +12,16 @@ enable unfinished commercial execution or bypass the licensed MLB menu.
 1. Start capture and choose Aim Engine, Auto Green, Auto Fishing or Auto Swing.
 2. Press **Start vision**. Apollo connects Titan if needed and reads a fresh slot
    directory. The button shows preparation progress while capture stays open.
-3. Apollo equips the matching receiver in **slot 3**. A different or outdated
+3. Apollo equips the matching receiver in **slot 1**. A different or outdated
    script there is replaced using Apollo's embedded receiver and native programmer.
 4. The authorized controls window opens when Start vision is pressed. Vision
    starts after Titan confirms the running receiver. Enable the output toggle
    once the existing execution and availability checks permit it.
 
-Slot 3 is shared between these scripts. Switching scripts through this workflow
+Slot 1 is shared between these scripts. Its current contents can be replaced;
+Apollo shows this next to Start vision. Switching scripts through this workflow
 replaces its previous receiver; the embedded receivers remain available to install
-again. Slots 1 and 2 are not targeted. No Gtuner, USBPcap or administrator prompt
+again. Slots 2 and 3 are not targeted. No Gtuner, USBPcap or administrator prompt
 is needed for normal startup.
 
 | Script | Bundled receiver | Version |
@@ -29,8 +31,8 @@ is needed for normal startup.
 | Auto Fishing | Apollo Fishing | 1.00 |
 | Auto Swing | Apollo Auto Swing | 1.04 |
 
-If the title/version and Apollo author already match, Apollo selects slot 3 without rewriting
-flash. If that receiver is already active in slot 3, no reload is needed.
+If the title/version and Apollo author already match, Apollo selects slot 1 without rewriting
+flash. If that receiver is already active in slot 1, no reload is needed.
 Pairing uses the canonical bundled Python path; an unrelated custom script with
 the same filename cannot trigger an automatic receiver installation. Custom
 Python without a known pairing starts without this Titan setup step.
@@ -41,7 +43,7 @@ Python without a known pairing starts without this Titan setup step.
 installation, reconnection and runtime confirmation. `TitanSlotsWindow` retains
 the native import flow's exclusive USB ownership and exact replacement checks:
 verify embedded bytecode, inspect the device, bind the target's old
-title/fingerprint and artifact hashes, write slot 3, and verify reported metadata.
+title/fingerprint and artifact hashes, write slot 1, and verify reported metadata.
 The coordinator reloads the receiver after replacement and waits for actual
 runtime identity, not merely a USB write acknowledgement.
 
@@ -81,6 +83,28 @@ workers. Resource tests compare catalog titles/versions with embedded receiver m
 cmake --build --preset windows-local --parallel 2 --target Apollo titan_script_start_tests titan_slot_window_tests cv_host_tests cv_window_tests resource_library_tests
 ctest --preset windows-local -R '^(titan_script_start|titan_slot_window|cv_host|cv_window|resource_library|desktop_smoke|layout_restart)$' --output-on-failure
 ```
+
+### Slot-1 change (October 11, local preview)
+
+The coordinator and installer share one fixed startup destination. Older
+receivers in slot 3 stay there; they do not satisfy a slot-1 startup. No slot is
+erased or migrated simply by updating Apollo. With Titan selected, starting a
+bundled script connects once, inspects slot 1, installs if necessary, activates
+it and waits for matching runtime metadata. Remote Play uses its PC receiver
+and never enters this programming path.
+
+The local Release build and four targeted suites (`titan_script_start`,
+`titan_slot_window`, `cv_window`, `licensing`) passed. Coordinator/importer
+regressions cover the new destination, old slot-3
+receivers, a disconnected start through installation and activation, and
+existing cancellation and failure behavior. Physical slot-1 installation has
+not been performed for this change. Historical slot-3 evidence below stays
+labeled with its actual destination. A candidate executable also passed the
+disconnected startup smoke and bundle-distribution checks using separate test
+settings. The tested executable was installed into the isolated preview after
+the main application exited. The previous executable was backed up; the preview
+settings and normal owner executable were verified unchanged. No GitHub CI or
+push was requested.
 
 ### Historical physical-device check (October 3, before integration)
 

@@ -1,4 +1,7 @@
 #include "worker_host.h"
+#include "python_module.h"
+#include <QPointer>
+#include <QRegularExpression>
 
 #include <QBuffer>
 #include <QDir>
@@ -238,8 +241,8 @@ bool WorkerHost::start(const WorkerConfig& config) {
     if (!QFileInfo(config.pythonExecutable).isFile() || !QFileInfo(config.workerPath).isFile() || !QFileInfo(config.apiPath).isDir()) {
         fail("Apollo Python is not installed. Run tools/setup-cv.ps1 from the Apollo folder."); return false;
     }
-    if (!config.scriptPath.isEmpty() && (!QFileInfo(config.scriptPath).isFile() || QFileInfo(config.scriptPath).suffix().compare("py", Qt::CaseInsensitive) != 0)) {
-        fail("Choose an existing Apollo .py script."); return false;
+    if (!config.scriptPath.isEmpty() && !pythonModuleFile(config.scriptPath)) {
+        fail("Choose an existing Apollo Python script or compiled module."); return false;
     }
     if (config.deviceIndex < 0 || config.deviceIndex > 31 || config.width < 16 || config.width > 3840 ||
         config.height < 16 || config.height > 2160 || config.fps < 1 || config.fps > 240) {
@@ -248,6 +251,7 @@ bool WorkerHost::start(const WorkerConfig& config) {
     if (QJsonDocument(config.settings).toJson(QJsonDocument::Compact).size() > 48 * 1024 || config.scriptPath.size() > 32767) {
         fail("Script settings are too large (48 KiB maximum)."); return false;
     }
+    ++modelSession_; pendingModelRequest_=0;
     config_ = config;
     config_.scriptPath = config.scriptPath.isEmpty() ? QString{} : QFileInfo(config.scriptPath).absoluteFilePath();
     if(onScriptChanged)onScriptChanged(config_.scriptPath);
@@ -270,7 +274,7 @@ bool WorkerHost::start(const WorkerConfig& config) {
     process_.setProcessEnvironment(environment);
     process_.setWorkingDirectory(QFileInfo(config_.scriptPath.isEmpty() ? config_.workerPath : config_.scriptPath).absolutePath());
     process_.setProgram(config_.pythonExecutable);
-    process_.setArguments({"-I", "-u", config_.workerPath, "--api-path", config_.apiPath});
+    process_.setArguments(QStringList{"-I", "-u"}+pythonEntry(config_.workerPath)+QStringList{"--api-path", config_.apiPath});
     process_.setProcessChannelMode(QProcess::SeparateChannels);
     process_.setReadChannel(QProcess::StandardOutput);
     setState(WorkerState::Starting, "Opening the capture source and loading the script...");
@@ -286,7 +290,7 @@ bool WorkerHost::setVision(const QString& scriptPath, const QJsonObject& setting
         const auto reason=authorizeScript(scriptPath);if(!reason.isEmpty()){status_.visionError=reason;if(onStatusChanged)onStatusChanged();return false;}
     }
     if (state()!=WorkerState::Running || status_.visionPending || status_.visionRevision>=2147483647U) return false;
-    if (!scriptPath.isEmpty() && (!QFileInfo(scriptPath).isFile() || QFileInfo(scriptPath).suffix().compare("py",Qt::CaseInsensitive)!=0)) return false;
+    if (!scriptPath.isEmpty() && !pythonModuleFile(scriptPath)) return false;
     const auto path=scriptPath.isEmpty()?QString{}:QFileInfo(scriptPath).absoluteFilePath();
     const auto revision=status_.visionRevision+1;
     const QJsonObject command{{"version",1},{"command","vision"},{"revision",static_cast<qint64>(revision)},
@@ -295,6 +299,7 @@ bool WorkerHost::setVision(const QString& scriptPath, const QJsonObject& setting
     const auto bytes=QJsonDocument(command).toJson(QJsonDocument::Compact)+'\n';
     if(process_.write(bytes)!=bytes.size()) { fail("Could not change vision state."); return false; }
     status_.visionRevision=revision; status_.visionPending=true; status_.visionRunning=false;
+    ++modelSession_; pendingModelRequest_=0;
     status_.visionError.clear(); latest_.feedback.clear(); visionRequestedMs_=monotonicMs();
     config_.settings=settings; config_.scriptPath=path;
     if(onScriptChanged)onScriptChanged(path);
@@ -371,6 +376,7 @@ void WorkerHost::flushControllerInput() {
 }
 
 void WorkerHost::stop() {
+    ++modelSession_; pendingModelRequest_=0;
     pendingController_.reset(); sentController_.reset();
     deadline_.stop(); freshness_.stop(); clearLatest();
     if (process_.state() == QProcess::NotRunning) {
@@ -474,6 +480,36 @@ bool WorkerHost::acceptMessage(const QByteArray& message) {
         clearLatest(); return true;
     }
     if (state() == WorkerState::Stopping) return true; // A final in-flight frame cannot restore availability.
+    if(event=="model_key_request") {
+        static const QRegularExpression idPattern("^[a-f0-9]{32}$"), hashPattern("^[a-f0-9]{64}$");
+        quint64 requestId{};
+        if(object.size()!=7 || !integer(object["requestId"],requestId,2147483647ULL) || !requestId || pendingModelRequest_ ||
+           (state()!=WorkerState::Starting && state()!=WorkerState::Running) ||
+           !idPattern.match(object["keyId"].toString()).hasMatch() || !hashPattern.match(object["containerSha256"].toString()).hasMatch() ||
+           !hashPattern.match(object["manifestSha256"].toString()).hasMatch() ||
+           !QStringList{"auto-swing","aim-engine","auto-green"}.contains(object["product"].toString())) {
+            fail("Python requested an invalid model authorization."); return false;
+        }
+        pendingModelRequest_=requestId;
+        const auto session=modelSession_; const auto revision=status_.visionRevision;
+        QPointer<WorkerHost> guard(this);
+        auto done=[guard,session,revision,requestId](QByteArray key,QString error) {
+            if(!guard || session!=guard->modelSession_ || revision!=guard->status_.visionRevision || guard->pendingModelRequest_!=requestId ||
+               (guard->state()!=WorkerState::Starting && guard->state()!=WorkerState::Running)) { key.fill('\0'); return; }
+            guard->pendingModelRequest_=0;
+            if(key.size()!=32 && error.isEmpty())error="Model authorization is unavailable.";
+            if(!error.isEmpty())key.fill('\0'),key.clear();
+            const QJsonObject response{{"version",1},{"command","model_key"},{"requestId",static_cast<qint64>(requestId)},
+                {"key",QString::fromLatin1(key.toBase64())},{"error",error.left(300)}};
+            auto bytes=QJsonDocument(response).toJson(QJsonDocument::Compact)+'\n';key.fill('\0');
+            if(guard->process_.bytesToWrite()>65536 || guard->process_.write(bytes)!=bytes.size())guard->fail("Could not deliver model authorization.");
+            bytes.fill('\0');
+        };
+        QTimer::singleShot(41000,this,[done]{done({},"Model authorization timed out. Check your connection and retry.");});
+        if(requestModelKey)requestModelKey(object,std::move(done));
+        else done({},"Sign in with the matching script license to load this encrypted model.");
+        return true;
+    }
     if (event == "settings_applied") {
         quint64 revision{};
         if (state()!=WorkerState::Running || object.size()!=3 ||
