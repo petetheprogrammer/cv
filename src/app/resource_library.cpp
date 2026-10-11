@@ -1,5 +1,6 @@
 #include "app/resource_library.h"
 #include "titan/builtin_controller.h"
+#include "cv/python_module.h"
 
 #include <QCoreApplication>
 #include <QApplication>
@@ -194,7 +195,8 @@ Qt::DropAction ResourceGpcButton::executeDrag(QDrag& drag, Qt::DropActions suppo
 }
 
 QString BuiltinResource::pythonPath() const {
-    return QDir(root).filePath("scripts/cv/" + pythonFile);
+    const auto source=QDir(root).filePath("scripts/cv/" + pythonFile);
+    const auto module=cv::pythonModulePath(source);return module.isEmpty()?source:module;
 }
 
 QString BuiltinResource::controllerReference() const {

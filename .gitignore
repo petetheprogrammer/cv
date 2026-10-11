@@ -23,6 +23,9 @@ aqtinstall.log
 /netx-firewall-test-*/
 *.log
 *.pyc
+*.pyd
+*.ennx
+*.dpapi
 
 # ASP.NET backend build outputs and local server state
 server/**/bin/

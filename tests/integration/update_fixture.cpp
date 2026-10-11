@@ -22,7 +22,7 @@ int main(int argc,char** argv){
     const auto mode=config["mode"].toString();const bool startup=mode.startsWith("startup-");
     if(version=="1.0.1"&&!startup){evidence("updated-and-restarted");return 0;}
     apollo::updates::Controller controller({QUrl(config["manifest"].toString()),QByteArray::fromBase64(config["spki"].toString().toLatin1()),
-        version,"stable",binary,root+"/user-data",true,{config["accessTeam"].toString(),config["accessAudience"].toString()}});
+        version,config["channel"].toString("stable"),binary,root+"/user-data",true,{config["accessTeam"].toString(),config["accessAudience"].toString()}});
     if(startup){
         apollo::app::UpdateDialog gate(controller,nullptr,apollo::app::UpdateDialog::Mode::Startup);
         QObject::connect(&controller,&apollo::updates::Controller::changed,&gate,[&]{

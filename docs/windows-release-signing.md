@@ -1,5 +1,10 @@
 # Microsoft publisher signing and installer acceptance
 
+October 11 update: Windows publisher signing is optional for the owner's
+explicit [unsigned beta channel](unsigned-beta-updates.md). This document
+describes the prepared Microsoft signing path; beta updates and licensing need
+no Azure subscription. Explicitly selecting Microsoft signing still fails closed.
+
 Status: integration prepared, **not enrolled or live-signed**. Owner chose
 Microsoft Artifact Signing on October 5, 2026; billing, identity validation and
 the clean Windows test environment are not yet supplied. Nothing in this setup

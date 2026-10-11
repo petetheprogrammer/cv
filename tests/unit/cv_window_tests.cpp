@@ -179,6 +179,19 @@ int main(int argc,char** argv) {
     }
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication application(argc,argv);
+    {
+        QTemporaryDir transportDirectory;QSettings saved(transportDirectory.filePath("cv.ini"),QSettings::IniFormat);
+        saved.setValue("meterDelayMs",20);saved.setValue("aim/lead",17);saved.setValue("aim/smoothing",44);saved.sync();
+        CvWindow window(transportDirectory.path(),nullptr,[]{return CaptureDevices{};});
+        window.setRemotePlay(true);
+        check(window.meterTimingMs()==0&&window.aimControls().settings()["aim_lead_ms"].toInt()==0,"Remote mode does not inherit Titan timing");
+        window.findChild<QSpinBox*>("cvMeterDelay")->setValue(31);
+        window.aimControls().findChild<QSpinBox*>("aimlead")->setValue(22);
+        window.setRemotePlay(false);
+        check(window.meterTimingMs()==20&&window.aimControls().settings()["aim_lead_ms"].toInt()==17&&window.aimControls().settings()["aim_smoothing_ms"].toInt()==44,"Returning to Titan restores its timing");
+        window.setRemotePlay(true);
+        check(window.meterTimingMs()==31&&window.aimControls().settings()["aim_lead_ms"].toInt()==22&&!window.aimControls().enabled()&&!window.titanFeedbackEnabled(),"Remote timing restores without enabling output");
+    }
     // The offscreen Windows plugin has no system font database. Load the same
     // installed UI face explicitly so visual evidence is legible, not tofu.
     if(qEnvironmentVariableIsSet("APOLLO_MENU_SCREENSHOT")){
@@ -216,6 +229,13 @@ int main(int argc,char** argv) {
     {
         CvWindow window(directory.path(),nullptr,[] { return CaptureDevices{}; });
         window.selectScript(script.fileName());
+        check(window.findChild<QLabel*>("titanStartupNote")->text().contains("equips slot 1")&&
+            !window.findChild<QLabel*>("titanStartupNote")->isHidden(),"Titan startup destination and replacement behavior are visible");
+        window.setRemotePlay(true);QApplication::processEvents();
+        // Refresh is driven by the ordinary UI timer; the model/transport flow
+        // must not expose a Titan programming instruction for Remote Play.
+        check(waitFor([&]{return window.findChild<QLabel*>("titanStartupNote")->isHidden();}),"Remote Play hides the Titan startup notice");
+        window.setRemotePlay(false);
         auto* captureStart=window.findChild<QPushButton*>("cvStartCapture");
         auto* captureStop=window.findChild<QPushButton*>("cvStopCapture");
         auto* visionStart=window.findChild<QPushButton*>("cvStart");
@@ -318,7 +338,7 @@ int main(int argc,char** argv) {
         check(!visionStart->isEnabled()&&visionStop->isEnabled()&&!host.status().visionRunning&&!host.status().visionPending,
             "Pending receiver setup offers Stop and withholds vision startup");
         check(waitFor([&]{return preparationCalls>=2;}),"Receiver setup is polled without blocking the event loop");
-        check(host.status().fresh&&host.status().processId==pid,"Preparing slot 3 preserves live capture");
+        check(host.status().fresh&&host.status().processId==pid,"Preparing slot 1 preserves live capture");
         visionStop->click(); preparation=apollo::app::VisionPreparation::Ready;
         const auto stoppedCalls=preparationCalls;
         QElapsedTimer cancellationWait;cancellationWait.start();

@@ -22,6 +22,8 @@
 #include "devices/device_discovery.h"
 #include "titan/bridge.h"
 #include "titan/native_bridge.h"
+#include "output/bridge.h"
+#include "connection_dialog.h"
 #include "titan/slot_refresh.h"
 #include "titan/startup_connection.h"
 #include "titan/meter_feedback.h"
@@ -112,12 +114,20 @@ int main(int argc,char** argv) {
         if(!startupUpdates.runStartupCheck())return 0;
     }
     apollo::app::MainWindow window(dataDirectory);
-    apollo::titan::NativeBridge nativeBridge;
+    apollo::output::Bridge nativeBridge;
+    const auto connectionConfigPath=dataDirectory+"/connection.json";
+    QFile connectionConfig(connectionConfigPath);
+    if(!noHardware&&connectionConfig.open(QIODevice::ReadOnly)){
+        const auto saved=QJsonDocument::fromJson(connectionConfig.readAll()).object();
+        nativeBridge.configureRemote(saved["remote"].toBool(),{QUuid(saved["pairingId"].toString()),saved["autoConnect"].toBool()});
+    }
     apollo::titan::MeterFeedbackRouter meterRouter;
     apollo::titan::AimFeedbackRouter aimRouter;
     apollo::titan::FishingFeedbackRouter fishingRouter;
     apollo::titan::SwingFeedbackRouter swingRouter;
     apollo::app::CvWindow cvWindow(dataDirectory,&window);
+    cvWindow.setRemotePlay(nativeBridge.remoteSelected());
+    window.setRemotePlay(nativeBridge.remoteSelected());
     apollo::app::TitanSlotsWindow slotsWindow(dataDirectory,&window);
 #ifdef APOLLO_INTERNAL_TOOLS
     apollo::app::DatasetStudio datasetStudio(dataDirectory,&window);
@@ -126,7 +136,7 @@ int main(int argc,char** argv) {
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
     apollo::app::AccountDialog accountDialog(account,&window);
-    const auto scriptProduct=[](const QString& path){const auto name=QFileInfo(path).fileName().toLower();return name=="mlb_auto_swing.py"?QString("auto-swing"):name=="aim_engine.py"?QString("aim-engine"):name=="green_meter.py"?QString("auto-green"):QString{};};
+    const auto scriptProduct=[](const QString& path){const auto name=QFileInfo(path).completeBaseName().toLower();return name=="mlb_auto_swing"?QString("auto-swing"):name=="aim_engine"?QString("aim-engine"):name=="green_meter"?QString("auto-green"):QString{};};
     cvWindow.swingMenuAccessValid=[&]{return account.currentProduct()=="auto-swing"&&account.swingMenuAllowed();};
     cvWindow.onSwingMenuRequested=[&]{
         account.selectProduct("auto-swing");
@@ -167,6 +177,19 @@ int main(int argc,char** argv) {
             {"paths",QJsonArray{config.scriptPath,model}},
             {"events",status.state==apollo::cv::WorkerState::Fault?QJsonArray{QJsonObject{{"code","WORKER_FAULT"},{"component","vision"},{"at",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}}}:QJsonArray{}}};
     };
+    cvWindow.workerHost().requestModelKey=[&](const QJsonObject& request,apollo::cv::WorkerHost::ModelKeyDone done){
+        const auto config=cvWindow.workerHost().configuration();const auto product=scriptProduct(config.scriptPath);
+        const auto field=product=="auto-swing"?"swing_model":product=="auto-green"?"meter_model":"aim_model";
+        QFile manifest(config.settings[field].toString());
+        if(product.isEmpty() || product!=request["product"].toString() || !manifest.open(QIODevice::ReadOnly) || manifest.size()>65536 ||
+           QString::fromLatin1(QCryptographicHash::hash(manifest.readAll(),QCryptographicHash::Sha256).toHex())!=request["manifestSha256"].toString()) {
+            done({},"This encrypted model does not match the selected script and model.");return;
+        }
+        account.requestModelKey(request,std::move(done));
+    };
+    // Start only in an ordinary interactive launch, after the context is ready.
+    // No backend request is made until authenticated device registration.
+    if(!noHardware)QTimer::singleShot(0,&account,&apollo::licensing::AccountClient::prepareDeviceProfile);
 #ifdef APOLLO_INTERNAL_TOOLS
     networkTiming.meterContext=[&]() -> std::optional<apollo::app::MeterTimingContext> {
         const auto context=cvWindow.meterCalibrationContext();
@@ -191,7 +214,8 @@ int main(int argc,char** argv) {
     window.panel("computerVisionDock")->onClosed = [&] { cvWindow.stopForClose(); };
     window.panel("titanSlotsDock")->canClose = [&] { return slotsWindow.requestClose(); };
     bool deviceMaintenance=false, resumeAfterMaintenance=false;
-    apollo::titan::StartupConnection startupConnection(!noHardware);
+    apollo::titan::StartupConnection startupConnection(!noHardware&&!nativeBridge.remoteSelected());
+    bool remoteStartupPending=!noHardware&&nativeBridge.remoteSelected()&&nativeBridge.remoteConfiguration().autoConnect&&!nativeBridge.remoteConfiguration().pairingId.isNull();
     apollo::titan::SlotRefreshSchedule slotRefresh;
     auto sourceStatus=[&]{return nativeBridge.status();};
     QTimer connectionTimeout;
@@ -204,7 +228,7 @@ int main(int argc,char** argv) {
         window.onComputerVisionRequested();
     };
     const auto resourceTarget=[&]() -> std::pair<int,QString> {
-        if(deviceMaintenance)return {};
+        if(deviceMaintenance||nativeBridge.remoteSelected())return {};
         const auto active=nativeBridge.activeScript();
         const auto directory=nativeBridge.slotStatus();
         if(!active || active->slot<1 || active->slot>9 || !directory.connected || directory.pending ||
@@ -234,7 +258,7 @@ int main(int argc,char** argv) {
             resources.setActiveTitanSlot(slot,title);
         }
         resources.setScriptSelectionAvailable(!deviceMaintenance,"Wait for the Titan import to finish.");
-        resources.setTitanInstallAvailable(devicePresent && !deviceMaintenance && !slotsWindow.busy(),
+        resources.setTitanInstallAvailable(!nativeBridge.remoteSelected() && devicePresent && !deviceMaintenance && !slotsWindow.busy(),
             devicePresent?"Wait for the current Titan task to finish.":"Connect the Titan Two PROG port to set up a memory slot.");
     };
     QObject::connect(&resourceRefresh,&QTimer::timeout,&window,refreshResources);
@@ -365,7 +389,7 @@ int main(int argc,char** argv) {
         window.appendEvent("account.access_ended","Paid execution stopped; pending controller commands cancelled.");
     };
     slotsWindow.onActivateSlot=[&](int slot) {
-        if(deviceMaintenance || slotsWindow.busy()) return false;
+        if(nativeBridge.remoteSelected() || deviceMaintenance || slotsWindow.busy()) return false;
         cvWindow.aimControls().disarm();
         cvWindow.fishingControls().disarm();
         cvWindow.swingControls().disarm();
@@ -464,7 +488,7 @@ int main(int argc,char** argv) {
                 // swing. Explicit user Stop still cancels immediately.
                 const auto reason=QString::fromStdString(swingRouter.error());
                 if(swingRouter.retryable()) {
-                    nativeBridge.clearFeedback();
+                    nativeBridge.suspendSwingFeedback();
                     if(auto neutral=swingRouter.suspend();neutral)
                         (void)nativeBridge.submitFeedback(*neutral,now+10'000'000ULL,receiver);
                 }
@@ -475,7 +499,7 @@ int main(int argc,char** argv) {
             const auto ttl=(unsigned((*packet)[20])<<8)|(*packet)[21];
             const auto expiry=std::min<std::uint64_t>(frame.capturedNs+75'000'000ULL,now+ttl*1'000'000ULL);
             if(!nativeBridge.submitFeedback(*packet,expiry,receiver)) {
-                controls.disarm();controls.setStatus("Auto Swing stopped: Titan feedback unavailable.");return;
+                controls.disarm();controls.setStatus("Auto Swing stopped: controller output unavailable.");return;
             }
             controls.setStatus(!nativeSwingStatus.isEmpty()?nativeSwingStatus:(*packet)[5]==3?"One swing scheduled. Watch the pitch prediction in the preview.":
                 "Auto Swing enabled. Waiting for a confirmed strike prediction.");
@@ -545,7 +569,7 @@ int main(int argc,char** argv) {
             controls.setStatus(!aimReadyForHold?(controls.recoilEnabled()?"Release R2 / RT and the aim button to arm output.":"Release the activation button to arm aiming."):
                 (*packet)[5]==3?"Tracking with recoil resistance while firing.":
                 (*packet)[5]==2?"Recoil resistance active while firing; no target assistance.":
-                (*packet)[5]==1?"Tracking; stick correction queued for Titan.":
+                (*packet)[5]==1?"Tracking; stick correction queued for the controller.":
                 !hold.held?(controls.recoilEnabled()?"Hold the aim button to assist; hold R2 / RT for recoil resistance.":"Hold your activation button to aim."):
                 "No target inside the aiming radius.");
             return;
@@ -575,10 +599,10 @@ int main(int argc,char** argv) {
         lastMeterReceiver=receiver;
         if(!nativeBridge.submitFeedback(*packet,expiry,receiver,expectedPress)) {
             stopFeedback();
-            cvWindow.setTitanFeedbackStatus("Titan feedback was not queued. Waiting for a fresh connection and frame.");
+            cvWindow.setTitanFeedbackStatus("Controller output was not queued. Waiting for a fresh connection and frame.");
             return;
         }
-        cvWindow.setTitanFeedbackStatus(flags==3?"Release queued for Titan.":
+        cvWindow.setTitanFeedbackStatus(flags==3?"Release queued for the controller.":
             flags==1?"Meter tracked. Waiting for the release point.":
             physicalInput.squareHeld?"Auto-release armed. Looking for the meter.":"Hold Square / X to look for your shot meter.");
     };
@@ -590,12 +614,13 @@ int main(int argc,char** argv) {
     };
     auto disconnect=[&]{
         startupConnection.cancel();
+        remoteStartupPending=false;
         connectionTimeout.stop();
         slotRefresh.reset();
-        cvWindow.aimControls().setAvailability(false,false,"Connect Titan to enable aiming.");
+        cvWindow.aimControls().setAvailability(false,false,"Connect your controller output to enable aiming.");
         cvWindow.fishingControls().setAvailability(false,false,"Connect Titan to enable fishing.");
-        cvWindow.swingControls().setAvailability(false,false,"Connect Titan to enable Auto Swing.");
-        cvWindow.setTitanFeedbackAvailable(false,"Connect the Titan directly to enable auto-release.");
+        cvWindow.swingControls().setAvailability(false,false,"Connect your controller output to enable Auto Swing.");
+        cvWindow.setTitanFeedbackAvailable(false,"Connect your controller output to enable auto-release.");
         // Keep device sequence continuity when PROG reconnects while the GPC
         // remains powered by OUTPUT. No queued intent survives disconnect.
         nativeBridge.disconnect();
@@ -605,16 +630,37 @@ int main(int argc,char** argv) {
     };
     auto connect=[&]{
         if(noHardware || deviceMaintenance || slotsWindow.busy()) return;
+        if(nativeBridge.remoteSelected()&&nativeBridge.remoteConfiguration().pairingId.isNull()){
+            if(window.onConnectionSetupRequested)window.onConnectionSetupRequested();return;
+        }
         disconnect(); connectionError.clear();
         observedFrames=0;lastSequence=0;firstObservedNs=0;lastObservedNs=0;observedNonNeutral=false;
-        nativeBridge.connect(); connectionTimeout.start(5000);
+        if(nativeBridge.remoteSelected())nativeBridge.selectRemoteScript(cvWindow.selectedScriptPath());
+        nativeBridge.connect(); connectionTimeout.start(nativeBridge.remoteSelected()?25000:5000);
         slotRefresh.requestNow();
         window.setSessionActive(true);
-        window.appendEvent("titan.connect_requested","Opening direct Titan Two HID monitoring.");
+        window.appendEvent("controller.connect_requested",nativeBridge.remoteSelected()?"Connecting USB DualSense through PS5 Remote Play.":"Opening direct Titan Two HID monitoring.");
     };
     window.onConnectRequested=connect; window.onDisconnectRequested=disconnect; window.onRefreshRequested=refreshDevices;
+    window.onConnectionSetupRequested=[&]{
+        if(deviceMaintenance||slotsWindow.busy())return;
+        // Setup owns a manual-only test connection. Release the app connection
+        // before opening the modal UI; a canceled setup never rearms scripts.
+        cvWindow.stopForClose();account.stopPackage();disconnect();
+        apollo::app::ConnectionDialog dialog(nativeBridge.remoteSelected(),nativeBridge.remoteConfiguration(),&window);
+        if(dialog.exec()!=QDialog::Accepted)return;
+        nativeBridge.configureRemote(dialog.remoteSelected(),dialog.configuration());
+        cvWindow.setRemotePlay(dialog.remoteSelected());
+        window.setRemotePlay(dialog.remoteSelected());
+        const auto c=dialog.configuration();
+        if(!writeJson(connectionConfigPath,{{"remote",dialog.remoteSelected()},{"pairingId",c.pairingId.toString(QUuid::WithoutBraces)},{"autoConnect",c.autoConnect}}))
+            QMessageBox::warning(&window,"Connection settings","The connection changed, but its settings could not be saved.");
+        connectionError.clear();window.appendEvent("controller.transport",dialog.remoteSelected()?"Remote Play selected. Press Connect, then start vision and enable the script when ready.":"Titan Two selected. Press Connect to resume.");
+        if(dialog.connectRequested())connect();
+    };
+    QObject::connect(window.menuBar()->addAction("Connection"),&QAction::triggered,&window,[&]{window.onConnectionSetupRequested();});
     slotsWindow.onReadSlots=[&]{
-        if(deviceMaintenance) return;
+        if(deviceMaintenance || nativeBridge.remoteSelected()) return;
         if(!nativeBridge.status().receiverActive) connect();
         slotRefresh.requestNow();
     };
@@ -623,7 +669,7 @@ int main(int argc,char** argv) {
 #ifdef APOLLO_INTERNAL_TOOLS
         networkTiming.stop();datasetStudio.stopForClose();
 #endif
-        cvWindow.stopForClose();return true;
+        cvWindow.stopForClose();disconnect();return true;
     };
     apollo::app::UpdateDialog updateDialog(updates,&window);
     window.onUpdatesRequested=[&]{updateDialog.openUpdates();};
@@ -705,6 +751,12 @@ int main(int argc,char** argv) {
             if(!error.isEmpty())return apollo::app::VisionPreparation{account.executionPreparing()?apollo::app::VisionPreparation::Pending:apollo::app::VisionPreparation::Failed,error};
         }
 #endif
+        if(nativeBridge.remoteSelected()){
+            if(!nativeBridge.selectRemoteScript(path))return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"This script currently requires Titan Two."};
+            const auto status=nativeBridge.status();
+            return apollo::app::VisionPreparation{status.hasControllerData?apollo::app::VisionPreparation::Ready:apollo::app::VisionPreparation::Failed,
+                status.hasControllerData?QString{}:QString("Connect PS5 Remote Play from Apollo's Connection menu first. ")+status.detail};
+        }
         return scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
     };
     cvWindow.onCancelVisionStart=[&]{scriptStart.cancel();};
@@ -712,7 +764,7 @@ int main(int argc,char** argv) {
         const auto status=sourceStatus();
         if(status.hasControllerData) return;
         disconnect(); connectionError=status.state==apollo::titan::State::Fault?status.detail:
-                "Titan Two did not provide controller reports. Check the PROG connection and reconnect.";
+                nativeBridge.remoteSelected()?"Remote Play did not connect. Check PS5 pairing, close other Remote Play sessions and reconnect.":"Titan Two did not provide controller reports. Check the PROG connection and reconnect.";
     });
     QTimer refresh; refresh.setInterval(16);
     QObject::connect(&refresh,&QTimer::timeout,&window,[&]{
@@ -723,7 +775,9 @@ int main(int argc,char** argv) {
                 discoveryComplete=true;
             } catch(...) { discoveryComplete=true; }
         }
-        window.setDeviceIdentity(devicePresent?"Titan Two  ·  USB detected":"Titan Two");
+        if(nativeBridge.remoteSelected())devicePresent=true;
+        window.setDeviceIdentity(nativeBridge.remoteSelected()?"PS5 Remote Play · USB DualSense":devicePresent?"Titan Two  ·  USB detected":"Titan Two");
+        if(remoteStartupPending&&!deviceMaintenance&&!slotsWindow.busy()&&!preparingUpdate){remoteStartupPending=false;connect();}
         // --connect preserves the explicit diagnostic path without scheduling
         // a second attempt alongside normal discovery.
         if(startupConnection.takeRequest(devicePresent||parser.isSet("connect"),deviceMaintenance||slotsWindow.busy()||preparingUpdate,sourceStatus().receiverActive)) {
@@ -731,7 +785,7 @@ int main(int argc,char** argv) {
             connect();
         }
         const auto s=sourceStatus();
-        if(!deviceMaintenance && !slotsWindow.busy() && s.receiverActive &&
+        if(!nativeBridge.remoteSelected() && !deviceMaintenance && !slotsWindow.busy() && s.receiverActive &&
            slotRefresh.takeRequest(nativeBridge.slotStatus(),apollo::titan::NativeBridge::monotonicNs()))
             (void)nativeBridge.requestSlots();
         const auto activeSlot=nativeBridge.activeScript();
@@ -746,7 +800,7 @@ int main(int argc,char** argv) {
         paidReason=account.swingExecutionError();if(paidReason.isEmpty())paidReason=account.swingConfigurationError();
 #endif
         cvWindow.setTitanFeedbackAvailable(meterLicensed && !deviceMaintenance && s.hasControllerData && devicePresent && meterReceiverActive(),
-            !meterLicensed&&!paidReason.isEmpty()?paidReason:QString("Connect the Titan directly and select the installed Apollo Green Meter receiver."));
+            !meterLicensed&&!paidReason.isEmpty()?paidReason:nativeBridge.remoteSelected()?QString("Connect PS5 Remote Play with a USB DualSense, then start Auto Green vision."):QString("Connect the Titan directly and select the installed Apollo Green Meter receiver."));
         const auto aimState=cvWindow.workerHost().status();
         const auto swingScript=swingReceiver();
 #ifndef APOLLO_DEVELOPMENT
@@ -757,7 +811,7 @@ int main(int argc,char** argv) {
         cvWindow.swingControls().setAvailability(cvWindow.isSwingScript() && (aimState.visionRunning || aimState.visionPending),
             !deviceMaintenance && s.hasControllerData && devicePresent && swingScript.has_value() &&
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            "Install and select Apollo Auto Swing v1.04 in an available Titan slot, then start vision with a ball model.");
+            nativeBridge.remoteSelected()?"Connect PS5 Remote Play and a USB DualSense, then start MLB vision. Test timing in practice.":"Install and select Apollo Auto Swing v1.04 in an available Titan slot, then start vision with a ball model.");
         const auto swingNow=apollo::titan::NativeBridge::monotonicNs();
         const auto swingPhysicalInput=nativeBridge.controllerInput();
         const bool swingStopHeld=s.input.pressed(apollo::core::Button::East); // Physical Circle only.
@@ -799,13 +853,14 @@ int main(int argc,char** argv) {
             aimState.state==apollo::cv::WorkerState::Starting || aimState.state==apollo::cv::WorkerState::Stopping);
         cvWindow.aimControls().setAvailability(aimBusy,aimLicensed && !deviceMaintenance && s.hasControllerData &&
             devicePresent && aimReceiver().has_value() && aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            !aimLicensed&&!paidReason.isEmpty()?paidReason:QString("Connect Titan and select Apollo Aim Engine v1.04 (update the receiver if needed)."));
+            !aimLicensed&&!paidReason.isEmpty()?paidReason:nativeBridge.remoteSelected()?QString("Connect PS5 Remote Play with a USB DualSense, then start Aim Engine vision."):QString("Connect Titan and select Apollo Aim Engine v1.04 (update the receiver if needed)."));
         const bool autoRelease=cvWindow.titanFeedbackEnabled();
         const auto cvState=cvWindow.workerHost().state();
         const QString cvNotice=cvState==apollo::cv::WorkerState::Running?(aimState.visionRunning?" · Computer Vision active":" · Capture active"):
             cvState==apollo::cv::WorkerState::Starting?" · Starting capture":QString{};
         QString title,detail;
-        if(deviceMaintenance){title="Titan import in progress";detail="The memory-slot manager is using the Titan. Monitoring will resume afterward.";}
+        if(nativeBridge.remoteSelected()){title=s.hasControllerData?"PS5 connected":s.receiverActive?"Connecting Remote Play":"Remote Play disconnected";detail=connectionError.isEmpty()?s.detail:connectionError;}
+        else if(deviceMaintenance){title="Titan import in progress";detail="The memory-slot manager is using the Titan. Monitoring will resume afterward.";}
         else if(!connectionError.isEmpty()) { title="Connection needs attention"; detail=connectionError; }
         else if(s.hasControllerData&&devicePresent) { title="Connected"; detail="Receiving controller input directly from Titan Two"; }
         else if(s.state==apollo::titan::State::Stale) { title="Waiting for input"; detail="The controller stream paused. Check the Titan USB connection."; }
@@ -820,7 +875,7 @@ int main(int argc,char** argv) {
         window.setBridgeStatus(title,detail,s.connected&&devicePresent,!deviceMaintenance); window.setSessionActive(s.receiverActive);
         if(s.hasControllerData&&devicePresent) {
             connectionTimeout.stop();
-            window.setControllerState(s.input,(
+            window.setControllerState(s.input,nativeBridge.remoteSelected()?QString("USB DualSense · PS5 Remote Play")+cvNotice:(
                 autoRelease?QStringLiteral("Titan Two · Direct USB · Square / X auto-release enabled"):
                 cvWindow.fishingControls().enabled()?QStringLiteral("Titan Two - Direct USB - Auto-fishing enabled"):
                 cvWindow.aimControls().enabled()?QStringLiteral("Titan Two · Direct USB · Aim assistance enabled"):QStringLiteral("Titan Two · Direct USB · Read only"))+cvNotice);
@@ -831,11 +886,11 @@ int main(int argc,char** argv) {
             }
             if(!s.input.neutral()) observedNonNeutral=true;
         } else window.clearControllerState((s.receiverActive?QStringLiteral("Waiting for verified controller data"):QStringLiteral("Connect to monitor your controller"))+cvNotice);
-        const auto source=QStringLiteral("Titan Two direct Windows HID");
-        const auto transport=QStringLiteral("exclusive PROG HID interface; captured monitor protocol");
+        const auto source=nativeBridge.remoteSelected()?QString("USB DualSense → PS5 Remote Play"):QStringLiteral("Titan Two direct Windows HID");
+        const auto transport=nativeBridge.remoteSelected()?QString("Apollo native Remote Play; PC receiver. Output shown is requested input, not a PS5 acknowledgement."):QStringLiteral("exclusive PROG HID interface; captured monitor protocol");
         const auto feedback=nativeBridge.feedbackStatus();
         const auto script=nativeBridge.activeScript();
-        const auto scriptName=script?QString("%1 v%2.%3 (slot %4)").arg(QString::fromStdString(script->title))
+        const auto scriptName=script?QString(nativeBridge.remoteSelected()?"%1 v%2.%3 (PC receiver %4)":"%1 v%2.%3 (slot %4)").arg(QString::fromStdString(script->title))
             .arg(static_cast<unsigned>(script->majorVersion)).arg(static_cast<unsigned>(script->minorVersion),2,10,QChar('0'))
             .arg(static_cast<unsigned>(script->slot)):QStringLiteral("Unknown");
         const auto stickMonitor=QString("\nPhysical right stick: %1, %2%\nTitan right-stick output: %3")
@@ -850,6 +905,8 @@ int main(int argc,char** argv) {
             .arg(feedback.sent).arg(feedback.dropped).arg(scriptName,s.detail)+stickMonitor+squareMonitor+
             QString("\nUSB deadline drops: %1; writes completed after wait: %2")
                 .arg(feedback.deadlineDrops).arg(feedback.completedAfterWait));
+        if(nativeBridge.remoteSelected())window.setDiagnostics(QString("Source: USB DualSense\nOutput: PS5 Remote Play\nFresh physical input: %1\nPhysical report sequence: %2\nPC receiver: %3\nReceiver packets consumed: %4; dropped: %5\n%6\n\nRequested output is computed locally. The PS5 does not acknowledge individual button execution here. Check timing in practice.")
+            .arg(s.hasControllerData?"yes":"no").arg(s.sequence).arg(scriptName).arg(feedback.sent).arg(feedback.dropped).arg(s.detail));
     });
     refresh.start();
     QTimer enumeration; enumeration.setInterval(3000);

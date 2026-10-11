@@ -34,6 +34,7 @@ jobs:
           cache-dependency-path: |
             tools/bootstrap-requirements.txt
             tools/test-requirements.txt
+            tools/requirements-protected-build.txt
             tools/setup-cv.ps1
             tools/prepare-ci-windows.ps1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
@@ -106,6 +107,7 @@ jobs:
           dotnet build server/Apollo.UpdateHost -c Release -maxcpucount:2 -p:RestoreLockedMode=true
           if ($LASTEXITCODE) { throw 'Update origin build failed.' }
           ./server/scripts/Test-UpdateHostLaunch.ps1 -OutputDirectory artifacts/verification/update-host
+          ./server/scripts/Test-UpdateHostLaunch.ps1 -UnsignedBeta -OutputDirectory artifacts/verification/update-host-beta
       - name: Restore C++ compiler cache
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
@@ -146,7 +148,13 @@ jobs:
           ./tools/build.ps1 -Stage Bundle
       - name: Real isolated Windows update and restart
         shell: pwsh
-        run: ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater
+        run: |
+          ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater
+          ./tools/test-updater.ps1 -Channel beta -OutputDirectory artifacts/verification/updater-beta
+          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
+          $env:APOLLO_TEST_UPDATE_SIGNER = "$PWD/build/apollo_sign_update.exe"
+          ./.deps/ApolloPython/Scripts/python.exe -m pytest tests/integration/beta_update_publication.py -q -p no:cacheprovider --junitxml=artifacts/verification/updater-beta/publication.xml
+          if ($LASTEXITCODE) { throw 'Beta publication signature boundary failed.' }
       - name: Actual Qt browser PKCE and device registration (disposable PostgreSQL)
         shell: powershell
         run: |

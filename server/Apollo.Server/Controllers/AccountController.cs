@@ -193,6 +193,27 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
         var tokenUser = await users.FindByIdAsync(id!);
         if (tokenUser == null || result.Principal?.GetClaim("astamp") != DeviceProof.Digest(tokenUser.SecurityStamp ?? "") ||
             hosting.RequireVerifiedEmail && !tokenUser.EmailConfirmed) return Forbid();
+        var principal = result.Principal!;
+        var profile = (string?)request.GetParameter(NativeSessionPolicy.ProfileParameter);
+        var device = (string?)request.GetParameter("device_key");
+        if (request.IsAuthorizationCodeGrantType() && profile is not null &&
+            !NativeSessionPolicy.Bind(HttpContext, principal, profile, device ?? "", time.GetUtcNow()))
+            return SessionRejected();
+        if (NativeSessionPolicy.Bound(principal))
+        {
+            if (!NativeSessionPolicy.Valid(HttpContext, principal, time.GetUtcNow()) ||
+                profile != principal.GetClaim(NativeSessionPolicy.ProfileClaim) || device != principal.GetClaim("dkey"))
+                return SessionRejected();
+            var remaining = TimeSpan.FromSeconds(NativeSessionPolicy.Expires(principal) - time.GetUtcNow().ToUnixTimeSeconds());
+            principal.SetRefreshTokenLifetime(remaining);
+            principal.SetAccessTokenLifetime(remaining < TimeSpan.FromMinutes(30) ? remaining : TimeSpan.FromMinutes(30));
+        }
         return SignIn(result.Principal!, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
+
+    private ForbidResult SessionRejected() => Forbid(new AuthenticationProperties(new Dictionary<string, string?>
+    {
+        [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.InvalidGrant,
+        [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] = "Sign in again to verify this PC and connection."
+    }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
 }

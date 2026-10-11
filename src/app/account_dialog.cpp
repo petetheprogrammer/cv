@@ -28,6 +28,7 @@ AccountDialog::AccountDialog(licensing::AccountClient& account,QWidget* parent):
     layout->addWidget(accountPage);
     signIn_=button("Sign in / create account","accountSignIn",accountLayout);
     connect(signIn_,&QPushButton::clicked,this,[this]{account_.signIn();});
+    remembered_=label(account_.rememberedSignInStatus(),accountLayout);remembered_->setObjectName("rememberedSignInStatus");
     license_=label({},accountLayout);license_->setObjectName("licenseStatus");
     auto keyLabel=label("Put your license key here",accountLayout);
     key_=new QLineEdit(accountPage);key_->setObjectName("licenseKey");key_->setPlaceholderText("SV-...");key_->setMaxLength(80);key_->setEchoMode(QLineEdit::Password);keyLabel->setBuddy(key_);
@@ -57,8 +58,9 @@ AccountDialog::AccountDialog(licensing::AccountClient& account,QWidget* parent):
 AccountDialog::~AccountDialog(){account_.changed={};}
 void AccountDialog::refresh(){
     const bool signedIn=account_.signedIn();
-    identity_->setText(signedIn?(account_.accountEmail().isEmpty()?QString("Signed in to Apollo"):QString("Signed in as ")+account_.accountEmail()):account_.signingIn()?QString("Signing in - finish in your browser"):QString("Not signed in"));
+    identity_->setText(signedIn?(account_.accountEmail().isEmpty()?QString("Signed in to Apollo"):QString("Signed in as ")+account_.accountEmail()):account_.restoringSignIn()?QString("Restoring saved sign-in..."):account_.signingIn()?QString("Signing in - finish in your browser"):QString("Not signed in"));
     status_->setText(account_.status());license_->setText(account_.licenseStatus());
+    remembered_->setText(account_.rememberedSignInStatus());
     signIn_->setVisible(!signedIn);signIn_->setEnabled(!account_.busy());signOut_->setVisible(signedIn||account_.busy());
     signOut_->setText(signedIn?"Sign out":"Cancel sign-in");
     // Editing a masked draft needs no authorization. Only submission does.

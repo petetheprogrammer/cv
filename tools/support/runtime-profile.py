@@ -17,5 +17,7 @@ def collect(version=importlib.metadata.version):
     return result
 
 
-if __name__ == "__main__":
+def main():
     print(json.dumps(collect(), separators=(",", ":")))
+
+if __name__ == "__main__": main()

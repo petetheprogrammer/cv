@@ -455,6 +455,24 @@ int main(int argc, char** argv) {
         check(restartedConsole.settings()["swing_console"].toString()=="xbox" && restartedConsole.settings()["swing_contact_timing_ms"].toInt()==11 && !restartedConsole.enabled(),
             "Xbox selection and timing survive restart without restoring active output");
     }
+    {
+        QSettings transports(temporary.path()+"/transport.ini",QSettings::IniFormat);
+        transports.setValue("swing/model",model);transports.setValue("swing/button",2);
+        transports.setValue("swing/contactProfile",ownedContact);transports.setValue("swing/contactTimingMs",-8);
+        apollo::app::SwingControls separate(transports);
+        check(separate.settings()["swing_contact_enabled"].toBool(),"Titan calibration fixture unavailable");
+        separate.setRemotePlay(true);
+        check(!separate.settings()["swing_contact_enabled"].toBool() && !separate.enabled() &&
+            !separate.findChild<QComboBox*>("swingConsole")->isEnabled(),"Remote Play silently inherited Titan timing or Xbox selection");
+        auto* buttons=separate.findChild<QComboBox*>("swingButton");
+        check(buttons,"Swing button selector missing");buttons->setCurrentIndex(buttons->findData(2));
+        check(separate.selectContactCalibration(ownedContact),"Explicit Remote Play baseline import rejected");
+        separate.findChild<QSpinBox*>("swingContactTiming")->setValue(23);
+        separate.setRemotePlay(false);
+        check(separate.settings()["swing_contact_timing_ms"].toInt()==-8 && separate.settings()["swing_button"].toInt()==2 && !separate.enabled(),"Remote Play overwrote original Titan timing");
+        separate.setRemotePlay(true);
+        check(separate.settings()["swing_contact_timing_ms"].toInt()==23 && !separate.enabled(),"Remote Play timing did not restore separately");
+    }
     calibration["model_sha256"]="wrong";write(contactPath,QJsonDocument(calibration).toJson());
     check(!controls.selectContactCalibration(contactPath),"calibration for a different detector is rejected");
     check(QFile::remove(contactPath),"original imported calibration can be removed");

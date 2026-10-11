@@ -1,7 +1,22 @@
 # Technical profile disclosure — apollo-profile/2
 
-The technical compatibility profile is disclosed and accepted with an unchecked
-checkbox during account creation, before native device registration. A compact
+The October 11 local desktop change prepares a technical compatibility profile
+automatically on the first ordinary launch, before sign-in. The download notice
+in `discord-download-disclosure.txt` must accompany that build's Discord download
+link. It describes the local scan and later account linking; posting the notice
+is a distribution step, not something the desktop can verify. Downloading a file
+does not run the collector.
+
+The local scan runs without elevation in a separate process, with a 20-second
+deadline. Apollo opens its protected device key asynchronously and respects a
+previously saved local withdrawal before starting the scan. The sanitized profile
+stays in process memory; no profile payload is saved to disk or uploaded before
+verified sign-in. Closing Apollo or cancelling/signing out discards it. A later
+launch can recollect it. An unchanged signed-in profile retains existing upload
+throttling; first-launch collection is not an anonymous backend endpoint.
+
+Account-linked uploading is still accepted with an unchecked checkbox during
+account creation, before native device registration. A compact
 summary remains visible; the full field/retention/withdrawal disclosure expands
 on that page and is available at `/account/technical-profile`. A Discord/download
 notice can link to it but is not recorded as acceptance. Acceptance time/policy
@@ -18,6 +33,17 @@ version 2: customers must explicitly read/accept again. Actual upload success is
 not a licensing prerequisite; unavailable hardware fields remain unknown.
 
 ## Exact allowlist
+
+### October 11 local verification
+
+The Release desktop build and `profile_collection`, `licensing` and
+`account_dialog` suites passed locally. The staged real collector produced an
+unlinked in-memory profile with a synthetic test identity, no account request
+and no diagnostic payload written to disk or printed. Cancellation discarded
+it. The disconnected desktop smoke also passed. The tested executable was
+installed in the isolated preview after normal shutdown, preserving its settings
+and the normal owner executable. No fresh production account upload, Discord
+publication, GitHub CI, push or host deployment is claimed for this change.
 
 Sign-in troubleshooting is separate from the uploaded technical profile. Apollo
 keeps a random per-attempt support reference and at most eight fixed
@@ -71,8 +97,59 @@ signed challenges. Device key material never enters the diagnostic profile.
 
 ## Refresh, consent and deletion
 
-After native sign-in/device registration, collection runs in a separate process.
-Each signed-in startup checks for changes; unchanged routine reports are throttled
+### Remembered native sign-in (local implementation, October 11, 2026)
+
+After a fresh browser sign-in, compatible desktop/server builds can remember
+authentication for a fixed 24 hours from that original sign-in. Reopening checks
+the same protected device public key, the public IP observed by the server through
+the existing trusted ingress, and a digest of Windows version/build/architecture,
+CPU, RAM, GPU and GPU driver. The PC-details digest is client-reported matching
+information, not hardware attestation. It does not replace the protected device
+key or change device-transfer rules. Script, model, capture, calibration and
+connection choices do not change the fingerprint.
+
+The desktop stores only a rotating refresh credential and bounded session metadata
+in `sign-in.dpapi` under the selected settings directory. Current-user Windows
+DPAPI encryption binds it to the configured issuer and device key, with atomic
+replacement and no plaintext fallback. It does not persist passwords, access
+tokens, script entitlements or execution/menu leases. This encrypted credential
+is separate from the memory-only unlinked technical profile. Explicit **Sign out**
+forgets it; ordinary app closure retains it until its original deadline.
+
+Restoration refreshes the credential, proves possession of the registered device
+key through `/api/devices/resume`, and reads current account status. It cannot
+register/assign a PC, transfer access, redeem a key, accept a policy or start a
+script. Auto Swing, Aim Engine and Auto Green still require their separate live
+entitlement, product/package checks and new signed menu/run authorizations.
+Revocation and the five-minute recent-login requirement for sensitive operations
+remain in force. Refresh never advances `auth_time` or the 24-hour deadline.
+
+An expired session, changed IP/PC details, revoked device, security-stamp change
+or invalid credential requires a fresh interactive sign-in. A temporary network
+failure retains the protected credential within its original window and offers
+a retry from Account; it does not grant offline account access. Unknown required
+PC details disable remembered sign-in. Driver/Windows updates or VPN/network
+changes may therefore require sign-in earlier than once/day. Clock rollback
+checks and a monotonic in-process deadline prevent extending the local window.
+
+This change requires both desktop and backend rollout; no database migration or
+new signing authority is needed. Older desktops keep their existing login policy.
+An updated desktop against an older server continues normal interactive sign-in
+and reports that this sign-in was not saved. The public backend has not been
+updated for this change. Local verification is described in the changelog;
+production restart/sign-in acceptance remains outstanding.
+
+After native sign-in/device registration and the existing sharing checks, Apollo
+links the in-memory startup snapshot to that server-registered device and uploads
+it through the existing signed endpoint. The observed IP is added by the server
+at connection time, never guessed by the local collector. A snapshot older than
+one day is discarded and recollected. A scan still running when browser sign-in
+begins can finish and link afterward; a cancelled or withdrawn scan cannot revive
+after a subsequent sign-in. The local result is consumed once, so it cannot be
+reassigned to a second account. No account token, private key or device/account ID
+is included in the unlinked diagnostic snapshot.
+
+Each startup checks for changes; unchanged routine uploads are throttled
 to once/day, changed routine reports to at least one hour apart. A ticket requests
 a fresh report. Failed uploads remain in a bounded in-memory retry slot (five-
 minute retry); restart recollects instead of persisting diagnostic content. A

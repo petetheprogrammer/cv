@@ -64,9 +64,27 @@ def test_valid_archive_reaches_distribution_guard_with_foreign_modules():
         assert (output / "staging/Apollo/distribution-policy.json").is_file()
 
 
-def test_unsigned_installer_requires_explicit_private_test():
+def test_unsigned_installer_requires_explicit_distribution_mode():
     result = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/package-updater.ps1"),
                              "-VerifiedArchive", "missing.zip", "-Commit", "a" * 40, "-Version", "1.0.0", "-Notes", "fixture",
                              "-OutputDirectory", "must-not-exist"], capture_output=True, text=True, timeout=30)
     assert result.returncode != 0
-    assert "Only explicitly private test installers are supported" in result.stderr
+    assert "Choose exactly one mode" in result.stderr
+
+
+@pytest.mark.parametrize("options,message", [
+    (["-UnsignedBeta"], "Unsigned beta requires the beta channel"),
+    (["-UnsignedBeta", "-Channel", "stable"], "Unsigned beta requires the beta channel"),
+    (["-UnsignedBeta", "-Channel", "staging"], "Unsigned beta requires the beta channel"),
+    (["-PrivateTest", "-UnsignedBeta", "-Channel", "beta"], "Choose exactly one mode"),
+    (["-PrivateTest", "-Channel", "beta"], "requires explicit -UnsignedBeta"),
+    (["-UnsignedBeta", "-Channel", "beta", "-WindowsSigningMetadata", "missing.json"], "no Windows publisher-signing options"),
+])
+def test_beta_packaging_cannot_change_other_release_modes(options, message, tmp_path):
+    output = tmp_path / "candidate"
+    result = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/package-updater.ps1"),
+                             "-VerifiedArchive", "missing.zip", "-Commit", "a" * 40, "-Version", "1.0.0", "-Notes", "fixture",
+                             "-OutputDirectory", str(output), *options], capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not output.exists()

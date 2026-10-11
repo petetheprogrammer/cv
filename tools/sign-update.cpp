@@ -14,14 +14,26 @@ using namespace apollo;
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);QCommandLineParser p;p.addHelpOption();
     for(const auto& name:{"key","package","version","url","sequence","notes","out"})p.addOption({name,name,"value"});
-    p.addOption({"channel","Release channel (stable or staging)","value","stable"});
+    p.addOption({"channel","Release channel (stable, staging or beta)","value","stable"});
+    p.addOption({"verify-manifest","Verify an existing manifest and package without opening a private key.","path"});
+    p.addOption({"public-spki","Pinned public verification key for --verify-manifest.","base64"});
     p.addOption({"public-key","Print the public key only (creates the named nonexportable Windows signing key if absent)."});
     p.addOption({"local-test","Allow file:// package URL for an isolated local test only."});
     p.addOption({"delete-test-key","Delete an explicitly named automated-test key."});p.process(app);
     auto fail=[](const QString& why){std::cerr<<why.toStdString()<<'\n';return 1;};
     const auto name=p.value("key");const bool test=name.startsWith("Apollo.AutomatedTest.");
     const auto channel=p.value("channel");
-    if(channel!="stable"&&channel!="staging")return fail("Unsupported release channel.");
+    if(channel!="stable"&&channel!="staging"&&channel!="beta")return fail("Unsupported release channel.");
+    if(p.isSet("verify-manifest")){
+        if(p.isSet("key")||p.isSet("public-key")||p.isSet("local-test")||p.isSet("delete-test-key"))return fail("Verification cannot create/use a private key or local-test trust.");
+        QFile manifest(p.value("verify-manifest"));
+        if(!manifest.open(QIODevice::ReadOnly)||manifest.size()>16384)return fail("Cannot read bounded signed manifest.");
+        updates::Trust trust;trust.spki=QByteArray::fromBase64(p.value("public-spki").toLatin1(),QByteArray::AbortOnBase64DecodingErrors);trust.channel=channel;
+        updates::Release release;QString error;
+        if(!updates::acceptRelease(manifest.readAll(),trust,QDateTime::currentSecsSinceEpoch(),release,error))return fail(error);
+        if(QFileInfo(p.value("package")).fileName()!=release.fileName||!updates::verifyFile(p.value("package"),release,error))return fail("Package does not match the verified manifest.");
+        std::cout<<"Manifest signature and package verified.\n";return 0;
+    }
     if(!name.startsWith("Apollo.Update.")&&!test)return fail("Use an explicit Apollo.Update.* signing key name.");
     licensing::DeviceKey key;if(!key.open(name,test))return fail("Cannot open the Windows signing key.");
     if(p.isSet("delete-test-key"))return test&&key.deleteTestKey()?0:fail("Only an automated-test key can be deleted.");

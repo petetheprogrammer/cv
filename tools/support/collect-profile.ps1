@@ -19,7 +19,10 @@ try { $computer = Get-CimInstance Win32_ComputerSystem -Property TotalPhysicalMe
 try { $gpus = @(Get-CimInstance Win32_VideoController -Property Name,DriverVersion); $profile.gpu = Known (($gpus | ForEach-Object { $_.Name }) -join '; '); $profile.gpuDriver = Known (($gpus | ForEach-Object { $_.DriverVersion }) -join '; ') } catch { }
 if ($PythonPath -and (Test-Path -LiteralPath $PythonPath -PathType Leaf)) {
     try {
-        $versions = (& $PythonPath -I (Join-Path $PSScriptRoot 'runtime-profile.py') 2>$null) | ConvertFrom-Json
+        $compiledProfile=Join-Path $PSScriptRoot 'runtime_profile.pyd'
+        if (Test-Path -LiteralPath $compiledProfile -PathType Leaf) {
+            $versions=(& $PythonPath -I -c 'import sys; sys.path.insert(0,sys.argv[1]); import runtime_profile; runtime_profile.main()' $PSScriptRoot 2>$null) | ConvertFrom-Json
+        } else { $versions = (& $PythonPath -I (Join-Path $PSScriptRoot 'runtime-profile.py') 2>$null) | ConvertFrom-Json }
         $profile.dependencyVersions = ($versions | ConvertTo-Json -Compress)
         $profile.cudaRuntime = Known $versions.'nvidia-cuda-runtime-cu12'
     } catch { }

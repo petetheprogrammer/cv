@@ -137,6 +137,7 @@ public sealed class Customer : IDisposable
     public const string Password = "Apollo-test-only-Password-123!";
     public string Token = "";
     public string RefreshToken = "";
+    public string? SessionProfile;
     public Guid DeviceId;
     public Guid AccountId;
     private readonly TestServer server;
@@ -154,8 +155,10 @@ public sealed class Customer : IDisposable
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var verifier = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
         var code = await Authorize(verifier);
-        var tokens = await Api.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
-        { ["client_id"] = "apollo-desktop", ["grant_type"] = "authorization_code", ["code"] = code, ["code_verifier"] = verifier, ["redirect_uri"] = "http://127.0.0.1:52891/callback" }));
+        var exchange = new Dictionary<string, string>
+        { ["client_id"] = "apollo-desktop", ["grant_type"] = "authorization_code", ["code"] = code, ["code_verifier"] = verifier, ["redirect_uri"] = "http://127.0.0.1:52891/callback" };
+        if (SessionProfile is not null) { exchange[NativeSessionPolicy.ProfileParameter] = SessionProfile; exchange["device_key"] = DeviceProof.KeyId(Key.ExportSubjectPublicKeyInfo()); }
+        var tokens = await Api.PostAsync("/connect/token", new FormUrlEncodedContent(exchange));
         Assert.Equal(HttpStatusCode.OK, tokens.StatusCode);
         var tokenBody = await tokens.Content.ReadFromJsonAsync<JsonElement>();
         Token = tokenBody.GetProperty("access_token").GetString()!;

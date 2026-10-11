@@ -4,6 +4,7 @@
 #include "swing_controls.h"
 #include "value_controls.h"
 #include "script_controls_style.h"
+#include "cv/python_module.h"
 
 #include <QCloseEvent>
 #include <QCheckBox>
@@ -95,7 +96,7 @@ private:
 
 namespace {
 QString scriptControlsTitle(const QString& path) {
-    const auto file = QFileInfo(path).fileName().toLower();
+    const auto file = cv::pythonSourceName(path).toLower();
     const QString name = file == "aim_engine.py" ? "Aim Engine" :
         file == "green_meter.py" ? "Auto Green" :
         file == "minecraft_fishing.py" ? "Auto Fishing" :
@@ -107,7 +108,7 @@ bool scriptDrop(const QMimeData* mime, QString& path) {
     const auto urls = mime->urls();
     if (urls.size() != 1 || !urls.front().isLocalFile()) return false;
     path = urls.front().toLocalFile();
-    return QFileInfo(path).isFile() && QFileInfo(path).suffix().compare("py", Qt::CaseInsensitive) == 0;
+    return cv::pythonModuleFile(path);
 }
 }
 
@@ -160,7 +161,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         button->setProperty("scriptCard",true); button->setProperty("scriptFile",file);
         button->setCheckable(true); button->setMinimumHeight(34);
         button->setToolTip(file=="mlb_auto_swing.py"?"Open your licensed MLB settings. Requires sign-in, a valid key and this PC's registration.":
-            "Equip "+title+". Capture stays live; Titan output stays off until you enable it.");
+            "Equip "+title+". Capture stays live; controller output stays off until you enable it.");
         const int index = builtInScripts_.size();
         builtInScripts_.append(button); scriptGrid->addWidget(button, index / 2, index % 2);
         connect(button,&QPushButton::clicked,this,[this,file] {
@@ -183,6 +184,8 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     start_ = new QPushButton("Start vision"); start_->setObjectName("cvStart");
     stop_ = new QPushButton("Stop vision"); stop_->setObjectName("cvStop"); stop_->setEnabled(false);
     controls->addWidget(start_, 1); controls->addWidget(stop_); layout->addLayout(controls);
+    titanStartupNote_=new QLabel("Start connects Titan and equips slot 1. Its contents are replaced if a different receiver is needed.");
+    titanStartupNote_->setObjectName("titanStartupNote");titanStartupNote_->setWordWrap(true);titanStartupNote_->setProperty("role","hint");layout->addWidget(titanStartupNote_);
     auto* settingsButton=new QPushButton("Open controls"); settingsButton->setObjectName("cvSettingsToggle"); layout->addWidget(settingsButton);
     settingsButton->setToolTip("Open this script's controls. They also open automatically when you start vision.");
     settingsDialog_=new QDialog(this); settingsDialog_->setObjectName("cvScriptSettingsWindow");
@@ -374,7 +377,9 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     });
     metrics_->setToolTip("FPS target is the requested capture setting, not a measured display rate. Processing measures the Python callback and result validation. It excludes capture, preview encoding and display. Result age starts when the capture driver returns a frame; it is not HDMI or console latency.");
     layout->addWidget(videoPanel_, 1);
-    script_->setText(settings_->value("scriptPath").toString());
+    const auto savedScript=settings_->value("scriptPath").toString();
+    const auto resolvedScript=cv::pythonModulePath(savedScript);
+    script_->setText(resolvedScript.isEmpty()?savedScript:resolvedScript);
     script_->setToolTip(script_->text());
     requestedDevicePath_ = settings_->value("devicePath").toString(); requestedDeviceName_ = settings_->value("deviceName").toString();
     requestedDeviceIndex_ = settings_->value("deviceIndex", -1).toInt();
@@ -402,7 +407,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     meterSettingsTimer_.setSingleShot(true); meterSettingsTimer_.setInterval(100);
     connect(&meterSettingsTimer_, &QTimer::timeout, this, &CvWindow::applyLiveMeterSettings);
     connect(meterDelay_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int value) {
-        settings_->setValue("meterDelayMs", value); settings_->sync();
+        settings_->setValue(remotePlay_?"remotePlay/meterDelayMs":"meterDelayMs", value); settings_->sync();
         if (host_.status().visionRunning && !host_.status().visionPending && host_.state()==cv::WorkerState::Running && isMeterScript()) meterSettingsTimer_.start();
     });
     connect(scriptSettings_, &QPlainTextEdit::textChanged, this, [this] { syncMeterBackend(); refreshStatus(); });
@@ -492,10 +497,12 @@ bool CvWindow::eventFilter(QObject* object, QEvent* event) {
 QString CvWindow::findResource(const QString& installed, const QString& source) const {
     const auto deployed = QDir(QCoreApplication::applicationDirPath()).filePath(installed);
     if (QFileInfo::exists(deployed)) return QFileInfo(deployed).absoluteFilePath();
+    if(const auto module=cv::pythonModulePath(deployed);!module.isEmpty())return module;
     QDir directory(QCoreApplication::applicationDirPath());
     for (int i = 0; i < 5; ++i) {
         const auto path = directory.filePath(source);
         if (QFileInfo::exists(path)) return QFileInfo(path).absoluteFilePath();
+        if(const auto module=cv::pythonModulePath(path);!module.isEmpty())return module;
         if (!directory.cdUp()) break;
     }
     return {};
@@ -516,7 +523,7 @@ void CvWindow::lockProductMenu(const QString& product){
 
 void CvWindow::selectScript(const QString& path) {
     const QFileInfo info(path);
-    if (!info.isFile() || info.suffix().compare("py", Qt::CaseInsensitive) != 0) return;
+    if (!cv::pythonModuleFile(path)) return;
     swingMenuRequested_=false;swingSettingsDialog_->hide();
     if(pendingScript_.isEmpty() && info.absoluteFilePath()==QFileInfo(script_->text()).absoluteFilePath()) return;
     cancelVisionStart();
@@ -805,6 +812,14 @@ void CvWindow::startVision(bool prepared) {
 }
 
 int CvWindow::meterTimingMs() const {return meterDelay_->value();}
+void CvWindow::setRemotePlay(bool remote) {
+    if(remotePlay_==remote) return;
+    feedbackEnabled_->setChecked(false);meterSettingsTimer_.stop();remotePlay_=remote;
+    swingControls_->setRemotePlay(remote);
+    aimControls_->setRemotePlay(remote);
+    const QSignalBlocker timingChange(meterDelay_);
+    meterDelay_->setValue(settings_->value(remote?"remotePlay/meterDelayMs":"meterDelayMs",0).toInt());
+}
 QString CvWindow::meterCalibrationContext() const {
     if(!isMeterScript())return {};
     const QFileInfo scriptInfo(script_->text());
@@ -815,7 +830,8 @@ QString CvWindow::meterCalibrationContext() const {
         {"source",sources_->currentData(Qt::UserRole+1).toString()},{"source_name",sources_->currentText()},
         {"resolution",QString("%1p (%2 x %3)").arg(resolution_->currentData().toSize().height())
             .arg(resolution_->currentData().toSize().width()).arg(resolution_->currentData().toSize().height())},{"fps",fps_->currentText()},
-        {"settings",scriptSettings_->toPlainText()},{"backend",meterBackend_->currentText()}}).toJson(QJsonDocument::Compact));
+        {"settings",scriptSettings_->toPlainText()},{"backend",meterBackend_->currentText()},
+        {"transport",remotePlay_?"remote-play":"titan"}}).toJson(QJsonDocument::Compact));
 }
 void CvWindow::applyLiveMeterSettings() {
     if (host_.state()!=cv::WorkerState::Running || !host_.status().visionRunning || host_.status().visionPending || !isMeterScript() || closing_) return;
@@ -897,6 +913,7 @@ void CvWindow::refreshStatus() {
         builtInSelected|=selected;
     }
     selectedScript_->setVisible(!builtInSelected);
+    titanStartupNote_->setVisible(builtInSelected&&!remotePlay_);
     selectedScript_->setText(selectedFile.isEmpty()?"Select a script above.":selectedFile);
     selectedScript_->setToolTip(script_->text());
     aimControls_->setVisible(isAimScript());
@@ -928,7 +945,7 @@ void CvWindow::refreshStatus() {
     feedbackEnabled_->setEnabled(canTransmit);
     feedbackEnabled_->setToolTip(!feedbackAvailable_ && !feedbackUnavailableReason_.isEmpty()
         ? feedbackUnavailableReason_ : !status.fresh ? "Start vision and wait for live frames to enable auto-release."
-        : "Release a held Square / X using the detected meter. Turns off when vision or the Titan connection stops.");
+        : "Release a held Square / X using the detected meter. Turns off when vision or the controller connection stops.");
     sources_->setEnabled(!changingMode && !active && !discovering); refresh_->setEnabled(!changingMode && !active && !discovering); choose_->setEnabled(!closing_);
     const bool modeEditable=!closing_ && !discovering && (status.state!=cv::WorkerState::Stopping || captureRestartConfig_);
     resolution_->setEnabled(modeEditable); fps_->setEnabled(modeEditable); scriptSettings_->setEnabled(!changingMode && !status.visionRunning && !status.visionPending);
@@ -937,7 +954,7 @@ void CvWindow::refreshStatus() {
     startCapture_->setText(status.state==cv::WorkerState::Starting?"Starting capture...":"Start capture");
     start_->setEnabled(!preparingVision_ && !changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && QFileInfo(script_->text()).isFile());
     start_->setText(preparingVision_?"Preparing vision...":status.visionPending?"Updating vision...":"Start vision");
-    start_->setToolTip(active?"Built-in scripts automatically equip their Titan receiver in slot 3 before vision starts. Existing slot 3 contents are replaced when necessary.":"Start capture first.");
+    start_->setToolTip(!active?"Start capture first.":remotePlay_?"Starts the selected script using Apollo's Remote Play receiver. Enable output separately when ready.":"Built-in scripts automatically equip their Titan receiver in slot 1 before vision starts. Existing slot 1 contents are replaced when necessary.");
     stop_->setEnabled(preparingVision_ || resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && status.visionRunning && !status.visionPending));
     settingsStart_->setEnabled(start_->isEnabled()); settingsStart_->setText(start_->text());
     settingsStop_->setEnabled(stop_->isEnabled());
@@ -968,18 +985,18 @@ void CvWindow::refreshStatus() {
 }
 
 bool CvWindow::isMeterScript() const {
-    return QFileInfo(script_->text()).fileName().compare("green_meter.py", Qt::CaseInsensitive) == 0;
+    return cv::pythonSourceName(script_->text()).compare("green_meter.py", Qt::CaseInsensitive) == 0;
 }
 bool CvWindow::isAimScript() const {
-    return QFileInfo(script_->text()).fileName().compare("aim_engine.py",Qt::CaseInsensitive)==0;
+    return cv::pythonSourceName(script_->text()).compare("aim_engine.py",Qt::CaseInsensitive)==0;
 }
 
 bool CvWindow::isFishingScript() const {
-    return QFileInfo(script_->text()).fileName().compare("minecraft_fishing.py",Qt::CaseInsensitive)==0;
+    return cv::pythonSourceName(script_->text()).compare("minecraft_fishing.py",Qt::CaseInsensitive)==0;
 }
 
 bool CvWindow::isSwingScript() const {
-    return QFileInfo(script_->text()).fileName().compare("mlb_auto_swing.py",Qt::CaseInsensitive)==0;
+    return cv::pythonSourceName(script_->text()).compare("mlb_auto_swing.py",Qt::CaseInsensitive)==0;
 }
 
 bool CvWindow::titanFeedbackEnabled() const {

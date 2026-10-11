@@ -1,5 +1,11 @@
 # Third-party dependencies
 
+Customer Apollo Python extensions are generated with Cython 3.3.0 (Apache-2.0).
+The owner build tools are not bundled. The unchanged upstream license is retained
+at `third_party/cython/LICENSE.txt` and installed as `licenses/Cython.txt`.
+Source: https://github.com/cython/cython/tree/3.3.0.
+License SHA-256: `9568a2b155e66ac3e0ba1fd80b52b827b9460e6cf6f233125e7cbca8e206ddc3`.
+
 Dataset Studio uses a separate local SAM 3 runtime (PyTorch, Transformers,
 Hugging Face Hub, OpenCV and dependencies), pinned in
 `tools/annotation/requirements-win64.lock`. `tools/annotation/sam3_conversion.py`

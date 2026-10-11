@@ -574,7 +574,7 @@ def main():
                    "sha256": hashlib.sha256(result).hexdigest(), "metadata": reader.metadata,
                    "inputs": {k: hashlib.sha256(v).hexdigest() for k, v in sorted(reader.files.items())},
                    "compiler_files": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                                      for p in sorted(Path(__file__).parent.iterdir()) if p.suffix in (".py", ".json")}}
+                                      for p in sorted(Path(__file__).parent.iterdir()) if p.suffix in (".py", ".pyd", ".json")}}
         with out.open("xb") as file:
             file.write(result)
         with paths[1].open("x", encoding="utf-8") as file:

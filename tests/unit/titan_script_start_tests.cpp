@@ -23,7 +23,7 @@ struct Fixture {
     TitanScriptStart coordinator;
     Fixture(QString receiver=apollo::titan::builtinController("auto-swing").value().reference()) : gpc(std::move(receiver)), coordinator({{python,gpc,"Apollo Auto Swing",1,4}}, {
         [this]{return state;},[this]{++connections;state.connecting=true;},[this]{++reads;},[this]{++cancels;},
-        [this](int slot){check(slot==3,"only slot 3 activates");++activations;return acceptActivation;},
+        [this](int slot){check(slot==1,"only slot 1 activates");++activations;return acceptActivation;},
         [this](const QString& path,const QString& title){check(path==gpc,"only mapped GPC is programmed");observedTitle=title;++programs;
             state.programmerBusy=acceptProgram;state.programSucceeded.reset();return acceptProgram;}}) {
         write(python);state.nativeSlots.connected=true;state.nativeSlots.receivedNs=100;
@@ -31,15 +31,32 @@ struct Fixture {
         for(int i=0;i<9;++i)(*state.nativeSlots.directory)[i].number=i+1;
     }
     void installed(const std::string& title="Apollo Auto Swing",int minor=4) {
-        auto& slot=(*state.nativeSlots.directory)[2];slot.hasScript=true;slot.title=title;slot.majorVersion=1;slot.minorVersion=minor;slot.author="Apollo";
+        auto& slot=(*state.nativeSlots.directory)[0];slot.hasScript=true;slot.title=title;slot.majorVersion=1;slot.minorVersion=minor;slot.author="Apollo";
     }
-    void running(int slot=3,const std::string& title="Apollo Auto Swing",int minor=4) {state.active=apollo::titan::ActiveScriptMetadata{std::uint8_t(slot),title,1,std::uint8_t(minor),"Apollo"};}
+    void running(int slot=1,const std::string& title="Apollo Auto Swing",int minor=4) {state.active=apollo::titan::ActiveScriptMetadata{std::uint8_t(slot),title,1,std::uint8_t(minor),"Apollo"};}
     VisionPreparation start() {return coordinator.prepare(python,0);}
     VisionPreparation fresh(qint64 time=1) {++state.nativeSlots.receivedNs;return coordinator.prepare(python,time);}
 };
 }
 int main(int argc,char** argv) {
     QCoreApplication app(argc,argv);
+    {
+        Fixture f;
+        // A previous Apollo release used slot 3. Its presence must not satisfy
+        // the new startup request or make the installer target that old slot.
+        auto& old=(*f.state.nativeSlots.directory)[2];old.hasScript=true;old.title="Apollo Auto Swing";old.author="Apollo";old.majorVersion=1;old.minorVersion=4;
+        f.running(3);f.state.nativeSlots.connected=false;
+        check(f.start().state==VisionPreparation::Pending&&f.connections==1&&!f.programs,"Start connects before inspecting or programming");
+        f.state.nativeSlots.connected=true;f.coordinator.prepare(f.python,1);
+        check(f.reads==1&&!f.programs,"Connection is followed by a fresh directory read");
+        check(f.fresh(2).state==VisionPreparation::Pending&&f.programs==1&&f.observedTitle.isEmpty(),"A matching old slot-3 receiver does not substitute for empty slot 1");
+        f.state.programmerBusy=false;f.state.programSucceeded=true;f.coordinator.prepare(f.python,3);
+        f.installed();f.fresh(4);
+        check(f.activations==1&&f.coordinator.prepare(f.python,5).state==VisionPreparation::Pending,"Installing slot 1 selects it and waits while slot 3 is still running");
+        f.running(1);
+        check(f.coordinator.prepare(f.python,6).state==VisionPreparation::Ready,"Only confirmed slot-1 runtime starts vision");
+        check(old.title=="Apollo Auto Swing"&&old.number==3,"Existing slot-3 metadata remains unchanged");
+    }
     {
         Fixture f;f.installed();f.running();
         check(f.start().state==VisionPreparation::Pending && f.reads==1,"startup requests fresh slot data");
@@ -52,16 +69,16 @@ int main(int argc,char** argv) {
         f.state.nativeSlots.activationPending=true;f.running();
         check(f.coordinator.prepare(f.python,2).state==VisionPreparation::Pending,"activation must finish before vision");
         f.state.nativeSlots.activationPending=false;
-        check(f.coordinator.prepare(f.python,3).state==VisionPreparation::Ready,"runtime identity confirms slot 3");
+        check(f.coordinator.prepare(f.python,3).state==VisionPreparation::Ready,"runtime identity confirms slot 1");
     }
     {
-        Fixture f;f.installed();f.running();(*f.state.nativeSlots.directory)[2].author="Other";
+        Fixture f;f.installed();f.running();(*f.state.nativeSlots.directory)[0].author="Other";
         f.start();f.fresh();
         check(f.programs==1,"matching title and version from another author never skips the verified receiver install");
     }
     for(bool occupied:{false,true}) {
         Fixture f;if(occupied)f.installed("Apollo Fishing",0);f.running(1,"Other",0);f.start();
-        check(f.fresh().state==VisionPreparation::Pending && f.programs==1,"empty or different slot 3 starts one install");
+        check(f.fresh().state==VisionPreparation::Pending && f.programs==1,"empty or different slot 1 starts one install");
         check(f.observedTitle==(occupied?"Apollo Fishing v1.00":""),"installation binds replacement to observed old contents");
         f.coordinator.prepare(f.python,2);check(f.programs==1,"polling cannot duplicate a flash operation");
         f.state.programmerBusy=false;f.state.programSucceeded=true;f.state.nativeSlots.connected=false;
@@ -121,5 +138,5 @@ int main(int argc,char** argv) {
         Fixture f("apollo-controller:missing");
         check(f.start().state==VisionPreparation::Failed && f.programs==0,"missing bundled receiver is reported before USB work");
     }
-    std::cout<<"PASS: "<<checks<<" slot-3 startup checks without hardware\n";
+    std::cout<<"PASS: "<<checks<<" slot-1 startup checks without hardware\n";
 }

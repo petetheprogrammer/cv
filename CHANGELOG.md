@@ -2,6 +2,192 @@
 
 ## Unreleased
 
+### Release integration review - October 11, 2026
+
+- Load publication hashing/JSON commands from the executing PowerShell's inbox
+  Utility module, avoiding inherited PowerShell 7 module paths in Windows CI.
+  All 33 local publication checks passed across normal/restricted module lookup;
+  rejection tests now require the intended validation error, not just any failure.
+- Handle the PS5 protocol's 128-bit GMAC nonce on older Windows CNG providers
+  using standard GHASH and Windows AES. Preserve wire tags and add independent
+  full-tag vectors covering empty, partial, aligned and maximum-size messages.
+- Recognize compiled customer scripts when selecting the Remote Play receiver,
+  preserving separate Auto Swing, Aim Engine and Auto Green profiles. Add
+  regression coverage for source/compiled paths and unsupported files.
+- Submit the accumulated local preview, remembered sign-in, encrypted-model
+  licensing and unsigned beta updater work for CI and main review. Earlier
+  local-only entries below record their original validation checkpoints;
+  merging this code does not migrate or deploy the host, register models or
+  publish a customer desktop release.
+- Local Release build and all 60 configured C++/UI suites passed. Backend
+  integration, native browser sign-in and maintenance checks passed in disposable
+  PostgreSQL; packaging/workflow checks and all nine model-crypto checks passed.
+  GitHub's full verification remains the merge gate.
+
+### Self-hosted unsigned beta updates - local implementation, October 11, 2026
+
+- Add explicit beta packaging without Windows publisher signing, while retaining
+  pinned release signatures, HTTPS, checksums, compiled Python/model privacy
+  gates and separation from private/stable releases. Verify both package and
+  Setup against the candidate before preparing immutable publication files.
+- Add read-only native manifest verification and explicit beta origin mode.
+  One-time beta host setup accepts prepublished binaries, avoiding host builds
+  and preserving the private updater and licensing services. Nothing is hosted
+  or uploaded automatically; no root certificate is installed.
+- Local two-version unsigned update/restart, startup gate, tamper/cancel/active
+  work guards, 55 packaging checks, 22 origin checks, two C++ suites and actual
+  isolated HTTP download/restart passed. See `docs/unsigned-beta-updates.md` for
+  pending release configuration, clean-PC acceptance and hosting activation.
+  No push, GitHub CI or production change was performed.
+
+### Model encryption and compiled customer Python - local staging, October 11, 2026
+
+- Add authenticated Apollo `.ennx` model copies, individual keys protected in an
+  owner DPAPI vault, RSA-wrapped owner registration, and a protected backend model
+  registry. Key release requires the matching script entitlement, active device
+  and current run lease. Add the `ProtectedModelKeys` migration; production
+  deployment and model registration remain pending.
+- Load authenticated ONNX bytes in memory through cancellable worker IPC; keep
+  exact manifest bytes so existing calibration identities remain valid. Preserve
+  all original owner models/checkpoints and keep private archives out of customer
+  key registration. Existing output licensing rules remain in effect.
+- Compile the 23 bundled Apollo Python modules to CPython 3.12 x64 `.pyd`, retain
+  module/source hashes, adapt script and Titan helper loading, and reject source
+  or plaintext model leakage at final packaging. Keep owner development sources
+  and third-party runtime modules intact.
+- Local backend, C++/Python, compiled-bundle and real-model equivalence checks
+  passed; see `docs/model-and-python-protection.md`. Encryption and compilation
+  do not prevent extraction from an authorized customer's memory. No CI, push or
+  live backend changes were authorized for this step.
+
+### Connection panel cleanup - local preview, October 11, 2026
+
+- Remove the Script readiness heading and Connection/Controller/License/Model/
+  Timing/Vision summary from the connection panel, plus its display-only refresh
+  work. Update setup guidance to point to script selection. Script controls and
+  connection status continue to show their existing messages and enforce access.
+- Release build, four existing local UI suites and packaged startup smoke passed;
+  the rendered Remote Play panel was checked. Local-only UI update; no backend
+  change, push or GitHub CI requested.
+
+### Remembered sign-in - local implementation, October 11, 2026
+
+- Remember native sign-in for a fixed 24 hours using a rotating refresh token
+  encrypted for the current Windows user. Require the same protected device
+  key, server-observed public IP and stable PC-details digest; show the local
+  expiry in Account. Ordinary closure retains it; Sign out forgets it.
+- Add signed resume for an existing registered PC without registration,
+  activation, transfer, redemption or automatic script startup. Keep separate
+  Auto Swing/Aim Engine/Auto Green entitlements, fresh menu/run authorizations,
+  revocation and sensitive-operation recent-login checks. Refresh does not
+  extend the original deadline. Reject expiry, invalid credentials and changed
+  details; retain bounded encrypted credentials across temporary outages.
+- No database migration or signing-key change. Updated clients on older servers
+  keep interactive sign-in until the backend enables the session contract;
+  existing clients retain their previous policy. See the technical-profile
+  policy for storage, compatibility and disclosure details.
+- Local Release build and four desktop suites passed, including the 82-check
+  encrypted-store/Qt reopen flow. The focused disposable-database backend run
+  passed 37 tests covering expiry, IP/device mismatch, replay, account security,
+  withdrawal, product isolation and revocation. Packaged disconnected startup
+  passed; installed and reopened the isolated preview after a normal shutdown,
+  preserving its settings and the separate owner executable. No push, GitHub CI
+  or production backend deployment is included; live remembered sign-in remains
+  unverified until the backend is released.
+
+### First-launch device profile — local preview, October 11, 2026
+
+- Prepare the protected device identity and an allowlisted technical profile
+  asynchronously on ordinary first launch. Keep the unlinked profile in memory
+  until verified sign-in/device registration and existing upload acceptance;
+  attach only the server-registered device, preserving collection time.
+- Preserve a pending startup scan across browser sign-in, discard it on cancel,
+  sign-out or withdrawal, and prevent late results from reviving after another
+  sign-in. Keep existing upload throttling and respect saved local withdrawal.
+- Add a copy-ready Discord download disclosure and regression coverage for
+  startup/account linking, cancellation, withdrawal, stale results, redaction,
+  memory-only storage and asynchronous collector completion. No new backend
+  endpoint, account acceptance bypass or cloud settings backup is introduced.
+- The Release build, three targeted local suites, staged collector check and
+  disconnected startup smoke passed. Installed in the isolated Remote Play
+  preview with existing settings preserved. The Discord notice is prepared,
+  not posted; no GitHub CI, push or host deployment was requested.
+
+### Automatic Titan slot 1 startup — local preview, October 11, 2026
+
+- Starting a bundled script with Titan selected connects the device, checks
+  slot 1, installs its matching receiver when needed, equips slot 1 and waits
+  for the verified running receiver before vision starts. Matching installed
+  receivers are reused. The former automatic slot-3 destination is retained
+  only in historical test records; existing slots are not migrated on update.
+- Show the slot-1 replacement behavior beside Start vision. Keep Remote Play
+  on its own receiver path, explicit Resources/drag-drop destinations intact,
+  and all existing licensing, cancellation and flash-verification checks.
+- Add regression coverage for the full disconnected-to-ready startup, an old
+  matching receiver in slot 3, fixed slot-1 importer targeting independent of
+  table selection, and the transport-specific UI notice. The Release build and
+  four targeted local suites passed. Physical slot-1
+  programming remains unverified for this change; no push or CI was requested.
+
+### Connection setup and script readiness — local preview, October 11, 2026
+
+- Give Titan Two and PS5 Remote Play distinct connection presentation. Hide
+  Titan memory slots and setup actions in Remote Play, including after layout
+  resets; restore the user's Titan slot visibility when switching back.
+- Add guided native PS5 discovery, browser PlayStation account linking, pairing
+  and a bounded manual-controller test inside Apollo. Reuse existing DPAPI
+  pairings, offer explicit connect-after-save and optional one-attempt startup
+  reconnect, and leave scripts disarmed after setup or reconnect.
+- Show selected-script license, controller, model/detector, vision and timing
+  readiness. Preserve separate Auto Swing calibration and Auto Green delay;
+  also separate Aim Engine lead/smoothing by connection. Show imported Titan
+  swing timing as a Remote Play baseline, not a measured Remote Play result.
+- Local Release build and ten targeted suites passed. New browser sign-in and
+  fresh pairing through the integrated wizard still need live user acceptance;
+  prior native pairing and full-swing gameplay results remain separate evidence.
+  No DLL migration, push, GitHub CI or host deployment is part of this change.
+
+### Native PS5 Remote Play foundation — local work, October 10, 2026
+
+- Start the owner's requested original protocol implementation with a bounded
+  LAN discovery probe and original Apollo receiver/USB DualSense tests.
+- Verify real PS5 discovery and native pairing locally; protect the newly issued
+  pairing with current-user Windows DPAPI. Fix pairing discovery to bind UDP
+  9295 and accept the console's bounded extended reply.
+- Add strict HTTP framing, Windows CNG encryption, session negotiation and a
+  bounded standalone encrypted control/heartbeat test. Seven local test suites
+  passed, including NIST vectors and synthetic reference-client comparisons.
+  Real encrypted control/heartbeat and UDP cookie negotiation passed October 11.
+  Add bounded datagram framing, CNG ECDH and stream-crypto primitives with local
+  malformed-input, tampering and synthetic reference comparisons. Real streaming
+  key verification, authenticated metadata/ACKs and clean disconnect passed.
+- Add an explicit wired DualSense manual test with authenticated feedback,
+  bounded reliability, stale-input release and neutral stop. The user confirmed
+  left/right input on the actual PS5 home screen; its two-minute session ended
+  cleanly. Integrate a native output selector and existing licensed Swing/Aim/
+  Green routing, with cancellation serialized through writes and separate Remote
+  Play timing. Twelve native suites, licensing/control UI tests and staged smoke
+  passed. A separate customer-mode local preview is staged; integrated gameplay,
+  timing and live revocation acceptance remain pending. The installed app has
+  not been replaced; no push, CI or host deployment occurred.
+- Confirm the integrated preview's PS5 connection and customer Auto Swing
+  entitlement after user redemption. Repair the local preview's missing capture
+  runtime by linking its existing checked environment; gameplay and Remote Play
+  timing still require acceptance. Live capture and licensed MLB detection now
+  run in the preview; the matching v4 baseline is stored separately and the
+  Auto Swing enable control is available for deliberate practice testing.
+- Fix Remote Play check-swing interruption when delayed vision or an expired
+  queued update cleared an active swing. Finish its original bounded hold while
+  canceling waiting actions and PCI; retain immediate Stop/revocation, Circle,
+  disconnect and profile-change cancellation. Duration/cancellation regressions,
+  four targeted local suites and the Release build passed. The user confirmed
+  full swings in the follow-up practice test; local sampled output holds are
+  consistent with 600 ms. Initial scripted swings had mostly Good timing.
+- Verify the scoped local recording helper against Sony's established session
+  and reconnect; fix recognition of Windows' empty filter list. Record redacted
+  protocol observations and limits in `docs/apollo-native-remote-play.md`.
+  Captures stay local; no push or CI run.
+
 ### Host automation from PROX — local work, October 10, 2026
 
 - Add reviewed Control Room approvals with immediate/Eastern scheduled timing,

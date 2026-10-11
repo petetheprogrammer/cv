@@ -833,6 +833,44 @@ namespace Apollo.Server.Data.Migrations
                     b.ToTable("SupportTickets");
                 });
 
+            modelBuilder.Entity("Apollo.Server.Licensing.ProtectedModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContainerSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ManifestHashesJson")
+                        .IsRequired()
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProtectedKey")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId", "ContainerSha256")
+                        .IsUnique();
+
+                    b.ToTable("ProtectedModels");
+                });
+
             modelBuilder.Entity("Apollo.Server.Security.AccountMailEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1403,6 +1441,17 @@ namespace Apollo.Server.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ReportId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Apollo.Server.Licensing.ProtectedModel", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("Apollo.Server.Security.AccountMailEntry", b =>

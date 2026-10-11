@@ -14,6 +14,7 @@ class AimControls final : public QWidget {
 public:
     explicit AimControls(QSettings& settings, QWidget* parent=nullptr);
     QJsonObject settings() const;
+    void setRemotePlay(bool remote);
     unsigned button() const;
     quint32 revision() const { return revision_; }
     bool enabled() const;
@@ -45,5 +46,6 @@ private:
     QLabel* modelSummary_{};
     quint32 revision_{1};
     bool available_{};
+    bool remotePlay_{};
 };
 }

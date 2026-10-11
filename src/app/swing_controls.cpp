@@ -1,4 +1,5 @@
 #include "app/swing_controls.h"
+#include "cv/model_path.h"
 #include "app/value_controls.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -472,9 +473,9 @@ bool SwingControls::validateModel(const QString& path, QString* onnx) const {
         hasBall |= name == "ball" || name == "baseball";
     }
     const auto filename = manifest["model"].toString();
-    if (!hasBall || filename.isEmpty() || !filename.endsWith(".onnx", Qt::CaseInsensitive)) return false;
-    const auto model = QFileInfo(filename).isAbsolute() ? filename : QDir(QFileInfo(path).absolutePath()).filePath(filename);
-    if (!QFileInfo(model).isFile()) return false;
+    if (!hasBall || filename.isEmpty()) return false;
+    const auto model = cv::distributedModelPath(QFileInfo(filename).isAbsolute() ? filename : QDir(QFileInfo(path).absolutePath()).filePath(filename));
+    if (!cv::distributedModelFile(model)) return false;
     if (onnx) *onnx = QFileInfo(model).absoluteFilePath();
     return true;
 }
@@ -508,8 +509,21 @@ bool SwingControls::hasContactCalibration() const {
 }
 
 QString SwingControls::calibrationRoot() const {
+    if(remotePlay_) return "swing/remotePlay";
     // Preserve all existing PlayStation keys; never migrate them into Xbox.
     return console_=="xbox"?QString("swing/xbox"):QString("swing");
+}
+void SwingControls::setRemotePlay(bool remote) {
+    if(remotePlay_==remote) return;
+    finishEdit();persist();disarm();shortcutReleased_=pitchShortcutReleased_=false;
+    remotePlay_=remote;
+    console_=remote?QString("playstation"):store_.value("swing/console","playstation").toString();
+    {
+        const QSignalBlocker consoleBlock(consoleProfile_),buttonBlock(button_);
+        consoleProfile_->setCurrentIndex(consoleProfile_->findData(console_));consoleProfile_->setEnabled(!remote);
+        button_->setCurrentIndex(button_->findData(std::clamp(store_.value(calibrationRoot()+"/button",1).toInt(),1,3)));
+    }
+    updateConsoleLabels();restoreContactCalibration();changed(true);updateAvailability();
 }
 
 void SwingControls::updateConsoleLabels() {
@@ -523,7 +537,9 @@ void SwingControls::updateConsoleLabels() {
     button_->setToolTip(QString("The swing button on the selected console. Restores its saved timing, or a same-console timing baseline. Changing it turns Auto Swing off; press %1 + D-pad Left to enable again.").arg(trigger));
     enable_->setToolTip(QString("Hold %1 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. %2 stops swing and PCI output.").arg(trigger,stop));
     findChild<QLabel*>("swingShortcutHelp")->setText(QString("Hold %1 + D-pad Left: Auto Swing on/off.\nHold %1 + D-pad Right: adjust pitching box / save and finish.\n%2: stop Auto Swing and PCI.").arg(trigger,stop));
-    findChild<QLabel*>("swingConsoleHelp")->setText(xbox
+    findChild<QLabel*>("swingConsoleHelp")->setText(remotePlay_
+        ? "PS5 Remote Play keeps its own timing. Import or measure a Remote Play calibration; Titan timing is not loaded automatically. Test with practice pitches before enabling output."
+        : xbox
         ? "Xbox preview: configure Titan for your Xbox in Gtuner IV and connect the console's official controller for authentication. Apollo > Tools > Xbox / Titan setup has instructions. Xbox hardware and gameplay testing are still pending."
         : "Uses your existing PlayStation calibration. Changing consoles turns Auto Swing off and loads that console's saved timing.");
 }
@@ -642,7 +658,9 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
     contactTargetButton_=button_->currentData().toInt();
     contactKey_=calibrationRoot()+"/calibrations/"+doc["model_sha256"].toString()+"/buttons/"+QString::number(contactTargetButton_);
     const auto sourceName=button_->itemText(button_->findData(contactSourceButton_));
-    const auto provenance=contactSourceButton_==contactTargetButton_
+    const auto provenance=remotePlay_ && doc["transport"].toString()!="remote-play"
+        ? QString("Imported timing baseline — not measured for Remote Play. Tune it with practice pitches; Titan timing remains unchanged.")
+        : contactSourceButton_==contactTargetButton_
         ? QString("Measured %1 calibration - restores automatically for this model and button.").arg(sourceName)
         : QString("%1 timing baseline from %2 - not measured for %1. Tune Calibrated timing adjustment or import a measured %1 calibration. Changes here do not change %2 timing.").arg(button_->currentText(),sourceName);
     contactSummary_->setText(provenance+QString("\n%1 reviewed source pitches | %2 | %3 x %4\nReference radius %5 px; source button + capture interval %6 ms. Keep this camera and capture mode.")

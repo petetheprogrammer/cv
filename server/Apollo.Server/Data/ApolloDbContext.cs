@@ -22,6 +22,7 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
     public DbSet<DeviceAssignment> DeviceAssignments => Set<DeviceAssignment>();
     public DbSet<RunLease> RunLeases => Set<RunLease>();
     public DbSet<ResourceRelease> ResourceReleases => Set<ResourceRelease>();
+    public DbSet<Apollo.Server.Licensing.ProtectedModel> ProtectedModels => Set<Apollo.Server.Licensing.ProtectedModel>();
     public DbSet<ProcessedBillingEvent> ProcessedBillingEvents => Set<ProcessedBillingEvent>();
     public DbSet<AdminAuditEvent> AdminAuditEvents => Set<AdminAuditEvent>();
 
@@ -160,6 +161,14 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
             entity.Property(value => value.Sha256).HasMaxLength(64);
             entity.ToTable(table => table.HasCheckConstraint(
                 "CK_ResourceReleases_SizeBytes", "\"SizeBytes\" >= 0"));
+        });
+
+        modelBuilder.Entity<Apollo.Server.Licensing.ProtectedModel>(entity =>
+        {
+            entity.Property(x=>x.ContainerSha256).HasMaxLength(64);
+            entity.Property(x=>x.ManifestHashesJson).HasMaxLength(8192);
+            entity.Property(x=>x.ProtectedKey).HasMaxLength(4096);
+            entity.HasIndex(x=>new{x.ProductId,x.ContainerSha256}).IsUnique();
         });
 
         modelBuilder.Entity<ProcessedBillingEvent>(entity =>

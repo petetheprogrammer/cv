@@ -1,0 +1,43 @@
+APOLLO DOWNLOAD — DEVICE INFORMATION NOTICE
+
+Please read this before downloading and opening Apollo.
+
+When you first open Apollo, it automatically prepares a technical profile on
+your PC for compatibility checks and support. This includes Windows version,
+CPU, RAM, GPU and drivers; relevant runtime/dependency versions; Apollo, script
+and model identifiers; selected capture device/settings; available Titan
+connection information; selected Apollo script/model paths with your Windows
+username redacted; and limited structured error codes.
+
+Apollo also creates or reuses a protected device key for licensing. This device
+ID is not a hardware serial number or a hash of your CPU/GPU specifications.
+
+Before sign-in, the technical profile stays in Apollo's memory. It is not sent
+to our server. Closing Apollo or cancelling sign-in discards that pending
+profile; reopening can collect it again. After verified sign-in and the account's
+technical-profile acceptance, Apollo links the profile to your account and
+registered device. The server records the IP it observes when you connect.
+
+No gameplay recordings, screenshots, controller streams, browser data, passwords,
+model weights, training datasets or arbitrary files are collected. No Windows
+administrator permission is needed for this scan. Unavailable fields remain
+unknown, and failed uploads do not interrupt a valid script license.
+
+Profiles can refresh on later launches or configuration changes. Uploads are
+limited; diagnostic profiles are retained for 30 days by default. Account,
+device and security records have separate retention. You can withdraw sharing
+and delete diagnostic reports through https://api.sleetvision.com/support.
+Withdrawal blocks new paid-script activation and license renewals until you
+accept again; existing leases expire at their original deadline.
+
+Downloading alone does not run Apollo or accept the account upload policy.
+Device information does not back up your script settings to the cloud; Apollo
+currently remembers those settings locally on your PC.
+
+When supported by the installed Apollo version and licensing server, sign-in
+can be remembered for up to 24 hours on the same PC and public IP. Apollo saves
+an encrypted refresh credential using your Windows user protection; it does
+not save your password. Reopening verifies the device key, connection and PC
+details with the server. Sign out forgets the saved sign-in. Expiry, security
+revocation or changed details can require signing in again sooner. Each script
+still needs its own current license; remembered sign-in never starts a script.

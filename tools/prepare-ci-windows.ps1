@@ -14,6 +14,10 @@ $env:PATH = "$repo/.tools/bootstrap/Scripts;$env:PATH"
 Check 'CPU-only Torch'
 & ./.deps/ApolloPython/Scripts/python.exe -m pip install --only-binary=:all: -r tools/test-requirements.txt
 Check 'Pinned test dependencies'
+python -m venv .tools/protected-build
+Check 'Protected build venv'
+& ./.tools/protected-build/Scripts/python.exe -m pip install --require-hashes --only-binary=:all: -r tools/requirements-protected-build.txt
+Check 'Pinned protected module build dependencies'
 foreach ($name in @('ApolloTraining','ApolloAnnotation')) {
     $target = Join-Path $repo ".deps/$name"
     if (Test-Path -LiteralPath $target) { throw "Refusing to replace existing test runtime: $target" }

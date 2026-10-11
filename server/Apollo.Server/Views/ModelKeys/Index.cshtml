@@ -1,0 +1,20 @@
+@model IReadOnlyList<Apollo.Server.Licensing.ProtectedModel>
+<h1>Encrypted models</h1>
+<p>Model access requires the matching script license and a valid run lease on the active PC. Keys are never displayed here.</p>
+<form method="post" action="/owner/models/import">
+    @Html.AntiForgeryToken()
+    <label>Encrypted registration file contents<textarea name="registration" rows="5" maxlength="90000" required></textarea></label>
+    <button>Register models</button>
+</form>
+<p>Use Apollo's owner packaging tool with the <a href="/account/model-import-key">server public import key</a> to prepare the encrypted registration. Keep your local key vault backed up privately.</p>
+@foreach (var item in Model) {
+    <article class="report-card">
+        <h2>@item.Product.DisplayName</h2>
+        <p>Registered @OwnerTime.Format(item.CreatedAt) &middot; @(item.RevokedAt is null ? "Available" : "Revoked")</p>
+        <details><summary>Model identity</summary><p>Key ID: <code>@item.Id.ToString("N")</code></p><p>Container SHA-256: <code>@item.ContainerSha256</code></p></details>
+        @if (item.RevokedAt is null) {
+            <form method="post" action="/owner/models/@item.Id/revoke">@Html.AntiForgeryToken()<button>Revoke future model loads</button></form>
+        }
+    </article>
+}
+<p>Revoking a model prevents future loads. It does not erase an already loaded model from a customer's memory; script execution still follows its license and lease rules.</p>

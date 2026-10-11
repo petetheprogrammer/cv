@@ -11,6 +11,11 @@ for Auto Swing, Aim Engine and Auto Green. Aim/Green native licensing is locally
 tested and staged; host deployment, package registration and physical gameplay
 acceptance are still pending. This does not mark the product ready for sale.
 
+[Model encryption and compiled Python](docs/model-and-python-protection.md) now
+have a locally tested customer staging path: per-script licensed `.ennx` model
+keys and source-free `.pyd` runtime modules. Production model-key activation still
+requires reviewed schema maintenance, backend deployment and model registration.
+
 [Xbox through Titan Two](docs/xbox-titan.md) has local preview controls and a
 separate MLB timing-calibration profile. Xbox hardware/gameplay acceptance is
 still pending; Xbox Remote Play is not implemented.
@@ -47,7 +52,7 @@ Use **View** to show or close any panel. **Tools > Computer Vision** reveals Scr
 
 **Start vision** automatically opens a compact, nonmodal controls window named for the selected script. **Open controls** reopens the same window. Closing it leaves the script running; **Stop vision** stops processing. Controls scroll inside the window, and wheel scrolling over a value does not change it accidentally. Runtime and raw script settings remain in its Advanced tab.
 
-For authorized built-in scripts, **Start vision** also equips the matching Titan receiver in **slot 3**. Apollo connects, reads the slots, installs the verified embedded receiver with its native programmer if needed, and confirms that slot 3 is running it before starting vision. Starting a different built-in script replaces slot 3; slots 1 and 2 stay unchanged. An already-installed matching receiver is selected without rewriting it. Capture continues during setup. **Stop vision** cancels a pending startup; an in-progress flash write finishes safely, without starting vision afterward. Output still needs to be enabled in the script controls. Custom Python scripts without a built-in receiver pairing start without automatic Titan programming.
+For authorized built-in scripts, **Start vision** also equips the matching Titan receiver in **slot 1**. Apollo connects, reads the slots, installs the verified embedded receiver with its native programmer if needed, and confirms that slot 1 is running it before starting vision. Starting a different built-in script replaces slot 1; slots 2 and 3 stay unchanged. An already-installed matching receiver is selected without rewriting it. Capture continues during setup. **Stop vision** cancels a pending startup; an in-progress flash write finishes safely, without starting vision afterward. Output still needs to be enabled in the script controls. Custom Python scripts without a built-in receiver pairing start without automatic Titan programming.
 
 Auto Swing keeps its dedicated licensed, tabbed controls window. Opening that
 menu requires a verified Auto Swing entitlement; execution also requires the
@@ -85,7 +90,7 @@ Capture publication wakes processing without a polling delay. The bundled diagno
 
 ### Green Meter and Square release
 
-Select `scripts/cv/green_meter.py` in the CV panel and use the matching `Apollo Green Meter v1.00` GPC script in Titan slot 3. Start vision with Square released, then explicitly enable **Auto-release Square** when the direct connection and matching active receiver are available. Meter detection runs only while physical Square is held; each press starts fresh outline/white-fill tracking, with distance and speed used to predict when the fill reaches the full bar's top. Green does not need to be visible. Releasing Square or losing fresh controller input stops searching while the preview keeps running. Other controls pass through, and the receiver never creates a Square press. After releasing Square, it keeps the output released until you physically let go.
+Select `scripts/cv/green_meter.py` in the CV panel and use the matching `Apollo Green Meter v1.00` receiver automatically equipped in Titan slot 1. Start vision with Square released, then explicitly enable **Auto-release Square** when the direct connection and matching active receiver are available. Meter detection runs only while physical Square is held; each press starts fresh outline/white-fill tracking, with distance and speed used to predict when the fill reaches the full bar's top. Green does not need to be visible. Releasing Square or losing fresh controller input stops searching while the preview keeps running. Other controls pass through, and the receiver never creates a Square press. After releasing Square, it keeps the output released until you physically let go.
 
 **Timing** accepts **-150 to +250 ms**: negative predicts earlier contact; positive adds delay. Adjust it while vision runs; changes apply to the next shot without restarting capture or disabling auto-release. Stop, panel close, loss of fresh data or disconnect disables auto-release. Missing or expired meter feedback cancels a pending release; it does not undo an already completed release latch. The preview stays free of overlays. See the [vision script](docs/green-meter.md) and [receiver contract](docs/apollo-green-meter.md).
 
@@ -158,6 +163,9 @@ can show short release notes, download a verified update and restart when active
 work is finished. The updater has passed an isolated local two-version test;
 this development build has no public feed configured. See the [updater reference](docs/app-updates.md)
 for local tests, signing, packaging and remaining public-release requirements.
+The explicit [unsigned beta path](docs/unsigned-beta-updates.md) supports your own
+signed update feed without Azure publisher signing. It is locally tested; live
+hosting and clean customer installer acceptance remain pending.
 
 See [architecture](docs/architecture.md), [script startup](docs/script-startup.md), [changelog](CHANGELOG.md), [marketplace design](docs/marketplace-and-updates.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
 

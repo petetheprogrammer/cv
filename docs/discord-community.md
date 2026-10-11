@@ -186,6 +186,14 @@ blockers remain separate prerequisites.
 
 ## Eligibility, synchronization and privacy
 
+For the October 11 first-launch profile desktop build, put the complete
+[`discord-download-disclosure.txt`](discord-download-disclosure.txt) notice next
+to its download link. It explains the automatic local scan, memory-only pending
+profile, verified account linking, server-observed IP and collection controls.
+This repository change prepares the post; it does not publish to Discord or
+claim that a downloader has read it. The existing account upload acceptance is
+preserved, and no diagnostic payload is sent to Discord.
+
 - Required: enabled Apollo account, unrevoked started Subscription-source
   entitlement, its own account's linked subscription for the same product,
   subscription State Active and PaidThrough strictly in the future. Entitlement

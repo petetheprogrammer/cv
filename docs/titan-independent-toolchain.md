@@ -7,9 +7,10 @@ for an explicit subset of GPC2, not a complete replacement for every GPC2 librar
 
 ## Desktop workflow
 
-Since 2026-10-03, **Start vision** equips the selected built-in script's matching
-receiver in slot 3 automatically. It installs only when the reported title or
-version differs, then confirms the running receiver before starting vision.
+**Start vision** equips the selected built-in script's matching receiver
+automatically: slot 1 in the October 11 local preview (slot 3 in older builds).
+It installs only when the reported title, version or author differs, then
+confirms the running receiver before starting vision.
 See [startup, cancellation and physical verification](script-startup.md).
 The explicit Resources/drag-and-drop workflows below remain available.
 

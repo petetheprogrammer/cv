@@ -26,6 +26,7 @@ public:
     // Hardware service owns connection and polling. The desktop never starts
     // a simulated runtime and displays only reports supplied by that service.
     std::function<void()> onConnectRequested;
+    std::function<void()> onConnectionSetupRequested;
     std::function<void()> onDisconnectRequested;
     std::function<void()> onRefreshRequested;
     std::function<void()> onUpdatesRequested;
@@ -34,6 +35,7 @@ public:
     std::function<void(const QString&)> onPythonScriptSelected;
     std::function<bool()> canClose;
     void setSessionActive(bool active);
+    void setRemotePlay(bool remote);
     void setBridgeStatus(const QString& title, const QString& detail, bool connected, bool canConnect);
     void setDeviceIdentity(const QString& identity);
     void setControllerState(const core::ControllerState& state, const QString& source = {});
@@ -66,6 +68,7 @@ private:
     void showPanel(const QString& id);
     void defaultDockLayout();
     void sizeDefaultPanels();
+    void applyTransportVisibility();
     std::unique_ptr<QSettings> settings_;
     QFile logFile_;
     WorkspaceDock *monitorDock_{}, *cvDock_{}, *slotsDock_{}, *detailsDock_{};
@@ -81,11 +84,14 @@ private:
     QPlainTextEdit *diagnostics_{}, *logPanel_{};
     QLabel *connectionStatus_{}, *connectionDetail_{}, *deviceIdentity_{}, *inputStatus_{}, *buttons_{}, *footer_{};
     QPushButton* connectButton_{};
+    QLabel *connectionHeading_{}, *connectionHelp_{};
     ControllerPreview* controllerPreview_{};
     std::array<QLabel*, 6> axes_{};
     core::ControllerState controllerState_{};
     QString inputSource_;
     bool sessionActive_{}, canConnect_{}, bridgeConnected_{}, controllerDataAvailable_{}, layoutRestored_{};
     int acceptedPlugins_{};
+    bool remotePlay_{};
+    bool titanSlotsVisible_{true};
 };
 }

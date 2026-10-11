@@ -1,5 +1,9 @@
 # Controller source-free distribution
 
+This document records the earlier controller-embedding milestone. For the later
+compiled Python and licensed encrypted model implementation and its current
+activation limits, see [Model and Python protection](model-and-python-protection.md).
+
 ## Implemented scope
 
 Apollo's four bundled Titan Two receivers (Aim, Green Meter, Fishing and Auto

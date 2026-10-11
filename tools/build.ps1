@@ -41,6 +41,7 @@ try {
         }
         cmake --install build --prefix dist/Apollo
         if ($LASTEXITCODE -ne 0) { throw 'Local installation failed.' }
+        & ./tools/Finalize-CustomerPython.ps1 -BundleRoot $bundlePath -MaxBuildJobs $MaxBuildJobs
         & ./tools/sync-plugins.ps1 -Destination dist/Apollo/plugins
         & ./.deps/Qt/6.10.3/mingw_64/bin/windeployqt.exe --release --no-translations --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation dist/Apollo/Apollo.exe
         if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed.' }
