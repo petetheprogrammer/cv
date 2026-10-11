@@ -297,6 +297,14 @@ Aim Engine and Auto Green when selecting their Remote Play receiver. Source and
 compiled entry points keep the same profile isolation; unrelated or unsupported
 files do not select a receiver. Regression checks run without controller I/O.
 
+The Windows Server 2022 CI run exposed a compatibility failure for the PS5's
+128-bit GMAC nonce. That path now computes standard GHASH/J0 using Windows AES
+primitives, instead of requiring the CNG GCM provider to accept a 128-bit nonce.
+The 96-bit nonce path is unchanged. Independent full-tag vectors and the existing
+120 protocol-reference cases verify identical authentication bytes; no tag or
+authentication requirement is weakened. See NIST SP 800-38D, sections 6.3, 6.4
+and 7.1, for the construction.
+
 ## Local observation helper
 
 `tools/remote-play/Capture-ConsoleSession.ps1` prepares a 10–60 second Windows

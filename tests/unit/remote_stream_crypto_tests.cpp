@@ -10,6 +10,20 @@ int main(){
 #ifdef _WIN32
     const auto empty=crypto::aesGmac(QByteArray(16,'\0'),QByteArray(12,'\0'),{});
     check(empty && empty->toHex()=="58e2fccefa7e3061367f1d57a4e7455a","NIST empty GCM/GMAC vector failed");
+    // Independent AESGCM (OpenSSL through cryptography 50.0.2) full tags for
+    // key 00..0f, nonce 10..1f and AAD byte[i]=i%251. Exercise the portable
+    // 128-bit nonce path even on Windows versions accepting it natively.
+    const qsizetype gmacSizes[]={0,1,15,16,17,65,65536};
+    const char* gmacTags[]={"48e8c88eadb042bfce785187d01fbdd4","fabb20176c617c00846be2ffa8ea05f2",
+        "ac6fd3024a2e964efbd6b668a21e359f","76b1ddac37e23c93888e7daa55d5a740",
+        "2c2c63aec04871003f7855abb8899e7d","22e3998387c3542797b8ba1f650795fa","09d6a792cc57947d937cbd1a437bf978"};
+    for(int i=0;i<7;++i) {
+        QByteArray data(gmacSizes[i],'\0');for(qsizetype j=0;j<data.size();++j)data[j]=char(j%251);
+        const auto tag=crypto::aesGmac(QByteArray::fromHex("000102030405060708090a0b0c0d0e0f"),
+            QByteArray::fromHex("101112131415161718191a1b1c1d1e1f"),data);
+        check(tag && tag->toHex()==gmacTags[i],"128-bit nonce GMAC full-tag vector failed");
+    }
+    check(!crypto::aesGmac(QByteArray(16,'k'),QByteArray(16,'n'),QByteArray(65537,'a')),"Oversized GMAC input accepted");
     check(crypto::aesEcbBlocks(QByteArray::fromHex("000102030405060708090a0b0c0d0e0f"),QByteArray::fromHex("00112233445566778899aabbccddeeff"))==QByteArray::fromHex("69c4e0d86a7b0430d8cdb78070b4c55a"),"FIPS AES primitive vector failed");
     QByteArray handshake(16,'\0'),secret(32,'\0'),plain(97,'\0');
     for(int i=0;i<16;++i)handshake[i]=static_cast<char>(i);

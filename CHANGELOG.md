@@ -4,6 +4,9 @@
 
 ### Release integration review - October 11, 2026
 
+- Handle the PS5 protocol's 128-bit GMAC nonce on older Windows CNG providers
+  using standard GHASH and Windows AES. Preserve wire tags and add independent
+  full-tag vectors covering empty, partial, aligned and maximum-size messages.
 - Recognize compiled customer scripts when selecting the Remote Play receiver,
   preserving separate Auto Swing, Aim Engine and Auto Green profiles. Add
   regression coverage for source/compiled paths and unsupported files.
