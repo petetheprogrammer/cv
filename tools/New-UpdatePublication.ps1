@@ -9,6 +9,10 @@ param(
     [string]$VerifierPath
 )
 $ErrorActionPreference = 'Stop'
+# pwsh -> Python -> powershell.exe can inherit PowerShell 7 module paths.
+# Resolve Utility (including Get-FileHash) from the executing engine, just as
+# packaging does; do not alter module paths or weaken integrity verification.
+Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
 if ($PrivateTest.IsPresent -eq $UnsignedBeta.IsPresent) { throw 'Choose exactly one publication mode: -PrivateTest or -UnsignedBeta.' }
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) { throw 'Publication directories are immutable. Choose a new directory.' }

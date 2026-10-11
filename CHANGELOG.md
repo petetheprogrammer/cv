@@ -4,6 +4,10 @@
 
 ### Release integration review - October 11, 2026
 
+- Load publication hashing/JSON commands from the executing PowerShell's inbox
+  Utility module, avoiding inherited PowerShell 7 module paths in Windows CI.
+  All 33 local publication checks passed across normal/restricted module lookup;
+  rejection tests now require the intended validation error, not just any failure.
 - Handle the PS5 protocol's 128-bit GMAC nonce on older Windows CNG providers
   using standard GHASH and Windows AES. Preserve wire tags and add independent
   full-tag vectors covering empty, partial, aligned and maximum-size messages.

@@ -122,3 +122,13 @@ Fixtures use inert data and disposable signing keys, removed after tests. They
 do not prove full Apollo installation, customer runtime or physical gameplay.
 CI coverage is prepared, not run/pushed. See [model protection](model-and-python-protection.md)
 for the separate encrypted-model activation steps.
+
+### CI publication compatibility follow-up
+
+`New-UpdatePublication.ps1` explicitly loads the executing engine's inbox Utility
+module. This keeps `Get-FileHash` and JSON commands available when Windows
+PowerShell is launched through Python from PowerShell 7, without changing module
+paths or bypassing integrity checks. The publication suite now verifies both
+ordinary and restricted module lookup and checks each rejection's expected reason,
+so an unavailable command cannot make a negative test pass. All 33 checks passed
+locally; the full CI rerun remains required before merging.
