@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Reuse identical PR verification on main - local change, October 11, 2026
+### Reuse identical PR verification on main - October 11, 2026
 
 - Check the full tested PR merge tree, latest successful attempt, required jobs
   and immutable artifact digests before reusing desktop/backend test evidence
@@ -14,7 +14,10 @@
 - Link reused results in job summaries and retain source/run/digest receipts.
   Local validation: 40 focused tests / 128 subtests, workflow lint, two disposable
   backend contract tests and 14 native contract assertions passed; real artifact
-  download/promotion rehearsal passed. No push, CI run or deployment requested.
+  download/promotion rehearsal passed. Owner authorized PR/CI to adopt this as
+  the standard workflow; activation requires successful verification and merge.
+  Record the CI-on-request and no-chat-polling preferences in repository guidance.
+  No production deployment is part of this change.
 
 ### Release integration review - October 11, 2026
 

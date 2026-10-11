@@ -68,8 +68,9 @@ passed in disposable PostgreSQL, then the real previously passed PR's downloaded
 native runner passed all 14 contract assertions against those fresh fixtures.
 Actual GitHub artifact downloads passed digest/extraction checks, and a local
 promotion rehearsal preserved the desktop ZIP's bytes and readiness flags.
-This change has not been pushed or exercised as a GitHub workflow yet; hosted
-timing savings remain unmeasured. No host, live schema or customer update changed.
+The owner authorized PR/CI to adopt this as the standard workflow after local
+validation. Activation requires passing verification and merge; hosted timing
+savings remain unmeasured. No host, live schema or customer update changed.
 
 CI caches pip downloads, NuGet packages, the pinned Qt/MinGW SDK, Chromium and
 verified Windows tool downloads. Dependency files and setup-script hashes

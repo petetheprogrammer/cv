@@ -1,15 +1,22 @@
 # Repository workflow
 
-The owner requires documentation and a GitHub push for every completed change.
+The owner requires documentation for every completed change. Push changes and
+start GitHub CI only when the owner requests it.
 
 - Update the relevant reference in `docs/` or README and add a concise entry to
   `CHANGELOG.md`. Explain behavior, compatibility or migration details, validation,
   and material limitations. Mark proposals as proposals.
 - Run checks appropriate to the change. Report what actually passed; distinguish
   local tests, GitHub CI, and physical-device verification.
-- Review the diff, commit the intended source/tests/documentation, and push the
-  working branch to GitHub. Use a pull request to run the existing verification
-  workflow. Do not force-push or include unrelated user changes.
+- Review the diff and commit the intended source/tests/documentation. When the
+  owner authorizes CI, push the working branch and open a pull request. Do not
+  force-push or include unrelated user changes. Once CI is queued, report its
+  link and end the chat rather than keeping it open to poll for completion.
+- Standard verification: PRs run the full suite. Main may reuse a successful PR
+  only through the identical-source and artifact checks in
+  `tools/ci_verification.py`; otherwise run full verification. Preserve fresh
+  main backend packaging, licensing compatibility checks and owner approval.
+  Never replace this with an unconditional skip of main verification.
 - Never commit customer/account data, private keys, settings, datasets, model
   weights, captures, local diagnostic artifacts, or generated build directories.
 - A code push is not a customer release. Keep the existing tested-artifact and
