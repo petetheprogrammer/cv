@@ -166,8 +166,8 @@ class WorkflowPolicyTests(unittest.TestCase):
 
     def test_independent_jobs_join_for_real_same_run_contract_before_release(self):
         jobs = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)['jobs']
-        self.assertNotIn('needs', jobs['windows'])
-        self.assertNotIn('needs', jobs['backend'])
+        self.assertEqual(jobs['windows']['needs'], ['plan'])
+        self.assertEqual(jobs['backend']['needs'], ['plan'])
         self.assertEqual(set(jobs['contracts']['needs']), {'windows', 'backend'})
         self.assertEqual(set(jobs['release-gate']['needs']), set(jobs) - {'release-gate'})
         self.assertIn('always()', jobs['release-gate']['if'])
@@ -192,9 +192,11 @@ class WorkflowPolicyTests(unittest.TestCase):
         passed = {name: {'result': 'success'} for name in jobs['release-gate']['needs']}
 
         def check(results, succeeds):
-            result = subprocess.run([sys.executable, '-c', step['run']],
-                                    env=dict(os.environ, NEEDS_JSON=json.dumps(results)),
-                                    capture_output=True, text=True, timeout=10)
+            with tempfile.TemporaryDirectory() as scratch:
+                result = subprocess.run([sys.executable, '-c', step['run']],
+                                        env=dict(os.environ, NEEDS_JSON=json.dumps(results),
+                                                 GITHUB_STEP_SUMMARY=str(Path(scratch) / 'summary')),
+                                        capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
 
         check(passed, True)
@@ -254,7 +256,9 @@ class WorkflowPolicyTests(unittest.TestCase):
             self.assertEqual(len(selected), 1)
             position, step = selected[0]
             positions.append(position)
-            self.assertNotIn('if', step)  # Default success() keeps failures blocking.
+            # The only bypass is digest-checked identical-source PR verification.
+            # GitHub's implicit success() still prevents execution after failure.
+            self.assertEqual(step['if'], "steps.reuse.outputs.reused != 'true'")
             self.assertNotIn('continue-on-error', step)
         self.assertEqual(positions, sorted(positions))
         self.assertIn('-MaxTestJobs 2', steps[positions[1]]['run'])
