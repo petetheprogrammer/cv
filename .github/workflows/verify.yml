@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
@@ -13,9 +15,27 @@ env:
   NUGET_PACKAGES: ${{ github.workspace }}/.tools/nuget
   PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tools/playwright
 jobs:
+  plan:
+    name: Check for identical tested source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select passed PR evidence or full verification
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/ci_verification.py plan
   windows:
     name: Windows desktop and Python
     runs-on: windows-2022
+    needs: [plan]
+    outputs:
+      reused: ${{ steps.reuse.outputs.reused }}
     timeout-minutes: 60
     env:
       APOLLO_TEST_NO_HARDWARE: '1'
@@ -37,7 +57,14 @@ jobs:
             tools/requirements-protected-build.txt
             tools/setup-cv.ps1
             tools/prepare-ci-windows.ps1
+      - name: Restore verified PR evidence or select full verification
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_PLAN: ${{ needs.plan.outputs.plan }}
+        run: python tools/ci_verification.py windows
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        if: steps.reuse.outputs.reused != 'true'
         with:
           dotnet-version: '10.0.401'
           cache: true
@@ -47,11 +74,13 @@ jobs:
             server/**/packages.lock.json
             server/.config/dotnet-tools.json
       - name: Restore pinned Qt and compiler SDK cache
+        if: steps.reuse.outputs.reused != 'true'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .deps/Qt
           key: ${{ runner.os }}-${{ runner.arch }}-qt-v1-${{ hashFiles('tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt') }}
       - name: Restore verified Windows tool downloads
+        if: steps.reuse.outputs.reused != 'true'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: |
@@ -62,20 +91,25 @@ jobs:
             .tools/age-*-windows-amd64.zip
           key: ${{ runner.os }}-${{ runner.arch }}-tool-downloads-v1-${{ hashFiles('tools/prepare-updater.ps1', 'tools/prepare-update-access.ps1', 'tools/Get-PostgresTestTool.ps1', 'tools/Get-AgeTestTool.ps1') }}
       - name: Restore pinned Chromium browser cache
+        if: steps.reuse.outputs.reused != 'true'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .tools/playwright
           key: ${{ runner.os }}-${{ runner.arch }}-chromium-v1-${{ hashFiles('server/Apollo.Server.Tests/packages.lock.json') }}
       - name: Install pinned test/build tools and Qt
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./tools/prepare-ci-windows.ps1
       - name: Prepare native test display (hosted runner only)
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./tools/prepare-ci-display.ps1
       - name: Discord setup safety checks (no credentials or network)
+        if: steps.reuse.outputs.reused != 'true'
         shell: powershell
         run: ./server/scripts/discord/Test-DiscordSetup.ps1
       - name: Staging service preflight safety (inert fixtures only)
+        if: steps.reuse.outputs.reused != 'true'
         shell: powershell
         run: |
           ./server/scripts/Test-StagingServiceSetup.ps1 -OutputDirectory artifacts/verification/staging-service
@@ -87,6 +121,7 @@ jobs:
           ./server/scripts/deployment/Test-HostOperations.ps1
           ./server/scripts/deployment/Test-HostAgent.ps1
       - name: Tunnel and staging provisioning safety (inert fixtures only)
+        if: steps.reuse.outputs.reused != 'true'
         shell: powershell
         run: |
           ./server/scripts/tunnel/Test-TunnelScripts.ps1
@@ -94,14 +129,17 @@ jobs:
           ./.deps/ApolloPython/Scripts/python.exe -m unittest discover -s tests/tunnel -p 'test_*.py'
           if ($LASTEXITCODE) { throw 'Tunnel scope regression tests failed.' }
       - name: Python regression suite
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./.deps/ApolloPython/Scripts/python.exe tools/run-python-tests.py --output artifacts/verification/python
       - name: Encrypted backup roundtrip (inert fixtures only)
+        if: steps.reuse.outputs.reused != 'true'
         shell: powershell
         run: |
           ./tools/Get-AgeTestTool.ps1
           ./server/scripts/Test-EncryptedBackup.ps1 -AgeDirectory .tools/age-v1.3.2/age -Results artifacts/verification/encrypted-backup
       - name: Isolated loopback update origin and restart
+        if: steps.reuse.outputs.reused != 'true'
         shell: powershell
         run: |
           dotnet build server/Apollo.UpdateHost -c Release -maxcpucount:2 -p:RestoreLockedMode=true
@@ -109,6 +147,7 @@ jobs:
           ./server/scripts/Test-UpdateHostLaunch.ps1 -OutputDirectory artifacts/verification/update-host
           ./server/scripts/Test-UpdateHostLaunch.ps1 -UnsignedBeta -OutputDirectory artifacts/verification/update-host-beta
       - name: Restore C++ compiler cache
+        if: steps.reuse.outputs.reused != 'true'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .tools/compiler-cache
@@ -116,6 +155,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-
       - name: Prepare verified compiler cache
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: |
           $cache = ./tools/Get-CompilerCache.ps1
@@ -123,13 +163,14 @@ jobs:
           & $cache --zero-stats
           if ($LASTEXITCODE -ne 0) { throw 'Compiler cache initialization failed.' }
       - name: Build desktop (C++ with compiler cache)
+        if: steps.reuse.outputs.reused != 'true'
         id: desktop-build
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
           ./tools/build.ps1 -Stage Build
       - name: Report compiler cache hits and misses
-        if: ${{ always() && steps.desktop-build.outcome != 'skipped' }}
+        if: ${{ always() && steps.reuse.outputs.reused != 'true' && steps.desktop-build.outcome != 'skipped' }}
         shell: pwsh
         run: |
           $stats = & $env:CMAKE_CXX_COMPILER_LAUNCHER --show-stats
@@ -137,16 +178,19 @@ jobs:
           $stats
           '### C++ compiler cache', '```text', $stats, '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
       - name: Run complete CTest suite (2 independent tests at a time)
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
           ./tools/build.ps1 -Stage Test -MaxTestJobs 2
       - name: Assemble tested desktop bundle
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
           ./tools/build.ps1 -Stage Bundle
       - name: Real isolated Windows update and restart
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: |
           ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater
@@ -156,6 +200,7 @@ jobs:
           ./.deps/ApolloPython/Scripts/python.exe -m pytest tests/integration/beta_update_publication.py -q -p no:cacheprovider --junitxml=artifacts/verification/updater-beta/publication.xml
           if ($LASTEXITCODE) { throw 'Beta publication signature boundary failed.' }
       - name: Actual Qt browser PKCE and device registration (disposable PostgreSQL)
+        if: steps.reuse.outputs.reused != 'true'
         shell: powershell
         run: |
           ./tools/Get-PostgresTestTool.ps1
@@ -171,12 +216,15 @@ jobs:
             if ($match.Count -ne 1) { throw "Required acceptance result missing: $required" }
           }
       - name: Private update staging build boundary (no login credentials)
+        if: steps.reuse.outputs.reused != 'true'
         shell: powershell
         run: ./tools/Test-UpdateAccessBuild.ps1 -OutputDirectory artifacts/verification/update-access-build
       - name: Package allowlisted desktop and run bundle smoke test
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./tools/package-verified.ps1 -Commit $env:GITHUB_SHA
       - name: Package freshly built desktop contract test runner
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./tools/package-contract-runner.ps1
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -192,6 +240,7 @@ jobs:
           name: desktop-tests-${{ github.sha }}
           path: |
             artifacts/verification/**/*.xml
+            artifacts/verification/reused-desktop/
             artifacts/verification/**/summary.json
             artifacts/verification/native-signin/*.trx
             artifacts/verification/updater/*.png
@@ -209,6 +258,9 @@ jobs:
   backend:
     name: Backend and PostgreSQL migrations
     runs-on: ubuntu-24.04
+    needs: [plan]
+    outputs:
+      reused: ${{ steps.reuse.outputs.reused }}
     timeout-minutes: 20
     services:
       postgres:
@@ -228,6 +280,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore verified PR evidence or select full verification
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE_PLAN: ${{ needs.plan.outputs.plan }}
+        run: python tools/ci_verification.py backend
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: '10.0.401'
@@ -238,6 +296,7 @@ jobs:
             server/**/packages.lock.json
             server/.config/dotnet-tools.json
       - name: Restore pinned Chromium browser cache
+        if: steps.reuse.outputs.reused != 'true'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .tools/playwright
@@ -247,22 +306,34 @@ jobs:
       - name: Compile backend and test code
         run: dotnet build server/Apollo.Server.Tests -c Release --no-restore -maxcpucount:2
       - name: Install Chromium for browser sign-in tests
+        if: steps.reuse.outputs.reused != 'true'
         run: pwsh server/Apollo.Server.Tests/bin/Release/net10.0/playwright.ps1 install --with-deps chromium --only-shell
       - name: Test sign-in, licensing, account security and database behavior
+        if: steps.reuse.outputs.reused != 'true'
         run: dotnet test server/Apollo.Server.Tests -c Release --no-build --no-restore -maxcpucount:2 --logger trx --results-directory artifacts/verification/backend
+      - name: Issue fresh licensing contracts after reusing the full PR suite
+        if: steps.reuse.outputs.reused == 'true'
+        run: >-
+          dotnet test server/Apollo.Server.Tests -c Release --no-build --no-restore -maxcpucount:2
+          --filter 'FullyQualifiedName~Menu_is_signed_short_lived_and_never_execution_authority|FullyQualifiedName~Lease_is_signed_package_bound_and_clipped_to_entitlement_expiry'
+          --logger trx --results-directory artifacts/verification/backend
       - name: Verify backend produced desktop sign-in contract files
         run: |
           test -s "$APOLLO_TEST_CONTRACT_PATH"
           test -s "$(dirname "$APOLLO_TEST_CONTRACT_PATH")/menu-contract.json"
       - name: Compile backend setup tool
+        if: steps.reuse.outputs.reused != 'true'
         run: dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2
       - name: Restore database migration tools
+        if: steps.reuse.outputs.reused != 'true'
         working-directory: server
         run: dotnet tool restore
       - name: Check database schema matches committed migrations
+        if: steps.reuse.outputs.reused != 'true'
         working-directory: server
         run: dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
       - name: Backup and restore disposable database
+        if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./server/scripts/Test-BackupRestore.ps1 -Container '${{ job.services.postgres.id }}'
       - name: Publish versioned server
@@ -279,7 +350,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: backend-tests-${{ github.sha }}
-          path: artifacts/verification/backend/*
+          path: artifacts/verification/backend/
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -315,7 +386,7 @@ jobs:
   release-gate:
     name: Release gate
     runs-on: ubuntu-24.04
-    needs: [windows, backend, contracts]
+    needs: [plan, windows, backend, contracts]
     if: ${{ always() }}
     steps:
       - name: Require every verification job to succeed
@@ -325,10 +396,13 @@ jobs:
         run: |
           import json, os, sys
           jobs = json.loads(os.environ['NEEDS_JSON'])
-          required = {'windows', 'backend', 'contracts'}
+          required = {'plan', 'windows', 'backend', 'contracts'}
           if set(jobs) != required:
               sys.exit('Required verification job results are missing or unexpected.')
           failed = {name: job.get('result') for name, job in jobs.items() if job.get('result') != 'success'}
           if failed:
               sys.exit('Verification blocked: ' + json.dumps(failed, sort_keys=True))
-          print('All automated checks passed; hardware acceptance and owner promotion remain separate.')
+          print('All verification jobs passed; hardware acceptance and owner promotion remain separate.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('Main keeps the existing owner approval and artifact checks. '
+                            'See the source-selection and job summaries for full/reused verification.\n')

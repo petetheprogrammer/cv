@@ -2,22 +2,83 @@
 
 ## Parallel verification and dependency caches
 
-The Windows desktop/Python job and Linux backend/database job start independently.
-After both succeed, **Desktop and backend compatibility** downloads the freshly
-built Windows contract runner and real backend-issued lease/menu fixtures from
-the same workflow run and commit. It executes the native signature, device-binding
-and replay checks. **Release gate** requires all three jobs to report success;
-failure, cancellation, skipped jobs or missing results block it. Existing owner
+**Check for identical tested source** first selects full verification or eligible
+PR evidence. The Windows desktop/Python and Linux backend/database jobs then run
+in parallel. **Desktop and backend compatibility** downloads the Windows contract
+runner and newly issued backend lease/menu fixtures from the current workflow
+run. It executes the native signature, device-binding and replay checks.
+**Release gate** requires the selection, Windows, backend and compatibility jobs
+to succeed; failed, canceled, skipped or missing jobs block it. Existing owner
 approval, exact-main-commit verification and deployment timing remain required.
+
+### Reuse passing PR verification after an identical merge
+
+PR runs always build and test fully. A push to `main` can reuse that result only
+when the complete Git tree (all tracked source, tests, dependency locks and CI
+configuration) matches the tested PR **merge commit**. GitHub's PR run `head_sha`
+identifies the feature head, while `GITHUB_SHA` identifies its temporary merge;
+comparing only the feature head would not prove what was tested. See GitHub's
+[PR event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
+
+`tools/ci_verification.py` checks the exact merged PR, same repository, workflow
+identity, most recent run and attempt, all five successful jobs, the merge's
+parent/head identity, and the actual source trees through GitHub's read-only API.
+All required PR artifacts must be unexpired, from the current attempt, and have
+GitHub-provided SHA-256 digests. The run must be at most seven days old. Each
+reusing job rechecks eligibility before and after downloading; downloaded ZIPs
+must match those digests and pass safe extraction checks. Credentials never
+follow the artifact storage redirect. GitHub documents the digest and run
+association in its [artifact API](https://docs.github.com/en/rest/actions/artifacts).
+
+For eligible merges:
+
+- Windows reuses the fully tested desktop ZIP, native contract runner and test
+  evidence. The desktop ZIP stays byte-for-byte identical; its outer name and
+  manifest associate it with `main` and record the original tested commit, tree,
+  run, attempt and artifact digests. Hardware/customer-release readiness flags
+  remain unchanged. This avoids repeating Qt/Python setup, C++ compilation,
+  CTest, updater/restart, browser sign-in and the other passed Windows checks.
+- Backend reuses the full regression/migration/backup evidence. It still restores
+  locked dependencies, compiles, runs the two real lease/menu contract tests
+  against disposable PostgreSQL, and publishes/inventories a fresh server with
+  the exact `main` `SourceRevisionId`. Prior test reports and fixtures stay under
+  `pr-evidence/`; old fixtures cannot satisfy the fresh-contract checks.
+- The native runner verifies those freshly issued contracts, and the existing
+  Release gate and owner deployment checks still run. Main artifacts retain the
+  names and manifests expected by the installed host agent. No host-agent upgrade
+  or automatic deployment is introduced.
+
+GitHub job summaries link the source PR run and explain whether each suite was
+reused or executed fully. A successful reuse job is an explicit evidence check;
+its expensive test steps appear skipped. Those tests passed in the linked PR run,
+not again in the main run. Evidence artifacts include a `reuse.json` receipt.
+
+Changed trees, forks, direct pushes without an eligible merged PR, failed/newer
+runs, partial reruns, missing/expired/malformed artifacts or unavailable APIs use
+full verification instead. A download or digest failure also falls back before
+any reused outputs are published. An error during final file publication fails
+the job, avoiding mixed output. Manual **Run workflow** always tests fully; as
+before, a manual run does not replace the main-push run required for deployment.
+Old runs without the new selection job are ineligible. No results are inferred
+from a dependency-cache hit, and main reuse runs are never reused recursively.
+
+Local validation on October 11: 40 focused CI/reuse/host-control tests and 128
+subtests passed; actionlint 1.7.12 passed. The two filtered backend contract tests
+passed in disposable PostgreSQL, then the real previously passed PR's downloaded
+native runner passed all 14 contract assertions against those fresh fixtures.
+Actual GitHub artifact downloads passed digest/extraction checks, and a local
+promotion rehearsal preserved the desktop ZIP's bytes and readiness flags.
+This change has not been pushed or exercised as a GitHub workflow yet; hosted
+timing savings remain unmeasured. No host, live schema or customer update changed.
 
 CI caches pip downloads, NuGet packages, the pinned Qt/MinGW SDK, Chromium and
 verified Windows tool downloads. Dependency files and setup-script hashes
 invalidate the relevant caches; explicit SDK/tool/browser caches also include OS
 and architecture and have no fallback keys. Setup, locked restore, binary hash
 checks, browser system dependencies, compilation and every test still run on
-cache hits. App binaries, Python virtual environments, test results, database
-contents and credentials are not cached. The contract runner is a per-run test
-artifact, separate from the customer package.
+cache hits during full verification. App binaries, Python virtual environments,
+test results, database contents and credentials are not cached. The contract
+runner is a per-run test artifact, separate from the customer package.
 
 The first run or a changed dependency set may be cold. Later runs can reuse the
 downloads; GitHub may evict caches, which only causes a normal reinstall. This
@@ -45,10 +106,10 @@ build directories, test evidence and deployment packages are still created fresh
 GitHub's normal cache scope separates pull-request writes from `main` caches.
 
 The build log and workflow summary show hits, misses and size. An empty/evicted
-cache builds normally and may take the old amount of time. A warm cache should
-reduce compilation time, but linking and tests still run. The 500 MB limit is per
-cache snapshot; GitHub retention/eviction and repository storage limits still
-apply across snapshots.
+cache builds normally and may take the old amount of time. On full verification,
+a warm cache should reduce compilation time, but linking and tests still run.
+The 500 MB limit is per cache snapshot; GitHub retention/eviction and repository
+storage limits still apply across snapshots.
 
 CTest runs at most two tests at once (`-MaxTestJobs 1` restores sequential local
 execution). Tests have separate Ultralytics settings folders, and numerical

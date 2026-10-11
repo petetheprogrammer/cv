@@ -133,6 +133,8 @@ The preset sets a process-local compiler and Qt search path. `build.ps1 -Deploy`
 
 CI uses a verified C++ compiler cache and displays build, test and bundle progress separately. The full CTest suite runs up to two independent tests at once, with desktop window tests coordinated. Use `build.ps1 -MaxTestJobs 1` for sequential local tests. See [CI caching and test progress](docs/backend-verification.md#c-compiler-cache-and-test-progress) for the cache boundaries and optional local setup.
 
+After merging an identical tested PR, main verification can [reuse its passing suites](docs/backend-verification.md#reuse-passing-pr-verification-after-an-identical-merge), preserving the tested desktop bytes while publishing the backend for the exact main commit and checking fresh licensing contracts. Changed source or unavailable evidence triggers full verification. Host deployment still requires owner approval.
+
 Tests cover the retained core processing library, manifest validation, local bridge framing and expiry, adapter behavior, a desktop with no generated input, and window persistence across processes. Test fixtures do not establish hardware success. Desktop tests briefly display a window and write results and a screenshot under `build/smoke`; CTest results are in `build/test-results.xml`. Real-device evidence is recorded separately in [STATUS.md](STATUS.md).
 
 With a Titan and controller connected and the optional local helper installed, the legacy **helper** lifecycle check is:

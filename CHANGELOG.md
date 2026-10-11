@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Reuse identical PR verification on main - local change, October 11, 2026
+
+- Check the full tested PR merge tree, latest successful attempt, required jobs
+  and immutable artifact digests before reusing desktop/backend test evidence
+  after merge. Fall back to full verification when evidence is ineligible or
+  unavailable. PR and manual runs continue testing fully.
+- Preserve the tested desktop archive's bytes and release-readiness flags, publish
+  a fresh exact-main backend, and require fresh backend/native licensing contracts.
+  Keep existing host approval and artifact checks; no host-agent upgrade required.
+- Link reused results in job summaries and retain source/run/digest receipts.
+  Local validation: 40 focused tests / 128 subtests, workflow lint, two disposable
+  backend contract tests and 14 native contract assertions passed; real artifact
+  download/promotion rehearsal passed. No push, CI run or deployment requested.
+
 ### Release integration review - October 11, 2026
 
 - Load publication hashing/JSON commands from the executing PowerShell's inbox
