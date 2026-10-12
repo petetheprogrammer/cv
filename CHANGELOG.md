@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Styled sign-in return page - staged locally, October 12, 2026
+
+- Replace the plain browser callback with Apollo branding, a dark responsive
+  layout, browser-to-app illustration and clear Account/retry instructions.
+  The page confirms receipt only; account and script-license verification still
+  finish in Apollo through the existing sign-in flow.
+- Embed styles, illustrations and the existing app icon in the callback response;
+  no external assets, JavaScript or new browser-to-app launch mechanism.
+- Local validation: changed AccountClient translation unit compile check and
+  actual Qt loopback callback passed. Chromium previews at desktop, 320px and
+  200% CSS zoom passed without JavaScript, external requests or horizontal
+  overflow; screenshots were visually reviewed.
+- Source staged only. No CI, push, installed-app replacement or desktop release;
+  updating the backend alone does not change this desktop-generated page.
+
 ### Recover full host observation records - staged locally, October 12, 2026
 
 - Backend and desktop publication agents create a replacement observation when
