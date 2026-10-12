@@ -899,14 +899,14 @@ int main(int argc,char** argv) {
         const auto squareMonitor=QString("\nPhysical Square / X: %1\nTitan Square / X output: %2")
             .arg(s.hasControllerData ? (s.input.pressed(apollo::core::Button::West) ? "held" : "released") : "unavailable")
             .arg(s.output.connected ? (s.output.pressed(apollo::core::Button::West) ? "held" : "released") : "unavailable");
-        window.setDiagnostics(QString("Source: %1\nTitan USB detected: %2\nFresh controller data: %3\nReceived sequence: %4\nTransport: %5\nNative receive rate: %6 Hz\nSquare / X auto-release enabled: %7\nGCV messages written: %8; dropped: %9\nActive script: %10\n\n%11")
-            .arg(source,devicePresent?"yes":"no",s.hasControllerData?"yes":"no").arg(s.sequence).arg(transport)
+        window.setDiagnostics(QString("Source: %1\nTitan USB detected: %2\nFresh controller data: %3\nTransport: %4\nNative receive rate: %5 Hz\nSquare / X auto-release enabled: %6\nGCV messages written: %7; dropped: %8\nActive script: %9\n\n%10")
+            .arg(source,devicePresent?"yes":"no",s.hasControllerData?"yes":"no").arg(transport)
             .arg(nativeBridge.receivedHz(),0,'f',1).arg(autoRelease?"yes":"no")
             .arg(feedback.sent).arg(feedback.dropped).arg(scriptName,s.detail)+stickMonitor+squareMonitor+
             QString("\nUSB deadline drops: %1; writes completed after wait: %2")
                 .arg(feedback.deadlineDrops).arg(feedback.completedAfterWait));
-        if(nativeBridge.remoteSelected())window.setDiagnostics(QString("Source: USB DualSense\nOutput: PS5 Remote Play\nFresh physical input: %1\nPhysical report sequence: %2\nPC receiver: %3\nReceiver packets consumed: %4; dropped: %5\n%6\n\nRequested output is computed locally. The PS5 does not acknowledge individual button execution here. Check timing in practice.")
-            .arg(s.hasControllerData?"yes":"no").arg(s.sequence).arg(scriptName).arg(feedback.sent).arg(feedback.dropped).arg(s.detail));
+        if(nativeBridge.remoteSelected())window.setDiagnostics(QString("Source: USB DualSense\nOutput: PS5 Remote Play\nFresh physical input: %1\nPC receiver: %2\nReceiver packets consumed: %3; dropped: %4\n%5\n\nRequested output is computed locally. The PS5 does not acknowledge individual button execution here. Check timing in practice.")
+            .arg(s.hasControllerData?"yes":"no").arg(scriptName).arg(feedback.sent).arg(feedback.dropped).arg(s.detail));
     });
     refresh.start();
     QTimer enumeration; enumeration.setInterval(3000);

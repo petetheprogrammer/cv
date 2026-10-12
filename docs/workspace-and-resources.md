@@ -16,6 +16,12 @@ The Release build, `workspace_layout`, `workspace_layout_native`, and staged
 desktop smoke/restart passed. The rendered default workspace was visually
 checked; these checks did not connect hardware or start controller output.
 
+**Output → Connection** omits the received-sequence counter for Titan and the
+equivalent physical-report sequence for Remote Play. Internal sequence tracking
+and hardware diagnostic reports are unchanged. This display cleanup is staged
+locally with the workspace changes. The Release build and staged desktop smoke
+passed; no physical connection was started for this display-only change.
+
 ## Internal tools withheld for now
 
 Dataset Studio (including annotation, training, model history and pitch batches)

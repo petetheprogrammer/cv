@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Output sequence display cleanup - staged locally, October 11, 2026
+
+- Remove received/report sequence numbers from Output's Connection tab for
+  Titan and PS5 Remote Play. Internal sequence handling is unchanged.
+- Release build and staged desktop smoke passed.
+- Local staging only; no push, CI, host changes or installed-app replacement.
+
 ### Bottom-left Controller default - staged locally, October 11, 2026
 
 - Put Controller below Files in the default workspace, visible alongside Live
