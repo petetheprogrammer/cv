@@ -14,6 +14,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 import tempfile
 import urllib.error
 import urllib.parse
@@ -35,32 +36,45 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
 class GitHub:
-    def __init__(self,token):self.token=token;self.opener=urllib.request.build_opener(NoRedirect)
+    def __init__(self,token,*,read_only=False):
+        self.token=token;self.read_only=read_only;self.opener=urllib.request.build_opener(NoRedirect)
     def request(self,resource,body=None):
         require(re.fullmatch(r'[A-Za-z0-9/_?=&.%-]+',resource),'Invalid API path')
+        require(not self.read_only or body is None,'Approval mode cannot write to GitHub')
         return urllib.request.Request('https://api.github.com/repos/'+REPOSITORY+'/'+resource,
             data=None if body is None else json.dumps(body).encode(),headers={'Authorization':'Bearer '+self.token,
             'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'ApolloDesktopRelease'})
     def get(self,resource):
-        with self.opener.open(self.request(resource),timeout=30) as r:data=r.read(4*1024**2+1)
+        try:
+            with self.opener.open(self.request(resource),timeout=30) as r:data=r.read(4*1024**2+1)
+        except urllib.error.HTTPError as error:
+            raise github_http_error(resource,error.code) from None
         require(len(data)<=4*1024**2,'API response too large');return json.loads(data)
     def post(self,resource,body):
         # Deliberate one-shot write; never retry an uncertain create/upload.
         with self.opener.open(self.request(resource,body),timeout=30) as r:return json.loads(r.read(1024**2))
     def download(self,resource,path,maximum=LIMIT):
-        req=self.request(resource);req.add_header('Accept','application/octet-stream')
+        # Release assets use content negotiation; Actions archive endpoints use
+        # the JSON API media type to obtain their signed download redirect.
+        release_asset=bool(re.fullmatch(r'releases/assets/[1-9][0-9]*',resource))
+        require(release_asset or re.fullmatch(r'actions/artifacts/[1-9][0-9]*/zip',resource),'Unsupported download resource')
+        req=self.request(resource)
+        if release_asset:req.add_header('Accept','application/octet-stream')
         try:response=self.opener.open(req,timeout=60)
         except urllib.error.HTTPError as e:
-            require(e.code==302,'Download unavailable')
+            if e.code!=302:raise github_http_error(resource,e.code) from None
             location=e.headers.get('Location','');u=urllib.parse.urlsplit(location)
             require(u.scheme=='https' and u.port in (None,443) and not u.username and not u.password and not u.fragment and
                 (u.hostname=='release-assets.githubusercontent.com' or (u.hostname or '').endswith(('.blob.core.windows.net','.actions.githubusercontent.com'))),'Untrusted download redirect')
-            response=self.opener.open(urllib.request.Request(location),timeout=60) # no credential forwarding
+            try:response=self.opener.open(urllib.request.Request(location),timeout=60) # no credential forwarding
+            except urllib.error.HTTPError as error:
+                raise ValueError(f'Artifact storage download returned HTTP {error.code}.') from None
         with response,path.open('xb') as stream:
             size=0
             while chunk:=response.read(1024**2):
                 size+=len(chunk);require(size<=maximum,'Download too large');stream.write(chunk)
     def upload(self,release_id,path):
+        require(not self.read_only,'Approval mode cannot upload to GitHub')
         require(type(release_id) is int and release_id>0,'Invalid release ID')
         connection=http.client.HTTPSConnection('uploads.github.com',timeout=180)
         try:
@@ -74,6 +88,23 @@ class GitHub:
             response=connection.getresponse();require(response.status==201,'Upload not confirmed; inspect draft before retrying')
             return json.loads(response.read(1024**2))
         finally:connection.close()
+
+def github_http_error(resource,status):
+    # Do not echo response bodies, exception URLs or signed storage credentials.
+    message=f'GitHub GET {resource.split("?",1)[0]} returned HTTP {status}.'
+    if status in (403,404) and re.fullmatch(r'releases/[1-9][0-9]*',resource):
+        message+=' Check that the reviewed draft still exists and this owner-only job has contents: write for draft access.'
+    return ValueError(message)
+
+def failure_message(error,command):
+    if isinstance(error,ValueError):detail=str(error)
+    elif isinstance(error,urllib.error.HTTPError):detail=f'GitHub request returned HTTP {error.code}.'
+    elif isinstance(error,KeyError):detail='Required release metadata is missing; check the last reported stage.'
+    elif isinstance(error,subprocess.SubprocessError):detail='Local release validation failed; see the validator output above.'
+    else:detail='A network or local file operation failed; check the last reported stage.'
+    message=('Release approval failed: ' if command=='approve' else 'Release upload failed: ')+detail
+    if command=='upload':message+=' Inspect the private draft before retrying; an uncertain upload is never retried automatically.'
+    return message
 
 def verified(api,commit,run_id):
     require(re.fullmatch('[a-f0-9]{40}',commit or ''),'Invalid commit')
@@ -157,10 +188,13 @@ def approve(args,api):
     request['approvalRun']=os.environ['GITHUB_RUN_ID']
     (args.output/'request.json').write_text(json.dumps(request))
     # Windows validates all fields and schedule before any large download.
+    print('Validating desktop request fields.',flush=True)
     validate_publication(args.output/'request.json')
     if request['action'] not in ('publish','prepare'):return
     require(request['commit']==os.environ['GITHUB_SHA'],'Approval checkout differs from target')
+    print('Checking exact main verification.',flush=True)
     verified(api,request['commit'],request['verificationRun'])
+    print('Reading the reviewed private release draft.',flush=True)
     release=api.get('releases/'+request['releaseId'])
     require(release['draft'] is True and release['prerelease'] is True and release['author']['login']==REPOSITORY.split('/')[0]
             and release['target_commitish']==request['commit'],'Expected owner draft for this commit')
@@ -169,6 +203,7 @@ def approve(args,api):
         def asset(name,maximum=LIMIT):
             matches=[x for x in release['assets'] if x['name']==name and x['state']=='uploaded']
             require(len(matches)==1 and 0<matches[0]['size']<=maximum,'Missing or oversized draft asset')
+            print(f'Downloading reviewed asset: {name}.',flush=True)
             target=folder/name;api.download(f"releases/assets/{int(matches[0]['id'])}",target,maximum);return target
         candidate_path=asset('candidate.json',65536)
         require(digest(candidate_path)==request['candidateSha256'],'Candidate review hash changed')
@@ -179,10 +214,12 @@ def approve(args,api):
         version=candidate['version'];require(re.fullmatch(r'\d+\.\d+\.\d+',version),'Invalid version')
         for name in ['publication.json','manifest.json',f'ApolloProject.Apollo-{version}-beta-full.nupkg','ApolloProject.Apollo-beta-Setup.exe']:asset(name,16384 if name.endswith('.json') else 2147483648)
         names=candidate_files(folder,candidate)
+        print('Verifying the signed manifest and publication hashes.',flush=True)
         validate_publication(args.output/'request.json',folder)
         response=api.get(f"actions/runs/{int(request['verificationRun'])}/artifacts?per_page=100")
         artifacts=[x for x in response['artifacts'] if x['name']=='desktop-'+request['commit']]
         require(len(artifacts)==1 and not artifacts[0]['expired'] and re.fullmatch('sha256:[a-f0-9]{64}',artifacts[0].get('digest','')),'Tested desktop unavailable')
+        print('Downloading the exact tested CI archive.',flush=True)
         artifact=folder/'tested.zip';api.download(f"actions/artifacts/{int(artifacts[0]['id'])}/zip",artifact)
         require(digest(artifact)==artifacts[0]['digest'][7:],'Tested artifact digest mismatch')
         with zipfile.ZipFile(artifact) as z:
@@ -195,9 +232,11 @@ def approve(args,api):
                 while block:=src.read(1024**2):
                     size+=len(block);require(size<=LIMIT,'Tested archive too large');dst.write(block)
         require(receipt['commit']==request['commit'] and digest(tested)==receipt['sha256']==candidate['archiveSha256'],'Candidate is not from the tested archive')
+        print('Comparing every application file with the tested CI archive.',flush=True)
         compare_package(tested,folder/names[1])
         import shutil
         for name in ['publication.json',*names]:shutil.copyfile(folder/name,args.output/name)
+    print('Rechecking main verification before completing approval.',flush=True)
     verified(api,request['commit'],request['verificationRun']) # refuse main/verification races
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a') as stream:stream.write('prepare='+str(request['action']=='prepare').lower()+'\n')
@@ -209,12 +248,10 @@ def main():
     args=p.parse_args();token=os.environ.get('GH_TOKEN')
     if not token:
         spec=importlib.util.spec_from_file_location('control',ROOT/'tools/control-room/server.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);token=module.credential()
-    api=GitHub(token)
+    api=GitHub(token,read_only=args.command=='approve')
     (upload if args.command=='upload' else approve)(args,api)
 
 if __name__=='__main__':
     try:main()
     except (ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError) as error:
-        # Network exception URLs may carry GitHub's temporary download credentials.
-        message=str(error) if isinstance(error,ValueError) else 'Release preparation failed; inspect local inputs or workflow checks. An uncertain upload is not retried.'
-        raise SystemExit(message) from None
+        raise SystemExit(failure_message(error,'approve' if sys.argv[1:2]==['approve'] else 'upload')) from None

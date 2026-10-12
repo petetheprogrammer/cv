@@ -7,5 +7,7 @@ Assert-DesktopRequest $requestValue
 if($Publication){
     $config=Get-Content -LiteralPath "$repo/distribution/beta-release.json" -Raw | ConvertFrom-Json
     $null=Assert-DesktopPublication $Publication $config $requestValue
+    Write-Output 'Desktop release signature and publication hashes verified.'
+}else{
+    Write-Output 'Desktop request fields validated. Package signature verification follows after download.'
 }
-Write-Output 'Desktop release identity and signature checks passed.'

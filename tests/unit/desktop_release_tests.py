@@ -8,7 +8,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+import urllib.error
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -36,6 +37,87 @@ class GitHub(fixtures.GitHub):
 
 def candidate():
     return dict(schema=1,commit='a'*40,verificationRun='10',releaseId='30',manifestSha256='b'*64,candidateSha256='c'*64,version='0.4.1')
+
+class GitHubTransport(unittest.TestCase):
+    def test_actions_and_release_downloads_use_their_api_media_types(self):
+        for resource,accept in (('actions/artifacts/40/zip','application/vnd.github+json'),
+                                ('releases/assets/30','application/octet-stream')):
+            with self.subTest(resource=resource),tempfile.TemporaryDirectory() as temp:
+                api=release.GitHub('private-token',read_only=True);requests=[]
+                def open_request(request,timeout):
+                    requests.append(request)
+                    if len(requests)==1:
+                        # Match the real API's 415 response for an incompatible Accept header.
+                        if request.get_header('Accept')!=accept:
+                            raise urllib.error.HTTPError(request.full_url,415,'unsupported',{},None)
+                        raise urllib.error.HTTPError(request.full_url,302,'redirect',
+                            {'Location':'https://example.blob.core.windows.net/artifact?sig=private-storage-token'},None)
+                    self.assertIsNone(request.get_header('Authorization'))
+                    self.assertIsNone(request.get_header('Accept'))
+                    return io.BytesIO(b'verified fixture bytes')
+                api.opener=SimpleNamespace(open=open_request);path=Path(temp)/'download'
+                api.download(resource,path)
+                self.assertEqual(path.read_bytes(),b'verified fixture bytes')
+                self.assertEqual(len(requests),2)
+                self.assertEqual(requests[0].get_header('Authorization'),'Bearer private-token')
+    def test_release_asset_can_be_streamed_directly_and_size_is_bounded(self):
+        with tempfile.TemporaryDirectory() as temp:
+            api=release.GitHub('token');api.opener=Mock()
+            api.opener.open.side_effect=lambda *a,**k:io.BytesIO(b'asset')
+            path=Path(temp)/'direct';api.download('releases/assets/30',path,5)
+            self.assertEqual(path.read_bytes(),b'asset')
+            with self.assertRaisesRegex(ValueError,'Download too large'):
+                api.download('releases/assets/30',Path(temp)/'oversized',4)
+    def test_untrusted_redirects_and_unsupported_endpoints_never_receive_credentials(self):
+        for url in ('http://example.blob.core.windows.net/file','https://attacker.invalid/file',
+                    'https://example.blob.core.windows.net.attacker.invalid/file',
+                    'https://user:password@example.blob.core.windows.net/file',
+                    'https://example.blob.core.windows.net/file#fragment'):
+            with self.subTest(url=url),tempfile.TemporaryDirectory() as temp:
+                api=release.GitHub('token');api.opener=Mock()
+                api.opener.open.side_effect=urllib.error.HTTPError('https://api.github.com/redacted',302,'redirect',{'Location':url},None)
+                with self.assertRaisesRegex(ValueError,'Untrusted download redirect'):
+                    api.download('actions/artifacts/40/zip',Path(temp)/'out')
+                self.assertEqual(api.opener.open.call_count,1)
+        api=release.GitHub('token');api.opener=Mock()
+        with self.assertRaisesRegex(ValueError,'Unsupported download resource'):
+            api.download('contents/private',Path('unused'))
+        api.opener.open.assert_not_called()
+    def test_draft_access_error_is_actionable_without_echoing_response_secrets(self):
+        api=release.GitHub('token');api.opener=Mock()
+        api.opener.open.side_effect=urllib.error.HTTPError('https://api.github.com/secret?token=private',404,
+            'private response',{'private':'secret'},io.BytesIO(b'secret response'))
+        with self.assertRaises(ValueError) as raised:api.get('releases/30')
+        message=release.failure_message(raised.exception,'approve')
+        self.assertIn('GitHub GET releases/30 returned HTTP 404',message)
+        self.assertIn('contents: write',message)
+        for forbidden in ('token=','secret response','private response','uncertain upload'):
+            self.assertNotIn(forbidden,message)
+    def test_api_and_storage_errors_never_echo_signed_urls(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for storage in (False,True):
+                with self.subTest(storage=storage):
+                    api=release.GitHub('token');api.opener=Mock()
+                    failure=urllib.error.HTTPError('https://example.blob.core.windows.net/file?sig=secret',403,'secret body',{},None)
+                    redirect=urllib.error.HTTPError('https://api.github.com',302,'redirect',
+                        {'Location':'https://example.blob.core.windows.net/file?sig=secret'},None)
+                    api.opener.open.side_effect=[redirect,failure] if storage else [failure]
+                    with self.assertRaises(ValueError) as raised:api.download('actions/artifacts/40/zip',Path(temp)/'out')
+                    message=release.failure_message(raised.exception,'approve')
+                    self.assertIn('HTTP 403',message);self.assertNotIn('sig=',message);self.assertNotIn('secret',message)
+    def test_approval_client_rejects_remote_writes_before_any_request(self):
+        api=release.GitHub('token',read_only=True);api.opener=Mock()
+        with self.assertRaisesRegex(ValueError,'cannot write'):api.post('releases',{'draft':False})
+        with self.assertRaisesRegex(ValueError,'cannot upload'):api.upload(30,Path('unused'))
+        api.opener.open.assert_not_called()
+        with patch.dict(os.environ,{'GH_TOKEN':'token'}),patch.object(sys,'argv',['desktop_release.py','approve']),patch.object(release,'approve') as approve:
+            release.main()
+            self.assertTrue(approve.call_args.args[1].read_only)
+    def test_network_failure_is_sanitized_and_uploads_keep_the_no_retry_warning(self):
+        error=urllib.error.URLError('https://storage.invalid/file?sig=secret')
+        self.assertNotIn('secret',release.failure_message(error,'approve'))
+        self.assertNotIn('upload',release.failure_message(error,'approve'))
+        self.assertIn('Inspect the private draft before retrying',release.failure_message(error,'upload'))
 
 class DesktopControls(unittest.TestCase):
     def setUp(self):self.api=GitHub();self.controls=desktop.DesktopOperations(self.api,release.REPOSITORY,fixtures.Error)
@@ -160,6 +242,11 @@ class ApprovalWorkflow(unittest.TestCase):
         self.approve();self.assertFalse(self.writes)
         self.assertEqual({p.name for p in (self.root/'approved').iterdir()},{'request.json',*[p.name for p in self.publication.iterdir()]})
         self.assertEqual((self.root/'output.txt').read_text(),'prepare=false\n')
+    def test_first_host_preparation_keeps_the_same_verification_and_no_write_boundary(self):
+        self.request['action']='prepare';self.approve()
+        self.assertFalse(self.writes)
+        self.assertEqual((self.root/'output.txt').read_text(),'prepare=true\n')
+        self.assertIn('actions/artifacts/40/zip',self.downloads)
     def test_changed_candidate_stops_before_large_download(self):
         (self.candidate_dir/'candidate.json').write_text('{}')
         with self.assertRaisesRegex(ValueError,'review hash'):self.approve()
