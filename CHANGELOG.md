@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Beta 0.4.2 desktop update preparation - October 12, 2026
+
+- Advance the desktop version from 0.4.1 to 0.4.2 so installed Beta clients can
+  recognize the styled sign-in return page as a newer release. Keep the existing
+  Beta feed, trust pins and signed native script descriptors.
+- The current customer install stays on 0.4.1 until the exact verified desktop
+  artifact is packaged, signed and published through Desktop releases. CI and
+  merging alone do not publish an update; no in-session forced restart is added.
+
 ### Styled sign-in return page - staged locally, October 12, 2026
 
 - Replace the plain browser callback with Apollo branding, a dark responsive
