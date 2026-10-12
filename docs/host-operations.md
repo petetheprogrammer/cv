@@ -32,6 +32,52 @@ update on state changes and every five minutes. Control Room polls every 20
 seconds and marks reports older than ten minutes stale. UI approvals need a fresh
 report. Imported legacy receipts remain explicitly labeled snapshots.
 
+When GitHub rejects a heartbeat with HTTP 422 and the specific `DeploymentStatus`
+error `This deployment has reached the maximum number of statuses.`, the reporter
+creates a replacement observation with the same commit, host, environment and
+report schema, then posts the current observation there. It keeps the old record
+and attempts at most one rotation per poll. Other validation errors, denied access
+and uncertain network failures do not cause rotation or an immediate retry.
+No fixed status-count limit is assumed.
+
+Only a successful status write marks the replacement fresh. If that write fails,
+its new identity is retained with no successful timestamp, so the next poll can
+use it without presenting stale health as current. Rotation changes only reporting
+metadata; it does not resume a queue, dispatch an operation, migrate data, alter
+licenses or restart services. Backend and desktop publication reporters use the
+same recovery helper and retain their separate environments and queues.
+
+### Applying the reporting repair to an installed agent
+
+The October 12 repair is staged locally until explicitly approved CI, review and
+merge. A source push or backend deployment does not replace the installed agent's
+versioned PowerShell files. After successful exact-main verification:
+
+1. On the host, identify both scheduled-task action directories and the distinct
+   backend/desktop agent homes. Verify their state and absence of an active
+   transaction. Keep credentials, settings, queues and prior scripts protected.
+2. During reviewed agent-file maintenance, exclude scheduled polls and acquire
+   each existing agent lock. Preserve original task enablement and file ACLs.
+3. Back up and replace only `HostOperations.Common.ps1` in the backend agent's
+   operational directory, and `HostOperations.Common.ps1` plus
+   `Desktop.Common.ps1` in the desktop agent's directory. Download from the exact
+   verified commit and verify Git blob hashes; replace the desktop pair together.
+   Restore the saved files if validation/replacement fails. Do not rerun either
+   installer or the v1-to-v2 upgrade, reset state, or copy credentials elsewhere.
+4. Restore original task enablement, release locks, and observe a scheduled poll.
+   Confirm a new status record independently from PROX, with the actual host's
+   freshly verified identity/health, unchanged controls and a cleared report error.
+   File maintenance itself does not restart application services or authorize any
+   pending operation; preserve the previously reviewed queue and schedule.
+
+Regression checks run from `Test-HostOperations.ps1`, including
+`Test-HostReporting.ps1`; they simulate the confirmed GitHub failure and network
+errors without real GitHub writes, credentials, host restarts or deployments.
+The Python suite also checks the real Windows PowerShell HTTP error path using
+an inert loopback server; it never contacts GitHub or reads saved credentials.
+Live repair, schema maintenance and native package registration remain separate
+acceptance steps until actual host completion is observed.
+
 Reports compare the service path and executable/DLL hashes with the verified
 release and check private liveness/readiness. An offline or identity-changed
 report displays the **last verified version**, not proof of current running

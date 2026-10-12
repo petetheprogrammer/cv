@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Recover full host observation records - staged locally, October 12, 2026
+
+- Backend and desktop publication agents create a replacement observation when
+  GitHub explicitly rejects a full deployment-status record. Preserve historical
+  reports, commit/host identity, queues, pause state and all approval boundaries.
+- Rotate at most once per poll; never rotate on unrelated validation, permission
+  or uncertain network errors. Failed replacement status writes retain their new
+  record without claiming fresh health, allowing the next poll to recover.
+- Local validation: 11 new reporting regressions, 7 host-operation checks,
+  15 host-agent fixtures, 9 desktop publication checks, 9 desktop-agent fixtures,
+  and 64 Python checks / 36 subtests passed, including actual Windows PowerShell
+  handling of loopback HTTP errors. No production or GitHub mutations occurred.
+- Installed agents still need the reviewed reporting-file update after approved
+  CI/merge. No push, CI, host repair, backend deployment, schema maintenance or
+  native package registration has been performed by this change.
+
 ### Beta release approval fix - staged locally, October 12, 2026
 
 - Scope draft-access permission to the owner-dispatched desktop approval job on

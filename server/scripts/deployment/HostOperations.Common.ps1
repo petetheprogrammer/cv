@@ -53,12 +53,64 @@ function Get-NewHostRuns($Settings, [long]$LastRun, [string]$Token) {
     throw 'AUTO_OPERATION_BACKLOG'
 }
 
+function Test-ReportCapacityResponse([int]$StatusCode, [string]$Body) {
+    if ($StatusCode -ne 422 -or !$Body -or $Body.Length -gt 4096) { return $false }
+    try {
+        $value=$Body | ConvertFrom-Json
+        $errors=@($value.errors)
+        return $errors.Count -eq 1 -and $errors[0].resource -ceq 'DeploymentStatus' -and
+            $errors[0].message -ceq 'This deployment has reached the maximum number of statuses.'
+    } catch { return $false }
+}
+
 function Invoke-HostWriteApi([string]$Repository, [string]$Resource, [string]$Token, $Body) {
     if ($Repository -cnotmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or $Resource -cnotmatch '^deployments(/[1-9][0-9]*/statuses)?$') { throw 'AUTO_REPORT_ENDPOINT' }
     $headers = @{Authorization="Bearer $Token";Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28'}
     $json = $Body | ConvertTo-Json -Depth 12 -Compress
     if ($json.Length -gt 8192) { throw 'AUTO_REPORT_SIZE' }
-    return Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repository/$Resource" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json' -MaximumRedirection 0 -TimeoutSec 20 -UserAgent ApolloHostOperations
+    try {
+        return Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$Repository/$Resource" -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json' -MaximumRedirection 0 -TimeoutSec 20 -UserAgent ApolloHostOperations
+    } catch [Net.WebException] {
+        # Only this definite rejection permits a new observation. Never interpret
+        # other 422s, authentication failures or uncertain network errors as capacity.
+        $failure=$_; $response=$failure.Exception.Response
+        if ($Resource -cmatch '^deployments/[1-9][0-9]*/statuses$' -and $null -ne $response -and [int]$response.StatusCode -eq 422) {
+            $detail=if ($null -ne $failure.ErrorDetails) {$failure.ErrorDetails.Message} else {''}
+            if (!$detail) {
+                try {
+                    $reader=[IO.StreamReader]::new($response.GetResponseStream())
+                    try {
+                        $buffer=New-Object char[] 4097
+                        $count=$reader.ReadBlock($buffer,0,$buffer.Length)
+                        $detail=[string]::new($buffer,0,$count)
+                    } finally { $reader.Dispose() }
+                } catch { $detail='' }
+            }
+            if (Test-ReportCapacityResponse 422 $detail) { throw 'AUTO_REPORT_CAPACITY' }
+        }
+        throw
+    }
+}
+
+function Send-DeploymentObservation([string]$Repository, $Report, [string]$Commit, [string]$Token, $DeploymentBody, $StatusBody) {
+    for ($attempt=0; $attempt -lt 2; $attempt++) {
+        if ($attempt -eq 1 -or !$Report.id -or $Report.commit -cne $Commit) {
+            $deployment=Invoke-HostWriteApi $Repository 'deployments' $Token $DeploymentBody
+            if ($deployment.sha -cne $Commit -or [string]$deployment.id -cnotmatch '^[1-9][0-9]*$') { throw 'AUTO_REPORT_IDENTITY' }
+            $Report.id=[long]$deployment.id; $Report.commit=$Commit
+            # A newly created record has no successful heartbeat yet. Persist its
+            # identity on failure so the next poll can use it without claiming freshness.
+            $Report.at=$null; $Report.description=$null
+        }
+        try {
+            $null=Invoke-HostWriteApi $Repository "deployments/$($Report.id)/statuses" $Token $StatusBody
+            return
+        } catch {
+            if ($attempt -ne 0 -or $_.Exception.Message -cne 'AUTO_REPORT_CAPACITY') { throw }
+            # Rotate at most once per poll, retaining the full historical record.
+            # This never changes pause, pending work, installed version or approval.
+        }
+    }
 }
 
 function Get-HostReportDescription($State) {
@@ -83,15 +135,11 @@ function Publish-HostReport($Settings, $State, [string]$Token, [switch]$Force) {
     $now = [DateTimeOffset]::UtcNow
     if (!$Force -and $State.report.description -ceq $description -and $State.report.commit -ceq $commit -and
         $State.report.at -and $now -lt [DateTimeOffset]::Parse($State.report.at).AddMinutes(5)) { return }
-    if (!$State.report.id -or $State.report.commit -cne $commit) {
-        $deployment = Invoke-HostWriteApi $Settings.repository 'deployments' $Token @{
-            ref=$commit;task='apollo:host';auto_merge=$false;required_contexts=@()
-            environment=("apollo-"+$Settings.hostId);description='Apollo host observation'
-            transient_environment=$false;production_environment=$true
-            payload=@{schema=2;kind='apollo-host';hostId=$Settings.hostId;agentVersion=2}
-        }
-        if ($deployment.sha -cne $commit -or [string]$deployment.id -cnotmatch '^[1-9][0-9]*$') { throw 'AUTO_REPORT_IDENTITY' }
-        $State.report.id=[long]$deployment.id; $State.report.commit=$commit
+    $observation=@{
+        ref=$commit;task='apollo:host';auto_merge=$false;required_contexts=@()
+        environment=("apollo-"+$Settings.hostId);description='Apollo host observation'
+        transient_environment=$false;production_environment=$true
+        payload=@{schema=2;kind='apollo-host';hostId=$Settings.hostId;agentVersion=2}
     }
     $status = switch ($State.phase) {
         installing {'in_progress'}
@@ -101,7 +149,7 @@ function Publish-HostReport($Settings, $State, [string]$Token, [switch]$Force) {
         offline {'error'}
         default {'success'}
     }
-    $null = Invoke-HostWriteApi $Settings.repository "deployments/$($State.report.id)/statuses" $Token @{
+    Send-DeploymentObservation $Settings.repository $State.report $commit $Token $observation @{
         state=$status;description=$description;auto_inactive=$false
     }
     $State.report.at=$now.ToString('o'); $State.report.description=$description
