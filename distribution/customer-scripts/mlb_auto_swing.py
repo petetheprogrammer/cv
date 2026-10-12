@@ -44,7 +44,7 @@ def _read(value):
         x,y,w,h=b
         if min(x,y)<0 or min(w,h)<.01 or x+w>1.00000001 or y+h>1.00000001:raise ValueError(f'Invalid detection box: {key}')
         return tuple(b)
-    return SimpleNamespace(confidence=numeric('swing_confidence',.35,.05,.95),revision=int(numeric('swing_revision',1,1,0xffffffff,True)),
+    return SimpleNamespace(confidence=numeric('swing_confidence',.35,.01,.95),revision=int(numeric('swing_revision',1,1,0xffffffff,True)),
         edit=int(numeric('swing_edit_box',0,0,2,True)),focus=boolean('swing_focus_detection'),auto_zone=boolean('swing_auto_zone'),
         pitch_box=box('swing_pitch_box',(.35,.15,.30,.40)),zone_box=box('swing_zone_box',(.40,.52,.20,.32)),
         aligned_zone=box('swing_detect_zone',None) if 'swing_detect_zone' in value else None,

@@ -1,10 +1,26 @@
 # Workspace and script resources
 
-Apollo's main workspace has three columns: Scripts and Capture on the left,
-Live view in the center, and Titan connection and Memory slots on the right.
-Drag a panel title to move it. Open optional panels, including Controller,
-Custom files and Output, from **Panels**. **Apollo → Reset layout** restores
-the default arrangement.
+Apollo's default workspace has four columns: Files with Controller beneath it
+in the bottom-left corner, Scripts and Capture, Live view, and the connection
+panel with Memory slots for Titan. Output spans the bottom of the three working
+columns beside Controller. Controller inputs stay visible alongside Live view.
+Drag a panel title to move it, or reopen a closed panel from **Panels**.
+**Apollo → Reset layout** restores this arrangement.
+
+The bottom-left Controller default is staged locally as of October 11, 2026.
+It applies to new profiles and Reset layout; existing schema-6 saved layouts
+keep their positions and sizes. No settings migration or server registration
+is required for the layout change itself. The installed app remains unchanged;
+this shares the local staging branch with the pending MLB controls update.
+The Release build, `workspace_layout`, `workspace_layout_native`, and staged
+desktop smoke/restart passed. The rendered default workspace was visually
+checked; these checks did not connect hardware or start controller output.
+
+**Output → Connection** omits the received-sequence counter for Titan and the
+equivalent physical-report sequence for Remote Play. Internal sequence tracking
+and hardware diagnostic reports are unchanged. This display cleanup is staged
+locally with the workspace changes. The Release build and staged desktop smoke
+passed; no physical connection was started for this display-only change.
 
 ## Internal tools withheld for now
 

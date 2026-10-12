@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "packages":  [
+                     {
+                         "container":  "QVBLRzEAAAAA5HsicGFja2FnZUlkIjoiYXV0by1zd2luZy5uYXRpdmUiLCJwYXlsb2FkQnl0ZXMiOjE5MCwicGF5bG9hZFNoYTI1NiI6ImM5Zjg2NDFmZWIzY2IyMDc3MTBiODVmYzVkYzU1NzgwZTc4ZWRkNGQ5NjFmYjc1YTkwZmZlMTJmOGQ4ZmFhOTAiLCJwcm9kdWN0IjoiYXV0by1zd2luZyIsInJ1bnRpbWUiOiJhcG9sbG8tbmF0aXZlLXYxIiwic2NoZW1hIjoxLCJ2ZXJzaW9uIjoibmF0aXZlLWJldGEtMC40LjEifVrxo7J7+/kxwWIaJb5NlbeAiXY9JeHQFsM6fW3mHS/SCf3vuomVgvg2LPJwX9xgctcRDx0vfCEWPY0qZFSIVl17ImVuZ2luZSI6ImFwb2xsby5tbGIuY2FsaWJyYXRlZC8xIiwiaW1wbGVtZW50YXRpb25TaGEyNTYiOiJmNDM2OTllYzA1YmQ5YjQ2M2Y2MDI0YWNiMWRkZWRkNDNmMjVkOGZlMzYzZWFiNTM0ZDc3NDFhMmRjNDJlYTY0IiwiaW5wdXQiOiJhcG9sbG8uYmFsbC1kZXRlY3Rpb25zLzEiLCJvdXRwdXQiOiJBUFNXLzMiLCJzY2hlbWEiOjF9",
+                         "product":  "auto-swing"
+                     },
+                     {
+                         "container":  "QVBLRzEAAAAA5HsicGFja2FnZUlkIjoiYWltLWVuZ2luZS5uYXRpdmUiLCJwYXlsb2FkQnl0ZXMiOjE4NiwicGF5bG9hZFNoYTI1NiI6IjI4MGRlMzI0NGYzNzFkNzExOWZlMWY0NjUxMzdiN2JiNDhjZThhZmNiNzhlZDRiYzNkZDFlNzMxNjBlNzcwMzYiLCJwcm9kdWN0IjoiYWltLWVuZ2luZSIsInJ1bnRpbWUiOiJhcG9sbG8tbmF0aXZlLXYxIiwic2NoZW1hIjoxLCJ2ZXJzaW9uIjoibmF0aXZlLWJldGEtMC40LjEifXB33j7WtEvmEdDvB2Mny8rWQA8zrcUROhp28P/Y2AhO9J025WgApbH8aYVlHO+/A9z3CqNalGsAFk1aifNH16F7ImVuZ2luZSI6ImFwb2xsby5haW0udHJhY2tlci8xIiwiaW1wbGVtZW50YXRpb25TaGEyNTYiOiI5YzFlZWFiNzlkMGMxZGZiNDhhMTMwNGJjYWQ2MTIzMTAyNjhhZDUyMjc4ODk0Y2IzODNlOTU2ZGNmNjJjNWJlIiwiaW5wdXQiOiJhcG9sbG8uYWltLWRldGVjdGlvbnMvMSIsIm91dHB1dCI6IkFQQUkvMSIsInNjaGVtYSI6MX0=",
+                         "product":  "aim-engine"
+                     },
+                     {
+                         "container":  "QVBLRzEAAAAA5HsicGFja2FnZUlkIjoiYXV0by1ncmVlbi5uYXRpdmUiLCJwYXlsb2FkQnl0ZXMiOjE5MCwicGF5bG9hZFNoYTI1NiI6Ijc2NmYzNDNhNTdhOWMxZDFmOWM0ODA4YjcyMTJlMzE2MjIzMGE3MjllNzRmMzBlZTBiYzk5ZTc5YWQ3YzI1MmYiLCJwcm9kdWN0IjoiYXV0by1ncmVlbiIsInJ1bnRpbWUiOiJhcG9sbG8tbmF0aXZlLXYxIiwic2NoZW1hIjoxLCJ2ZXJzaW9uIjoibmF0aXZlLWJldGEtMC40LjEifTcOLIo76vAskVGq8Af/dX2MO6SlszooFyoD50RCTuftIdBgOImEyw0DaFtA7fbDZrILhQ5ui6YAYNt3Vg1GUh57ImVuZ2luZSI6ImFwb2xsby5ncmVlbi5wbGFubmVyLzEiLCJpbXBsZW1lbnRhdGlvblNoYTI1NiI6IjljMWVlYWI3OWQwYzFkZmI0OGExMzA0YmNhZDYxMjMxMDI2OGFkNTIyNzg4OTRjYjM4M2U5NTZkY2Y2MmM1YmUiLCJpbnB1dCI6ImFwb2xsby5tZXRlci1kZXRlY3Rpb25zLzEiLCJvdXRwdXQiOiJBUE1HLzEiLCJzY2hlbWEiOjF9",
+                         "product":  "auto-green"
+                     }
+                 ]
+}

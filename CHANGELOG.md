@@ -2,6 +2,51 @@
 
 ## Unreleased
 
+### Beta delivery preparation - staged locally, October 11, 2026
+
+- Configure 0.4.1 Beta for `updates-beta.sleetvision.com`, preserving separate
+  update, lease and package authorities. Bundle a hash-pinned portable Python
+  runtime and verified public descriptors for all three licensed native scripts.
+- Add reviewed desktop publishing in Control Room, including Eastern-time
+  scheduling, pause/resume/cancel, private draft transport, exact tested-artifact
+  checks and a separate host publication/recovery agent. Existing backend
+  deployment remains independent. See `docs/desktop-delivery.md` for activation.
+- Local build, affected native suites, compiled portable-runtime/GPU checks,
+  offline publication/agent tests and browser acceptance passed. Public route,
+  host setup, CI/merge, native package registration and clean-PC upgrades remain
+  pending; the running preview and live host were not changed.
+
+### Output sequence display cleanup - staged locally, October 11, 2026
+
+- Remove received/report sequence numbers from Output's Connection tab for
+  Titan and PS5 Remote Play. Internal sequence handling is unchanged.
+- Release build and staged desktop smoke passed.
+- Local staging only; no push, CI, host changes or installed-app replacement.
+
+### Bottom-left Controller default - staged locally, October 11, 2026
+
+- Put Controller below Files in the default workspace, visible alongside Live
+  view. Reset layout restores this arrangement; existing saved layouts retain
+  their positions and sizes.
+- Release build, both workspace layout suites, and staged desktop smoke/restart
+  passed; the rendered default workspace was visually checked.
+- Local staging only; no push, CI, host changes or installed-app replacement.
+
+### MLB controls cleanup and lower confidence - staged locally, October 11, 2026
+
+- Keep the Auto Swing controls open when Start MLB vision selects or starts the
+  script; repeated starts preserve capture, and denied starts remain visible.
+  Menu revocation still hides the window and disarms output.
+- Remove the model path/picker from these controls while restoring the existing
+  saved model and calibration internally. Preserve model validation and the
+  restriction on switching models during vision or box editing.
+- Allow 1–95% detection confidence in one-percent steps across the UI, customer
+  detector, owner prototype and native engine, including saved low values.
+- Release build, five native/UI/parity suites, 142 Python tests, 23 compiled-module
+  checks and staged desktop smoke passed. A matching signed native package is
+  staged; its new engine identity requires server registration before installation.
+  Owner chose local staging: no push, CI, host change or installed-app replacement.
+
 ### Reuse identical PR verification on main - October 11, 2026
 
 - Check the full tested PR merge tree, latest successful attempt, required jobs

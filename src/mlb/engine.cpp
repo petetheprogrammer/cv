@@ -31,7 +31,7 @@ std::optional<Settings> Settings::read(const QJsonObject& value,QString& error) 
     };
     const auto boolean=[&](const char* key,bool fallback){const auto v=value.value(QLatin1String(key));if(v.isUndefined())return fallback;if(!v.isBool()){valid=false;error=QString("Invalid Auto Swing setting: %1").arg(key);}return v.toBool();};
     const auto box=[&](const char* key,Box fallback){const auto v=value.value(QLatin1String(key));if(v.isUndefined())return fallback;const auto a=v.toArray();Box b{};if(a.size()!=4){valid=false;error="Invalid Auto Swing box.";return fallback;}for(int i=0;i<4;++i){b[i]=a[i].toDouble(std::numeric_limits<double>::quiet_NaN());if(!a[i].isDouble())valid=false;}if(!validBox(b)){valid=false;error="Auto Swing boxes must fit inside the frame.";}return b;};
-    s.confidence=number("swing_confidence",.35,.05,.95);s.revision=static_cast<quint32>(number("swing_revision",1,1,4294967295.,true));
+    s.confidence=number("swing_confidence",.35,.01,.95);s.revision=static_cast<quint32>(number("swing_revision",1,1,4294967295.,true));
     s.enabled=boolean("swing_enabled",false);s.strikesOnly=boolean("swing_strikes_only",true);s.pitchWindow=boolean("swing_pitch_window",true);
     s.focus=boolean("swing_focus_detection",false);s.baseline=boolean("swing_contact_button_baseline",false);s.autoZone=boolean("swing_auto_zone",false);
     s.pciEnabled=boolean("swing_pci_enabled",false);s.pciInvertY=boolean("swing_pci_invert_y",false);s.pciSquared=boolean("swing_pci_squared_response",false);s.pciSnap=boolean("swing_pci_snap",false);

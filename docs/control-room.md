@@ -9,6 +9,11 @@ reuses the helper or starts it again after a reboot.
 
 ## What it shows
 
+**Desktop releases** separately reviews and schedules Apollo Beta publications,
+with pause/resume/cancel and host-reported completion. This needs the one-time
+[desktop delivery setup](desktop-delivery.md); backend approvals do not update
+customer desktops. Preparing a first-host artifact does not install or publish it.
+
 - Current main commit and its matching main-push verification result.
 - Recent workflows, filtered by main, pull requests, or deployment controls.
   Following latest selects a newly started run automatically. Selecting a run

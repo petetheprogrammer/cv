@@ -127,7 +127,7 @@ class Settings:
         profile = value.get('swing_contact_profile', '')
         if not isinstance(profile, str):
             raise ValueError('Contact calibration must be a file path')
-        return cls(number(value, 'swing_confidence', .35, .05, .95),
+        return cls(number(value, 'swing_confidence', .35, .01, .95),
             boolean(value, 'swing_enabled', False), integer(value, 'swing_revision', 1, 1, 0xffffffff),
             integer(value, 'swing_button', 1, 1, 3), integer(value, 'swing_timing_ms', 0, -300, 300),
             integer(value, 'swing_lead_ms', 120, 0, 500), integer(value, 'swing_pulse_ms', 350, 40, 600),

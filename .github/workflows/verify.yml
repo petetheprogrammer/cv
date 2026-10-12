@@ -96,6 +96,12 @@ jobs:
         with:
           path: .tools/playwright
           key: ${{ runner.os }}-${{ runner.arch }}-chromium-v1-${{ hashFiles('server/Apollo.Server.Tests/packages.lock.json') }}
+      - name: Restore locked customer runtime downloads
+        if: steps.reuse.outputs.reused != 'true'
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        with:
+          path: .deps/customer-runtime-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-runtime-v1-${{ hashFiles('tools/requirements-customer-runtime.lock', 'tools/aim/requirements-win64.lock', 'tools/cv/requirements-meter-cuda-win64.lock', 'tools/Prepare-CustomerRuntime.ps1', 'tools/assemble-customer-runtime.py') }}
       - name: Install pinned test/build tools and Qt
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
@@ -120,6 +126,8 @@ jobs:
           ./server/scripts/deployment/Test-Deployment.ps1
           ./server/scripts/deployment/Test-HostOperations.ps1
           ./server/scripts/deployment/Test-HostAgent.ps1
+          ./server/scripts/deployment/Test-DesktopPublication.ps1
+          ./server/scripts/deployment/Test-DesktopAgent.ps1
       - name: Tunnel and staging provisioning safety (inert fixtures only)
         if: steps.reuse.outputs.reused != 'true'
         shell: powershell
@@ -168,7 +176,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
-          ./tools/build.ps1 -Stage Build
+          ./tools/build.ps1 -Stage Build -BetaRelease
       - name: Report compiler cache hits and misses
         if: ${{ always() && steps.reuse.outputs.reused != 'true' && steps.desktop-build.outcome != 'skipped' }}
         shell: pwsh

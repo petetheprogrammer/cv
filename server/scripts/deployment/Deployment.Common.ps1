@@ -125,8 +125,8 @@ function Invoke-DeploymentApi([string]$Repository, [string]$Resource, [string]$T
     }
 }
 
-function Save-DeploymentArtifact([string]$Repository, $Artifact, [string]$Token, [string]$Destination) {
-    if ($Artifact.expired -or $Artifact.digest -cnotmatch '^sha256:[a-f0-9]{64}$' -or [long]$Artifact.size_in_bytes -gt 536870912 -or [string]$Artifact.id -notmatch '^[0-9]+$') { throw 'Expired, oversized or unverifiable artifact.' }
+function Save-DeploymentArtifact([string]$Repository, $Artifact, [string]$Token, [string]$Destination, [ValidateRange(1,8589934592)][long]$MaxBytes=536870912) {
+    if ($Artifact.expired -or $Artifact.digest -cnotmatch '^sha256:[a-f0-9]{64}$' -or [long]$Artifact.size_in_bytes -gt $MaxBytes -or [string]$Artifact.id -notmatch '^[0-9]+$') { throw 'Expired, oversized or unverifiable artifact.' }
     if (Test-Path -LiteralPath $Destination) { throw 'Artifact destination already exists.' }
     Add-Type -AssemblyName System.Net.Http
     $handler = [Net.Http.HttpClientHandler]::new(); $handler.AllowAutoRedirect = $false
@@ -151,7 +151,7 @@ function Save-DeploymentArtifact([string]$Repository, $Artifact, [string]$Token,
                 $buffer = New-Object byte[] 65536; $total = 0L
                 while (($count = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
                     $total += $count
-                    if ($total -gt 536870912) { throw 'Artifact exceeded download limit.' }
+                    if ($total -gt $MaxBytes) { throw 'Artifact exceeded download limit.' }
                     $file.Write($buffer, 0, $count)
                 }
             } finally { $file.Dispose(); $stream.Dispose() }
@@ -160,7 +160,7 @@ function Save-DeploymentArtifact([string]$Repository, $Artifact, [string]$Token,
     } finally { $client.Dispose(); $handler.Dispose() }
 }
 
-function Expand-DeploymentArchive([string]$Archive, [string]$Destination) {
+function Expand-DeploymentArchive([string]$Archive, [string]$Destination, [ValidateRange(1,17179869184)][long]$MaxBytes=1073741824) {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     if (Test-Path -LiteralPath $Destination) { throw 'Extract into a new directory only.' }
@@ -173,7 +173,7 @@ function Expand-DeploymentArchive([string]$Archive, [string]$Destination) {
             $name = $entry.FullName
             if ($name -match '\\|:|^/|[\x00-\x1f]' -or $name -match '(^|/)\.\.?(/|$)' -or $name -match '(^|/)(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])([./]|$)' -or $name -match '[ .](/|$)' -or (($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000 -or !$seen.Add($name.TrimEnd('/'))) { throw 'Unsafe or duplicate archive entry.' }
             $total += $entry.Length
-            if ($total -gt 1073741824 -or $seen.Count -gt 10000) { throw 'Archive exceeds extraction limits.' }
+            if ($total -gt $MaxBytes -or $seen.Count -gt 10000) { throw 'Archive exceeds extraction limits.' }
             $null = Assert-LocalDeploymentPath (Join-Path $Destination $name) $Destination
         }
         [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Destination)

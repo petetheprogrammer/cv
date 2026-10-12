@@ -1,7 +1,7 @@
-param([Parameter(Mandatory=$true)][string]$BundleRoot,[ValidateRange(1,2)][int]$MaxBuildJobs=2)
+param([Parameter(Mandatory=$true)][string]$BundleRoot,[ValidateRange(1,2)][int]$MaxBuildJobs=2,[string]$BuilderPython='')
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
-$builder=Join-Path $repo '.tools/protected-build/Scripts/python.exe'
+$builder=if($BuilderPython){$BuilderPython}else{Join-Path $repo '.tools/protected-build/Scripts/python.exe'}
 $runtime=Join-Path $repo '.deps/ApolloPython/Scripts/python.exe'
 if(!(Test-Path -LiteralPath $builder -PathType Leaf)){throw 'Prepare the protected-build venv using tools/requirements-protected-build.txt before packaging.'}
 $output=Join-Path $repo ('artifacts/protected-python-build/'+[guid]::NewGuid().ToString('N'))

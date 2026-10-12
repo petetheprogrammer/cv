@@ -3,8 +3,10 @@
 Implemented locally October 11, 2026 at the owner's request. This explicit beta
 path needs no Azure subscription or Windows publisher certificate. Pinned
 release-manifest signatures, HTTPS, artifact verification and owner release
-review remain mandatory. No public feed, production release key, host service
-or customer installation was created. Stable customer-readiness remains false.
+review remain mandatory. The later [delivery preparation](desktop-delivery.md)
+configures the selected Beta address, creates/selects its local nonexportable
+signing key, and adds a separate desktop publication queue. Public hosting and
+customer installation remain pending. Stable customer-readiness remains false.
 
 ## Customer behavior
 
@@ -99,8 +101,9 @@ needs that prefix stripped before this origin; hostname-root feeds need no rewri
 For subsequent releases, validate a fresh publication using the installed origin's
 `--check` and a temporary config, then review the configuration switch and restart
 only the beta update service. Retain the previous config/publication for recovery.
-This change does not add desktop publication to the backend host agent; backend
-deployment still does not distribute desktop updates. Public HTTPS, host service
+The [separate desktop agent](desktop-delivery.md) now automates this reviewed
+switch after its one-time installation; backend deployment still does not
+distribute desktop updates. Public HTTPS, host service
 installation and real customer downloads require live acceptance.
 
 ## Local evidence

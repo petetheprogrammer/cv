@@ -51,6 +51,11 @@ int main(int argc,char** argv) {
     bad=c;bad["resolution"]=QJsonArray{1920,1080.5};check(!Calibration::read(bad,modelHash,error),"fractional resolution rejected");
     bad=c;auto samples=bad["samples"].toArray();auto sample=samples[0].toObject();sample["reviewed"]=false;samples[0]=sample;bad["samples"]=samples;check(!Calibration::read(bad,modelHash,error),"unreviewed reference rejected");
     check(!Settings::read({{"swing_enabled",1}},error),"integer cannot arm output");
+    for(double confidence:{.01,.02,.03,.04}){
+        const auto settings=Settings::read({{"swing_confidence",confidence}},error);
+        check(settings && settings->confidence==confidence,"native engine accepts the actual sub-five-percent threshold");
+    }
+    check(!Settings::read({{"swing_confidence",.009}},error),"confidence below one percent remains invalid");
     check(!Settings::read({{"swing_revision",0}},error),"zero revision rejected");
     check(!Settings::read({{"swing_pulse_ms",601}},error),"unbounded pulse rejected");
     check(!Settings::read({{"swing_zone_box",QJsonArray{.9,.2,.2,.4}}},error),"outside-frame zone rejected");

@@ -32,6 +32,7 @@ class Fixture(room.Dashboard):
     top_id=53
     title='Require Update or Exit before Apollo startup'
     live_host=None
+    desktop_host=None
 
     def wrap(self, value):
         return dict(data=value,observedAt=room.utc_now(),error='GitHub is temporarily unavailable.' if self.offline else None,stale=self.offline)
@@ -44,7 +45,7 @@ class Fixture(room.Dashboard):
         runs=self.runs()
         return dict(repository=room.REPOSITORY,activity=self.wrap(runs),main=self.wrap('a'*40),mainRuns=self.wrap([runs[2]]),
                     deployments=self.wrap([runs[1]]),health=self.wrap(dict(online=True,milliseconds=83)),host=self.host_status(),
-                    hostReport=self.wrap(self.live_host),serverTime=room.utc_now())
+                    hostReport=self.wrap(self.live_host),desktopReport=self.wrap(self.desktop_host),serverTime=room.utc_now())
 
     def details(self, run_id):
         selected=next(r for r in self.runs() if r['id']==run_id)
@@ -184,6 +185,30 @@ def main():
                 page.locator('#approve-operation').click()
                 expect(page.locator('#operation-message')).to_contain_text('Approval workflow submitted')
                 assert len(github.sent)==2 and github.sent[1]['action']=='pause'
+                desktop_spec=importlib.util.spec_from_file_location('desktop_fixtures',ROOT/'tests/unit/desktop_release_tests.py')
+                desktop_fixtures=importlib.util.module_from_spec(desktop_spec);desktop_spec.loader.exec_module(desktop_fixtures)
+                desktop_github=desktop_fixtures.GitHub()
+                fixture.desktop=room._desktop.DesktopOperations(desktop_github,room.REPOSITORY,room.DashboardError)
+                fixture.desktop_host=fixture.desktop.report();page.locator('#refresh').click()
+                expect(page.locator('#desktop-host-status')).to_contain_text('0.4.1')
+                page.locator('#desktop-timing').select_option('at')
+                page.locator('#desktop-at').fill('2030-07-01T02:00')
+                page.locator('#desktop-candidate').set_input_files({'name':'desktop-release.json','mimeType':'application/json','buffer':json.dumps(desktop_fixtures.candidate()).encode()})
+                page.locator('#preview-desktop').click()
+                expect(page.locator('#desktop-preview')).to_contain_text('Review publish')
+                assert not desktop_github.sent
+                page.locator('#approve-desktop').click()
+                expect(page.locator('#desktop-message')).to_contain_text('Desktop approval submitted')
+                assert len(desktop_github.sent)==1 and desktop_github.sent[0]['notBefore']=='2030-07-01T06:00:00Z'
+                page.set_viewport_size({'width':1440,'height':1150})
+                page.locator('#desktop-controls').screenshot(path=str(args.output/'desktop-releases.png'))
+                # First-host preparation hides scheduling and never requests a deployment.
+                desktop_github.configured=False;fixture.desktop_host=None
+                page.locator('#desktop-action').select_option('prepare')
+                expect(page.locator('#desktop-timing')).to_be_hidden()
+                page.locator('#preview-desktop').click()
+                expect(page.locator('#desktop-message')).to_contain_text('does not install or publish')
+                assert len(desktop_github.sent)==1
                 page.set_viewport_size({'width':390,'height':844})
                 page.locator('#deployment').screenshot(path=str(args.output/'host-controls-mobile.png'))
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')

@@ -8,6 +8,41 @@ customer/Titan acceptance. Its detection preview shows raw ball boxes; native
 tracking and swing status appear in the controls. The richer trajectory overlays
 and legacy timing described below belong to the existing owner prototype.
 
+### Controls update staged locally - October 11, 2026
+
+**Start MLB vision** keeps the modeless Auto Swing controls open while selecting
+the MLB script, loading vision, and after startup. Repeated clicks keep the
+existing session. A denied start leaves its explanation visible; sign-out or
+expired menu permission still locks and hides the controls. **Done** still closes
+the controls without stopping vision.
+
+The model path and **Choose model** button are removed from this window. Apollo
+restores the existing `swing/model` selection internally with its matching
+calibration. Model validation and the stopped-vision restriction on owner/library
+model changes remain in place. This does not bundle a model or choose a different
+one when the saved files are missing.
+
+**Detection confidence** now supports **1–95% in one-percent steps**, including
+1%, 2%, 3% and 4%. The UI, customer detector, owner prototype and licensed native
+engine all accept the same minimum. Existing saved confidence values are retained.
+Lower values may include more false detections; tracking, calibration, license
+and output-enable checks still apply.
+
+Validation: Release build, five focused native/UI/parity suites and 142 Python
+tests passed. All 23 compiled customer modules passed source/integrity and import
+checks, and the staged desktop smoke test passed. The new engine descriptor was
+signed with the existing nonexportable publisher key and verified against the
+existing publisher pin. The threshold change updates the implementation identity,
+so the new package must be registered before this build can request a run lease.
+
+The owner chose **Keep it staged locally**. Source and the separate customer
+staging bundle are prepared; the installed preview is unchanged. No push, CI,
+backend deployment or registration occurred. The last read-only primary host
+report was stale and still showed `59d959d`; that is not current live-health proof.
+Resume by reviewing host status and the normal verification/deployment/registration
+requirements, preserving the installed app until its new package is authorized.
+Actual gameplay with the lower confidence threshold remains untested.
+
 An empty or malformed detector frame pauses native output and clears pending
 commands and tracking history. Apollo keeps the validated model/calibration in
 memory and recovers on fresh, ready detections for the same model and settings
@@ -18,7 +53,7 @@ setup and subsequent frames incorrectly reported that a ball model was missing.
 Local regression checks cover rejected IPC, neutral recovery through a complete
 pitch, loading/mismatched detectors, missing calibration and expired access.
 
-Auto Swing provides box setup and a ball-tracking script. Select a trained MLB
+Auto Swing provides box setup and a ball-tracking script. It uses the saved MLB
 ball model; none is bundled. Without a model, the preview shows the
 pitch acquisition box, strike box and setup status; controller feedback stays
 neutral. It does not invent ball detections or swing on a timer.
@@ -64,8 +99,9 @@ but Auto Swing still starts disabled after relaunch.
    contact reference; calibrated contact-size timing uses the full rectangle
    for the X/Y strike test. Select the box to edit; the left stick moves it and the right stick
    resizes it. Editing pauses automatic output.
-3. Select a trained model using its Apollo `.json` manifest, with
-   its matching `.onnx` beside it. Stop vision to change models. The selected
+3. Apollo equips its saved trained model using the Apollo `.json` manifest, with
+   its matching model file beside it. The controls do not expose a model picker;
+   owner/library selection requires stopped vision. The selected
    target classes must be named `ball` or `baseball` (case-insensitive); unrelated
    classes may exist in the model but cannot be selected as targets.
 4. With a model loaded, start vision with **Auto Swing off** first. CUDA inference
