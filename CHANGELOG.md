@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Beta 0.4.2 desktop update preparation - October 12, 2026
+
+- Advance the desktop version from 0.4.1 to 0.4.2 so installed Beta clients can
+  recognize the styled sign-in return page as a newer release. Keep the existing
+  Beta feed, trust pins and signed native script descriptors.
+- The current customer install stays on 0.4.1 until the exact verified desktop
+  artifact is packaged, signed and published through Desktop releases. CI and
+  merging alone do not publish an update; no in-session forced restart is added.
+
+### Styled sign-in return page - staged locally, October 12, 2026
+
+- Replace the plain browser callback with Apollo branding, a dark responsive
+  layout, browser-to-app illustration and clear Account/retry instructions.
+  The page confirms receipt only; account and script-license verification still
+  finish in Apollo through the existing sign-in flow.
+- Embed styles, illustrations and the existing app icon in the callback response;
+  no external assets, JavaScript or new browser-to-app launch mechanism.
+- Local validation: changed AccountClient translation unit compile check and
+  actual Qt loopback callback passed. Chromium previews at desktop, 320px and
+  200% CSS zoom passed without JavaScript, external requests or horizontal
+  overflow; screenshots were visually reviewed.
+- Source staged only. No CI, push, installed-app replacement or desktop release;
+  updating the backend alone does not change this desktop-generated page.
+
 ### Recover full host observation records - staged locally, October 12, 2026
 
 - Backend and desktop publication agents create a replacement observation when
@@ -17,6 +41,23 @@
 - Installed agents still need the reviewed reporting-file update after approved
   CI/merge. No push, CI, host repair, backend deployment, schema maintenance or
   native package registration has been performed by this change.
+
+### Optional PROX Windows CI runner - October 12, 2026
+
+- Add an owner/private-repository-only PROX runner option with a hosted override;
+  keep every required test, exact-source artifact check and deployment approval.
+- The owner's existing, non-elevated Windows session uses a separate checkout, verified
+  local dependency copies and compiler cache, and up to eight compilation jobs.
+  Tests stay at two jobs. Never change the local display or run CI as admin.
+- Add guarded tool setup, unused-account migration, SID checks, routing/cache regressions
+  and `docs/local-ci.md`. No account switching; native test windows may appear.
+  Local validation passed 39 tests / 123 subtests, PowerShell syntax checks and
+  the compiled read-only 1920x1080 desktop probe. Official ZIP hashes and the
+  Python signature passed verification. Current-session migration, the installed
+  preflight and GitHub online/idle registration were verified on PROX; the unused
+  account was disabled and the temporary registration ticket removed.
+  Rollout still requires a passing full Actions run and selecting local routing;
+  workflow changes alone do not activate the runner or establish a speedup.
 
 ### Beta release approval fix - staged locally, October 12, 2026
 

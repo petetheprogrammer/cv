@@ -3,6 +3,7 @@
 #include "account_overview.h"
 #include "products.h"
 #include "profile_snapshot.h"
+#include "signin_callback_page.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -28,7 +29,7 @@ const QByteArray publisher=QByteArray::fromBase64(QByteArray(APOLLO_PACKAGE_SPKI
 AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(parent),sessionStore_(directory),issuer_(QStringLiteral(APOLLO_AUTH_ISSUER)),oauth_(&network_),callback_(QHostAddress::LocalHost,0),
     settings_(directory+"/account.ini",QSettings::IniFormat) {
     callback_.close();callback_.setCallbackPath("/callback");callback_.setCallbackHost("127.0.0.1");
-    callback_.setCallbackText("<h1>Return to Apollo</h1><p>Your browser has sent the sign-in response to Apollo.</p><p>The app will show Signed in as, your email and license status when verification finishes. You can close this tab. If Apollo shows an error, start sign-in again from the app.</p>");
+    callback_.setCallbackText(signInCallbackPage());
     oauth_.setReplyHandler(&callback_);oauth_.setClientIdentifier("apollo-desktop");
     oauth_.setAuthorizationUrl(QUrl(issuer_+"connect/authorize"));oauth_.setTokenUrl(QUrl(issuer_+"connect/token"));
     oauth_.setRequestedScopeTokens({"openid","apollo","offline_access"});oauth_.setPkceMethod(QOAuth2AuthorizationCodeFlow::PkceMethod::S256);oauth_.setAutoRefresh(true);

@@ -1,9 +1,19 @@
 # Apollo Beta delivery from PROX
 
-Local preparation, October 11, 2026. The selected address is
-`https://updates-beta.sleetvision.com/manifest.json`. The configured version is
-0.4.1. No public feed, host installation, CI run, remote draft upload, or customer
-installation has been performed by this change. The existing preview keeps running.
+The Beta feed is `https://updates-beta.sleetvision.com/manifest.json`. The public
+release is 0.4.1 as checked October 12, 2026. The next desktop version is 0.4.2,
+which adds the styled sign-in return page. Its existing signed native descriptors
+remain at `native-beta-0.4.1` because the script engines are unchanged; desktop
+and script-package versions are independent.
+
+Version 0.4.2 is being prepared for verification, not yet published. After passing
+CI and merging, package the exact verified main artifact, sign a new manifest
+with a sequence higher than the public feed, and approve publication through
+Desktop releases. For update acceptance, leave the installed customer 0.4.1
+running until public publication is verified, then close and reopen it. It should
+offer Update or Exit and install 0.4.2 when Update is selected. Keep the installed
+copy untouched before this check; a local executable replacement would bypass
+the customer update path. Real 0.4.1-to-0.4.2 acceptance remains pending.
 
 ## Release boundaries
 

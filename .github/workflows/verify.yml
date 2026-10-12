@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      windows_runner:
+        description: Windows build computer (default uses repository setting)
+        type: choice
+        default: default
+        options: [default, github, prox]
 permissions:
   contents: read
   actions: read
@@ -21,6 +27,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
+      windows-runner: ${{ steps.runner.outputs.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,9 +37,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python tools/ci_verification.py plan
+      - name: Select Windows build computer
+        id: runner
+        env:
+          APOLLO_WINDOWS_RUNNER: ${{ vars.APOLLO_WINDOWS_RUNNER }}
+          APOLLO_RUNNER_REQUEST: ${{ inputs.windows_runner }}
+        run: python tools/select-windows-runner.py
   windows:
     name: Windows desktop and Python
-    runs-on: windows-2022
+    runs-on: ${{ needs.plan.outputs.windows-runner }}
     needs: [plan]
     outputs:
       reused: ${{ steps.reuse.outputs.reused }}
@@ -43,11 +56,19 @@ jobs:
       QT_QPA_PLATFORM: windows
       CCACHE_DIR: ${{ github.workspace }}/.tools/compiler-cache
       CCACHE_CONFIGPATH: ${{ github.workspace }}/tools/ccache.conf
+      APOLLO_BUILD_JOBS: ${{ needs.plan.outputs.windows-runner == 'apollo-prox-windows' && '8' || '2' }}
     steps:
+      - name: Check local runner identity and separate checkout
+        if: runner.environment == 'self-hosted'
+        shell: powershell
+        run: |
+          if ($env:APOLLO_CI_HOME -cne 'C:\ApolloCI') { throw 'Unexpected local runner installation.' }
+          & "$env:APOLLO_CI_HOME/bootstrap/Prepare-LocalCiJob.ps1"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.12.10'
           cache: pip
@@ -63,6 +84,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REUSE_PLAN: ${{ needs.plan.outputs.plan }}
         run: python tools/ci_verification.py windows
+      - name: Restore local dependency and compiler caches
+        if: runner.environment == 'self-hosted' && steps.reuse.outputs.reused != 'true'
+        shell: pwsh
+        run: python tools/local_ci_cache.py restore
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         if: steps.reuse.outputs.reused != 'true'
         with:
@@ -74,7 +99,7 @@ jobs:
             server/**/packages.lock.json
             server/.config/dotnet-tools.json
       - name: Restore pinned Qt and compiler SDK cache
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .deps/Qt
@@ -91,13 +116,13 @@ jobs:
             .tools/age-*-windows-amd64.zip
           key: ${{ runner.os }}-${{ runner.arch }}-tool-downloads-v1-${{ hashFiles('tools/prepare-updater.ps1', 'tools/prepare-update-access.ps1', 'tools/Get-PostgresTestTool.ps1', 'tools/Get-AgeTestTool.ps1') }}
       - name: Restore pinned Chromium browser cache
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .tools/playwright
           key: ${{ runner.os }}-${{ runner.arch }}-chromium-v1-${{ hashFiles('server/Apollo.Server.Tests/packages.lock.json') }}
       - name: Restore locked customer runtime downloads
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .deps/customer-runtime-cache
@@ -106,10 +131,12 @@ jobs:
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
         run: ./tools/prepare-ci-windows.ps1
-      - name: Prepare native test display (hosted runner only)
+      - name: Verify native test display (local display is never changed)
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
-        run: ./tools/prepare-ci-display.ps1
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -eq 'self-hosted') { ./tools/prepare-ci-display.ps1 -CheckOnly }
+          else { ./tools/prepare-ci-display.ps1 }
       - name: Discord setup safety checks (no credentials or network)
         if: steps.reuse.outputs.reused != 'true'
         shell: powershell
@@ -155,7 +182,7 @@ jobs:
           ./server/scripts/Test-UpdateHostLaunch.ps1 -OutputDirectory artifacts/verification/update-host
           ./server/scripts/Test-UpdateHostLaunch.ps1 -UnsignedBeta -OutputDirectory artifacts/verification/update-host-beta
       - name: Restore C++ compiler cache
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .tools/compiler-cache
@@ -176,7 +203,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
-          ./tools/build.ps1 -Stage Build -BetaRelease
+          ./tools/build.ps1 -Stage Build -BetaRelease -MaxBuildJobs $env:APOLLO_BUILD_JOBS
       - name: Report compiler cache hits and misses
         if: ${{ always() && steps.reuse.outputs.reused != 'true' && steps.desktop-build.outcome != 'skipped' }}
         shell: pwsh
@@ -196,7 +223,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"
-          ./tools/build.ps1 -Stage Bundle
+          ./tools/build.ps1 -Stage Bundle -MaxBuildJobs $env:APOLLO_BUILD_JOBS
       - name: Real isolated Windows update and restart
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
@@ -241,6 +268,10 @@ jobs:
           path: artifacts/contract-runner/*
           if-no-files-found: error
           retention-days: 7
+      - name: Save local dependency caches
+        if: runner.environment == 'self-hosted' && steps.reuse.outputs.reused != 'true'
+        shell: pwsh
+        run: python tools/local_ci_cache.py save
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

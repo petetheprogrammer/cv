@@ -105,7 +105,8 @@ class WorkflowPolicyTests(unittest.TestCase):
         job = data['jobs']['backend']
         self.assertEqual(job['env']['APOLLO_TEST_DATABASE_IS_DISPOSABLE'], 'true')
         self.assertRegex(job['services']['postgres']['image'], r'@sha256:[a-f0-9]{64}$')
-        self.assertNotIn('self-hosted', str(data))
+        self.assertEqual(job['runs-on'], 'ubuntu-24.04')
+        self.assertNotIn('self-hosted', str(job))
 
     def test_backend_restore_build_tests_and_migrations_fail_as_separate_steps(self):
         data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
