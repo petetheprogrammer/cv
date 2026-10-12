@@ -1,0 +1,12 @@
+{
+  "runner": {
+    "file": "actions-runner-win-x64-2.338.0.zip",
+    "url": "https://github.com/actions/runner/releases/download/v2.338.0/actions-runner-win-x64-2.338.0.zip",
+    "sha256": "f48e0750a21812bca5f82de5f7f5aeae71abee647fab5a582f1742d07eba455f"
+  },
+  "powershell": {
+    "file": "PowerShell-7.6.6-win-x64.zip",
+    "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip",
+    "sha256": "02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860"
+  }
+}
