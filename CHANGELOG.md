@@ -42,6 +42,23 @@
   CI/merge. No push, CI, host repair, backend deployment, schema maintenance or
   native package registration has been performed by this change.
 
+### Optional PROX Windows CI runner - October 12, 2026
+
+- Add an owner/private-repository-only PROX runner option with a hosted override;
+  keep every required test, exact-source artifact check and deployment approval.
+- The owner's existing, non-elevated Windows session uses a separate checkout, verified
+  local dependency copies and compiler cache, and up to eight compilation jobs.
+  Tests stay at two jobs. Never change the local display or run CI as admin.
+- Add guarded tool setup, unused-account migration, SID checks, routing/cache regressions
+  and `docs/local-ci.md`. No account switching; native test windows may appear.
+  Local validation passed 39 tests / 123 subtests, PowerShell syntax checks and
+  the compiled read-only 1920x1080 desktop probe. Official ZIP hashes and the
+  Python signature passed verification. Current-session migration, the installed
+  preflight and GitHub online/idle registration were verified on PROX; the unused
+  account was disabled and the temporary registration ticket removed.
+  Rollout still requires a passing full Actions run and selecting local routing;
+  workflow changes alone do not activate the runner or establish a speedup.
+
 ### Beta release approval fix - staged locally, October 12, 2026
 
 - Scope draft-access permission to the owner-dispatched desktop approval job on

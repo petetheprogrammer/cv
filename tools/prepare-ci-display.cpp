@@ -23,7 +23,22 @@ int main(int argc, char** argv) {
     SetProcessDPIAware();
     const auto before = currentMode();
     std::cout << "Native display before: " << before.dmPelsWidth << 'x' << before.dmPelsHeight << '\n';
-    if (argc == 2 && std::strcmp(argv[1], "--check") == 0) return 0;
+    if (argc == 2 && std::strcmp(argv[1], "--check") == 0) {
+        // A local runner must already have the real desktop used by these tests.
+        // Never switch resolution or silently substitute an offscreen backend.
+        const auto desktop = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+        if (!desktop) {
+            std::cerr << "An unlocked interactive desktop is required for native UI verification\n";
+            return 1;
+        }
+        CloseDesktop(desktop);
+        if (before.dmPelsWidth != 1920 || before.dmPelsHeight != 1080 ||
+            GetSystemMetrics(SM_CXSCREEN) != 1920 || GetSystemMetrics(SM_CYSCREEN) != 1080) {
+            std::cerr << "Set the dedicated CI desktop to 1920x1080 before running verification\n";
+            return 1;
+        }
+        return 0;
+    }
     if (argc != 1 || !environmentEquals("GITHUB_ACTIONS", "true") ||
         !environmentEquals("RUNNER_ENVIRONMENT", "github-hosted")) {
         std::cerr << "Display changes are restricted to disposable GitHub-hosted runners\n";

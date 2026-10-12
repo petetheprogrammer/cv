@@ -21,7 +21,9 @@ start GitHub CI only when the owner requests it.
   weights, captures, local diagnostic artifacts, or generated build directories.
 - A code push is not a customer release. Keep the existing tested-artifact and
   owner-promotion workflow; do not mark unfinished commercial packaging ready.
-- On this development PC, limit builds to two parallel jobs. Preserve its owner
+- On this development PC, the owner approved up to eight compilation jobs on
+  October 12, 2026. Keep test concurrency at two and hosted builds at two.
+  Preserve its owner
   development bundle: do not deploy customer packaging over the working owner
   Auto Swing scripts. Use an isolated release staging directory for packaging.
 
