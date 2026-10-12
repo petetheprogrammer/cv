@@ -1,13 +1,15 @@
 $ErrorActionPreference='Stop'
 $ciRoot='C:\ApolloCI'
 $workspace="$ciRoot\runner\_work\cv\cv"
-if ($env:USERNAME -ine 'ApolloCI' -or $env:APOLLO_CI_HOME -cne $ciRoot -or
+if ($env:APOLLO_CI_HOME -cne $ciRoot -or
     $env:RUNNER_ENVIRONMENT -ne 'self-hosted' -or $env:GITHUB_REPOSITORY -cne 'petetheprogrammer/cv' -or
     $env:GITHUB_ACTOR -cne 'petetheprogrammer' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'petetheprogrammer' -or
     $env:GITHUB_WORKSPACE -ine $workspace) { throw 'Unexpected local runner identity or workspace.' }
+$settings=Get-Content -LiteralPath "$PSScriptRoot\runner-settings.json" -Raw | ConvertFrom-Json
+if ($settings.schema -ne 1 -or [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -cne $settings.ownerSid) { throw 'Unexpected local runner Windows identity.' }
 $principal=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'CI must run as the standard ApolloCI user.' }
-if ((Get-Process -Id $PID).SessionId -eq 0) { throw 'Native UI tests require the dedicated interactive session, not a Windows service.' }
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'CI must run without administrator privileges.' }
+if ((Get-Process -Id $PID).SessionId -eq 0) { throw 'Native UI tests require your interactive session, not a Windows service.' }
 $event=Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
 if ($event.repository.private -ne $true -or $event.repository.full_name -cne 'petetheprogrammer/cv') { throw 'Only the private Apollo repository may use this runner.' }
 if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
@@ -38,7 +40,7 @@ if (Test-Path -LiteralPath $workspace) {
         }
     }
 }
-& "$ciRoot\python\python.exe" -I -c "import sys; assert sys.version_info[:3] == (3,12,10) and sys.maxsize > 2**32"
+& "$ciRoot\python\Scripts\python.exe" -I -c "import sys; assert sys.version_info[:3] == (3,12,10) and sys.maxsize > 2**32"
 if ($LASTEXITCODE) { throw 'Pinned local Python installation is unavailable.' }
 if (!(Test-Path -LiteralPath "$ciRoot\pwsh\pwsh.exe")) { throw 'Local PowerShell 7 is unavailable.' }
-Write-Output 'Dedicated standard-user checkout verified; full verification remains required.'
+Write-Output 'Non-elevated runner and separate checkout verified; full verification remains required.'

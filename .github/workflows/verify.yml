@@ -58,7 +58,7 @@ jobs:
       CCACHE_CONFIGPATH: ${{ github.workspace }}/tools/ccache.conf
       APOLLO_BUILD_JOBS: ${{ needs.plan.outputs.windows-runner == 'apollo-prox-windows' && '8' || '2' }}
     steps:
-      - name: Check isolated local runner before checkout
+      - name: Check local runner identity and separate checkout
         if: runner.environment == 'self-hosted'
         shell: powershell
         run: |

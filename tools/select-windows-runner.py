@@ -34,7 +34,7 @@ def main():
                     os.environ.get('APOLLO_WINDOWS_RUNNER', ''), os.environ.get('APOLLO_RUNNER_REQUEST', ''))
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
         stream.write('runner=' + runner + '\n')
-    message = ('Windows verification: PROX dedicated Windows account, up to 8 compilation jobs.'
+    message = ('Windows verification: PROX current Windows session, up to 8 compilation jobs.'
                if runner == LOCAL else 'Windows verification: GitHub-hosted Windows, 2 compilation jobs.')
     print(message)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as stream:

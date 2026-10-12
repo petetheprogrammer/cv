@@ -118,14 +118,21 @@ class LocalCacheTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == 'nt', 'Windows runner preflight')
 class LocalRunnerGuardTests(unittest.TestCase):
-    def test_account_parameters_pass_windows_validation_without_creating_user(self):
-        import re
-        source=(ROOT/'tools/ci-runner/Install-ProxRunner.ps1').read_text()
-        description=re.search(r"New-LocalUser -Name ApolloCI -NoPassword -Description '([^']+)'",source).group(1)
-        script="$ErrorActionPreference='Stop'; New-LocalUser -Name ApolloCIValidation -NoPassword -Description $env:CI_TEST_DESCRIPTION -WhatIf"
-        result=subprocess.run(['powershell.exe','-NoProfile','-Command',script],env=dict(os.environ,CI_TEST_DESCRIPTION=description),capture_output=True,text=True,timeout=30)
-        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-        self.assertIn('What if:',result.stdout)
+    def test_wrong_windows_sid_rejected_even_with_matching_username(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            (root/'runner-settings.json').write_text(json.dumps({'schema':1,'ownerSid':'S-1-5-21-1-2-3-1001'}))
+            for script in ('Start-ApolloCI.ps1', 'Prepare-LocalCiJob.ps1'):
+                shutil.copy2(ROOT/'tools/ci-runner'/script,root/script)
+                env=dict(os.environ, APOLLO_CI_HOME=r'C:\ApolloCI',RUNNER_ENVIRONMENT='self-hosted',
+                         GITHUB_REPOSITORY='petetheprogrammer/cv',GITHUB_ACTOR='petetheprogrammer',
+                         GITHUB_TRIGGERING_ACTOR='petetheprogrammer',GITHUB_WORKSPACE=r'C:\ApolloCI\runner\_work\cv\cv')
+                result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(root/script)],
+                                      env=env,capture_output=True,text=True,timeout=30)
+                self.assertNotEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertIn('Windows',result.stderr)
+                self.assertNotIn('Cannot find',result.stderr)
 
     def test_eight_compiler_jobs_reach_cmake_but_nine_are_rejected(self):
         import shutil
@@ -143,20 +150,21 @@ function cmake { Write-Output ('CMAKE: '+($args -join ' ')); $global:LASTEXITCOD
                 self.assertEqual(result.returncode==0,succeeds,result.stdout+result.stderr)
                 if succeeds: self.assertIn('--parallel 8',result.stdout)
 
-    def test_current_owner_profile_is_rejected_before_any_cleanup(self):
+    def test_non_ci_invocation_is_rejected_before_any_cleanup(self):
         result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
                                  str(ROOT / 'tools/ci-runner/Prepare-LocalCiJob.ps1')],
-                                env=dict(os.environ, USERNAME='not-the-ci-account'),
+                                env=dict(os.environ, APOLLO_CI_HOME='not-the-ci-directory'),
                                 capture_output=True, text=True, timeout=30)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Unexpected local runner identity', result.stderr)
 
-    def test_install_requires_elevation_before_any_account_change(self):
+    def test_install_requires_elevation_before_any_machine_change(self):
         import ctypes
         if ctypes.windll.shell32.IsUserAnAdmin(): self.skipTest('Must exercise non-elevated refusal')
         result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
                                  str(ROOT / 'tools/ci-runner/Install-ProxRunner.ps1'),
-                                 '-BundleDirectory', str(ROOT), '-OwnerSid', 'S-1-5-21-1-2-3-1001'],
+                                 '-BundleDirectory', str(ROOT), '-OwnerSid', 'S-1-5-21-1-2-3-1001',
+                                 '-PythonExecutable', 'not-executed.exe'],
                                 capture_output=True, text=True, timeout=30)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('administrator approval', result.stderr)

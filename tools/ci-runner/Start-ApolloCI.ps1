@@ -1,8 +1,10 @@
 $ErrorActionPreference='Stop'
 $ciRoot='C:\ApolloCI'
-if ($env:USERNAME -ine 'ApolloCI') { throw 'Sign in to the dedicated ApolloCI Windows account first.' }
+$settings=Get-Content -LiteralPath "$PSScriptRoot\runner-settings.json" -Raw | ConvertFrom-Json
+if ($settings.schema -ne 1 -or [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -cne $settings.ownerSid) { throw 'Open Apollo CI from the Windows account selected during setup.' }
 $principal=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run CI as a standard user, never as administrator.' }
+if ((Get-Process -Id $PID).SessionId -eq 0) { throw 'Native UI tests require your interactive desktop.' }
 $env:APOLLO_CI_HOME=$ciRoot
 $env:DOTNET_INSTALL_DIR="$ciRoot\dotnet"
 $env:AGENT_TOOLSDIRECTORY="$ciRoot\toolcache"
@@ -10,14 +12,13 @@ $env:PATH="$ciRoot\pwsh;$ciRoot\python;$ciRoot\python\Scripts;C:\Program Files\G
 foreach ($name in @('PYTHONHOME','PYTHONPATH','QT_PLUGIN_PATH','QML2_IMPORT_PATH','GITHUB_TOKEN','GH_TOKEN')) {
     [Environment]::SetEnvironmentVariable($name,$null,'Process')
 }
-if (!(Test-Path -LiteralPath "$ciRoot\python\python.exe")) {
-    $installer="$ciRoot\downloads\python-3.12.10-amd64.exe"
-    $signature=Get-AuthenticodeSignature -LiteralPath $installer
-    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|, )O=Python Software Foundation(?:,|$)') { throw 'Python installer signature is not valid.' }
-    $install=Start-Process -FilePath $installer -ArgumentList @('/quiet','InstallAllUsers=0',"TargetDir=$ciRoot\python",'Include_launcher=0','InstallLauncherAllUsers=0','PrependPath=0','AssociateFiles=0','Include_test=0','Include_doc=0','Include_dev=1','Include_pip=1','Shortcuts=0') -PassThru -Wait -WindowStyle Hidden
-    if ($install.ExitCode -ne 0) { throw "Python setup failed ($($install.ExitCode))." }
+if (!(Test-Path -LiteralPath "$ciRoot\python\Scripts\python.exe")) {
+    & $settings.pythonBase -I -c "import sys; assert sys.version_info[:3] == (3,12,10) and sys.maxsize > 2**32"
+    if ($LASTEXITCODE) { throw 'Pinned Python 3.12.10 x64 is required.' }
+    & $settings.pythonBase -I -m venv --copies "$ciRoot\python"
+    if ($LASTEXITCODE) { throw 'Isolated CI Python environment could not be created.' }
 }
-& "$ciRoot\python\python.exe" -I -c "import sys; assert sys.version_info[:3] == (3,12,10) and sys.maxsize > 2**32"
+& "$ciRoot\python\Scripts\python.exe" -I -c "import sys; assert sys.version_info[:3] == (3,12,10) and sys.maxsize > 2**32"
 if ($LASTEXITCODE) { throw 'Pinned Python is unavailable.' }
 Set-Location "$ciRoot\runner"
 if (!(Test-Path -LiteralPath '.runner')) {
@@ -36,6 +37,6 @@ if (!(Test-Path -LiteralPath '.runner')) {
         [Array]::Clear($bytes,0,$bytes.Length)
     }
 }
-Write-Host 'Apollo CI is ready. Keep this account signed in and unlocked during native UI tests. Ctrl+C stops the runner.'
+Write-Host 'Apollo CI is ready in your current account. Test windows may appear; keep the desktop unlocked. Ctrl+C stops the runner.'
 & .\run.cmd
 if ($LASTEXITCODE) { throw "Runner stopped with exit code $LASTEXITCODE." }

@@ -1,10 +1,12 @@
 """Local dependency copies and compiler cache; never cache test or release outputs."""
 import argparse
+import csv
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import uuid
 
 ITEMS = {
@@ -89,9 +91,14 @@ def main():
     root = Path.cwd()
     expected = Path(r'C:\ApolloCI\runner\_work\cv\cv')
     require(os.name == 'nt' and os.environ.get('RUNNER_ENVIRONMENT') == 'self-hosted'
-            and os.environ.get('USERNAME', '').casefold() == 'apolloci'
-            and root == expected and Path(os.environ['GITHUB_WORKSPACE']) == expected,
-            'Local caches are restricted to the dedicated ApolloCI checkout.')
+            and root == expected and Path(os.environ.get('GITHUB_WORKSPACE', '')) == expected,
+            'Local caches are restricted to the separate ApolloCI checkout.')
+    settings = json.loads(Path(r'C:\ApolloCI\bootstrap\runner-settings.json').read_text(encoding='utf-8-sig'))
+    identity = subprocess.check_output([str(Path(os.environ['SystemRoot']) / 'System32/whoami.exe'),
+                                        '/user', '/fo', 'csv', '/nh'], text=True)
+    sid = next(csv.reader(identity.splitlines()))[1]
+    require(settings.get('schema') == 1 and sid == settings.get('ownerSid'),
+            'Local caches require the Windows identity selected during setup.')
     cache = Path(r'C:\ApolloCI\cache')
     transfer(args.action, root, cache)
     if args.action == 'restore':
