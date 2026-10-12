@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Beta release approval fix - staged locally, October 12, 2026
+
+- Scope draft-access permission to the owner-dispatched desktop approval job on
+  main; keep PR verification and host permissions unchanged and reject GitHub
+  writes from the approval CLI.
+- Correct Actions artifact content negotiation (the old request reproducibly
+  returned HTTP 415), preserving release-asset downloads, credential-free storage
+  redirects, size limits and exact tested-artifact/signature checks.
+- Show the failing preparation stage and safe HTTP diagnostics. Initial request
+  validation no longer claims that the package signature has already passed.
+- Local regression checks and real read-only release/Actions downloads with
+  SHA-256 verification passed. The original hosted error hid its HTTP details;
+  corrected hosted approval, CI/merge and host installation remain pending.
+  No push, workflow dispatch, host change or draft republishing performed.
+
 ### Beta delivery preparation - staged locally, October 11, 2026
 
 - Configure 0.4.1 Beta for `updates-beta.sleetvision.com`, preserving separate

@@ -81,7 +81,21 @@ class WorkflowPolicyTests(unittest.TestCase):
             self.assertNotIn('pull_request_target', data['on'])
             self.assertNotIn('secrets.', source)
             self.assertEqual(data['permissions']['contents'], 'read')
-            for job in data['jobs'].values():
+            for job_name, job in data['jobs'].items():
+                permissions = job.get('permissions', data['permissions'])
+                if path.name == 'desktop-releases.yml' and job_name == 'approve':
+                    # Drafts require push access. Only this owner-dispatched main
+                    # job may receive it; the approval CLI itself only reads.
+                    self.assertEqual(permissions, {'contents': 'write', 'actions': 'read'})
+                    self.assertEqual(set(data['on']), {'workflow_dispatch'})
+                    self.assertEqual(job['if'], "github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner")
+                    checkout = next(step for step in job['steps'] if step.get('uses', '').startswith('actions/checkout@'))
+                    self.assertEqual(checkout['with']['persist-credentials'], 'false')
+                    verify = next(step for step in job['steps'] if step.get('id') == 'release')
+                    self.assertEqual(verify['run'], 'python tools/desktop_release.py approve')
+                    self.assertEqual(verify['env']['GH_TOKEN'], '${{ github.token }}')
+                else:
+                    self.assertEqual(permissions.get('contents', 'none'), 'read')
                 for step in job.get('steps', []):
                     if 'uses' in step:
                         self.assertRegex(step['uses'], r'^actions/[a-z-]+@[a-f0-9]{40}$')

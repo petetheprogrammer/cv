@@ -74,6 +74,40 @@ reviewed candidate/publication hashes; the native manifest signature covers the
 full update package. Initial Setup still needs HTTPS and deliberate owner review.
 Neither a green workflow nor a draft upload means customers have an update.
 
+### Draft access and download compatibility follow-up, October 12
+
+The first preparation run, `38220192380` for main `39403fb`, failed after request
+field validation. Its generic exception handler did not retain the failing API
+endpoint/status, so the original HTTP response cannot be confirmed from that log.
+The job had `contents: read`, while GitHub restricts draft visibility to callers
+with push access ([GitHub release API documentation](https://docs.github.com/en/rest/releases/releases#list-releases)).
+The local fix grants `contents: write` only to the owner-dispatched approval job
+on main. This is a temporary repository-scoped Actions token, not a new stored
+credential. Workflow defaults and ordinary PR verification remain read-only;
+checkout does not persist credentials. The approval CLI rejects write/upload
+operations and still verifies the owner, exact main, successful tests, draft,
+hashes, signatures and tested application bytes. The host consumes approved
+Actions artifacts and needs no additional token permission.
+
+A separate read-only probe reproduced HTTP 415 when the Actions artifact endpoint
+received `Accept: application/octet-stream`. Downloads now select the media type
+by endpoint: release assets use octet-stream; Actions archives use the JSON API
+media type to obtain their signed redirect. Storage redirects remain allowlisted,
+receive no GitHub authorization header, and retain download size/hash checks.
+
+Preparation now reports its current stage and sanitized API endpoint/HTTP status.
+It never prints API response bodies or signed storage URLs. The initial validator
+reports request fields only; signature success is reported after downloading and
+verifying the publication. Upload uncertainty warnings apply only to upload mode.
+
+Local transport/provenance/workflow tests and real read-only downloads of the
+existing candidate metadata and main test artifact passed, including SHA-256
+verification. These live probes used the existing owner credential, not a hosted
+job token; the corrected hosted approval remains unverified until reviewed CI and
+merge are authorized. Existing private draft assets are preserved. A failed
+approval must not be used for host setup. Keep exact-main provenance when preparing
+the next candidate; do not relabel the existing candidate as a newer commit.
+
 ## One-time host installation, after approval
 
 Use the exact approved main versions of `Install-DesktopAgent.ps1`,
