@@ -1,5 +1,8 @@
 param(
     [switch]$Deploy,
+    [switch]$BetaRelease,
+    [string]$ProtectedPythonBuilder='',
+    [string]$RuntimeCache='',
     [ValidateSet('All','Build','Test','Bundle')][string]$Stage = 'All',
     [ValidateRange(1,2)][int]$MaxBuildJobs = 2,
     [ValidateRange(1,2)][int]$MaxTestJobs = 2
@@ -17,7 +20,8 @@ try {
     New-Item -ItemType Directory -Path $env:YOLO_CONFIG_DIR -Force | Out-Null
     if ($Stage -in @('All','Build')) {
         # Explicitly clear a previous launcher when caching is not requested.
-        cmake --preset windows-local "-DCMAKE_CXX_COMPILER_LAUNCHER:STRING=$env:CMAKE_CXX_COMPILER_LAUNCHER"
+        if ($BetaRelease) { & ./tools/Configure-BetaRelease.ps1 }
+        else { cmake --preset windows-local "-DCMAKE_CXX_COMPILER_LAUNCHER:STRING=$env:CMAKE_CXX_COMPILER_LAUNCHER" }
         if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
         cmake --build --preset windows-local --parallel $MaxBuildJobs
         if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
@@ -41,7 +45,15 @@ try {
         }
         cmake --install build --prefix dist/Apollo
         if ($LASTEXITCODE -ne 0) { throw 'Local installation failed.' }
-        & ./tools/Finalize-CustomerPython.ps1 -BundleRoot $bundlePath -MaxBuildJobs $MaxBuildJobs
+        $builder=if($ProtectedPythonBuilder){$ProtectedPythonBuilder}else{"$repoRoot/.tools/protected-build/Scripts/python.exe"}
+        & ./tools/Finalize-CustomerPython.ps1 -BundleRoot $bundlePath -MaxBuildJobs $MaxBuildJobs -BuilderPython $builder
+        $updateConfig = Get-Content -LiteralPath "$bundlePath/update-config.json" -Raw | ConvertFrom-Json
+        if ($updateConfig.channel -ceq 'beta') {
+            & ./tools/Prepare-CustomerRuntime.ps1 -Destination "$bundlePath/python-runtime" -Python $builder -Cache $RuntimeCache
+            & "$bundlePath/python-runtime/python.exe" -I -B "$repoRoot/tests/integration/protected_python.py" --bundle $bundlePath
+            if ($LASTEXITCODE) { throw 'Portable compiled-script integration failed.' }
+            & ./tools/Install-BetaNativePackages.ps1 -BundleRoot $bundlePath
+        }
         & ./tools/sync-plugins.ps1 -Destination dist/Apollo/plugins
         & ./.deps/Qt/6.10.3/mingw_64/bin/windeployqt.exe --release --no-translations --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation dist/Apollo/Apollo.exe
         if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed.' }

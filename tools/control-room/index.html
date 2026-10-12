@@ -5,6 +5,7 @@
   <title>Apollo Control Room</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
   <script src="/operations.js" defer></script>
+  <script src="/desktop.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -12,6 +13,7 @@
     <div class="workspace"><span class="workspace-icon">S</span><div>SleetVision<small>petetheprogrammer / cv</small></div></div>
     <div class="nav-caption">WORKSPACE</div>
     <a class="nav-item active" href="#activity"><span>◫</span> Activity</a>
+    <a class="nav-item" href="#desktop-controls"><span>↓</span> Desktop releases</a>
     <a class="nav-item" href="#deployment"><span>↗</span> Deployment</a>
     <a class="nav-item" href="https://github.com/petetheprogrammer/cv/actions" target="_blank" rel="noopener noreferrer"><span>⌘</span> GitHub Actions ↗</a>
     <div class="sidebar-bottom"><div class="local-dot"></div><strong>Runs on PROX</strong><p>No chat session needed.<br>No AI calls or token usage.</p><span class="small">Monitoring + owner approvals</span></div>
@@ -55,6 +57,23 @@
           <article class="deployment-card"><div class="card-label">01 / GITHUB APPROVAL</div><div id="approval"></div><p class="hint">Review an operation above. Approval targets an exact checked main commit; the host reports execution separately.</p></article>
           <article class="deployment-card"><div class="card-label">02 / HOST INSTALLATION <span class="badge neutral">Receipt</span></div><div id="host-status"></div><div class="receipt-actions"><button id="import-receipt" class="button secondary">Import legacy receipt</button><button id="receipt-help" class="quiet-button">How to get it</button><input id="receipt-file" type="file" accept=".json,application/json" hidden></div><p id="receipt-message" class="small" role="status"></p></article>
         </div>
+      </section>
+      <section id="desktop-releases" class="deployment-section">
+        <article id="desktop-controls" class="deployment-card operation-controls">
+          <h2>Desktop releases</h2><p class="hint">Publish Apollo Beta to customers. Review the exact tested release and choose when it becomes available.</p>
+          <div id="desktop-host-status"></div>
+          <div class="operation-fields">
+            <label>Action<select id="desktop-action"><option value="publish">Publish desktop release</option><option value="prepare">Prepare first host setup</option><option value="pause">Pause publications</option><option value="resume">Resume publications</option><option value="cancel">Cancel queued release</option><option value="status">Request status</option></select></label>
+            <label>Prepared release<input id="desktop-candidate" type="file" accept=".json,application/json"></label>
+            <label>Timing<select id="desktop-timing"><option value="window">Daily window (Eastern)</option><option value="now">Now — next host poll</option><option value="at">One-time scheduled date</option></select></label>
+            <label>Window starts<input id="desktop-start" type="time" value="02:00"></label>
+            <label>Window ends<input id="desktop-end" type="time" value="03:00"></label>
+            <label>Scheduled date (Eastern)<input id="desktop-at" type="datetime-local"></label>
+          </div>
+          <div class="receipt-actions"><button id="preview-desktop" class="button secondary">Review release</button><button id="approve-desktop" class="button" disabled>Approve reviewed release</button></div>
+          <p id="desktop-message" role="status"></p><div id="desktop-preview"></div>
+          <p class="hint">Customers see Update or Exit on their next launch after publication. Active sessions continue. Backend deployments are separate.</p>
+        </article>
       </section>
       <footer><span><span class="local-dot"></span> Local dashboard · GitHub credentials stay on this PC</span><span>Closing this page stops refreshes. CI and the host agent keep running.</span></footer>
     </div>

@@ -211,7 +211,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
         expected_paths = {'.deps/Qt', '.deps/velopack/*/sdk.zip', '.deps/velopack/*/vpk.zip',
                           '.deps/cloudflared', '.tools/postgres-test/*.zip',
-                          '.tools/age-*-windows-amd64.zip', '.tools/playwright', '.tools/compiler-cache'}
+                          '.tools/age-*-windows-amd64.zip', '.tools/playwright', '.tools/compiler-cache', '.deps/customer-runtime-cache'}
         paths = set()
         for job in data['jobs'].values():
             for step in job['steps']:

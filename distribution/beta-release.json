@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "channel": "beta",
+  "manifestUrl": "https://updates-beta.sleetvision.com/manifest.json",
+  "publicSpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfvJM0QYIXmp6dI+eGMFtZI4OR1HCJTHVL7dslSkJmryqWwK3Rf5kRHJaGHdLSZ5PAMLLrKrXv0ayr6k9IN5/cQ==",
+  "authIssuer": "https://api.sleetvision.com/",
+  "leaseSpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYwRNLkMyUfwBNgjZ7pWRGCZVsufR2qwKB0kjOU6zfiUktzmwjEnnrGjqgFj8IdznAE5betpraFX74FZkJpivww==",
+  "publisherSpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9/vB92EnOLRdjuoWzL9CioDf/M3AAqC7rCrFz6HPqBYlsYWYLAult6Oi00QqI6dnmavm0oe6HsKlEIpCz86XJg=="
+}

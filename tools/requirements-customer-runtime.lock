@@ -1,0 +1,5 @@
+# CPython 3.12 x64. Third-party libraries only; not the development/test environment.
+numpy==2.3.5 --hash=sha256:86945f2ee6d10cdfd67bcb4069c1662dd711f7e2a4343db5cecec06b87cf31aa
+opencv-python==4.13.0.92 --hash=sha256:423d934c9fafb91aad38edf26efb46da91ffbc05f3f59c4b0c72e699720706f5
+-r aim/requirements-win64.lock
+-r cv/requirements-meter-cuda-win64.lock

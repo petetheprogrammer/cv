@@ -509,6 +509,8 @@ QString CvWindow::findResource(const QString& installed, const QString& source) 
 }
 
 QString CvWindow::findPython() const {
+    const auto portable=QCoreApplication::applicationDirPath()+"/python-runtime/python.exe";
+    if(QFileInfo::exists(portable))return portable;
     return findResource("python-runtime/Scripts/python.exe", ".deps/ApolloPython/Scripts/python.exe");
 }
 

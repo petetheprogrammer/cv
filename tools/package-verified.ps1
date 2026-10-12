@@ -26,6 +26,7 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 $archive = Join-Path $out "Apollo-$Commit.zip"
 if (Test-Path -LiteralPath $archive) { throw 'A versioned artifact already exists; do not overwrite it.' }
 Compress-Archive -LiteralPath $bundle -DestinationPath $archive
+if ((Get-Item -LiteralPath $archive).Length -gt 2147483648) { throw 'Desktop archive exceeds the 2 GiB verification limit; reduce the runtime before release.' }
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$archive.sha256", "$hash  Apollo-$Commit.zip`n")
 [IO.File]::WriteAllText((Join-Path $out "Apollo-$Commit.json"), (@{commit=$Commit;sha256=$hash;artifact="Apollo-$Commit.zip";gpuVerified=$false;physicalTitanVerified=$false;commercialEngineAvailable=$true;customerReleaseReady=$false} | ConvertTo-Json))

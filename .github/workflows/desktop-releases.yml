@@ -1,0 +1,62 @@
+name: Desktop release approval
+run-name: 'Owner-approved Apollo Beta publication · ${{ github.sha }}'
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: Reviewed desktop publication JSON from Control Room
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: apollo-desktop-release
+  cancel-in-progress: false
+jobs:
+  approve:
+    name: Verify desktop publication and owner schedule
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12.10'
+      - name: Verify signature, exact tested desktop bytes and publication hashes
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESKTOP_REQUEST: ${{ inputs.request }}
+        run: python tools/desktop_release.py approve
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        if: steps.release.outputs.prepare == 'true'
+        with:
+          dotnet-version: '10.0.401'
+      - name: Build initial host service from the reviewed source
+        if: steps.release.outputs.prepare == 'true'
+        shell: powershell
+        run: |
+          dotnet publish server/Apollo.UpdateHost -c Release -r win-x64 --self-contained true -maxcpucount:2 -p:RestoreLockedMode=true -p:DebugType=None -o prepared-origin
+          if ($LASTEXITCODE) { throw 'Update origin publish failed.' }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.release.outputs.prepare == 'true'
+        with:
+          name: desktop-origin-${{ github.run_id }}
+          path: prepared-origin/*
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: desktop-request-${{ github.run_id }}
+          path: approved-desktop/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+      - name: Explain approval versus publication
+        shell: powershell
+        run: |
+          'Approval passed. The desktop host agent separately checks the package, signature and schedule. Watch Desktop releases in Control Room for actual publication. No backend deployment was requested.' >> $env:GITHUB_STEP_SUMMARY

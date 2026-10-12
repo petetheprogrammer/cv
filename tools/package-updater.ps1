@@ -93,6 +93,9 @@ if ($signing) {
 $title = if ($UnsignedBeta) { 'Apollo Beta' } else { 'Apollo private test' }
 & dotnet $vpk pack --packId ApolloProject.Apollo --packVersion $Version --packDir $bundle --mainExe Apollo.exe --packTitle $title --channel $Channel --runtime win-x64 --delta None --icon "$repo/assets/branding/apollo.ico" --releaseNotes "$output/notes.md" --outputDir "$output/packages" @signArgs
 if ($LASTEXITCODE -ne 0) { throw 'Updater packaging failed.' }
+foreach ($name in @("ApolloProject.Apollo-$Version-$Channel-full.nupkg", "ApolloProject.Apollo-$Channel-Setup.exe")) {
+    if ((Get-Item -LiteralPath "$output/packages/$name").Length -gt 2147483648) { throw 'Release exceeds the 2 GiB delivery limit; reduce runtime/package size before publication.' }
+}
 if ($signing) {
     Assert-ApolloSignedPackage "$output/packages/ApolloProject.Apollo-$Version-$Channel-full.nupkg" "$output/packages/ApolloProject.Apollo-$Channel-Setup.exe" $ExpectedPublisherSubject "$output/signature-verification" $hasAccessHelper
 }

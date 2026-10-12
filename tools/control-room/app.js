@@ -69,6 +69,7 @@ function renderDeployment(){
   }
   renderHost(overview.host);
   if(typeof renderLiveHost==='function')renderLiveHost();
+  if(typeof renderDesktopHost==='function')renderDesktopHost();
 }
 function facts(pairs){const dl=el('dl','host-facts');for(const [name,value] of pairs){dl.append(el('dt','',name),el('dd','',value));}return dl;}
 function renderHost(receipt){

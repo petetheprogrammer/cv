@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Beta delivery preparation - staged locally, October 11, 2026
+
+- Configure 0.4.1 Beta for `updates-beta.sleetvision.com`, preserving separate
+  update, lease and package authorities. Bundle a hash-pinned portable Python
+  runtime and verified public descriptors for all three licensed native scripts.
+- Add reviewed desktop publishing in Control Room, including Eastern-time
+  scheduling, pause/resume/cancel, private draft transport, exact tested-artifact
+  checks and a separate host publication/recovery agent. Existing backend
+  deployment remains independent. See `docs/desktop-delivery.md` for activation.
+- Local build, affected native suites, compiled portable-runtime/GPU checks,
+  offline publication/agent tests and browser acceptance passed. Public route,
+  host setup, CI/merge, native package registration and clean-PC upgrades remain
+  pending; the running preview and live host were not changed.
+
 ### Output sequence display cleanup - staged locally, October 11, 2026
 
 - Remove received/report sequence numbers from Output's Connection tab for

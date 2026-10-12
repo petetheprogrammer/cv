@@ -15,6 +15,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,10 +30,14 @@ GITHUB = f'https://github.com/{REPOSITORY}'
 API = f'https://api.github.com/repos/{REPOSITORY}/'
 HERE = Path(__file__).resolve().parent
 LIMIT = 2 * 1024 * 1024
-VERSION = hashlib.sha256(b''.join((HERE / name).read_bytes() for name in ('server.py', 'host_operations.py', 'app.js', 'operations.js', 'style.css', 'index.html'))).hexdigest()[:16]
+VERSION = hashlib.sha256(b''.join((HERE / name).read_bytes() for name in ('server.py', 'host_operations.py', 'desktop_operations.py', 'app.js', 'operations.js', 'desktop.js', 'style.css', 'index.html'))).hexdigest()[:16]
 _spec = importlib.util.spec_from_file_location('apollo_host_operations', HERE / 'host_operations.py')
 _operations = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_operations)
+sys.modules['host_operations']=_operations
+_desktop_spec=importlib.util.spec_from_file_location('apollo_desktop_operations',HERE/'desktop_operations.py')
+_desktop=importlib.util.module_from_spec(_desktop_spec)
+_desktop_spec.loader.exec_module(_desktop)
 
 
 def utc_now():
@@ -106,8 +111,15 @@ class GitHubClient:
             raise DashboardError('Cannot reach GitHub. The last observed result is shown; checking will retry automatically.') from None
 
     def dispatch_host(self, operation):
-        # The only remote mutation this dashboard supports. No arbitrary endpoint/ref.
-        request = self.request('actions/workflows/host-operations.yml/dispatches')
+        self.dispatch_approval('host-operations.yml',operation)
+
+    def dispatch_desktop(self, operation):
+        self.dispatch_approval('desktop-releases.yml',operation)
+
+    def dispatch_approval(self, workflow, operation):
+        if workflow not in ('host-operations.yml','desktop-releases.yml'):
+            raise DashboardError('Unsupported approval workflow.')
+        request = self.request('actions/workflows/'+workflow+'/dispatches')
         request.method = 'POST'
         request.add_header('Content-Type', 'application/json')
         request.data = json.dumps({'ref':'main','inputs':{'request':json.dumps(operation,separators=(',',':'))}}).encode()
@@ -117,7 +129,7 @@ class GitHubClient:
                     raise DashboardError('Unexpected approval response. Check workflow activity before trying again.')
         except (OSError, ValueError):
             # Never retry a dispatch automatically: GitHub may already have accepted it.
-            raise DashboardError('Approval could not be confirmed. Check Host operations on GitHub before submitting again.') from None
+            raise DashboardError('Approval could not be confirmed. Check the approval workflow on GitHub before submitting again.') from None
 
     def small_artifact(self, artifact):
         if artifact.get('expired') or not 0 < artifact.get('size_in_bytes', 0) <= 65536:
@@ -292,6 +304,7 @@ class Dashboard:
         self.cache = {}
         self.lock = threading.Lock()
         self.operations = _operations.HostOperations(self.github, REPOSITORY, DashboardError)
+        self.desktop = _desktop.DesktopOperations(self.github, REPOSITORY, DashboardError)
 
     def cached(self, key, getter, ttl=20):
         with self.lock:
@@ -352,6 +365,7 @@ class Dashboard:
             'deployments': lambda: self.cached('deployments', lambda: [run_view(x) for x in self.github.get('actions/workflows/backend-deployment.yml/runs?branch=main&per_page=8')['workflow_runs']]),
             'health': lambda: self.cached('health', self.health, 30),
             'hostReport': lambda: self.cached('hostReport', self.operations.report, 20),
+            'desktopReport': lambda: self.cached('desktopReport', self.desktop.report, 20),
             'hostOperations': lambda: self.cached('hostOperations', lambda: [run_view(x) for x in self.github.get('actions/workflows/host-operations.yml/runs?branch=main&per_page=8')['workflow_runs']]),
         }
         with ThreadPoolExecutor(max_workers=7) as pool:
@@ -435,6 +449,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         files = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                  '/operations.js': ('operations.js', 'text/javascript; charset=utf-8'),
+                 '/desktop.js': ('desktop.js', 'text/javascript; charset=utf-8'),
                  '/style.css': ('style.css', 'text/css; charset=utf-8'), '/icon.svg': ('icon.svg', 'image/svg+xml')}
         try:
             if self.path in files:
@@ -454,7 +469,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(True):
             return
-        if self.path not in ('/api/host-receipt','/api/operations/preview','/api/operations/approve'):
+        if self.path not in ('/api/host-receipt','/api/operations/preview','/api/operations/approve','/api/desktop/preview','/api/desktop/approve'):
             return self.reply(404, {'error': 'No such operation.'})
         try:
             length = int(self.headers.get('Content-Length', '0'))
@@ -464,6 +479,10 @@ class Handler(BaseHTTPRequestHandler):
             value = json.loads(self.rfile.read(length).decode('utf-8-sig'))
             if self.path == '/api/host-receipt':
                 result = self.server.dashboard.import_host(value)
+            elif self.path.startswith('/api/desktop/'):
+                result = self.server.dashboard.desktop.preview(value) if self.path.endswith('/preview') else self.server.dashboard.desktop.dispatch(value)
+                if self.path.endswith('/approve'):
+                    with self.server.dashboard.lock:self.server.dashboard.cache.clear()
             elif self.path.endswith('/preview'):
                 result = self.server.dashboard.operations.preview(value)
             else:
