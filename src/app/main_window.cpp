@@ -443,7 +443,8 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
     for(auto* dock : {cvDock_, captureDock_}) { addDockWidget(Qt::RightDockWidgetArea, dock); panelsMenu_->addAction(dock->panelAction()); }
     for(auto* dock : {videoDock_, slotsDock_}) { addDockWidget(Qt::RightDockWidgetArea, dock); panelsMenu_->addAction(dock->panelAction()); }
     // Nest the workspace beside Files before dividing its upper row. This keeps
-    // Output beneath scripts, video and Titan while Files occupies the full height.
+    // Output beneath scripts, video and Titan while Files and Controller share
+    // the left column, with Controller always visible below Files.
     // One outer dock area also lets Qt size all four columns reliably on Windows.
     addDockWidget(Qt::RightDockWidgetArea, filesDock_);
     splitDockWidget(filesDock_, cvDock_, Qt::Horizontal);
@@ -452,7 +453,7 @@ void MainWindow::installPanels(QWidget* computerVision, QWidget* titanSlots, QWi
     splitDockWidget(videoDock_, bridgeDock_, Qt::Horizontal);
     splitDockWidget(cvDock_, captureDock_, Qt::Vertical);
     splitDockWidget(bridgeDock_, slotsDock_, Qt::Vertical);
-    tabifyDockWidget(videoDock_,monitorDock_);
+    splitDockWidget(filesDock_, monitorDock_, Qt::Vertical);
     for(auto* dock : {filesDock_, cvDock_, captureDock_, videoDock_, bridgeDock_, slotsDock_, detailsDock_, monitorDock_}) dock->show();
     cvDock_->raise(); slotsDock_->raise(); videoDock_->raise();
     if(datasetStudio) {
@@ -502,6 +503,7 @@ void MainWindow::sizeDefaultPanels() {
     resizeDocks({filesDock_, cvDock_, videoDock_, bridgeDock_},
                 {200, 270, std::max(450, width()-768), 280}, Qt::Horizontal);
     resizeDocks({detailsDock_}, {125}, Qt::Vertical);
+    resizeDocks({filesDock_, monitorDock_}, {460, 340}, Qt::Vertical);
     resizeDocks({cvDock_, captureDock_}, {350, 270}, Qt::Vertical);
     resizeDocks({bridgeDock_}, {230}, Qt::Vertical);
     defaultPanelSizingPending_ = false;

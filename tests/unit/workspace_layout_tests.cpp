@@ -62,18 +62,22 @@ void defaultsAndMovement(const QString& directory) {
     check(window.panel("missingPanel") == nullptr, "Unknown panel IDs do not resolve to unrelated widgets");
     for (const auto* id : {"filesDock", "titanMonitorDock", "detailsDock"})
         check(!window.panel(id)->isHidden() && window.panel(id)->panelAction()->isChecked(),
-              "Files and output are visible; controller is available as a central tab");
+              "Files, output and controller are visible by default");
     const auto files = window.panel("filesDock")->geometry();
     const auto scripts = window.panel("computerVisionDock")->geometry();
     const auto video = window.panel("videoDisplayDock")->geometry();
     const auto titan = window.panel("titanBridgeDock")->geometry();
     const auto output = window.panel("detailsDock")->geometry();
+    const auto controller = window.panel("titanMonitorDock")->geometry();
     check(files.right() < scripts.left() && scripts.right() < video.left() && video.right() < titan.left(),
           "The default columns are Files, Scripts/Capture, video and Titan in that order");
-    check(output.left() == scripts.left() && output.right() == titan.right() && output.top() > video.bottom() && files.bottom() == output.bottom(),
-          "Shallow output spans the working columns while Files occupies the full height");
-    check(output.height() < window.height()/4 && window.tabifiedDockWidgets(window.panel("videoDisplayDock")).contains(window.panel("titanMonitorDock")),
-          "The log stays shallow and the controller does not take a permanent side column");
+    check(output.left() == scripts.left() && output.right() == titan.right() && output.top() > video.bottom() && controller.bottom() == output.bottom(),
+          "Shallow output spans the working columns beside the bottom-left controller");
+    check(controller.left() == files.left() && controller.right() == files.right() && controller.top() > files.bottom() &&
+          !window.panel("titanMonitorDock")->visibleRegion().isEmpty(),
+          "Controller is visible below Files in the bottom-left corner");
+    check(output.height() < window.height()/4 && !window.tabifiedDockWidgets(window.panel("videoDisplayDock")).contains(window.panel("titanMonitorDock")),
+          "The log stays shallow and controller monitoring does not replace live video");
     check(window.panel("videoDisplayDock")->width() > window.panel("computerVisionDock")->width() &&
           window.panel("videoDisplayDock")->width() > window.panel("titanBridgeDock")->width(),
           "Video has more horizontal space than either control column");
@@ -179,7 +183,11 @@ void guardedReset(const QString& directory) {
     check(!cv->isHidden() && !slotsPanel->isHidden() && cvClosed == 1 && slotsClosed == 1,
           "An accepted reset stops active work once and restores the visible workspace");
     for (const auto* id : {"filesDock", "titanMonitorDock", "detailsDock"})
-        check(!window.panel(id)->isHidden(), "Reset restores the visible files, output and controller tab");
+        check(!window.panel(id)->isHidden(), "Reset restores the visible files, output and controller");
+    const auto controller = window.panel("titanMonitorDock")->geometry();
+    const auto files = window.panel("filesDock")->geometry();
+    check(controller.left() == files.left() && controller.right() == files.right() && controller.top() > files.bottom(),
+          "Reset restores the controller below Files");
     check(cv->panelAction()->isChecked() && slotsPanel->panelAction()->isChecked(),
           "Reset updates the Panels menu to match the restored visible tools");
 }
@@ -270,7 +278,7 @@ void legacyAndFloatingState(const QString& directory) {
         for (const auto* id : {"computerVisionDock", "captureDock", "videoDisplayDock", "titanBridgeDock", "titanSlotsDock"})
             check(!migrated.panel(id)->isHidden(), "Legacy migration exposes the new primary workspace panels");
         for (const auto* id : {"filesDock", "titanMonitorDock", "detailsDock"})
-            check(!migrated.panel(id)->isHidden(), "Legacy migration uses the new files, output and controller tab layout");
+            check(!migrated.panel(id)->isHidden(), "Legacy migration uses the new files, output and bottom-left controller layout");
         check(!migrated.panel("computerVisionDock")->isFloating(),
               "Legacy migration ignores obsolete floating dock state");
         migrated.saveLayout();

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Bottom-left Controller default - staged locally, October 11, 2026
+
+- Put Controller below Files in the default workspace, visible alongside Live
+  view. Reset layout restores this arrangement; existing saved layouts retain
+  their positions and sizes.
+- Release build, both workspace layout suites, and staged desktop smoke/restart
+  passed; the rendered default workspace was visually checked.
+- Local staging only; no push, CI, host changes or installed-app replacement.
+
 ### MLB controls cleanup and lower confidence - staged locally, October 11, 2026
 
 - Keep the Auto Swing controls open when Start MLB vision selects or starts the
