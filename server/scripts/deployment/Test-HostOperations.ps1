@@ -69,3 +69,4 @@ Check 'Reporter throttles stable state and never writes source or dispatches wor
     Require ($script:writes.Count -eq 3)
 }
 Write-Output "$script:passed host operation checks passed; no real GitHub or host service was used."
+& "$PSScriptRoot/Test-HostReporting.ps1"

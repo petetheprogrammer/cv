@@ -106,16 +106,12 @@ function Publish-DesktopReport($Settings,$State,[string]$Token) {
     if($description.Length -gt 140){throw 'DESKTOP_REPORT_SIZE'}
     if($State.report.description -ceq $description -and $State.report.commit -ceq $commit -and $State.report.at -and
        [DateTimeOffset]::UtcNow -lt [DateTimeOffset]::Parse($State.report.at).AddMinutes(5)){return}
-    if(!$State.report.id -or $State.report.commit -cne $commit){
-        $deployment=Invoke-HostWriteApi $Settings.repository 'deployments' $Token @{
-            ref=$commit;task='apollo:desktop';auto_merge=$false;required_contexts=@();environment=("apollo-desktop-"+$Settings.hostId)
-            description='Apollo desktop publication observation';transient_environment=$false;production_environment=$true
-            payload=@{schema=1;kind='apollo-desktop';hostId=$Settings.hostId;agentVersion=1}}
-        if($deployment.sha -cne $commit){throw 'DESKTOP_REPORT_COMMIT'}
-        $State.report.id=[long]$deployment.id;$State.report.commit=$commit
-    }
+    $observation=@{
+        ref=$commit;task='apollo:desktop';auto_merge=$false;required_contexts=@();environment=("apollo-desktop-"+$Settings.hostId)
+        description='Apollo desktop publication observation';transient_environment=$false;production_environment=$true
+        payload=@{schema=1;kind='apollo-desktop';hostId=$Settings.hostId;agentVersion=1}}
     $status=switch($State.phase){publishing{'in_progress'} queued{'pending'} failed{'failure'} offline{'error'} recovery{'error'} default{'success'}}
-    $null=Invoke-HostWriteApi $Settings.repository "deployments/$($State.report.id)/statuses" $Token @{state=$status;description=$description;auto_inactive=$false}
+    Send-DeploymentObservation $Settings.repository $State.report $commit $Token $observation @{state=$status;description=$description;auto_inactive=$false}
     $State.report.description=$description;$State.report.at=[DateTimeOffset]::UtcNow.ToString('o');$State.report.error=$null
 }
 function Test-DesktopOrigin($Settings,[string]$ManifestHash) {

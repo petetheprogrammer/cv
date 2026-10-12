@@ -176,6 +176,15 @@ old are marked stale. **Published** means the host verified its local service an
 manifest, not proof of public DNS/TLS or successful upgrades on customer PCs.
 Approval completion and actual host completion are deliberately separate.
 
+The reporter rotates to a new observation only when GitHub explicitly rejects a
+status because the current deployment record is full. Historical records remain;
+authentication errors, unrelated 422 responses and timeouts do not rotate records.
+The replacement is fresh only after its status write succeeds. Publication pause,
+pending releases, installed content and approval requirements are preserved.
+See [the reporting repair procedure](host-operations.md#applying-the-reporting-repair-to-an-installed-agent)
+for updating the existing installed scripts after approved verification. Merely
+publishing a desktop or backend release does not update these agent scripts.
+
 Customers install Setup once. Their next cold start after a newer valid release
 shows Update or Exit. Active sessions continue until a deliberate safe restart.
 An outage permits the installed version unless a required update was already
