@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Security review before tester onboarding - October 13, 2026
+
+- Reject model references to network/device paths, traversal, alternate streams
+  and redirected files before opening them. Feed ONNX Runtime the exact bounded
+  bytes whose hash was checked; unsupported external tensor sidecars fail closed.
+- Upgrade the Windows Qt kit from 6.10.3 to 6.11.3 and ONNX from 1.19.1 to 1.23.2
+  for published security fixes. Preserve dependency checksums, update build and
+  packaging paths, and include the Qt repository adapter in cache identities.
+- Correct obsolete account/network/diagnostic claims in `SECURITY.md` and record
+  findings, local verification and tester acceptance limits in
+  [the security review](docs/security-review-2026-10-13.md).
+- Local validation: 61 native tests across the main run and desktop rerun,
+  118 backend security tests, actual native sign-in, 58 Python checks, ten cache
+  checks and real CUDA inference passed. Updated Python lock and backend/update
+  host NuGet audits reported no known vulnerabilities on the review date.
+  All 23 customer modules compiled; 17 model-security checks also passed using
+  the compiled `.pyd` loader.
+  No push, GitHub CI, installation, deployment or publication for this change.
+
 ### Hide fixed Auto Swing timing controls - October 13, 2026
 
 - Keep Calibrated timing adjustment visible while hiding the complete

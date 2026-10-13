@@ -3,8 +3,9 @@ import ctypes
 from ctypes import wintypes as w
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
+import stat
 import struct
 
 MAGIC = b'APENNX01'
@@ -17,6 +18,34 @@ def set_key_provider(provider):
     _provider = provider
 
 def _hash(value): return isinstance(value,str) and re.fullmatch('[a-f0-9]{64}',value) is not None
+
+def _read_bounded(path, limit):
+    # Enforce the bound on the opened stream, even if a file grows or is
+    # replaced after a caller's stat(). Never hand ORT an unchecked second read.
+    with path.open('rb') as stream:
+        data=stream.read(limit+1)
+    if len(data)>limit:raise ValueError('Model file is too large')
+    return data
+
+def _model_path(directory, reference):
+    # Reject UNC/device/drive paths before any filesystem lookup: opening an
+    # attacker-controlled SMB path can send Windows network credentials.
+    if (not isinstance(reference,str) or not reference or len(reference)>4096
+        or PureWindowsPath(reference).anchor or ':' in reference
+        or any(ord(c)<32 for c in reference)):
+        raise ValueError('Model must be a local file inside its manifest folder')
+    parts=reference.replace('\\','/').split('/')
+    if any(p in ('','.','..') or p.endswith((' ','.'))
+           or re.match(r'(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)',p) for p in parts):
+        raise ValueError('Model must be a local file inside its manifest folder')
+    candidate=directory
+    for part in parts:
+        candidate=candidate/part
+        try:info=candidate.lstat()
+        except FileNotFoundError:continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0x400):
+            raise ValueError('Redirected model paths are forbidden')
+    return candidate
 
 def parse_container(data):
     if not isinstance(data,bytes) or len(data)<40 or len(data)>MAX_MODEL+MAX_HEADER+40 or data[:8]!=MAGIC:
@@ -83,17 +112,17 @@ def decrypt_aes_gcm(key,nonce,ciphertext,aad):
 
 def load_model(manifest_path,metadata,maximum=MAX_MODEL):
     path=Path(manifest_path).resolve(strict=True)
-    original=(path.parent/metadata['model']).resolve()
+    original=_model_path(path.parent,metadata['model'])
     if original.suffix.lower() not in ('.onnx','.ennx'):raise ValueError('Expected an ONNX or encrypted ENNX model')
-    encrypted=original if original.suffix.lower()=='.ennx' else original.with_suffix('.ennx')
+    encrypted=_model_path(path.parent,str(original.relative_to(path.parent).with_suffix('.ennx')))
     if encrypted.is_file():
         if encrypted.stat().st_size>maximum+MAX_HEADER+40:raise ValueError('Encrypted model is too large')
-        data=encrypted.read_bytes();header,aad,nonce,cipher=parse_container(data)
+        data=_read_bounded(encrypted,maximum+MAX_HEADER+40);header,aad,nonce,cipher=parse_container(data)
         if header['kind']!='onnx' or header['product']=='private' or header['sha256']!=metadata.get('sha256') or header['size']>maximum:
             raise ValueError('Encrypted model does not match this script model manifest')
         if _provider is None:raise ValueError('Sign in to Apollo with the matching script license to load this model')
         request={'keyId':header['keyId'],'product':header['product'],'containerSha256':hashlib.sha256(data).hexdigest(),
-                 'manifestSha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+                 'manifestSha256':hashlib.sha256(_read_bounded(path,65536)).hexdigest()}
         key=_provider(request)
         try:plain=decrypt_aes_gcm(key,nonce,cipher,aad)
         finally:
@@ -102,6 +131,9 @@ def load_model(manifest_path,metadata,maximum=MAX_MODEL):
         return plain
     if original.suffix.lower()!='.onnx' or not original.is_file() or original.stat().st_size>maximum:
         raise ValueError('Model file is missing or too large')
-    with original.open('rb') as stream:checksum=hashlib.file_digest(stream,'sha256').hexdigest()
-    if checksum!=metadata.get('sha256'):raise ValueError('Model checksum does not match its manifest')
-    return str(original)
+    plain=_read_bounded(original,maximum)
+    if hashlib.sha256(plain).hexdigest()!=metadata.get('sha256'):raise ValueError('Model checksum does not match its manifest')
+    # Inference receives the exact bytes whose hash was checked. A pathname
+    # lets a later replacement bypass this check and permits external sidecars
+    # outside the manifest's single-file integrity contract.
+    return plain

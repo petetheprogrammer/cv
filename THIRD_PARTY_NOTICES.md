@@ -17,7 +17,7 @@ with `SOURCE_README.md` and `apollo-download.json`, outside the desktop bundle.
 The tokenizer comes from `openai/clip-vit-base-patch32` at the pinned revision
 recorded in that receipt. See `docs/dataset-studio.md` for sources and hashes.
 
-The optional aim runtime adds ONNX Runtime GPU 1.23.2, ONNX 1.19.1, NVIDIA CUDA 12
+The optional aim runtime adds ONNX Runtime GPU 1.23.2, ONNX 1.23.2, NVIDIA CUDA 12
 and cuDNN 9 wheels and their Python dependencies to the separate Apollo virtual
 environment. Exact versions and official PyPI wheel hashes are retained in
 `tools/aim/requirements-win64.lock`. Upstream licenses/notices remain in the
@@ -38,7 +38,7 @@ must retain their own provenance. [Ultralytics terms](https://www.ultralytics.co
 
 Apollo 0.4's original source is separate from its third-party runtime dependencies. No project-wide publication license has been selected on the user's behalf. This is a local development bundle, not a released installer.
 
-- **Qt 6.10.3 qtbase**, dynamically linked Core/Gui/Widgets/**Network** and Qt platform/style/image plugins, obtained from the public Qt archive through aqtinstall. Network supplies the local named-pipe classes. Source and component licensing are available in the [Qt Base repository, v6.10.3](https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.10.3). The SDK's `sbom` directory contains upstream component/license inventory, including bundled third-party code. Review applicable license obligations before distributing a release; retain replaceable Qt DLLs and the corresponding source/relink arrangements.
+- **Qt 6.11.3 qtbase**, dynamically linked Core/Gui/Widgets/**Network** and Qt platform/style/image plugins, obtained from the public Qt archive through aqtinstall. Network supplies the local named-pipe classes. Source and component licensing are available in the [Qt Base repository, v6.11.3](https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.11.3). The SDK's `sbom` directory contains upstream component/license inventory, including bundled third-party code. Review applicable license obligations before distributing a release; retain replaceable Qt DLLs and the corresponding source/relink arrangements.
 - **MinGW-w64 GCC 13.1 runtime**, obtained from Qt's public tools archive. Runtime/component notices are included in `.deps/Qt/Tools/mingw1310_64/licenses`. GCC runtime terms include the [GCC Runtime Library Exception](https://www.gnu.org/licenses/gcc-exception-3.1.html); component licenses differ.
 - **aqtinstall 3.3.0 and Python packages**, development/bootstrap tools only; pinned in `tools/bootstrap-requirements.txt`. Project documentation: [aqtinstall](https://aqtinstall.readthedocs.io/en/stable/).
 - **Windows system libraries**, including SetupAPI, HID, named pipes, Windows UI Automation, and the Windows UI/runtime, provided by Windows. Windows PowerShell hosts Apollo's original helper supervisor.

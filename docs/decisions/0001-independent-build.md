@@ -12,6 +12,17 @@ Use C++20, Qt 6.10.3 qtbase and the matching Qt-distributed MinGW-w64 13.1 toolc
 
 The available repository index listed Qt 6.11.2, but its Updates.xml checksum fetch failed using this aqt version. Qt 6.10.3 metadata and archives downloaded and validated successfully. This is a reproducible working pin, not an assertion that it is the newest release. Reassess the kit before production packaging.
 
+## October 13, 2026 security update
+
+The Qt pin is now 6.11.3, with MinGW 13.1 retained. The earlier metadata failure
+came from aqt 3.3.0 selecting the unsuffixed repository instead of Qt's split
+`qt6_6113_mingw` directory. `tools/install-qt.py` adapts that one directory lookup
+for the pinned Windows kit; metadata and archive checksum verification remain
+enabled. The official kit installed successfully, built the app and passed the
+native suites and actual browser sign-in test. See the
+[security review](../security-review-2026-10-13.md). Earlier tool versions above
+describe the original decision, not the current distribution.
+
 ## Alternatives
 
 vcpkg/source-build Qt or MSVC 2022 would require a larger compiler/dependency setup. An interactive Qt installer would need an account or user involvement. The public archive workflow is sufficient for the current Widgets milestone.

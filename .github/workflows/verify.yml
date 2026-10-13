@@ -103,7 +103,7 @@ jobs:
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .deps/Qt
-          key: ${{ runner.os }}-${{ runner.arch }}-qt-v1-${{ hashFiles('tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-qt-v1-${{ hashFiles('tools/bootstrap.ps1', 'tools/install-qt.py', 'tools/bootstrap-requirements.txt') }}
       - name: Restore verified Windows tool downloads
         if: steps.reuse.outputs.reused != 'true'
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
@@ -186,9 +186,9 @@ jobs:
         uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: .tools/compiler-cache
-          key: ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/install-qt.py', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-
+            ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/install-qt.py', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-
       - name: Prepare verified compiler cache
         if: steps.reuse.outputs.reused != 'true'
         shell: pwsh
@@ -230,7 +230,7 @@ jobs:
         run: |
           ./tools/test-updater.ps1 -OutputDirectory artifacts/verification/updater
           ./tools/test-updater.ps1 -Channel beta -OutputDirectory artifacts/verification/updater-beta
-          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
+          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.11.3/mingw_64/bin;$env:PATH"
           $env:APOLLO_TEST_UPDATE_SIGNER = "$PWD/build/apollo_sign_update.exe"
           ./.deps/ApolloPython/Scripts/python.exe -m pytest tests/integration/beta_update_publication.py -q -p no:cacheprovider --junitxml=artifacts/verification/updater-beta/publication.xml
           if ($LASTEXITCODE) { throw 'Beta publication signature boundary failed.' }
@@ -239,7 +239,7 @@ jobs:
         shell: powershell
         run: |
           ./tools/Get-PostgresTestTool.ps1
-          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.10.3/mingw_64/bin;$env:PATH"
+          $env:PATH = "$PWD/.deps/Qt/Tools/mingw1310_64/bin;$PWD/.deps/Qt/6.11.3/mingw_64/bin;$env:PATH"
           $env:APOLLO_TEST_NATIVE_CLIENT = "$PWD/build/native_signin_fixture.exe"
           if (!(Test-Path -LiteralPath $env:APOLLO_TEST_NATIVE_CLIENT -PathType Leaf)) { throw 'Actual native sign-in fixture is required.' }
           ./server/scripts/Test-Backend.ps1 -PostgresRoot "$PWD/.tools/postgres-test/17.11/pgsql" -Dotnet (Get-Command dotnet).Source -Results artifacts/verification/native-signin -Filter 'FullyQualifiedName~Actual_Qt_client|FullyQualifiedName~Maintenance' -MaxBuildJobs 2

@@ -1,5 +1,45 @@
 # Security and recovery
 
+## Current customer security boundaries
+
+Apollo now includes online accounts, device registration, diagnostic collection,
+licensed script execution, PS5 Remote Play and a signed application updater.
+The older transport-specific notes below do not describe the entire product.
+See the [October 13 local security review](docs/security-review-2026-10-13.md)
+for fixes, validation and remaining release checks.
+
+- Sign-in uses browser OAuth with PKCE and a temporary loopback callback.
+  Remembered sessions and PS5 pairing credentials use Windows per-user DPAPI;
+  device proofs use a Windows CNG key. Same-user malware is outside that boundary.
+- Auto Swing, Aim Engine and Auto Green have separate product entitlements.
+  The backend checks device proofs, assignment generation, package identity,
+  expiry and revocation before issuing execution leases or protected model keys.
+  Client execution independently checks the signed lease and its deadlines.
+  An owner development bypass is restricted to explicitly configured Debug builds.
+- Update manifests and script packages require their separate pinned publisher
+  signatures. Update bytes must match the approved hashes before installation.
+  Beta's Windows signing policy does not remove Apollo's own signature checks.
+- Model references must remain inside their manifest directory. Network/device
+  paths, traversal and redirected components are rejected. Self-contained ONNX
+  files are bounded and hashed, and inference consumes the verified byte snapshot;
+  unhashed external tensor sidecars are unsupported. ENNX verifies AES-GCM and
+  the plaintext hash in memory after matching-license authorization.
+- Native Remote Play adds LAN discovery, TCP/UDP connections and explicit pairing.
+  Connection selection and output arming are separate; automated output must
+  retain its existing license, freshness and receiver checks.
+- Customer builds exclude Dataset Studio and NetX. Python workers and compiled
+  `.pyd` modules are not an operating-system permission sandbox. Encryption and
+  compilation do not prevent a machine owner from inspecting an authorized
+  process's memory.
+
+The backend records account/device information and the observed request IP.
+First-launch collection and account diagnostics have their own implementation
+and disclosure requirements; they must not be described as absent. Normal desktop
+logs are not a guaranteed secret-free export. Keep production credentials, model
+keys, pairing records, database dumps and private signing keys out of Git and chat.
+
+## Titan monitoring
+
 Apollo's default path monitors real Titan Two controller input directly through Windows HID, using an original protocol implementation derived from the user's authorized traffic capture. It validates VID/PID and report capabilities, requires exclusive report ownership, reads on a separate worker, and publishes only complete validated input states. Native startup uses the observed read-only device-information request (`01`) and monitor subscribe/unsubscribe commands (`f0`/`f1`). Optional Green Meter feedback uses the verified `60` GCV carrier. All reports are zero-initialized; there is no generic USB-command API, firmware update or device-configuration route. The separate GPC importer uses the official Gtuner compiler/programmer during a deliberate import. See [native input evidence](docs/titan-native-protocol.md) and [GCV carrier evidence](docs/titan-two-gcv-usb-reference.md).
 
 Native input fragments must arrive in order and complete within 5 ms. Input state expires after 250 ms without a valid report; cable/read failure revokes availability. The GUI displays dashes when unavailable. Reads are cancellable; disconnect stops monitoring and releases the HID handle. Pending reads and writes are cancelled and drained before their OVERLAPPED structures, events or buffers are destroyed, including an output error while a read is pending. Gtuner, Python and capture drivers are unnecessary for input monitoring, which runs without administrator privileges. Green Meter uses its own device-side expiry and release-latch rules below; those are not a general console-neutralization guarantee.
@@ -40,7 +80,7 @@ The desktop executable does not link or instantiate the simulation runtime. Synt
 
 The helper runs as the current Windows user. A separate process and a same-user pipe are **not an OS sandbox**: Gtuner and its Python runtime retain that user's filesystem and network access. Apollo does not load vendor DLLs into its process. Gtuner, CPython 3.8.10, NumPy 1.19.5, and OpenCV 4.2.0.34 are separate compatibility dependencies under `.deps`. Python 3.8 has reached end of support; this compatibility environment is not the planned general-purpose Apollo plugin runtime. [Python release/support status](https://www.python.org/downloads/release/python-3810/)
 
-Apollo's Qt Network dependency supplies `QLocalServer`/`QLocalSocket` for a Windows named pipe; Apollo opens no TCP or UDP listener. Each connection creates a unique endpoint, restricts access with `UserAccessOption`, and checks the client process ID against the Gpython child identified by the supervisor. The desktop rejects clients until that PID is known and accepts only one client. These checks do not isolate Apollo from arbitrary code already running under the same user account. [Qt local server permissions](https://doc.qt.io/qt-6/qlocalserver.html#SocketOption-enum)
+The optional Gtuner adapter uses Qt's `QLocalServer`/`QLocalSocket` for a Windows named pipe. Each connection creates a unique endpoint, restricts access with `UserAccessOption`, and checks the client process ID against the Gpython child identified by the supervisor. The desktop rejects clients until that PID is known and accepts only one client. These checks do not isolate Apollo from arbitrary code already running under the same user account. Account sign-in and Remote Play use additional network endpoints described above. [Qt local server permissions](https://doc.qt.io/qt-6/qlocalserver.html#SocketOption-enum)
 
 The original IPC schema permits at most 4096 payload bytes, an 8192-byte receive buffer, a strictly increasing session sequence, a 16-bit button mask, four finite stick axes in [-1,1], and two finite triggers in [0,1]. Sender and receiver use Windows monotonic uptime for sample age. Packets at least 250 ms old or more than 50 ms in the future are rejected; accepted samples expire using their original age. Malformed frames, disconnect, and expiry clear both normalized states and their availability flags. The UI shows unavailable controls as dashes. These limits describe the application protocol, not measured USB latency.
 
@@ -50,8 +90,8 @@ Connect starts the dedicated helper with the null video source, which schedules 
 
 The supervisor holds the only handle to a Windows job configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. Gtuner and Gpython inherit that job, so supervisor exit also terminates those owned descendants. Graceful stop, forced supervisor termination and actual Apollo close were checked. This is process-lifetime cleanup, not an execution sandbox or device-side watchdog.
 
-Windows PnP discovery uses zero-access HID descriptor handles. The native worker retains its selected HID path only for opening the device; serials and paths are not logged by that monitor. The independent CV workspace opens only its explicitly selected video source. Apollo has no audio capture, USB traffic capture, telemetry, account system or update service. Separately installed investigation tools and optionally running vendor software have their own capabilities.
+Windows PnP discovery uses zero-access HID descriptor handles. The native worker retains its selected HID path only for opening the device; serials and paths are not logged by that monitor. The independent CV workspace opens only its explicitly selected video source. These are monitor-specific properties; the current app also has accounts, device diagnostics and updates as described above. Separately installed investigation tools and optionally running vendor software have their own capabilities.
 
 Session logs contain local application events and validation messages, rotate at startup above 1 MiB, and retain 400 on-screen lines. Controller payloads, serials, and HID paths are not logged. Supervisor exception messages can contain local filesystem context, so these logs are not a completed redacted-export format. Session/status JSON files and optional hardware evidence remain local; the hardware report records connection flags and update counts, without saving controller samples.
 
-Qt's runtime plugins remain separate from Apollo's manifest catalog, which never scans Helios installations. No private application binary, reference implementation or copied reference asset is used. The native implementation uses the user's authorized observation of Titan USB traffic; that newer instruction superseded the historical protocol-observation restriction recorded in [clean-room notes](docs/clean-room-notes.md). Full USB captures stay local and ignored. Explicit hardware probes can save local controller samples or CV previews; the normal desktop event log does not. Untrusted plugin containment and output capabilities beyond the explicitly enabled Green Meter contract remain unimplemented.
+Qt's runtime plugins remain separate from Apollo's manifest catalog, which never scans Helios installations. No private application binary or copied reference asset is used for the Titan monitor. The native Titan implementation uses the user's authorized observation of USB traffic; that newer instruction superseded the historical protocol-observation restriction recorded in [clean-room notes](docs/clean-room-notes.md). Full USB captures stay local and ignored. Explicit hardware probes can save local controller samples or CV previews; the normal desktop event log does not. Untrusted plugin containment remains unimplemented; paid output and Remote Play have separate contracts and tests.
