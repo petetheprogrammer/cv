@@ -1,6 +1,7 @@
 #pragma once
 #include "installer.h"
 #include "access_session.h"
+#include "package_reuse.h"
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QPointer>
@@ -50,6 +51,7 @@ private:
     Trust trust() const;
     void restoreRequirement();
     void verifyDownload();
+    void fullDownload();
     bool accessRequired() const;
     bool authorize(QNetworkRequest& request);
     Config config_;
@@ -58,6 +60,10 @@ private:
     std::unique_ptr<AccessSession> access_;
     QPointer<QNetworkReply> reply_;
     QFutureWatcher<QString> verification_;
+    QFutureWatcher<ReuseResult> reuse_;
+    std::shared_ptr<std::atomic_bool> reuseCancelled_;
+    bool reusePending_{};
+    int reuseGeneration_{};
     std::unique_ptr<QTemporaryDir> stage_;
     std::unique_ptr<QSaveFile> file_;
     std::shared_ptr<Installer> installer_;

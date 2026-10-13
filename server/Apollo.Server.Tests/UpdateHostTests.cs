@@ -97,5 +97,53 @@ public sealed class UpdateHostTests : IDisposable
         await Task.WhenAll(contexts.Select(host.Handle));
         foreach (var c in contexts) { Assert.Equal(200, c.Response.StatusCode); Assert.Equal(bytes, ((MemoryStream)c.Response.Body).ToArray()); }
     }
+    [Theory]
+    [InlineData("bytes=0-4", 0, 4)] [InlineData("bytes=5-", 5, 25)]
+    [InlineData("bytes=-4", 22, 25)] [InlineData("bytes=20-999", 20, 25)]
+    [InlineData("bytes=-999", 0, 25)] [InlineData("bytes=25-25", 25, 25)]
+    public async Task ByteRangesReturnExactImmutableBytes(string range, int start, int end) {
+        using var host = new Publication(root);
+        var c = Context("/manifest.json"); c.Request.Headers.Range = range; await host.Handle(c);
+        var all = File.ReadAllBytes(Path.Combine(root, "manifest.json"));
+        Assert.Equal(206, c.Response.StatusCode);
+        Assert.Equal($"bytes {start}-{end}/{all.Length}", c.Response.Headers.ContentRange.ToString());
+        Assert.Equal(end - start + 1, c.Response.ContentLength);
+        Assert.Equal(all[start..(end + 1)], ((MemoryStream)c.Response.Body).ToArray());
+        Assert.Equal("bytes", c.Response.Headers.AcceptRanges.ToString());
+        Assert.Equal("\"" + Convert.ToHexStringLower(SHA256.HashData(all)) + "\"", c.Response.Headers.ETag.ToString());
+    }
+    [Theory]
+    [InlineData("bytes=26-")] [InlineData("bytes=10-2")] [InlineData("bytes=-0")]
+    [InlineData("bytes=-")] [InlineData("bytes=0-1,3-4")] [InlineData("bytes=9223372036854775808-")]
+    [InlineData("items=0-1")] [InlineData("bytes=0-9999999999999999999999999")]
+    public async Task InvalidOrMultipleRangesHaveEmpty416(string range) {
+        using var host = new Publication(root);
+        var c = Context("/manifest.json"); c.Request.Headers.Range = range; await host.Handle(c);
+        Assert.Equal(416, c.Response.StatusCode); Assert.Equal(0, c.Response.ContentLength);
+        Assert.Equal("bytes */26", c.Response.Headers.ContentRange.ToString()); Assert.Equal(0, c.Response.Body.Length);
+    }
+    [Fact] public async Task IfRangeMustMatchStrongValidatorAndHeadRemainsFull() {
+        using var host = new Publication(root);
+        var head = Context("/manifest.json", "HEAD"); head.Request.Headers.Range = "bytes=1-2";
+        await host.Handle(head); Assert.Equal(200, head.Response.StatusCode); Assert.Equal(26, head.Response.ContentLength);
+        Assert.Equal(0, head.Response.Body.Length);
+        foreach (var validator in new[] { head.Response.Headers.ETag.ToString(), "\"old\"", "W/" + head.Response.Headers.ETag, "Wed, 21 Oct 2015 07:28:00 GMT" }) {
+            var c = Context("/manifest.json"); c.Request.Headers.Range = "bytes=1-2"; c.Request.Headers.IfRange = validator;
+            await host.Handle(c);
+            var matches = validator == head.Response.Headers.ETag.ToString();
+            Assert.Equal(matches ? 206 : 200, c.Response.StatusCode); Assert.Equal(matches ? 2 : 26, c.Response.Body.Length);
+        }
+    }
+    [Fact] public async Task ConcurrentRangesAndFullDownloadDoNotSharePosition() {
+        WriteBetaIndex(); using var host = new Publication(root, true);
+        const string name = "ApolloProject.Apollo-1.0.1-beta-full.nupkg";
+        var contexts = Enumerable.Range(0, 4).Select(i => { var c = Context("/" + name); if(i < 3)c.Request.Headers.Range = $"bytes={i}-{i+3}"; return c; }).ToArray();
+        await Task.WhenAll(contexts.Select(host.Handle)); var all = File.ReadAllBytes(Path.Combine(root, name));
+        for(var i=0;i<4;++i) {
+            Assert.Equal(i < 3 ? 206 : 200, contexts[i].Response.StatusCode);
+            Assert.Equal(i < 3 ? all[i..(i+4)] : all, ((MemoryStream)contexts[i].Response.Body).ToArray());
+        }
+        var denied = Context("/owner"); denied.Request.Headers.Range = "bytes=0-1"; await host.Handle(denied); Assert.Equal(404, denied.Response.StatusCode);
+    }
     public void Dispose() { Directory.Delete(root, true); }
 }

@@ -9,6 +9,8 @@
 #include <QSettings>
 #include <QFontDatabase>
 #include <QPushButton>
+#include <QSslConfiguration>
+#include <QSslCertificate>
 // A separate, harmless app packaged twice to exercise the real Windows updater.
 // It never opens Apollo settings, hardware, scripts or user models.
 int main(int argc,char** argv){
@@ -18,6 +20,14 @@ int main(int argc,char** argv){
     QFile input(root+"/test-config.json"),versionFile(binary+"/fixture-version.txt");
     if(!input.open(QIODevice::ReadOnly)||!versionFile.open(QIODevice::ReadOnly))return 2;
     const auto config=QJsonDocument::fromJson(input.readAll()).object();const auto version=QString::fromUtf8(versionFile.readAll()).trimmed();
+    // Trust a disposable loopback test CA in THIS fixture process only. Never
+    // changes the Windows certificate store or the shipped Apollo executable.
+    if(config.contains("testCa")) {
+        auto tls=QSslConfiguration::defaultConfiguration();
+        const auto certificates=QSslCertificate::fromPath(config["testCa"].toString());
+        if(certificates.isEmpty())return 2;
+        tls.setCaCertificates(certificates);QSslConfiguration::setDefaultConfiguration(tls);
+    }
     auto evidence=[&](QString state){QSaveFile out(root+"/"+config["evidence"].toString("result.json"));if(out.open(QIODevice::WriteOnly)){out.write(QJsonDocument(QJsonObject{{"state",state},{"version",version}}).toJson());out.commit();}};
     const auto mode=config["mode"].toString();const bool startup=mode.startsWith("startup-");
     if(version=="1.0.1"&&!startup){evidence("updated-and-restarted");return 0;}

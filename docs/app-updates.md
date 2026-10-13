@@ -58,8 +58,12 @@ private/stable procedure below retains its original readiness limits.
    application directory. Python/CUDA runtime distribution remains a separate
    commercial packaging milestone.
 
-Downloads currently start again after cancellation/relaunch; there is no byte
-resume or delta download. Completed apply packages are kept in the application
+Updates can now [reuse unchanged cached vision-runtime package records](reusable-update-downloads.md)
+and request only the missing bytes, with full-download fallback and complete
+signed-package verification. Activation requires both a reviewed client release
+and a range-capable update origin; this change is staged locally. Downloads still
+start again after cancellation/relaunch; there is no partial-download resume.
+Completed apply packages are kept in the application
 data `updates/download-*` folder so the external updater can read them after
 Apollo exits. They can be removed after a successful update with Apollo closed;
 automatic cache retention is not implemented yet. A binary replacement failure

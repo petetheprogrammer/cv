@@ -28,9 +28,17 @@ Controller::Controller(Config config,QObject* parent):QObject(parent),config_(st
         if(!error.isEmpty()){installer_.reset();fail(error);return;}
         setState(State::Ready,"Ready. Restart Apollo to install this update. Your settings, models and projects stay in place.");
     });
+    connect(&reuse_,&QFutureWatcher<ReuseResult>::finished,this,[this]{
+        reusePending_=false;
+        if(reuseGeneration_!=generation_||state_!=State::Downloading){emit changed();return;}
+        if(reuse_.result().status==ReuseResult::Ready)verifyDownload();
+        else if(reuse_.result().status==ReuseResult::Fallback)fullDownload();
+    });
 }
 Controller::~Controller(){
     ++generation_;if(reply_){reply_->disconnect(this);reply_->abort();}
+    if(reuseCancelled_)*reuseCancelled_=true;
+    reuse_.waitForFinished(); // worker owns its temporary file until completion
     verification_.waitForFinished();installer_.reset(); // unlock before temporary cache cleanup
 }
 bool Controller::configured() const {
@@ -76,6 +84,7 @@ void Controller::restoreRequirement(){
 void Controller::setState(State state,QString message){state_=state;message_=std::move(message);emit changed();}
 void Controller::fail(QString error){file_.reset();setState(State::Error,std::move(error));}
 void Controller::check(){
+    if(reusePending_)return;
     if(!configured()||state_==State::SigningIn||state_==State::Checking||state_==State::Downloading||state_==State::Verifying||state_==State::Applying||state_==State::Ready)return;
     const int generation=++generation_;manifest_.clear();release_={};installer_.reset();stage_.reset();
     setState(State::Checking,"Checking for updates…");
@@ -112,7 +121,7 @@ void Controller::check(){
     });
 }
 void Controller::download(){
-    if(state_!=State::Available)return;
+    if(state_!=State::Available||reusePending_)return;
     if(!Installer::installed(config_.binaryDirectory)){fail("This is a development/ZIP copy. Install Apollo using its Setup launcher to enable updates.");return;}
     QString error;Release fresh;
     if(!acceptRelease(manifest_,trust(),QDateTime::currentSecsSinceEpoch(),fresh,error)){fail(error);return;}
@@ -123,6 +132,27 @@ void Controller::download(){
     if(disk.isValid()&&disk.bytesAvailable()<release_.size*3+256*1024*1024LL){fail("Not enough free disk space to download and unpack the update.");return;}
     stage_=std::make_unique<QTemporaryDir>(root+"/download-XXXXXX");
     if(!stage_->isValid()){fail("Cannot create the update download folder.");return;}
+    progress_=0;
+    const auto bases=installedPackageBases(config_.binaryDirectory,config_.version,config_.channel,config_.dataDirectory);
+    if(release_.url.scheme()=="https"&&!bases.isEmpty()) {
+        reuseGeneration_=++generation_;reusePending_=true;
+        reuseCancelled_=std::make_shared<std::atomic_bool>(false);
+        const auto cancelled=reuseCancelled_;const auto release=release_;
+        const auto destination=stage_->path()+"/"+release_.fileName;const auto generation=generation_;
+        setState(State::Downloading,"Preparing update: reusing installed components and downloading changed files...");
+        reuse_.setFuture(QtConcurrent::run([this,release,req,bases,destination,cancelled,generation]{
+            return reusePackage(release,req,bases,destination,*cancelled,[this,generation,total=release.size](qint64 bytes){
+                const int percent=int(bytes*100/total);
+                QMetaObject::invokeMethod(this,[this,generation,percent]{
+                    if(generation==generation_&&state_==State::Downloading&&percent!=progress_){progress_=percent;emit changed();}
+                },Qt::QueuedConnection);
+            });
+        }));
+    } else fullDownload();
+}
+void Controller::fullDownload(){
+    QNetworkRequest req(release_.url);req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);req.setTransferTimeout(30000);
+    if(!authorize(req))return;
     file_=std::make_unique<QSaveFile>(stage_->path()+"/"+release_.fileName);
     if(!file_->open(QIODevice::WriteOnly)){fail("Cannot write the update download.");return;}
     bytes_=0;progress_=0;hash_.reset();const int generation=++generation_;
@@ -155,7 +185,8 @@ void Controller::verifyDownload(){
 void Controller::cancel(){
     if(state_==State::SigningIn){setState(State::Idle,"Sign-in cancelled. Your installed version has not changed.");access_->cancel();return;}
     if(state_!=State::Downloading&&state_!=State::Checking)return;
-    ++generation_;if(reply_){reply_->abort();reply_=nullptr;}file_.reset();
+    ++generation_;if(reuseCancelled_)*reuseCancelled_=true;
+    if(reply_){reply_->abort();reply_=nullptr;}file_.reset();
     setState(release_.version.isEmpty()?State::Idle:State::Available,"Cancelled. Your installed version has not changed.");
 }
 bool Controller::apply(){
