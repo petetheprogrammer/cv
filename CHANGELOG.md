@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Recover from PostgreSQL registry throttling in CI - October 13, 2026
+
+- Move the disposable Linux test database out of automatic service initialization
+  and into an explicit setup step. If ECR Public fails or times out, pull from
+  Docker Hub with the identical PostgreSQL 17.11 SHA-256 pin and platform.
+- Require a healthy loopback database and the expected server version before
+  testing. Save startup failures and container logs with backend evidence, then
+  remove only this run's labeled container and anonymous data volume.
+- Preserve full PR tests, fresh main licensing contracts, backup/restore,
+  migration checks, exact artifact verification and release approval gates.
+- Local validation: 53 tests and 134 subtests passed. HTTPS index and linux/amd64
+  manifest hashes matched on both registries. Real hosted Docker startup remains
+  a CI check; no production database, account or host service was changed.
+
 ### Beta 0.4.5 release preparation - October 13, 2026
 
 - Prepare the shared Titan timing, simplified Auto Swing controls and security
