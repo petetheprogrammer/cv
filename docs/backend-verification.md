@@ -1,5 +1,21 @@
 # Backend, licensing and support verification
 
+## Owner-key date regression
+
+Owner pages display Eastern time while stored expiry and `<time datetime>` values
+remain UTC. A visible-date assertion must not assume those dates are the same:
+`2026-11-19T02:42:00Z` displays as `Nov 18, 2026 at 9:42 PM EST`.
+The key-association test checks each key row's UTC expiry (30 and 37 days after
+redemption). Separate rendered list/detail fixtures assert literal Eastern text
+for winter/summer date rollover and the two autumn 1:30 AM occurrences. Fixtures
+set only disposable entitlement dates, leaving real authentication clocks alone.
+
+For run 38337756486, the original owner-key test was reproduced failing locally
+before the correction. The corrected OwnerKeysTests and OwnerReportsTests passed
+16/16 with no skips against a disposable loopback PostgreSQL cluster, which was
+stopped afterward. This is focused local validation; the full hybrid CI and
+release gate still need to pass. No production behavior or live data changed.
+
 ## Parallel verification and dependency caches
 
 **Check for identical tested source** first selects full verification or eligible

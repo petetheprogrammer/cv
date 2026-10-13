@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Correct owner-key timestamp verification - October 12, 2026
+
+- Check each redeemed key's machine-readable UTC expiry independently of the
+  dashboard's Eastern calendar date. The old UTC-date assertion failed during
+  evening Eastern hours when UTC had already crossed midnight.
+- Add rendered list/detail coverage with literal expected dates for EST/EDT,
+  previous-day rollover and both occurrences of the autumn 1:30 AM hour.
+  Authentication time stays unchanged; fixtures use disposable grant dates.
+- Reproduced the original failure locally, then passed all 16 owner-key/report
+  tests against isolated PostgreSQL. Production code, licensing deadlines and
+  dashboard formatting are unchanged; the complete CI run remains required.
+
 ### Beta 0.4.4 release preparation - October 12, 2026
 
 - Advance the desktop version for automatic Retro calibration and clearer

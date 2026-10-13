@@ -1,4 +1,5 @@
 using System.Net;
+using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -66,11 +67,49 @@ public sealed class OwnerKeysTests : IAsyncLifetime
             Assert.Contains($"data-key-id=\"{key.Id}\"", html);
             Assert.DoesNotContain(key.Key, html); Assert.DoesNotContain(DeviceProof.Digest(key.Key), html);
         }
+        foreach (var (key, days) in new[] { (first, 30), (second, 37) })
+        {
+            var row = Regex.Match(html, $"<tr data-key-id=\"{key.Id}\".*?</tr>", RegexOptions.Singleline).Value;
+            // The machine-readable expiry is UTC; the visible date is Eastern
+            // and may fall on the previous day. PostgreSQL keeps microseconds,
+            // so assert to seconds instead of comparing .NET's extra tick digit.
+            var expiry = server.Clock.Now.AddDays(days).ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+            Assert.Contains($"datetime=\"{expiry}", WebUtility.HtmlDecode(row));
+        }
         var detail = await owner.Browser.GetStringAsync($"/owner/keys/{second.Id}");
-        Assert.Contains(server.Clock.Now.AddDays(37).UtcDateTime.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture), detail);
+        Assert.Contains("Access ends", detail);
         Assert.Contains("Redeem before", detail); Assert.Contains("already been used", detail);
         Assert.DoesNotContain(second.Key, detail);
         await server.WithDb(async db => Assert.All(await db.RedemptionKeys.ToListAsync(), row => Assert.DoesNotContain(row.ProtectedKey!, html + detail)));
+    }
+
+    [Theory]
+    [InlineData("2026-11-19T02:42:00Z", "Nov 18, 2026 at 9:42 PM EST")]
+    [InlineData("2026-07-11T02:42:00Z", "Jul 10, 2026 at 10:42 PM EDT")]
+    [InlineData("2026-11-01T05:30:00Z", "Nov 1, 2026 at 1:30 AM EDT")]
+    [InlineData("2026-11-01T06:30:00Z", "Nov 1, 2026 at 1:30 AM EST")]
+    public async Task Key_list_and_details_show_Eastern_expiry_at_date_and_DST_boundaries(string utc, string expected)
+    {
+        using var owner = await New(true); using var customer = await New();
+        var issued = await Issue(owner);
+        Assert.Equal(HttpStatusCode.Redirect, (await TestServer.Form(customer.Browser, "/account/redeem", new() { ["key"] = issued.Key })).StatusCode);
+        var expiry = DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture);
+        // Set the disposable grant's dates, not the authentication clock. This
+        // keeps the fixture independent of real cookie/certificate expiry.
+        await server.WithDb(async db =>
+        {
+            var key = (await db.RedemptionKeys.FindAsync(issued.Id))!;
+            var grant = (await db.Entitlements.FindAsync(key.EntitlementId))!;
+            grant.StartsAt = expiry.AddDays(-30); grant.ExpiresAt = expiry;
+            await db.SaveChangesAsync();
+        });
+        var html = await owner.Browser.GetStringAsync("/owner/keys");
+        var row = Regex.Match(html, $"<tr data-key-id=\"{issued.Id}\".*?</tr>", RegexOptions.Singleline).Value;
+        Assert.Contains(expected, row);
+        Assert.Contains($"datetime=\"{expiry.ToString("O", CultureInfo.InvariantCulture)}\"", WebUtility.HtmlDecode(row));
+        var detail = await owner.Browser.GetStringAsync($"/owner/keys/{issued.Id}");
+        Assert.Contains($"<dt>Access ends</dt><dd>{expected}</dd>", detail);
+        Assert.DoesNotContain(issued.Key, html + detail);
     }
 
     [Fact]
