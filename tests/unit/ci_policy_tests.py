@@ -134,7 +134,13 @@ class WorkflowPolicyTests(unittest.TestCase):
         data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
         job = data['jobs']['backend']
         self.assertEqual(job['env']['APOLLO_TEST_DATABASE_IS_DISPOSABLE'], 'true')
-        self.assertRegex(job['services']['postgres']['image'], r'@sha256:[a-f0-9]{64}$')
+        self.assertNotIn('services', job)
+        start = next(step for step in job['steps'] if step.get('id') == 'postgres')
+        self.assertEqual(start['run'], 'python tools/ci_postgres.py start')
+        # Fresh contracts still require a real database when full PR tests reuse.
+        self.assertNotIn('if', start)
+        stop = next(step for step in job['steps'] if step.get('run') == 'python tools/ci_postgres.py stop')
+        self.assertEqual(stop['if'], 'always()')
         self.assertEqual(job['runs-on'], 'ubuntu-24.04')
         self.assertNotIn('self-hosted', str(job))
 

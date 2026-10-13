@@ -1,5 +1,45 @@
 # Backend, licensing and support verification
 
+## PostgreSQL registry fallback - October 13, 2026
+
+Main run `38352810805` failed during GitHub's automatic container initialization:
+ECR Public returned `toomanyrequests: Data limit exceeded`. No backend tests ran.
+The subsequent missing-artifact error was a consequence of failing before the
+checkout and test steps, not a second artifact-download defect.
+
+`tools/ci_postgres.py` now starts the database in a named workflow step after
+checkout and evidence selection. It tries ECR Public and then Docker Hub, once
+each with a 180-second pull timeout. Both references use the existing PostgreSQL
+17.11-bookworm index digest and `linux/amd64`; no mutable-tag or alternate-version
+fallback is allowed. Docker verifies the content when
+[pulling by digest](https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest-immutable-identifier).
+The helper also checks the inspected digest, container ownership, health and
+reported server version before exposing the container ID to backup/restore.
+
+The container publishes PostgreSQL only on `127.0.0.1:5432` and uses a fresh
+anonymous data volume. An `always()` cleanup step collects bounded container
+logs and deletes only this run/attempt's named, labeled container and volume.
+It never attaches to a host database, mounts a host directory or prunes Docker.
+The helper refuses non-hosted, non-Linux or non-disposable environments.
+
+Startup/cleanup JSON and command logs live under
+`artifacts/verification/backend/` alongside test results, including on registry
+failure. If both registries fail, the job and release gate still fail with an
+explicit infrastructure error; tests are not skipped to publish a release.
+Main evidence reuse still starts a database for newly issued licensing contracts.
+Full PR tests, migration checks and backup/restore remain required as before.
+
+Local validation: 53 tests and 134 subtests passed, covering throttled pulls,
+timeouts, both registries failing, wrong digests, readiness/version failure,
+cleanup ownership, saved failure evidence, CI policy and evidence reuse.
+TLS-verified reads from both registries matched the pinned index and its
+`linux/amd64` manifest digest
+`sha256:91eb910c44c7ed13f7f1a4ccadaa9ca72ef14cddc04cacb6e070e48eb44731a3`.
+These local checks simulate Docker behavior; actual container startup and the
+backend suite must pass on the hosted runner. No production migration, service
+restart or credential change is involved. This supersedes the earlier
+single-registry ECR mitigation recorded later in this document.
+
 ## Owner-key date regression
 
 Owner pages display Eastern time while stored expiry and `<time datetime>` values
