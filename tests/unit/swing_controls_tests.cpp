@@ -102,16 +102,27 @@ int main(int argc, char** argv) {
             "missing equipped copy is recreated while preserving Titan tuning");
         auto* console=recovered.findChild<QComboBox*>("swingConsole");
         console->setCurrentIndex(console->findData("xbox"));
-        recovered.setAvailability(true,true,{});recovered.setOutputEnabled(true);
-        check(!recovered.settings()["swing_contact_enabled"].toBool() && !recovered.outputAvailable() && !recovered.enabled(),
-            "PlayStation product default is never equipped on Xbox");
-        recovered.setRuntimeStatus("Detection preview. Auto Swing off.");
-        check(recovered.statusText().contains("calibration unavailable"),"native preview cannot hide an incompatible calibration");
-        console->setCurrentIndex(console->findData("playstation"));
+        recovered.setAvailability(true,true,{});
+        check(recovered.settings()["swing_contact_enabled"].toBool() && recovered.outputAvailable() && !recovered.enabled() &&
+            recovered.settings()["swing_contact_timing_ms"].toInt()==19,
+            "Xbox labels use the same equipped Titan calibration and tuning without arming");
+        check(recovered.findChild<QSpinBox*>("swingContactTiming")->toolTip().contains("measured on PlayStation"),
+            "shared default retains its PlayStation measurement provenance");
+        recovered.setOutputEnabled(true);
+        check(recovered.enabled(),"equipped Titan default permits deliberate Xbox output once other guards pass");
         recovered.setExecutionAvailability(false,"Auto Swing license unavailable");
         recovered.setRuntimeStatus("Detection preview. Auto Swing off.");recovered.setOutputEnabled(true);
         check(!recovered.outputAvailable() && !recovered.enabled() && recovered.statusText()=="Auto Swing license unavailable",
             "equipped calibration cannot bypass or hide script licensing");
+        QSettings freshXboxStore(temporary.path()+"/fresh-xbox.ini",QSettings::IniFormat);
+        freshXboxStore.setValue("swing/model",QString::fromLocal8Bit(argv[1]));
+        freshXboxStore.setValue("swing/console","xbox");
+        apollo::app::SwingControls freshXbox(freshXboxStore);
+        freshXbox.setAvailability(true,true,{});
+        check(freshXbox.outputAvailable() && !freshXbox.enabled() &&
+            freshXbox.settings()["swing_contact_timing_ms"].toInt()==27 &&
+            freshXbox.findChild<QComboBox*>("swingButton")->currentText()=="A",
+            "fresh Xbox startup equips the shared Titan default without a prior PlayStation setup");
         std::cout << "Installed Retro model default acceptance passed\n";
     }
     QSettings store(temporary.path() + "/cv.ini", QSettings::IniFormat);
@@ -501,7 +512,7 @@ int main(int argc, char** argv) {
         contactTiming->value()==0 && timing->value()==-300,"new clock disarms and does not inherit legacy adjustment");
     controls.setOutputEnabled(true);contactTiming->setValue(-8);
     check(controls.enabled() && controls.settings()["swing_contact_timing_ms"].toInt()==-8 &&
-        store.value("swing/contactProfile").toString()==ownedContact,"calibrated adjustment updates live and persists");
+        store.value("swing/titan/contactProfile").toString()==ownedContact,"calibrated adjustment updates live and persists");
     apollo::app::SwingControls contactRestored(store);
     check(contactRestored.settings()["swing_contact_enabled"].toBool() && !store.contains("swing/contactEnabled") &&
         !contactRestored.enabled(),"calibration restores automatically without an optional preference or arming output");
@@ -519,26 +530,87 @@ int main(int argc, char** argv) {
         int stopped=0;platform.onEnabledChanged=[&](bool enabled){if(!enabled)++stopped;};
         const auto revision=platform.revision();
         console->setCurrentIndex(console->findData("xbox"));
-        check(stopped==1 && platform.revision()!=revision && !platform.enabled() && !platform.outputAvailable(),"changing console cancels active output and blocks uncalibrated Xbox");
-        check(!platform.settings()["swing_contact_enabled"].toBool() && fine->value()==0 &&
+        check(stopped==1 && platform.revision()!=revision && !platform.enabled() && platform.outputAvailable(),"changing labels cancels active output but retains calibrated Titan readiness");
+        check(platform.settings()["swing_contact_enabled"].toBool() && fine->value()==-8 && swingButton->currentData().toInt()==2 &&
             consoles.value("swing/contactProfile").toString()==ownedContact && consoles.value("swing/contactTimingMs").toInt()==-8,
-            "Xbox never borrows or overwrites the legacy PlayStation calibration");
+            "Xbox shares migrated Titan calibration while preserving the legacy settings");
         check(swingButton->itemText(0)=="A" && swingButton->itemText(1)=="X" && swingButton->itemText(2)=="B" &&
             platform.findChild<QLabel*>("swingShortcutHelp")->text().contains("RT + D-pad Left"),"Xbox has its own swing and shortcut labels");
         auto xboxCalibration=calibration;xboxCalibration["console"]="xbox";xboxCalibration["button"]=1;
         const auto xboxPath=temporary.path()+"/xbox-contact.json";write(xboxPath,QJsonDocument(xboxCalibration).toJson());
+        swingButton->setCurrentIndex(swingButton->findData(1));
         check(platform.selectContactCalibration(xboxPath),"explicit Xbox calibration import accepted");
         fine->setValue(11);platform.setOutputEnabled(true);
-        check(platform.enabled() && consoles.contains("swing/xbox/calibrations/"+hash+"/buttons/1/profile"),"Xbox stores its own reviewed profile without changing the receiver button IDs");
+        check(platform.enabled() && consoles.contains("swing/titan/calibrations/"+hash+"/buttons/1/profile"),"Xbox measurements persist in the shared Titan registry with unchanged receiver button IDs");
         console->setCurrentIndex(console->findData("playstation"));
-        check(!platform.enabled() && fine->value()==-8 && swingButton->currentData().toInt()==2 && swingButton->currentText()=="Square",
-            "returning to PlayStation restores its exact saved button and timing while disarmed");
-        check(!platform.selectContactCalibration(xboxPath),"explicit Xbox calibration cannot be imported as PlayStation");
+        check(!platform.enabled() && fine->value()==11 && swingButton->currentData().toInt()==1 && swingButton->currentText()=="X / Cross",
+            "PlayStation labels retain the same Titan button and timing while disarmed");
+        check(fine->toolTip().contains("measured on Xbox") && platform.selectContactCalibration(xboxPath),
+            "shared Titan accepts Xbox measurements with their original provenance");
+        auto invalidConsole=xboxCalibration;invalidConsole["console"]="unknown";
+        const auto invalidPath=temporary.path()+"/invalid-console.json";write(invalidPath,QJsonDocument(invalidConsole).toJson());
+        check(!platform.selectContactCalibration(invalidPath),"unknown console metadata remains invalid");
+        invalidConsole["console"]="playstation";invalidConsole["transport"]="remote-play";
+        write(invalidPath,QJsonDocument(invalidConsole).toJson());
+        check(!platform.selectContactCalibration(invalidPath),"Remote Play measurements cannot silently become Titan timing");
         console->setCurrentIndex(console->findData("xbox"));
-        check(!platform.enabled() && fine->value()==11 && swingButton->currentText()=="A","returning to Xbox restores its independent timing without arming");
+        check(!platform.enabled() && fine->value()==11 && swingButton->currentText()=="A","Xbox labels preserve shared timing without arming");
+        swingButton->setCurrentIndex(swingButton->findData(2));
+        check(fine->value()==-8 && !platform.enabled(),"shared Titan still preserves distinct timing for different swing buttons");
+        swingButton->setCurrentIndex(swingButton->findData(1));
         apollo::app::SwingControls restartedConsole(consoles);
         check(restartedConsole.settings()["swing_console"].toString()=="xbox" && restartedConsole.settings()["swing_contact_timing_ms"].toInt()==11 && !restartedConsole.enabled(),
-            "Xbox selection and timing survive restart without restoring active output");
+            "button labels and shared timing survive restart without restoring active output");
+    }
+    // Old per-console installations may have unkeyed, model-only or per-button
+    // entries. Conflicts prefer the console selected at upgrade, once, while
+    // subsequent label changes and restarts must use the shared saved values.
+    for(int format=0;format<3;++format)for(const auto preference:{"playstation","xbox"}) {
+        QSettings old(temporary.path()+QString("/migration-%1-%2.ini").arg(format).arg(preference),QSettings::IniFormat);
+        old.setValue("swing/model",model);old.setValue("swing/console",preference);
+        auto xbox=calibration;xbox["console"]="xbox";
+        const auto xboxPath=temporary.path()+"/migration-xbox.json";write(xboxPath,QJsonDocument(xbox).toJson());
+        for(const auto root:{QString("swing"),QString("swing/xbox")}) {
+            const bool isXbox=root.endsWith("xbox");
+            const auto group=format==0?root:root+"/calibrations/"+hash+(format==2?"/buttons/2":"");
+            old.setValue(root+"/button",2);
+            old.setValue(group+(format==0?"/contactProfile":"/profile"),isXbox?xboxPath:ownedContact);
+            old.setValue(group+(format==0?"/contactTimingMs":"/timingMs"),isXbox?11:-8);
+            if(format==2) {
+                const auto baseline=root+"/calibrations/"+hash+"/buttons/1";
+                old.setValue(baseline+"/profile",isXbox?xboxPath:ownedContact);
+                old.setValue(baseline+"/buttonBaseline",true);
+                old.setValue(baseline+"/timingMs",isXbox?23:17);
+            }
+        }
+        old.setValue("swing/remotePlay/contactTimingMs",55);
+        apollo::app::SwingControls migrated(old);
+        const bool preferXbox=QString(preference)=="xbox";
+        check(migrated.settings()["swing_contact_enabled"].toBool() &&
+            migrated.settings()["swing_contact_timing_ms"].toInt()==(preferXbox?11:-8) && !migrated.enabled(),
+            "legacy migration prefers the previously selected console's valid measurements and timing");
+        migrated.findChild<QSpinBox*>("swingContactTiming")->setValue(37);
+        auto* labels=migrated.findChild<QComboBox*>("swingConsole");
+        labels->setCurrentIndex(labels->findData(preferXbox?"playstation":"xbox"));
+        apollo::app::SwingControls restart(old);
+        check(restart.settings()["swing_contact_timing_ms"].toInt()==37 && !restart.enabled() &&
+            old.value("swing/remotePlay/contactTimingMs").toInt()==55,
+            "shared tuning survives label changes and restart without re-migrating or changing Remote Play");
+        if(format==2) {
+            auto* button=restart.findChild<QComboBox*>("swingButton");
+            button->setCurrentIndex(button->findData(1));
+            check(restart.settings()["swing_contact_timing_ms"].toInt()==(preferXbox?23:17) &&
+                restart.settings()["swing_contact_button_baseline"].toBool(),
+                "legacy per-button baseline tuning wins over borrowing another shared button's adjustment");
+            button->setCurrentIndex(button->findData(2));
+            check(restart.settings()["swing_contact_timing_ms"].toInt()==37,
+                "migrating another button never overwrites tuned shared timing");
+        }
+        for(const auto root:{QString("swing"),QString("swing/xbox")}) {
+            const auto group=format==0?root:root+"/calibrations/"+hash+(format==2?"/buttons/2":"");
+            check(old.value(group+(format==0?"/contactTimingMs":"/timingMs")).toInt()==(root.endsWith("xbox")?11:-8),
+                "migration preserves original per-console tuning for recovery");
+        }
     }
     {
         QSettings transports(temporary.path()+"/transport.ini",QSettings::IniFormat);
@@ -616,7 +688,7 @@ int main(int argc, char** argv) {
     apollo::app::SwingControls migrated(legacyStore);
     check(migrated.settings()["swing_contact_enabled"].toBool() &&
         migrated.settings()["swing_contact_timing_ms"].toInt()==14 &&
-        legacyStore.contains("swing/calibrations/"+hash+"/buttons/2/profile") && !migrated.enabled(),
+        legacyStore.contains("swing/titan/calibrations/"+hash+"/buttons/2/profile") && !migrated.enabled(),
         "existing installations migrate reference and timing even when the removed checkbox was off");
     controls.disarm();
     check(QFile::remove(temporary.path() + "/ball.onnx"), "remove ONNX fixture");

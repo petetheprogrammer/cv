@@ -329,11 +329,17 @@ pitches are not relabeled as Remote Play measurements.
 
 Valid existing calibration and adjustments take precedence. A missing or damaged
 copy for this exact model can be restored from the embedded default, keeping its
-saved per-button adjustment. Other models and Xbox never inherit this default.
+saved per-button adjustment. Other models never inherit this default. Titan uses
+the same equipped reference and timing for PlayStation and Xbox; **Button labels**
+only changes the displayed names. Xbox timing remains unverified on hardware.
 Apollo keeps a durable `apollo.swing-contact/1` JSON copy and remembers calibration
-and timing separately for each connection, console, model and button. Reopening
+and timing separately for each connection, model and button. Reopening
 Apollo or returning to a previously calibrated model restores its reference.
-Existing profiles migrate automatically; the programmatic owner/test calibration
+Legacy PlayStation/Xbox references migrate into `swing/titan` without deleting the
+old settings. The previously selected console resolves conflicts, and later label
+changes preserve the shared tuning. Remote Play retains its separate settings.
+See [Xbox through Titan](xbox-titan.md) for migration and hardware-test limits.
+The programmatic owner/test calibration
 loader remains available, but customers do not need to select a file.
 Copies live beside `cv.ini` under `calibrations/mlb/saved/`, indexed by the exact
 detector-manifest hash and selected swing button; they do not depend on the original download/artifact file.
@@ -352,7 +358,7 @@ model-only calibration settings migrate automatically to the button registry.
 Unknown models never borrow a different detector's calibration. Saved files are
 validated again when restored, with an unavailable message for invalid references.
 Without a compatible reference, detection and box setup remain available, but Auto Swing
-cannot be enabled. Older saved calibration-off preferences are ignored and removed;
+cannot be enabled. Older saved calibration-off preferences are ignored;
 they cannot switch the script back to the legacy timing mode. Legacy clock settings
 remain stored for compatibility but their controls stay inactive.
 

@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Share Titan timing between PlayStation and Xbox - October 13, 2026
+
+- Use one Titan calibration registry for both consoles. The MLB selector now
+  changes button labels; it preserves the equipped reference, swing button and
+  timing adjustment. Switching labels still disarms output. The Retro default
+  can equip on a fresh Xbox setup without pretending its pitches were measured
+  on Xbox. Source measurement metadata remains unchanged.
+- Migrate valid legacy PlayStation/Xbox settings on use, retaining their original
+  copies. Prefer the previously selected console when entries conflict; preserve
+  per-button baseline tuning and use shared saved values on subsequent loads.
+  Remote Play retains separate timing. Model, capture and license gates remain.
+- Local Release customer-configuration build, both SwingControls/CV-window CTests
+  and isolated equipped-Retro acceptance passed, including fresh Xbox startup,
+  all three legacy registry formats, restart and license denial. The acceptance
+  reads the installed manifest without executing a model or sending input.
+- Committed locally only; no installation, CI, push or publication for this
+  change. Xbox authentication/output/gameplay remain unverified. This is separate
+  from the frozen 0.4.4 publication; native engine and package identities unchanged.
+
 ### Clean staging-test junctions before the next CI checkout - October 12, 2026
 
 - The staging-service safety test now removes its exact temporary junction in

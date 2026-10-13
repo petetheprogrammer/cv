@@ -217,8 +217,8 @@ MainWindow::MainWindow(QString directory) {
         QMessageBox::information(this,"Xbox through Titan Two - preview",
             "1. In Gtuner IV, set Titan's output protocol to USB Xbox Series X|S for a Series console, or USB Xbox One for Xbox One. Close Gtuner before connecting Apollo.\n\n"
             "2. Connect the console's official Xbox controller to Titan INPUT-B for authentication, Titan OUTPUT to the Xbox, and Titan PROG to this PC. Confirm normal controller input works on the console first.\n\n"
-            "3. Use your capture card in Apollo and select the matching Apollo receiver in Titan's memory slot.\n\n"
-            "4. In Auto Swing > General, choose Xbox via Titan (preview). Import timing measured on that console, then deliberately enable Auto Swing when ready. A/X/B select the swing button; RT + D-pad Left toggles output; B stops it.\n\n"
+            "3. Select Titan Two as Apollo's connection and choose your capture card. Start vision connects Titan, prepares the matching receiver in slot 1 and selects it.\n\n"
+            "4. In Auto Swing > General > Button labels, choose Xbox. Titan uses the same equipped calibration and saved timing for PlayStation and Xbox. Confirm timing with practice pitches, then adjust it if needed. A/X/B select the swing button; RT + D-pad Left toggles output; B stops it.\n\n"
             "Xbox hardware, console authentication and gameplay have not been verified on this build. This guide does not change Titan configuration. Xbox Remote Play is not implemented.");
     })->setObjectName("xboxTitanSetup");
     tools->setObjectName("workspaceTools");

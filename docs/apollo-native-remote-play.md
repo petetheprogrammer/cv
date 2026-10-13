@@ -263,7 +263,7 @@ re-pair if that address changes. No PSN password is needed for ordinary reconnec
 The connection panel omits the descriptive **Script readiness** checklist as of
 the October 11 cleanup. Connection status and script controls provide their
 existing status/error messages; per-frame license and output gates remain
-authoritative. Swing calibration remains keyed by connection, console, model and
+authoritative. Swing calibration remains keyed by connection, model and
 button; imported Titan timing is identified as a Remote Play baseline in the
 timing-adjustment tooltip, without a calibration picker or file summary.
 Green release delay and Aim lead/smoothing use separate Remote Play settings.
