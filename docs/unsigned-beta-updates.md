@@ -1,5 +1,9 @@
 # Self-hosted unsigned beta updates
 
+For the locally staged reduction in repeat GPU-library downloads, see
+[reusable update downloads](reusable-update-downloads.md). Activation needs a
+reviewed client release and update-origin upgrade; full Setup files remain.
+
 Implemented locally October 11, 2026 at the owner's request. This explicit beta
 path needs no Azure subscription or Windows publisher certificate. Pinned
 release-manifest signatures, HTTPS, artifact verification and owner release

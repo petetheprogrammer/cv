@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Reuse GPU libraries during update downloads - staged locally, October 12, 2026
+
+- Reconstruct the next full update from unchanged cached vision-runtime ZIP
+  records and HTTPS ranges. Verify the complete signed package before installation;
+  fall back to a full download on unsupported ranges/layouts or damaged cache.
+- Add immutable single-range downloads to the update origin without changing
+  manifest trust, public paths, publication approval, model or script licenses.
+- Local real-package reconstruction transferred 44.2 MB instead of 2.13 GB
+  (97.9% less) with the exact approved SHA-256. New downloader/origin regressions
+  and isolated Windows updater fixtures cover reconstruction, corruption,
+  cancellation, full-download fallback and restart; see the verification guide.
+- Not activated: needs owner-authorized CI, a reviewed origin-service upgrade
+  and a new desktop release. First installs and older-client transition updates
+  remain full downloads; release storage and installed disk use are unchanged.
+
 ### Beta 0.4.2 desktop update preparation - October 12, 2026
 
 - Advance the desktop version from 0.4.1 to 0.4.2 so installed Beta clients can

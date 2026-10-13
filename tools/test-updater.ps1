@@ -20,10 +20,11 @@ Copy-Item -LiteralPath "$BuildDirectory/velopack_libc_win_x64_msvc.dll" -Destina
 if ($LASTEXITCODE -ne 0) { throw 'Fixture Qt deployment failed.' }
 Copy-Item -LiteralPath "$qt/plugins/platforms/qoffscreen.dll" -Destination "$pack/platforms"
 # Inert padding makes cancellation/progress observable without fetching a large app.
-$padding = New-Object byte[] (2MB)
+$padding = New-Object byte[] (16MB)
 $random = [Security.Cryptography.RandomNumberGenerator]::Create()
 $random.GetBytes($padding); $random.Dispose()
-[IO.File]::WriteAllBytes("$pack/padding.bin", $padding)
+New-Item -ItemType Directory -Path "$pack/python-runtime" | Out-Null
+[IO.File]::WriteAllBytes("$pack/python-runtime/inert-test-runtime.bin", $padding)
 $notes = 'Local updater fixture. No hardware or customer data.'
 [IO.File]::WriteAllText("$root/notes.md", $notes)
 foreach ($version in @('1.0.0','1.0.1')) {
@@ -100,7 +101,11 @@ try {
     foreach ($file in $before) {
         if ((Get-FileHash -LiteralPath (Join-Path "$startupRoot/user-data" ([IO.Path]::GetFileName($file.Path)))).Hash -ne $file.Hash) { throw 'User data changed during startup update.' }
     }
-    # Prepare the exact private-host layout, without publishing or claiming an HTTPS test.
+    # Real controller download/reconstruction, fallback, cancellation and restart
+    # over verified loopback TLS, with a disposable process-local test CA.
+    python "$repo/tests/integration/reuse_update.py" --root "$root/reuse" --portable $portable[0].FullName --base "$root/releases-1.0.0/ApolloProject.Apollo-1.0.0-$Channel-full.nupkg" --target $package --signer "$BuildDirectory/apollo_sign_update.exe" --key $key --spki ([string]$spki).Trim() --channel $Channel
+    if ($LASTEXITCODE -ne 0) { throw 'Reused-runtime update integration failed.' }
+    # Prepare the exact private-host layout, without publishing or claiming public HTTPS acceptance.
     $origin = if ($Channel -eq 'beta') { 'https://updates.example.test/beta/' } else { 'https://updates-staging.sleetvision.com/' }
     & "$BuildDirectory/apollo_sign_update.exe" --key $key --package $package --version 1.0.1 --url ($origin + [IO.Path]::GetFileName($package)) --sequence 2 --notes "$root/notes.json" --out "$root/https-manifest.json" --channel $Channel
     if ($LASTEXITCODE -ne 0) { throw 'HTTPS-addressed test manifest signing failed.' }

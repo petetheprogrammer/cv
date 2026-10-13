@@ -1,4 +1,5 @@
 using System.Net;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -81,16 +82,50 @@ public sealed class Publication : IDisposable
         try {
             response.ContentType = file.Metadata.File == "manifest.json" ? "application/json" : "application/octet-stream";
             response.ContentLength = file.Metadata.Size;
+            var etag = "\"" + file.Metadata.Sha256 + "\"";
+            response.Headers.ETag = etag;
+            response.Headers.AcceptRanges = "bytes";
             if (HttpMethods.IsHead(context.Request.Method)) return;
+            long offset = 0, end = file.Metadata.Size - 1;
+            // A mismatched/unsupported If-Range validator uses the complete file.
+            // Dates are deliberately unsupported: our validator is its immutable hash.
+            var range = context.Request.Headers.Range.ToString();
+            var ifRange = context.Request.Headers.IfRange.ToString();
+            if (range.Length != 0 && (ifRange.Length == 0 || ifRange == etag)) {
+                if (!TryRange(range, file.Metadata.Size, out offset, out end)) {
+                    response.StatusCode = 416; response.ContentLength = 0;
+                    response.Headers.ContentRange = $"bytes */{file.Metadata.Size}"; return;
+                }
+                response.StatusCode = 206; response.ContentLength = end - offset + 1;
+                response.Headers.ContentRange = $"bytes {offset}-{end}/{file.Metadata.Size}";
+            }
             var buffer = new byte[65536];
-            long offset = 0;
-            while (offset < file.Metadata.Size) {
-                var read = await RandomAccess.ReadAsync(file.Stream.SafeFileHandle, buffer.AsMemory(0, (int)Math.Min(buffer.Length, file.Metadata.Size - offset)), offset, context.RequestAborted);
+            while (offset <= end) {
+                var read = await RandomAccess.ReadAsync(file.Stream.SafeFileHandle, buffer.AsMemory(0, (int)Math.Min(buffer.Length, end - offset + 1)), offset, context.RequestAborted);
                 if (read == 0) { context.Abort(); return; }
                 await response.Body.WriteAsync(buffer.AsMemory(0, read), context.RequestAborted);
                 offset += read;
             }
         } finally { transfers.Release(); }
+    }
+
+    private static bool TryRange(string value, long size, out long start, out long end)
+    {
+        start = 0; end = size - 1;
+        // One bounded range per request. No multipart allocation or integer overflow.
+        var match = Regex.Match(value, @"\Abytes=([0-9]{0,19})-([0-9]{0,19})\z", RegexOptions.CultureInvariant);
+        if (!match.Success) return false;
+        var first = match.Groups[1].Value; var last = match.Groups[2].Value;
+        if (first.Length == 0) {
+            if (!long.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var suffix) || suffix <= 0) return false;
+            start = size - Math.Min(size, suffix); return true;
+        }
+        if (!long.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out start) || start >= size) return false;
+        if (last.Length != 0) {
+            if (!long.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out end) || end < start) return false;
+            end = Math.Min(end, size - 1);
+        }
+        return true;
     }
 
     public void Dispose() { foreach (var file in files.Values) file.Stream.Dispose(); files.Clear(); transfers.Dispose(); }
