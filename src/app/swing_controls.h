@@ -31,6 +31,7 @@ public:
     void setAvailability(bool running, bool available, const QString& reason);
     void setExecutionAvailability(bool available,const QString& reason);
     void setStatus(const QString& text);
+    void setRuntimeStatus(const QString& text);
     int editBox() const { return editBox_; }
     // Normalized controller axes [-1, 1]. Positive Y is downward.
     void adjustFromController(float lx, float ly, float rx, float ry, double dtSeconds);
@@ -79,8 +80,6 @@ private:
     QCheckBox *pciEnabled_{}, *pciInvertY_{}, *pciSquaredResponse_{};
     QCheckBox *autoZone_{};
     QSpinBox* contactTiming_{};
-    QPushButton* contactBrowse_{};
-    QLabel* contactSummary_{};
     QString contactProfile_, contactKey_;
     int contactSourceButton_{}, contactTargetButton_{};
     QLabel *status_{}, *boxSummary_{}, *editHelp_{};

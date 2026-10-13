@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+### Clean staging-test junctions before the next CI checkout - October 12, 2026
+
+- The staging-service safety test now removes its exact temporary junction in
+  `finally`, including when an assertion fails. Its inert target files and test
+  evidence remain. The installed checkout guard still rejects unexpected links.
+- Repaired the inspected leftover from the previous PROX run by unlinking only
+  that junction; verified target hashes and a link-free checkout afterward.
+- Passed 25 local CI-policy/runner tests and 28 subtests, including real Windows
+  success/failure cleanup checks. Full hybrid verification remains required.
+
+### Correct owner-key timestamp verification - October 12, 2026
+
+- Check each redeemed key's machine-readable UTC expiry independently of the
+  dashboard's Eastern calendar date. The old UTC-date assertion failed during
+  evening Eastern hours when UTC had already crossed midnight.
+- Add rendered list/detail coverage with literal expected dates for EST/EDT,
+  previous-day rollover and both occurrences of the autumn 1:30 AM hour.
+  Authentication time stays unchanged; fixtures use disposable grant dates.
+- Reproduced the original failure locally, then passed all 16 owner-key/report
+  tests against isolated PostgreSQL. Production code, licensing deadlines and
+  dashboard formatting are unchanged; the complete CI run remains required.
+
+### Beta 0.4.4 release preparation - October 12, 2026
+
+- Advance the desktop version for automatic Retro calibration and clearer
+  disabled Auto Swing status. Preserve the Beta feed, trust pins, native script
+  descriptors and reusable-runtime updater introduced in 0.4.3.
+- Owner authorized hybrid verification, then merge and immediate publication on
+  success. Windows build/tests use PROX; backend and compatibility jobs remain
+  on GitHub. Publish only the exact successful main-verification artifact through
+  the existing signed-manifest and desktop host approval workflow.
+- This entry records preparation and authorization, not a passed CI run or live
+  release. The separately prepared 0.4.3 artifact remains immutable.
+
+### Equip MLB calibration automatically - staged locally, October 12, 2026
+
+- Remove the calibration import/file section from Auto Swing controls; keep
+  calibrated timing adjustment. Embed the reviewed Retro v4 PlayStation reference
+  so a matching fresh profile needs no manual calibration-file selection.
+- Preserve valid saved profiles and per-button tuning. New Titan and Remote Play
+  profiles use separate +27 ms / +40 ms defaults; recover missing default copies
+  without arming output. Other models and Xbox do not inherit this calibration.
+- Preserve model/capture/license checks and keep disabled-control explanations
+  visible instead of overwriting them with generic native preview status.
+- Local customer build, SwingControls/CV-window regressions and isolated acceptance
+  with the installed Retro model passed. No new gameplay test, CI, push or release;
+  this is separate from the frozen 0.4.3 publication and current customer install.
+
 ### Beta 0.4.3 owner-authorized local release - October 12, 2026
 
 - Advance the desktop version for reusable GPU-library update downloads.

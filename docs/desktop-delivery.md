@@ -1,19 +1,23 @@
 # Apollo Beta delivery from PROX
 
 The Beta feed is `https://updates-beta.sleetvision.com/manifest.json`. The public
-release is 0.4.1 as checked October 12, 2026. The next desktop version is 0.4.2,
-which adds the styled sign-in return page. Its existing signed native descriptors
+release is 0.4.3 as independently checked on PROX October 12, 2026. The next
+desktop version is 0.4.4, which equips the matching Retro calibration automatically
+and preserves disabled-control explanations. Its existing signed native descriptors
 remain at `native-beta-0.4.1` because the script engines are unchanged; desktop
 and script-package versions are independent.
 
-Version 0.4.2 is being prepared for verification, not yet published. After passing
+Version 0.4.4 is being prepared for verification, not yet published. After passing
 CI and merging, package the exact verified main artifact, sign a new manifest
 with a sequence higher than the public feed, and approve publication through
-Desktop releases. For update acceptance, leave the installed customer 0.4.1
+Desktop releases. The owner authorized hybrid CI, merge after success, then
+immediate publication of the exact verified artifact; this does not waive CI.
+For update acceptance, leave the installed customer app
 running until public publication is verified, then close and reopen it. It should
-offer Update or Exit and install 0.4.2 when Update is selected. Keep the installed
+offer Update or Exit and install the published newer version when Update is selected. Keep the installed
 copy untouched before this check; a local executable replacement would bypass
-the customer update path. Real 0.4.1-to-0.4.2 acceptance remains pending.
+the customer update path. Real customer upgrade acceptance is separate from host
+publication and automated isolated-updater tests.
 
 ## Release boundaries
 
@@ -33,16 +37,20 @@ the customer update path. Real 0.4.1-to-0.4.2 acceptance remains pending.
   but their hashes are checked on every assembly.
   The local full package is 2,127,294,992 bytes (about 2.13 GB), mostly NVIDIA
   libraries; Setup is 2,134,980,112 bytes. This is close to the 2 GiB limit, which
-  packaging enforces. Updates currently transfer the full package; runtime splitting
-  or smaller dependency versions would require a separately tested change.
+  packaging enforces. Version 0.4.3 adds reuse of unchanged cached package records
+  when the origin supports HTTPS ranges. Clients on 0.4.1/0.4.2 need one full
+  transition download; first installs stay full. Later download sizes depend on
+  actual byte reuse, with a verified full-download fallback.
 - `distribution/beta-native-packages.json` contains three **public signed native
   descriptors**, not models or secrets. Bundle preparation verifies each signature
   and compares the payload to the exact compiled engine descriptor. Engine-source
   changes require new signed descriptors. Each script still requires its own
   entitlement and device-bound lease. Register new versions through existing
   Host operations before distributing them; do not redeem customer keys again.
-- Models, calibration, accounts, device identities and personal settings are not
-  copied into the customer package. Encrypted-model activation remains a separate
+- Model weights, personal calibration files, accounts, device identities and
+  personal settings are not copied into the customer package. Version 0.4.4 embeds
+  a sanitized, reviewed Retro product calibration; existing tuning takes precedence.
+  Encrypted-model activation remains a separate
   dependency; see [model protection](model-and-python-protection.md).
 
 ## After explicit CI and merge approval
@@ -73,7 +81,9 @@ keeping a chat open.
    the host, or retries an uncertain write. If an upload stops, inspect that draft
    before retrying. `desktop-release.json` is the small non-secret review receipt.
 4. In **Control Room -> Desktop releases**, select the receipt. For first setup,
-   choose **Prepare first host setup**, review, then approve. The owner-only
+   choose **Prepare first host setup**, review, then approve. For the already
+   configured primary host, choose **Publish desktop release** with the approved
+   timing instead; do not rerun host setup. The owner-only
    workflow verifies main, the latest verification attempt, candidate hashes,
    canonical signed manifest and exact tested application bytes in the package.
    It produces `desktop-request-RUN` and builds `desktop-origin-RUN` from that

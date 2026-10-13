@@ -1,4 +1,5 @@
 #include "app/swing_controls.h"
+#include "mlb/contact.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -44,6 +45,75 @@ int main(int argc, char** argv) {
     QApplication app(argc, argv);
     QTemporaryDir temporary;
     check(temporary.isValid(), "temporary workspace available");
+    QFile equipped(":/calibrations/mlb-retro-v4.json");
+    check(equipped.open(QIODevice::ReadOnly), "default calibration is embedded in the executable");
+    const auto equippedJson=QJsonDocument::fromJson(equipped.readAll()).object();
+    const auto equippedHash=equippedJson["model_sha256"].toString();
+    QString calibrationError;
+    const auto measured=apollo::mlb::Calibration::read(equippedJson,equippedHash,calibrationError);
+    check(measured && measured->matches(1920,1080,true,1,false) &&
+        std::abs(measured->commandMs-214.9057)<.0001 &&
+        measured->pciRadius && std::abs(*measured->pciRadius-14.568920381400016)<.0001,
+        "equipped calibration preserves the reviewed contact clock and PCI plane");
+    check(!apollo::mlb::Calibration::read(equippedJson,QString(64,'a'),calibrationError) &&
+        !measured->matches(1280,720,true,1,false) && !measured->matches(1920,1080,false,1,false) &&
+        !measured->matches(1920,1080,true,2,false),
+        "equipped calibration retains native model, capture and button validation");
+    // Optional local acceptance with the owner's already-installed detector.
+    // Never execute/copy model weights, alter the real profile, or commit its
+    // private manifest just to reproduce the production SHA-256 in a fixture.
+    if(argc==2) {
+        QSettings defaultsStore(temporary.path()+"/equipped.ini",QSettings::IniFormat);
+        defaultsStore.setValue("swing/model",QString::fromLocal8Bit(argv[1]));
+        apollo::app::SwingControls ready(defaultsStore);
+        auto* adjustment=ready.findChild<QSpinBox*>("swingContactTiming");
+        check(ready.settings()["swing_contact_enabled"].toBool() && adjustment->value()==27 &&
+            ready.settings()["swing_focus_detection"].toBool() && !ready.enabled(),
+            "fresh matching model automatically equips its focused calibration and Titan default");
+        ready.setAvailability(true,true,{});
+        check(ready.outputAvailable() && !ready.enabled(),"equipped default makes output available without arming");
+        adjustment->setValue(19);
+        ready.setRemotePlay(true);
+        check(ready.settings()["swing_contact_enabled"].toBool() && adjustment->value()==40 && !ready.enabled(),
+            "fresh Remote Play automatically equips its separate default timing");
+        adjustment->setValue(43);
+        ready.setRemotePlay(false);
+        check(adjustment->value()==19 && !ready.enabled(),"Remote Play preserves customized Titan timing");
+        ready.setRemotePlay(true);
+        auto* buttons=ready.findChild<QComboBox*>("swingButton");
+        buttons->setCurrentIndex(buttons->findData(2));adjustment->setValue(11);
+        buttons->setCurrentIndex(buttons->findData(1));
+        check(adjustment->value()==43 && !ready.enabled(),"equipped calibration preserves per-button tuning");
+        apollo::app::SwingControls restarted(defaultsStore);
+        restarted.setRemotePlay(true);
+        check(restarted.settings()["swing_contact_enabled"].toBool() &&
+            restarted.settings()["swing_contact_timing_ms"].toInt()==43 && !restarted.enabled(),
+            "equipped default and adjusted Remote Play timing survive restart");
+        const auto saved=restarted.settings()["swing_contact_profile"].toString();
+        write(saved,"corrupted calibration");
+        apollo::app::SwingControls repaired(defaultsStore);repaired.setRemotePlay(true);
+        check(repaired.settings()["swing_contact_enabled"].toBool() &&
+            repaired.settings()["swing_contact_timing_ms"].toInt()==43 && !repaired.enabled(),
+            "damaged equipped copy is repaired from the embedded default without resetting tuning");
+        check(QFile::remove(saved),"remove only the isolated saved calibration");
+        apollo::app::SwingControls recovered(defaultsStore);
+        check(recovered.settings()["swing_contact_enabled"].toBool() &&
+            recovered.settings()["swing_contact_timing_ms"].toInt()==19,
+            "missing equipped copy is recreated while preserving Titan tuning");
+        auto* console=recovered.findChild<QComboBox*>("swingConsole");
+        console->setCurrentIndex(console->findData("xbox"));
+        recovered.setAvailability(true,true,{});recovered.setOutputEnabled(true);
+        check(!recovered.settings()["swing_contact_enabled"].toBool() && !recovered.outputAvailable() && !recovered.enabled(),
+            "PlayStation product default is never equipped on Xbox");
+        recovered.setRuntimeStatus("Detection preview. Auto Swing off.");
+        check(recovered.statusText().contains("calibration unavailable"),"native preview cannot hide an incompatible calibration");
+        console->setCurrentIndex(console->findData("playstation"));
+        recovered.setExecutionAvailability(false,"Auto Swing license unavailable");
+        recovered.setRuntimeStatus("Detection preview. Auto Swing off.");recovered.setOutputEnabled(true);
+        check(!recovered.outputAvailable() && !recovered.enabled() && recovered.statusText()=="Auto Swing license unavailable",
+            "equipped calibration cannot bypass or hide script licensing");
+        std::cout << "Installed Retro model default acceptance passed\n";
+    }
     QSettings store(temporary.path() + "/cv.ini", QSettings::IniFormat);
     store.setValue("swing/enabled", true);
     apollo::app::SwingControls controls(store);
@@ -104,8 +174,9 @@ int main(int argc, char** argv) {
     check(!controls.selectModel(model), "model cannot switch while worker running");
     controls.setAvailability(false, false, {});
     check(controls.selectModel(model), "Apollo baseball model accepted");
-    check(!controls.findChild<QWidget*>("swingModel") && !controls.findChild<QPushButton*>("swingBrowseModel"),
-        "the equipped model has no path field or picker in script controls");
+    check(!controls.findChild<QWidget*>("swingModel") && !controls.findChild<QPushButton*>("swingBrowseModel") &&
+        !controls.findChild<QWidget*>("swingContactBrowse") && !controls.findChild<QWidget*>("swingContactSummary"),
+        "equipped model and calibration have no path field, picker or import summary in script controls");
     auto* confidence=controls.findChild<QSpinBox*>("swingConfidence");
     for(int percent=1;percent<5;++percent){
         confidence->setValue(percent);
@@ -125,8 +196,10 @@ int main(int argc, char** argv) {
     check(!controls.selectModel(invalid), "invalid manifest schema rejected");
     controls.setAvailability(true, true, {});
     controls.setOutputEnabled(true);
-    check(!controls.enabled() && !controls.outputAvailable() && controls.statusText().contains("Calibration required"),
+    check(!controls.enabled() && !controls.outputAvailable() && controls.statusText().contains("calibration unavailable"),
         "a ready model and Titan cannot arm Auto Swing without calibration");
+    controls.setRuntimeStatus("Detection preview. Auto Swing off.");
+    check(controls.statusText().contains("calibration unavailable"),"preview cannot mask missing calibration for an unknown model");
     check(!controls.findChild<QCheckBox*>("swingContactEnabled"),"required calibration has no on/off control");
     {
         QFile manifest(model);check(manifest.open(QIODevice::ReadOnly),"read initial fixture binding");
@@ -160,8 +233,8 @@ int main(int argc, char** argv) {
             profiles.settings()["swing_contact_button_baseline"].toBool() &&
             profiles.settings()["swing_contact_profile"].toString()==crossProfile && adjustment->value()==14,
             "Square borrows existing timing explicitly and requires re-enabling after button change");
-        check(profiles.findChild<QLabel*>("swingContactSummary")->text().contains("not measured for Square"),
-            "UI distinguishes borrowed Square timing from reviewed Square measurements");
+        check(adjustment->toolTip().contains("not measured for Square"),
+            "timing tooltip distinguishes borrowed Square timing from reviewed Square measurements");
         profiles.setOutputEnabled(true);check(profiles.enabled(),"Square baseline is usable");
         adjustment->setValue(-8);
         selection->setCurrentIndex(selection->findData(1));
@@ -531,7 +604,7 @@ int main(int argc, char** argv) {
     apollo::app::SwingControls invalidSaved(reopenedStore);
     check(!invalidSaved.settings()["swing_contact_enabled"].toBool() &&
         invalidSaved.settings()["swing_contact_profile"].toString().isEmpty() &&
-        invalidSaved.findChild<QLabel*>("swingContactSummary")->text().contains("unavailable"),
+        invalidSaved.statusText().contains("calibration unavailable"),
         "automatic restoration validates saved files instead of accepting mismatched data");
 
     QSettings legacyStore(temporary.path()+"/legacy.ini",QSettings::IniFormat);

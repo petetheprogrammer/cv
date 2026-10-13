@@ -469,9 +469,9 @@ int main(int argc,char** argv) {
             }
             swingFeedback=nativeResult.feedback;nativeSwingStatus=nativeResult.status;
             if(swingFeedback.isEmpty()){
-                controls.disarm();stopSwingFeedback();controls.setStatus(nativeSwingStatus);return;
+                controls.disarm();stopSwingFeedback();controls.setRuntimeStatus(nativeSwingStatus);return;
             }
-            controls.setStatus(nativeSwingStatus);
+            controls.setRuntimeStatus(nativeSwingStatus);
 #endif
             if(!controls.enabled() || deviceMaintenance || !nativeBridge.status().hasControllerData ||
                !receiver || frame.capturedNs<swingEnabledNs)return;

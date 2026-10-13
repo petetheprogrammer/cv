@@ -311,16 +311,30 @@ documented Apollo measurements, not an unverified Helios color/number legend.
 
 ### Calibrated contact-size mode
 
-Saved calibration is required for Auto Swing and is applied automatically;
-there is no calibration on/off checkbox. The Auto Swing checkbox still controls
-whether Apollo may press the swing button and move the PCI.
-Apollo keeps its own copy of an imported `apollo.swing-contact/1` JSON and
-remembers the calibration and calibrated timing adjustment
-for each ball model. Reopening Apollo, selecting the same model again or returning
-to a previously calibrated model restores that reference automatically. Existing
-saved calibrations migrate on startup; no repeated file selection is needed.
-**Import / change calibration** is only for a new or replacement reference.
-Importing a valid reference makes calibrated output available but never arms Auto Swing.
+Calibration is required for Auto Swing and is equipped automatically. Script
+controls have no calibration picker, import button, file summary or calibration
+on/off checkbox. **Calibrated timing adjustment** remains available. The Auto
+Swing checkbox still controls whether Apollo may press the swing button and move
+the PCI; equipping calibration never arms output.
+
+The executable embeds the owner-selected Retro v4 PlayStation contact reference
+in `assets/calibrations/mlb-retro-v4.json`. It binds the exact detector-manifest
+SHA-256 `10aa965adbc797ff2c06ad907f7ea3a44e4103494e69611bddb494151a91bb95`,
+1920 x 1080 capture and focused detection. This is the existing reviewed reference,
+with source file paths and capture timestamps omitted, not a new measurement.
+Fresh matching profiles start with +27 ms for Titan and +40 ms for Remote Play.
+Focused detection is selected only when no preference has been saved. Remote
+Play uses the original contact reference with its own adjustment; the source
+pitches are not relabeled as Remote Play measurements.
+
+Valid existing calibration and adjustments take precedence. A missing or damaged
+copy for this exact model can be restored from the embedded default, keeping its
+saved per-button adjustment. Other models and Xbox never inherit this default.
+Apollo keeps a durable `apollo.swing-contact/1` JSON copy and remembers calibration
+and timing separately for each connection, console, model and button. Reopening
+Apollo or returning to a previously calibrated model restores its reference.
+Existing profiles migrate automatically; the programmatic owner/test calibration
+loader remains available, but customers do not need to select a file.
 Copies live beside `cv.ini` under `calibrations/mlb/saved/`, indexed by the exact
 detector-manifest hash and selected swing button; they do not depend on the original download/artifact file.
 X/Cross, Square and Circle each retain their own calibrated timing adjustment.
@@ -329,18 +343,27 @@ Changing the button cancels pending output and loads its saved profile. Press
 uses an existing reference for the same model as a **timing baseline (unverified)**.
 It copies the starting adjustment into that button's settings, without editing
 the original calibration or claiming those pitches were measured with the new
-button. Fine-tune **Calibrated timing adjustment** for that button, or import a
-reviewed matching-button calibration to replace the baseline. Returning to X
+button. Fine-tune **Calibrated timing adjustment** for that button. A reviewed
+matching-button reference can still be supplied through owner tooling. Returning to X
 restores X's own settings. This can make Square functional immediately, but
 does not establish that its button-to-contact delay equals X's measured delay.
-The settings summary and live overlay identify borrowed timing. Original
+The timing tooltip and live overlay identify borrowed timing. Original
 model-only calibration settings migrate automatically to the button registry.
 Unknown models never borrow a different detector's calibration. Saved files are
 validated again when restored, with an unavailable message for invalid references.
-Without a saved reference, detection and box setup remain available, but Auto Swing
+Without a compatible reference, detection and box setup remain available, but Auto Swing
 cannot be enabled. Older saved calibration-off preferences are ignored and removed;
 they cannot switch the script back to the legacy timing mode. Legacy clock settings
 remain stored for compatibility but their controls stay inactive.
+
+Per-frame native preview messages cannot replace a disabled-control explanation,
+including missing calibration or script access. Local validation for the equipped
+default covers the customer build, SwingControls and CV-window regressions, native
+calibration parsing, and isolated fresh-profile acceptance using the installed
+Retro manifest. That acceptance reads the model manifest but never executes the
+model or sends controller input. New gameplay measurements are not claimed.
+These October 12 changes are staged separately from the already-prepared 0.4.3
+publication; no CI, publication or installed-customer-app replacement is implied.
 
 A reference needs at least three distinct, visually reviewed Good/Perfect manual
 pitches. Keep the same camera, hitter, ball model,

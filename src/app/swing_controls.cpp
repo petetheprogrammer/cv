@@ -6,7 +6,6 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -123,14 +122,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     updateBoxSummary();
 
     layout = batting;
-    layout->addWidget(label("Saved swing calibration", "section"));
-    layout->addWidget(label("Apollo remembers calibration and timing for each console, ball model and swing button. A new button on the same console starts from the existing timing as an unverified baseline. Import timing measured on your selected console; PlayStation timing is not automatically used on Xbox.", "hint"));
-    contactBrowse_ = new QPushButton("Import / change calibration...");
-    contactBrowse_->setObjectName("swingContactBrowse");
-    layout->addWidget(contactBrowse_);
-    contactSummary_ = label("No contact reference yet. Record at least three Good/Perfect manual swings and review their contact frames.", "hint");
-    contactSummary_->setObjectName("swingContactSummary");
-    layout->addWidget(contactSummary_);
+    layout->addWidget(label("Swing timing", "section"));
 
     auto* form = new QFormLayout;
     form->setVerticalSpacing(12);
@@ -187,7 +179,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     cooldown_ = range("Wait between swings", "swingCooldown", "swing/cooldownMs", 800, 8000, 2500, 100, " ms",
         "Minimum time between automatic swings. Use enough time to avoid multiple swings on one pitch.");
     contactTiming_ = range("Calibrated timing adjustment", "swingContactTiming", "swing/contactTimingMs", -100, 100, 0, 1, " ms",
-        "Fine adjustment for contact-size timing only: negative swings earlier, positive later. Starts at zero. The profile already measures the combined button and capture delay; legacy timing and PCI lead/delay are not added again. Late recovery is limited to 17 ms.");
+        "Fine adjustment to the equipped calibration: negative swings earlier, positive later. Saved separately for each connection and swing button. The calibration already includes button and capture delay.");
     layout->addLayout(form);
     strikesOnly_ = new QCheckBox("Only swing at pitches in the strike zone");
     strikesOnly_->setObjectName("swingStrikesOnly");
@@ -268,12 +260,6 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         persistContactCalibration();
         store_.sync();
     }
-    connect(contactBrowse_, &QPushButton::clicked, this, [this] {
-        const auto path=QFileDialog::getOpenFileName(this,"Load reviewed contact-size calibration",contactProfile_,"Apollo contact calibration (*.json)");
-        if(!path.isEmpty() && !selectContactCalibration(path))
-            contactSummary_->setText(QString("Choose a reviewed %1 calibration for this ball model, with at least three distinct pitches.").arg(button_->currentText()));
-    });
-
     connect(editPitch_, &QPushButton::clicked, this, [this] { editBox_ == 1 ? finishEdit() : beginEdit(1); });
     connect(editZone_, &QPushButton::clicked, this, [this] { editBox_ == 2 ? finishEdit() : beginEdit(2); });
     connect(done_, &QPushButton::clicked, this, [this] { finishEdit(); });
@@ -320,9 +306,8 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         if (on && (!available_ || editBox_ != 0 || !validateModel(modelPath_) || !hasContactCalibration())) {
             const QSignalBlocker block(enable_);
             enable_->setChecked(false);
-            setStatus(editBox_ ? "Finish box setup before enabling Auto Swing." : !hasContactCalibration() ?
-                QString("Calibration required for %1 and this ball model. Detection and box setup are still available.").arg(button_->currentText()) :
-                "A ball model and an available Titan receiver are required.");
+            modelValid_=validateModel(modelPath_,&onnxPath_);
+            updateAvailability();
             return;
         }
         advanceRevision();
@@ -330,6 +315,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         if (onSettingsChanged) onSettingsChanged();
     });
     initializing_=false;
+    updateAvailability();
 }
 
 SwingControls::Box SwingControls::loadBox(const QString& key, const Box& fallback) const {
@@ -520,7 +506,7 @@ void SwingControls::updateConsoleLabels() {
     enable_->setToolTip(QString("Hold %1 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. %2 stops swing and PCI output.").arg(trigger,stop));
     findChild<QLabel*>("swingShortcutHelp")->setText(QString("Hold %1 + D-pad Left: Auto Swing on/off.\nHold %1 + D-pad Right: adjust pitching box / save and finish.\n%2: stop Auto Swing and PCI.").arg(trigger,stop));
     findChild<QLabel*>("swingConsoleHelp")->setText(remotePlay_
-        ? "PS5 Remote Play keeps its own timing. Import or measure a Remote Play calibration; Titan timing is not loaded automatically. Test with practice pitches before enabling output."
+        ? "PS5 Remote Play keeps its own timing. The equipped Retro calibration loads automatically. Fine-tune timing with practice pitches."
         : xbox
         ? "Xbox preview: configure Titan for your Xbox in Gtuner IV and connect the console's official controller for authentication. Apollo > Tools > Xbox / Titan setup has instructions. Xbox hardware and gameplay testing are still pending."
         : "Uses your existing PlayStation calibration. Changing consoles turns Auto Swing off and loads that console's saved timing.");
@@ -551,8 +537,7 @@ void SwingControls::restoreContactCalibration() {
     contactKey_.clear();
     contactSourceButton_=contactTargetButton_=0;
     contactTiming_->setValue(0);
-    contactSummary_->setText(QString("No saved %1 calibration for this ball model. Import a reviewed calibration once; Apollo will remember it.").arg(button_->currentText()));
-    contactSummary_->setToolTip({});
+    contactTiming_->setToolTip("No compatible calibration is equipped for this model and console.");
     const auto modelKey = contactModelKey();
     if (!modelKey.isEmpty()) {
         const auto key=modelKey+"/buttons/"+QString::number(button_->currentData().toInt());
@@ -563,10 +548,7 @@ void SwingControls::restoreContactCalibration() {
             return true;
         };
         if(store_.contains(key+"/profile")) {
-            // A damaged remembered profile must not silently become a different
-            // baseline. The user can import a replacement explicitly.
-            if(!restore(key,store_.value(key+"/buttonBaseline",false).toBool()))
-                contactSummary_->setText(QString("Saved %1 calibration unavailable or incompatible with this model. Import a matching calibration to restore it.").arg(button_->currentText()));
+            restore(key,store_.value(key+"/buttonBaseline",false).toBool());
         } else {
             QStringList sources;
             for(int button=1;button<=3;++button)sources.append(modelKey+"/buttons/"+QString::number(button));
@@ -578,6 +560,17 @@ void SwingControls::restoreContactCalibration() {
                 for(const auto& source:sources)
                     if(restore(source,baseline,source==calibrationRoot()))break;
                 if(!contactProfile_.isEmpty())break;
+            }
+        }
+        // Equip the reviewed product default on fresh profiles, or recover a
+        // missing/damaged saved copy. The ordinary loader still checks the
+        // exact detector-manifest hash and console before accepting it.
+        if(contactProfile_.isEmpty() && loadContactCalibration(":/calibrations/mlb-retro-v4.json",true)) {
+            contactTiming_->setValue(store_.value(key+"/timingMs",remotePlay_?40:27).toInt());
+            if(!store_.contains("swing/focusDetection")) {
+                const QSignalBlocker blockFocus(focusDetection_);
+                focusDetection_->setChecked(true);
+                store_.setValue("swing/focusDetection",true);
             }
         }
     }
@@ -644,11 +637,10 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
         ? QString("Imported timing baseline — not measured for Remote Play. Tune it with practice pitches; Titan timing remains unchanged.")
         : contactSourceButton_==contactTargetButton_
         ? QString("Measured %1 calibration - restores automatically for this model and button.").arg(sourceName)
-        : QString("%1 timing baseline from %2 - not measured for %1. Tune Calibrated timing adjustment or import a measured %1 calibration. Changes here do not change %2 timing.").arg(button_->currentText(),sourceName);
-    contactSummary_->setText(provenance+QString("\n%1 reviewed source pitches | %2 | %3 x %4\nReference radius %5 px; source button + capture interval %6 ms. Keep this camera and capture mode.")
+        : QString("%1 timing baseline from %2 - not measured for %1. Tune Calibrated timing adjustment with practice pitches. Changes here do not change %2 timing.").arg(button_->currentText(),sourceName);
+    contactTiming_->setToolTip(QString("Negative swings earlier; positive later. Saved separately for each connection and swing button.\n")+provenance+QString("\n%1 reviewed source pitches | %2 | %3 x %4\nReference radius %5 px; source button + capture interval %6 ms. Keep this camera and capture mode.")
         .arg(samples.size()).arg(doc["camera"].toString()).arg(resolution[0].toInt()).arg(resolution[1].toInt())
         .arg(radius,0,'f',1).arg(delay,0,'f',0));
-    contactSummary_->setToolTip(contactProfile_);
     return true;
 }
 
@@ -679,7 +671,7 @@ void SwingControls::updateAvailability() {
     if (!executionAvailable_) setStatus(executionReason_);
     else if (editBox_) setStatus("Box setup active. Auto Swing is off until you finish and enable it again.");
     else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus("The equipped ball model is missing or invalid. Restore its files before enabling Auto Swing. You can set up the boxes now.");
-    else if (!hasContactCalibration()) setStatus(QString("Calibration required for %1 and this ball model. Detection and box setup are still available.").arg(button_->currentText()));
+    else if (!hasContactCalibration()) setStatus("Equipped calibration unavailable for this model or console. Restore the matching model and calibration in an Apollo update. Detection and box setup are still available.");
     else if (!running_) setStatus("Model and calibration ready. Start vision, then enable Auto Swing.");
     else if (!transportAvailable_) setStatus(availabilityReason_);
     else if (!enabled()) setStatus("Auto Swing off. Check your boxes and timing, then enable when ready.");
@@ -692,6 +684,13 @@ void SwingControls::setExecutionAvailability(bool available,const QString& reaso
 
 void SwingControls::setStatus(const QString& value) {
     if (status_->text() != value) status_->setText(value);
+}
+
+void SwingControls::setRuntimeStatus(const QString& value) {
+    // Per-frame preview text must not hide the reason the output control is
+    // disabled, such as missing calibration or unavailable script access.
+    if(enable_->isEnabled()) setStatus(value);
+    else updateAvailability();
 }
 
 void SwingControls::beginEdit(int box) {

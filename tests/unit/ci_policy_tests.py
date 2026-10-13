@@ -74,6 +74,36 @@ class WorkflowPolicyTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Public preflight failed', result.stderr)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows junction cleanup')
+    def test_staging_fixture_removes_only_its_junction_on_success_and_failure(self):
+        with tempfile.TemporaryDirectory(prefix='apollo-ci-junction-') as temporary:
+            fixture = Path(temporary)
+            source = ROOT / 'server/scripts/Test-StagingServiceSetup.ps1'
+            original = source.read_text(encoding='utf-8')
+            assertion = "Test-Case 'Reject redirected release junction' $false $junction"
+            self.assertEqual(original.count(assertion), 1)
+            shutil.copy2(ROOT / 'server/scripts/Install-StagingServices.ps1', fixture)
+            for failure in (False, True):
+                with self.subTest(assertion_failure=failure):
+                    script = fixture / source.name
+                    script.write_text(original.replace(assertion, "throw 'Forced fixture assertion failure'")
+                                      if failure else original, encoding='utf-8')
+                    output = fixture / ('failed' if failure else 'passed')
+                    result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                                             '-File', str(script), '-OutputDirectory', str(output)],
+                                            cwd=ROOT, env=windows_powershell_environment(),
+                                            capture_output=True, text=True, timeout=90)
+                    self.assertEqual(result.returncode == 0, not failure, result.stdout + result.stderr)
+                    if failure: self.assertIn('Forced fixture assertion failure', result.stderr)
+                    else: self.assertEqual(json.loads((output / 'results.json').read_text())['passed'], 10)
+                    link = output / 'staging/releases/redirected'
+                    self.assertFalse(link.exists())
+                    self.assertFalse(link.is_junction())
+                    target = output / 'staging/releases/fixture'
+                    self.assertFalse(target.is_junction())
+                    for name in ('Apollo.Server.exe', 'Microsoft.Extensions.Hosting.WindowsServices.dll'):
+                        self.assertEqual((target / name).read_text(), 'inert fixture; never executed')
+
     def test_actions_are_immutable_and_jobs_have_no_production_secrets(self):
         for path in (ROOT / '.github/workflows').glob('*.yml'):
             source = path.read_text(encoding='utf-8')
