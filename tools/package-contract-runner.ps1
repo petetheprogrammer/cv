@@ -16,8 +16,8 @@ $null = New-Item -ItemType Directory -Path $output
 Copy-Item -LiteralPath $executable -Destination $output
 $priorPath = $env:PATH
 try {
-    $env:PATH = "$qt/Tools/mingw1310_64/bin;$qt/6.10.3/mingw_64/bin;$priorPath"
-    & "$qt/6.10.3/mingw_64/bin/windeployqt.exe" --release --no-translations --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation "$output/licensing_tests.exe"
+    $env:PATH = "$qt/Tools/mingw1310_64/bin;$qt/6.11.3/mingw_64/bin;$priorPath"
+    & "$qt/6.11.3/mingw_64/bin/windeployqt.exe" --release --no-translations --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation "$output/licensing_tests.exe"
     if ($LASTEXITCODE -ne 0) { throw 'Contract runner runtime deployment failed.' }
 } finally { $env:PATH = $priorPath }
 Write-Output "Fresh desktop contract runner and its runtime: $output"

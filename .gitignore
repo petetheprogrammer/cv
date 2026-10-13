@@ -1,6 +1,7 @@
 /.deps/
 /.tools/
 /build/
+/build-security/
 /dist/
 /artifacts/
 /Ultralytics/

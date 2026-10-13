@@ -3,13 +3,17 @@ import base64
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import queue
+import stat
 import struct
 import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'python'))
 from apollo_cv import model_crypto as crypto
@@ -22,6 +26,76 @@ pack=module('model_packer_test',ROOT/'tools/protect-models.py')
 try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 except ImportError:AESGCM=None
+
+class ModelSnapshotTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform=='win32','Windows directory junction')
+    def test_actual_junction_cannot_escape_manifest_directory(self):
+        import _winapi
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);models=root/'models';outside=root/'outside'
+            models.mkdir();outside.mkdir();(outside/'model.onnx').write_bytes(b'outside model')
+            junction=models/'redirect';_winapi.CreateJunction(str(outside),str(junction))
+            try:
+                with self.assertRaisesRegex(ValueError,'Redirected'):
+                    crypto._model_path(models,'redirect/model.onnx')
+            finally:
+                os.rmdir(junction) # Remove only the fixture junction, never its target.
+            self.assertEqual((outside/'model.onnx').read_bytes(),b'outside model')
+
+    def test_remote_device_and_traversal_paths_rejected_before_filesystem_lookup(self):
+        for reference in [r'\\untrusted.example\share\model.onnx',r'\\?\C:\model.onnx',
+                          r'C:\model.onnx','C:model.onnx','/model.onnx','../model.onnx',
+                          r'sub\..\model.onnx','model.onnx:stream','file://host/model.onnx','NUL.onnx']:
+            with self.subTest(reference=reference),patch.object(Path,'lstat',side_effect=AssertionError('Network lookup')):
+                with self.assertRaisesRegex(ValueError,'local file'):
+                    crypto._model_path(Path('fixture'),reference)
+
+    def test_encrypted_alternative_rejects_reparse_point_before_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);manifest=root/'model.json';manifest.write_text('{}')
+            encrypted=root/'model.ennx';original=Path.lstat
+            def redirected(path,**kwargs):
+                if path==encrypted:
+                    return SimpleNamespace(st_mode=stat.S_IFREG,st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                return original(path,**kwargs)
+            with patch.object(Path,'lstat',redirected),patch.object(Path,'open',side_effect=AssertionError('Redirected read')):
+                with self.assertRaisesRegex(ValueError,'Redirected'):
+                    crypto.load_model(manifest,{'model':'model.onnx','sha256':'0'*64})
+
+    def test_plain_inference_receives_verified_snapshot_after_file_replacement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);weights=root/'model.onnx';plain=b'verified model'
+            weights.write_bytes(plain)
+            manifest=root/'model.json';manifest.write_text('{}')
+            meta={'model':weights.name,'sha256':hashlib.sha256(plain).hexdigest()}
+            result=crypto.load_model(manifest,meta)
+            weights.write_bytes(b'replacement after validation')
+            self.assertIsInstance(result,bytes)
+            self.assertEqual(result,plain)
+            with self.assertRaisesRegex(ValueError,'checksum'):
+                crypto.load_model(manifest,meta)
+
+    def test_growing_file_is_bounded_even_when_earlier_stat_reported_small(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);weights=root/'model.onnx';plain=b'x'*128
+            weights.write_bytes(plain);manifest=root/'model.json';manifest.write_text('{}')
+            meta={'model':weights.name,'sha256':hashlib.sha256(plain).hexdigest()}
+            original=Path.stat
+            def small_stat(path,**kwargs):
+                actual=original(path,**kwargs)
+                if path==weights:
+                    return SimpleNamespace(st_mode=actual.st_mode,st_size=1)
+                return actual
+            with patch.object(Path,'stat',small_stat):
+                with self.assertRaisesRegex(ValueError,'too large'):
+                    crypto.load_model(manifest,meta,maximum=16)
+
+    def test_encrypted_and_manifest_reads_are_bounded_on_stream(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'growing-file';path.write_bytes(b'x'*65)
+            with self.assertRaisesRegex(ValueError,'too large'):
+                crypto._read_bounded(path,64)
+            self.assertEqual(crypto._read_bounded(path,65),b'x'*65)
 
 class ContainerTests(unittest.TestCase):
     def fixture(self,**changes):

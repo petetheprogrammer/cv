@@ -1,7 +1,7 @@
 # Xbox through Titan Two — preview
 
-The local desktop provides Xbox control labels, a setup guide and a separate MLB
-timing-calibration registry. It uses the existing native Titan PROG transport and
+The local desktop provides Xbox control labels, a setup guide and shared Titan MLB
+timing for PlayStation and Xbox. It uses the existing native Titan PROG transport and
 unchanged receiver programs. **No Xbox is available on PROX: console authentication,
 real Xbox monitor reports, output and gameplay timing remain unverified.**
 This is preview preparation, not a claim of customer-ready Xbox compatibility.
@@ -15,11 +15,13 @@ Xbox Remote Play is not implemented and is a separate future transport.
 2. Connect the console's official Xbox controller to Titan **INPUT-B** for
    authentication, Titan **OUTPUT** to the console, and Titan **PROG** to the PC.
    Verify ordinary controller operation on the console before testing automation.
-3. Select the capture card in Apollo. Use the normal matching-receiver/start-vision
-   workflow; receiver installation does not enable automatic output.
-4. Open **Auto Swing > General > Console > Xbox via Titan (preview)**. Import
-   reviewed timing measured on this console, model, camera and capture mode.
-   Enable Auto Swing deliberately only when ready for a practice-pitch test.
+3. Select **Titan Two** as Apollo's connection and choose the capture card. Start
+   vision connects Titan, prepares the matching receiver in slot 1 and selects it.
+   Receiver installation does not enable automatic output.
+4. Open **Auto Swing > General > Button labels > Xbox**. The equipped Retro model
+   uses the same automatic calibration and saved Titan timing as PlayStation.
+   Enable Auto Swing deliberately for practice pitches and tune the timing if
+   needed. Shared settings do not establish identical measured console latency.
 
 The vendor documents the Xbox Series protocol and controller-authentication wiring
 in its [Xbox Series setup guide](https://www.consoletuner.com/wiki/doku.php?id=t2:usage_guides:systems:xboxseries).
@@ -45,7 +47,7 @@ Apollo keeps its existing wire slots, saved aim-binding IDs and receiver command
 IDs. Xbox **View** is labeled on the touch-click slot, not the separate PlayStation
 Create/Share slot. Additional Xbox Share/Elite paddle support is not claimed.
 
-The controller monitor and generic controls show paired labels. MLB's console
+The controller monitor and generic controls show paired labels. MLB's button-label
 selector shows A/X/B for its three existing swing choices. The default swing is A;
 **RT + D-pad Left** toggles swing/PCI, **RT + D-pad Right** adjusts the pitch box,
 and physical **B** cancels automatic swing/PCI. Stale-input, disconnect, license,
@@ -54,31 +56,48 @@ signing in enables output.
 
 ## Calibration compatibility
 
-PlayStation retains its original `swing/calibrations` registry and legacy fallback.
-Xbox uses `swing/xbox/calibrations`, with its own selected swing button and calibrated
-timing adjustment. Switching consoles disarms output, invalidates held shortcuts
-and changes the revision before another swing can be scheduled. Returning to a
-console restores its saved timing without arming. An empty Xbox registry cannot
-borrow PlayStation timing automatically.
+PlayStation and Xbox now share `swing/titan/calibrations`, keyed by detector hash
+and swing button. Switching button labels preserves the selected button, equipped
+calibration and timing adjustment. It still disarms output, invalidates held
+shortcuts and changes the revision before another swing can be scheduled. Label
+selection neither detects the console nor configures Titan's output protocol.
 
-Existing `apollo.swing-contact/1` files remain readable. If a file explicitly
-contains `console`, it must match `playstation` or `xbox` as selected. Legacy files
-without that field can still be imported explicitly; the user must know which
-console produced the measurements. Model choice, capture settings, boxes and PCI
-tuning remain shared and must be checked after changing consoles. Cross-platform
-model accuracy and capture/command delay cannot be inferred from matching buttons.
+The first load migrates valid saved references into the shared registry as each
+model/button is used. The formerly selected console has priority when both legacy
+registries contain matching measurements; that preference is saved once, so later
+label changes cannot switch profiles. The other legacy registry supplies missing
+references. A saved entry for the selected button (including its tuned baseline)
+precedes borrowing another button's timing. Without one, matching-button
+measurements precede another button's baseline. New shared entries take precedence
+on later loads. Old PlayStation and
+Xbox settings remain intact for recovery. Missing or damaged equipped-default
+copies recover using the existing matching-model fallback without arming output.
+
+Existing `apollo.swing-contact/1` files retain their original bytes and measurement
+metadata. A recognized `console` value (`playstation` or `xbox`) describes where a
+Titan reference was measured; it no longer blocks the other console. The timing
+tooltip identifies a reference measured on the other console. This does not claim
+Xbox gameplay verification or change the reviewed pitch measurements.
+
+PS5 Remote Play remains separate under `swing/remotePlay`. Its adjustments never
+overwrite Titan tuning, and explicitly Remote Play-tagged references cannot load
+into Titan. Remote Play still rejects Xbox-tagged references. Detector hash,
+capture mode, reviewed samples, swing button and script-license checks remain in
+place. The existing Titan Retro default is +27 ms; Remote Play starts at +40 ms.
+Model choice, capture settings, boxes and PCI tuning remain shared and must be
+checked after changing consoles. Model accuracy and physical delay cannot be
+inferred from matching buttons.
 
 ## Validation and remaining acceptance
 
-The local desktop build and eight focused CTest suites pass: swing controls,
-native protocol, CV window, workspace layout, swing receiver, aim receiver,
-fishing receiver and fishing controls. These cover disarming on console changes,
-separate calibration restoration, Xbox labels and shared GPC control positions.
-Tests use temporary settings and synthetic Xbox GPC frames; existing real-report fixtures remain
-PlayStation-derived. No firmware/configuration write, output test, backend change,
-push or GitHub CI is part of this work. The native engine/package is unchanged.
-The tested executable is installed in the current local bundle; Apollo was
-closed normally and reopened using the same settings directory.
+The shared-timing change has focused regression coverage for label changes,
+per-button tuning, all three legacy registry formats, conflict precedence,
+restart, provenance, Remote Play separation and unchanged licensing gates.
+Synthetic Xbox GPC mapping tests remain in `native_protocol_tests.cpp`; existing
+real-report fixtures remain PlayStation-derived. No hardware writes, output test,
+backend change or CI run is part of this local change. The native engine and
+receiver/package identities are unchanged. Local validation results are recorded
+in the changelog; the staged change is not a published customer update.
 
 When Xbox hardware is available, verify authentication and sustained passthrough,
 all input labels (especially View), receiver output, stale/disconnect cancellation,

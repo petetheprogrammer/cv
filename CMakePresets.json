@@ -6,11 +6,11 @@
     "cacheVariables": {
       "CMAKE_BUILD_TYPE": "RelWithDebInfo",
       "CMAKE_CXX_COMPILER": "${sourceDir}/.deps/Qt/Tools/mingw1310_64/bin/g++.exe",
-      "CMAKE_PREFIX_PATH": "${sourceDir}/.deps/Qt/6.10.3/mingw_64",
+      "CMAKE_PREFIX_PATH": "${sourceDir}/.deps/Qt/6.11.3/mingw_64",
       "BUILD_TESTING": "ON"
     },
     "environment": {
-      "PATH": "${sourceDir}/.deps/Qt/Tools/mingw1310_64/bin;${sourceDir}/.deps/Qt/6.10.3/mingw_64/bin;$penv{PATH}"
+      "PATH": "${sourceDir}/.deps/Qt/Tools/mingw1310_64/bin;${sourceDir}/.deps/Qt/6.11.3/mingw_64/bin;$penv{PATH}"
     }
   }],
   "buildPresets": [{"name": "windows-local", "configurePreset": "windows-local"}],

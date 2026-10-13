@@ -8,7 +8,7 @@ if (Test-Path -LiteralPath $root) { throw 'Use a new, isolated output directory.
 New-Item -ItemType Directory -Path $root | Out-Null
 if (!$BuildDirectory) { $BuildDirectory = Join-Path $repo 'build' }
 if (!$QtRoot) { $QtRoot = Join-Path $repo '.deps/Qt' }
-$qt = Join-Path $QtRoot '6.10.3/mingw_64'
+$qt = Join-Path $QtRoot '6.11.3/mingw_64'
 $env:PATH = "$qt/bin;$QtRoot/Tools/mingw1310_64/bin;$env:PATH"
 $vpk = Join-Path $repo '.deps/velopack/1.2.161/vpk/tools/net10.0/any/vpk.dll'
 if (!(Test-Path -LiteralPath $vpk)) { throw 'Run tools/prepare-updater.ps1 -PackTool first.' }

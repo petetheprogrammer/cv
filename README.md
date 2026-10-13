@@ -119,7 +119,12 @@ Requires Windows 11 x64, Python 3.11 or newer for build bootstrap and adapter te
 
 If PowerShell policy prevents execution, run the individual scripts with `powershell -NoProfile -ExecutionPolicy Bypass -File tools/bootstrap.ps1` and the corresponding `build.ps1 -Deploy` command. No persistent policy change is needed.
 
-Bootstrap downloads the Qt **6.10.3 qtbase** kit and **MinGW-w64 GCC 13.1** into `.deps/Qt` using pinned aqtinstall dependencies in a repository-local environment. CMake and Ninja remain machine prerequisites. No dependency comes from Helios.
+Bootstrap downloads the Qt **6.11.3 qtbase** kit and **MinGW-w64 GCC 13.1** into `.deps/Qt` using pinned aqtinstall dependencies in a repository-local environment. CMake and Ninja remain machine prerequisites. No dependency comes from Helios.
+
+`tools/install-qt.py` adapts the pinned installer's MinGW repository lookup for
+Qt 6.11.3 while keeping its metadata/archive checksum verification. Model-file
+references must stay inside their manifest folder; only self-contained models
+are supported. See the [security review](docs/security-review-2026-10-13.md).
 
 The equivalent build commands are:
 

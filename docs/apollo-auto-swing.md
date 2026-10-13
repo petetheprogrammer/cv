@@ -313,7 +313,12 @@ documented Apollo measurements, not an unverified Helios color/number legend.
 
 Calibration is required for Auto Swing and is equipped automatically. Script
 controls have no calibration picker, import button, file summary or calibration
-on/off checkbox. **Calibrated timing adjustment** remains available. The Auto
+on/off checkbox. **Calibrated timing adjustment** is the only visible swing-timing
+adjustment. Button-to-contact lead, legacy Timing adjustment, Button hold, Late
+detection grace and Wait between swings retain their saved values and defaults
+in the background; their complete form rows are hidden. The disabled PCI contact
+adjustment and Capture delay for PCI rows are also hidden. Swing button, strike
+filter, detection and the working PCI controls remain available. The Auto
 Swing checkbox still controls whether Apollo may press the swing button and move
 the PCI; equipping calibration never arms output.
 
@@ -329,11 +334,17 @@ pitches are not relabeled as Remote Play measurements.
 
 Valid existing calibration and adjustments take precedence. A missing or damaged
 copy for this exact model can be restored from the embedded default, keeping its
-saved per-button adjustment. Other models and Xbox never inherit this default.
+saved per-button adjustment. Other models never inherit this default. Titan uses
+the same equipped reference and timing for PlayStation and Xbox; **Button labels**
+only changes the displayed names. Xbox timing remains unverified on hardware.
 Apollo keeps a durable `apollo.swing-contact/1` JSON copy and remembers calibration
-and timing separately for each connection, console, model and button. Reopening
+and timing separately for each connection, model and button. Reopening
 Apollo or returning to a previously calibrated model restores its reference.
-Existing profiles migrate automatically; the programmatic owner/test calibration
+Legacy PlayStation/Xbox references migrate into `swing/titan` without deleting the
+old settings. The previously selected console resolves conflicts, and later label
+changes preserve the shared tuning. Remote Play retains its separate settings.
+See [Xbox through Titan](xbox-titan.md) for migration and hardware-test limits.
+The programmatic owner/test calibration
 loader remains available, but customers do not need to select a file.
 Copies live beside `cv.ini` under `calibrations/mlb/saved/`, indexed by the exact
 detector-manifest hash and selected swing button; they do not depend on the original download/artifact file.
@@ -352,7 +363,7 @@ model-only calibration settings migrate automatically to the button registry.
 Unknown models never borrow a different detector's calibration. Saved files are
 validated again when restored, with an unavailable message for invalid references.
 Without a compatible reference, detection and box setup remain available, but Auto Swing
-cannot be enabled. Older saved calibration-off preferences are ignored and removed;
+cannot be enabled. Older saved calibration-off preferences are ignored;
 they cannot switch the script back to the legacy timing mode. Legacy clock settings
 remain stored for compatibility but their controls stay inactive.
 
@@ -404,9 +415,10 @@ does not shrink the zone or enlarge the ball; tangent overlap uses the nominal
 prediction and is not a guarantee of the game's actual call. Late recovery is limited to the smaller of the user's
 grace setting and 17 ms, instead of accepting swings up to 150 ms late.
 
-**Calibrated timing adjustment** starts at 0 ms and applies live to both the
+**Calibrated timing adjustment** uses the equipped default or saved adjustment
+described above and applies live to both the
 swing deadline and contact-view projection. Legacy Timing, Button-to-contact
-lead, PCI contact adjustment and PCI capture delay are retained but disabled
+lead, PCI contact adjustment and PCI capture delay are retained but hidden
 and ignored in this mode, avoiding double compensation. PCI range, offset,
 smoothing and physical manual override still apply in Follow mode. Snap at
 swing uses the same calibrated projection with the bounded takeover above. Importing or changing a
@@ -541,18 +553,17 @@ depth. Real labeled pitch clips and gameplay calibration are required before
 claiming strike accuracy or successful batting. A future depth/arrival model
 could improve this limitation; this foundation does not provide one.
 
-## Timing controls
+## Background timing settings
 
-The scheduled button time is:
+The customer UI exposes **Calibrated timing adjustment** (-100 to +100 ms).
+The calibrated contact clock above schedules the press. The following retained
+settings describe stored bounds and engine behavior, not additional visible
+timing controls. Hiding them does not reset existing saved values.
 
-```text
-predicted contact time - button-to-contact lead + timing adjustment
-```
-
-- **Timing:** -300 to +300 ms. Negative presses earlier; positive presses later.
-- **Button-to-contact lead:** 0 to 500 ms, default 120. Calibrate the interval
-  between sending the button and the desired contact animation. Capture-card,
-  game and controller delays are not independently measured by this predictor.
+- **Legacy Timing:** -300 to +300 ms, default 0. Retained for compatibility;
+  ignored by the calibrated engine.
+- **Legacy Button-to-contact lead:** 0 to 500 ms, default 120. Retained for
+  compatibility; the equipped reference supplies the calibrated contact delay.
 - **Button hold:** 40 to 600 ms, default 350. Short taps may check swing;
   increasing hold duration does not move the start time of the swing.
 - **Late detection grace:** 0 to 150 ms, default 75. A confirmed strike acquired
@@ -567,7 +578,7 @@ predicted contact time - button-to-contact lead + timing adjustment
 - **Confidence:** the minimum detector confidence. Raising it can reduce false
   boxes but can also miss the small, fast-moving ball.
 
-These controls update while vision runs. Changing timing, boxes, mode, button,
+The remaining visible controls update while vision runs. Changing calibrated timing, boxes, mode, button,
 confidence or revision cancels a pending schedule, starts a new packet session
 and reacquires a trajectory. A pitch that already issued a command stays consumed
 until cooldown and ball-clear conditions are satisfied; editing settings cannot

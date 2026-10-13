@@ -49,6 +49,15 @@ QJsonArray jsonBox(const std::array<double, 4>& box) {
 SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent), store_(store) {
     setObjectName("swingControls");
     if(store_.value("swing/console").toString()=="xbox")console_="xbox";
+    // Keep the old registries intact. Resolve legacy conflicts using the console
+    // selected at upgrade, even if the user changes button labels later.
+    if(!store_.contains("swing/titan/legacyPreference"))
+        store_.setValue("swing/titan/legacyPreference",console_);
+    if(!store_.contains("swing/titan/button")) {
+        const bool xbox=store_.value("swing/titan/legacyPreference").toString()=="xbox";
+        store_.setValue("swing/titan/button",store_.value(xbox?"swing/xbox/button":"swing/button",
+            store_.value(xbox?"swing/button":"swing/xbox/button",1)));
+    }
     pitchBox_ = loadBox("swing/pitchBox", pitchBox_);
     zoneBox_ = loadBox("swing/zoneBox", zoneBox_);
     auto* root = new QVBoxLayout(this);
@@ -81,10 +90,10 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     auto* consoleRow=new QFormLayout;
     consoleProfile_=new ValueComboBox;consoleProfile_->setObjectName("swingConsole");
     consoleProfile_->addItem("PlayStation", "playstation");
-    consoleProfile_->addItem("Xbox via Titan (preview)", "xbox");
+    consoleProfile_->addItem("Xbox", "xbox");
     consoleProfile_->setCurrentIndex(consoleProfile_->findData(console_));
-    consoleProfile_->setToolTip("Select the console receiving Titan output. Keeps swing calibration separate. Configure Titan's output protocol separately; this selector does not change the device.");
-    consoleRow->addRow("Console",consoleProfile_);layout->addLayout(consoleRow);
+    consoleProfile_->setToolTip("Choose controller button names. PlayStation and Xbox share Titan timing. Configure Titan's output protocol in Gtuner; this selector does not change the device.");
+    consoleRow->addRow("Button labels",consoleProfile_);layout->addLayout(consoleRow);
     auto* consoleHelp=label({},"hint");consoleHelp->setObjectName("swingConsoleHelp");layout->addWidget(consoleHelp);
     layout->addWidget(label("Align the pitching box and strike zone with your camera, then check your saved timing before enabling Auto Swing.", "hint"));
     modelPath_ = store_.value("swing/model").toString();
@@ -180,6 +189,10 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         "Minimum time between automatic swings. Use enough time to avoid multiple swings on one pitch.");
     contactTiming_ = range("Calibrated timing adjustment", "swingContactTiming", "swing/contactTimingMs", -100, 100, 0, 1, " ms",
         "Fine adjustment to the equipped calibration: negative swings earlier, positive later. Saved separately for each connection and swing button. The calibration already includes button and capture delay.");
+    // Retain saved values, bounds and worker settings without exposing these
+    // fixed/legacy timing fields or leaving their labels and spacing visible.
+    for(auto* spin:{lead_,timing_,pulse_,lateGrace_,cooldown_})
+        form->setRowVisible(spin->parentWidget(),false);
     layout->addLayout(form);
     strikesOnly_ = new QCheckBox("Only swing at pitches in the strike zone");
     strikesOnly_->setObjectName("swingStrikesOnly");
@@ -229,6 +242,9 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         "Extra projection time after the expected bat-contact time (queued swing plus Button-to-contact lead). Higher values aim farther along the measured curve; lower values aim nearer. Sparse or noisy tracks use a short straight-line fallback. This changes PCI positioning, not swing timing; it is a screen-space estimate, not measured 3-D depth.");
     pciCaptureDelay_ = range("Capture delay for PCI", "swingPciCaptureDelay", "swing/pciCaptureDelayMs", 0, 300, 0, 5, " ms",
         "Calibrated delay between the game image and its arrival from the capture card. This is separate from Apollo's measured processing age. Adds forecast time for PCI only; it does not change when the swing button is pressed. Zero means no additional capture-delay compensation. A timing offset can suggest a starting estimate but does not measure this delay.");
+    // The calibrated engine ignores these legacy offsets as well.
+    for(auto* spin:{pciLead_,pciCaptureDelay_})
+        form->setRowVisible(spin->parentWidget(),false);
     pciSmoothing_ = range("PCI smoothing", "swingPciSmoothing", "swing/pciSmoothingMs", 0, 100, 20, 5, " ms",
         "Smooth small corrections near the predicted contact point. Large moves automatically use less smoothing once three measured forecasts agree. New measurements keep correcting the target as the pitch breaks. Higher values calm fine movement; zero follows every target immediately.");
     pciSmoothing_->parentWidget()->setEnabled(!pciMode_->currentData().toBool());
@@ -277,15 +293,11 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     connect(consoleProfile_,&QComboBox::currentIndexChanged,this,[this] {
         if(consoleProfile_->currentData().toString()==console_)return;
         finishEdit();
-        persist(); // Save the old console before replacing the active registry.
+        persist(); // Labels change; the shared Titan button and timing stay put.
         disarm();
         shortcutReleased_=pitchShortcutReleased_=false;
         console_=consoleProfile_->currentData().toString();
         store_.setValue("swing/console",console_);
-        {
-            const QSignalBlocker block(button_);
-            button_->setCurrentIndex(button_->findData(std::clamp(store_.value(calibrationRoot()+"/button",1).toInt(),1,3)));
-        }
         updateConsoleLabels();
         restoreContactCalibration();
         changed(true);
@@ -478,8 +490,7 @@ bool SwingControls::hasContactCalibration() const {
 
 QString SwingControls::calibrationRoot() const {
     if(remotePlay_) return "swing/remotePlay";
-    // Preserve all existing PlayStation keys; never migrate them into Xbox.
-    return console_=="xbox"?QString("swing/xbox"):QString("swing");
+    return "swing/titan";
 }
 void SwingControls::setRemotePlay(bool remote) {
     if(remotePlay_==remote) return;
@@ -502,14 +513,12 @@ void SwingControls::updateConsoleLabels() {
     const auto trigger=xbox?QString("RT"):QString("R2");
     const auto stop=xbox?QString("B"):QString("Circle");
     editPitch_->setToolTip(QString("Hold %1 and press D-pad Right to adjust the pitching box. Press again to save and finish.").arg(trigger));
-    button_->setToolTip(QString("The swing button on the selected console. Restores its saved timing, or a same-console timing baseline. Changing it turns Auto Swing off; press %1 + D-pad Left to enable again.").arg(trigger));
+    button_->setToolTip(QString("The swing button Apollo will press. Restores its saved timing, or a matching-model timing baseline. Changing it turns Auto Swing off; press %1 + D-pad Left to enable again.").arg(trigger));
     enable_->setToolTip(QString("Hold %1 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. %2 stops swing and PCI output.").arg(trigger,stop));
     findChild<QLabel*>("swingShortcutHelp")->setText(QString("Hold %1 + D-pad Left: Auto Swing on/off.\nHold %1 + D-pad Right: adjust pitching box / save and finish.\n%2: stop Auto Swing and PCI.").arg(trigger,stop));
     findChild<QLabel*>("swingConsoleHelp")->setText(remotePlay_
         ? "PS5 Remote Play keeps its own timing. The equipped Retro calibration loads automatically. Fine-tune timing with practice pitches."
-        : xbox
-        ? "Xbox preview: configure Titan for your Xbox in Gtuner IV and connect the console's official controller for authentication. Apollo > Tools > Xbox / Titan setup has instructions. Xbox hardware and gameplay testing are still pending."
-        : "Uses your existing PlayStation calibration. Changing consoles turns Auto Swing off and loads that console's saved timing.");
+        : "PlayStation and Xbox share Titan timing. Button labels do not configure Titan; use Gtuner for its output protocol.");
 }
 
 QString SwingControls::contactModelKey() const {
@@ -537,7 +546,7 @@ void SwingControls::restoreContactCalibration() {
     contactKey_.clear();
     contactSourceButton_=contactTargetButton_=0;
     contactTiming_->setValue(0);
-    contactTiming_->setToolTip("No compatible calibration is equipped for this model and console.");
+    contactTiming_->setToolTip("No compatible calibration is equipped for this model and connection.");
     const auto modelKey = contactModelKey();
     if (!modelKey.isEmpty()) {
         const auto key=modelKey+"/buttons/"+QString::number(button_->currentData().toInt());
@@ -550,21 +559,40 @@ void SwingControls::restoreContactCalibration() {
         if(store_.contains(key+"/profile")) {
             restore(key,store_.value(key+"/buttonBaseline",false).toBool());
         } else {
-            QStringList sources;
-            for(int button=1;button<=3;++button)sources.append(modelKey+"/buttons/"+QString::number(button));
-            sources.append(modelKey); // Migrate the old model-only registry.
-            sources.append(calibrationRoot()); // Legacy migration stays within this console.
+            std::vector<std::pair<QString,bool>> sources;
+            const auto hash=modelKey.section('/',-1);
+            auto addRoot=[&](const QString& root) {
+                const auto model=root+"/calibrations/"+hash;
+                for(int button=1;button<=3;++button)
+                    sources.emplace_back(model+"/buttons/"+QString::number(button),false);
+                sources.emplace_back(model,false); // Old model-only registry.
+                sources.emplace_back(root,true); // Old unkeyed reference.
+            };
+            addRoot(calibrationRoot());
+            if(!remotePlay_) {
+                const bool xbox=store_.value("swing/titan/legacyPreference").toString()=="xbox";
+                const QStringList legacyRoots=xbox?QStringList{"swing/xbox","swing"}:QStringList{"swing","swing/xbox"};
+                for(const auto& root:legacyRoots) {
+                    // A saved adjustment for this button takes precedence over
+                    // borrowing another button's timing, even if it was itself
+                    // tuned from a baseline measured with a different button.
+                    const auto exact=root+"/calibrations/"+hash+"/buttons/"+QString::number(button_->currentData().toInt());
+                    if(contactProfile_.isEmpty())restore(exact,store_.value(exact+"/buttonBaseline",false).toBool());
+                    addRoot(root);
+                }
+            }
             // Prefer measured timing for this button. Only then borrow a
             // same-model reference, retaining its original measurement metadata.
             for(bool baseline:{false,true}) {
-                for(const auto& source:sources)
-                    if(restore(source,baseline,source==calibrationRoot()))break;
+                if(!contactProfile_.isEmpty())break;
+                for(const auto& [source,legacy]:sources)
+                    if(restore(source,baseline,legacy))break;
                 if(!contactProfile_.isEmpty())break;
             }
         }
         // Equip the reviewed product default on fresh profiles, or recover a
         // missing/damaged saved copy. The ordinary loader still checks the
-        // exact detector-manifest hash and console before accepting it.
+        // exact detector-manifest hash and calibration data before accepting it.
         if(contactProfile_.isEmpty() && loadContactCalibration(":/calibrations/mlb-retro-v4.json",true)) {
             contactTiming_->setValue(store_.value(key+"/timingMs",remotePlay_?40:27).toInt());
             if(!store_.contains("swing/focusDetection")) {
@@ -584,6 +612,7 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
     if(!file.open(QIODevice::ReadOnly) || file.size()>256000 || !model.open(QIODevice::ReadOnly))return false;
     const auto data=file.readAll();
     const auto doc=QJsonDocument::fromJson(data).object();
+    const auto sourceConsole=doc["console"].toString();
     const auto samples=doc["samples"].toArray();
     const auto resolution=doc["resolution"].toArray();
     if(doc["schema"].toString()!="apollo.swing-contact/1" || samples.size()<3 || samples.size()>100 ||
@@ -591,7 +620,9 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
        (!allowButtonBaseline && doc["button"].toInt()!=button_->currentData().toInt()) ||
        resolution.size()!=2 || !doc["focus_detection"].isBool() || doc["camera"].toString().trimmed().isEmpty() ||
        doc["model_sha256"].toString()!=QString::fromLatin1(QCryptographicHash::hash(model.readAll(),QCryptographicHash::Sha256).toHex()) ||
-       (doc.contains("console") && doc["console"].toString()!=console_))return false;
+       (doc.contains("console") && sourceConsole!="playstation" && sourceConsole!="xbox") ||
+       (remotePlay_ && sourceConsole=="xbox") ||
+       (!remotePlay_ && doc["transport"].toString()=="remote-play"))return false;
     QStringList ids; std::vector<double> radii,delays;
     for(const auto& dimension:resolution)if(dimension.toInt()<240 || dimension.toInt()>7680 || dimension.toDouble()!=dimension.toInt())return false;
     for(const auto& value:samples) {
@@ -635,6 +666,9 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
     const auto sourceName=button_->itemText(button_->findData(contactSourceButton_));
     const auto provenance=remotePlay_ && doc["transport"].toString()!="remote-play"
         ? QString("Imported timing baseline — not measured for Remote Play. Tune it with practice pitches; Titan timing remains unchanged.")
+        : !remotePlay_ && !sourceConsole.isEmpty() && sourceConsole!=console_
+        ? QString("Shared Titan baseline measured on %1. Confirm timing with practice pitches on this console; its measurements are retained unchanged.")
+            .arg(sourceConsole=="playstation"?"PlayStation":"Xbox")
         : contactSourceButton_==contactTargetButton_
         ? QString("Measured %1 calibration - restores automatically for this model and button.").arg(sourceName)
         : QString("%1 timing baseline from %2 - not measured for %1. Tune Calibrated timing adjustment with practice pitches. Changes here do not change %2 timing.").arg(button_->currentText(),sourceName);
@@ -671,7 +705,7 @@ void SwingControls::updateAvailability() {
     if (!executionAvailable_) setStatus(executionReason_);
     else if (editBox_) setStatus("Box setup active. Auto Swing is off until you finish and enable it again.");
     else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus("The equipped ball model is missing or invalid. Restore its files before enabling Auto Swing. You can set up the boxes now.");
-    else if (!hasContactCalibration()) setStatus("Equipped calibration unavailable for this model or console. Restore the matching model and calibration in an Apollo update. Detection and box setup are still available.");
+    else if (!hasContactCalibration()) setStatus("Equipped calibration unavailable for this model or connection. Restore the matching model and calibration in an Apollo update. Detection and box setup are still available.");
     else if (!running_) setStatus("Model and calibration ready. Start vision, then enable Auto Swing.");
     else if (!transportAvailable_) setStatus(availabilityReason_);
     else if (!enabled()) setStatus("Auto Swing off. Check your boxes and timing, then enable when ready.");

@@ -2,6 +2,69 @@
 
 ## Unreleased
 
+### Beta 0.4.5 release preparation - October 13, 2026
+
+- Prepare the shared Titan timing, simplified Auto Swing controls and security
+  fixes below as version 0.4.5. The owner authorized hybrid CI, merge after
+  passing verification and immediate publication on October 13.
+- Keep heavy Windows checks on PROX and backend/compatibility checks on GitHub.
+  Promote only the exact verified main artifact through the existing signed
+  manifest and host publication gates. Preparation is not evidence of publication.
+- The previous 0.4.4 publication is complete. No backend schema or native script
+  descriptor change is included in this batch. Clean-PC installation and actual
+  tester gameplay remain distinct acceptance checks.
+
+### Security review before tester onboarding - October 13, 2026
+
+- Reject model references to network/device paths, traversal, alternate streams
+  and redirected files before opening them. Feed ONNX Runtime the exact bounded
+  bytes whose hash was checked; unsupported external tensor sidecars fail closed.
+- Upgrade the Windows Qt kit from 6.10.3 to 6.11.3 and ONNX from 1.19.1 to 1.23.2
+  for published security fixes. Preserve dependency checksums, update build and
+  packaging paths, and include the Qt repository adapter in cache identities.
+- Correct obsolete account/network/diagnostic claims in `SECURITY.md` and record
+  findings, local verification and tester acceptance limits in
+  [the security review](docs/security-review-2026-10-13.md).
+- Local validation: 61 native tests across the main run and desktop rerun,
+  118 backend security tests, actual native sign-in, 58 Python checks, ten cache
+  checks and real CUDA inference passed. Updated Python lock and backend/update
+  host NuGet audits reported no known vulnerabilities on the review date.
+  All 23 customer modules compiled; 17 model-security checks also passed using
+  the compiled `.pyd` loader.
+  No push, GitHub CI, installation, deployment or publication for this change.
+
+### Hide fixed Auto Swing timing controls - October 13, 2026
+
+- Keep Calibrated timing adjustment visible while hiding the complete
+  Button-to-contact lead, legacy Timing adjustment, Button hold, Late detection
+  grace and Wait between swings rows. Also hide the disabled PCI contact
+  adjustment and Capture delay for PCI rows.
+- Preserve every existing value, default, bound, persistence key and worker
+  setting in the background. Detection, swing-button and active PCI controls
+  remain available; engine behavior and licensing are unchanged.
+- Local Release build and the existing SwingControls/CV-window suites passed.
+  Reviewed rendered Batting/PCI pages using isolated settings and inert scripts.
+  Staged locally with shared Titan timing; no installation, push, CI or release.
+
+### Share Titan timing between PlayStation and Xbox - October 13, 2026
+
+- Use one Titan calibration registry for both consoles. The MLB selector now
+  changes button labels; it preserves the equipped reference, swing button and
+  timing adjustment. Switching labels still disarms output. The Retro default
+  can equip on a fresh Xbox setup without pretending its pitches were measured
+  on Xbox. Source measurement metadata remains unchanged.
+- Migrate valid legacy PlayStation/Xbox settings on use, retaining their original
+  copies. Prefer the previously selected console when entries conflict; preserve
+  per-button baseline tuning and use shared saved values on subsequent loads.
+  Remote Play retains separate timing. Model, capture and license gates remain.
+- Local Release customer-configuration build, both SwingControls/CV-window CTests
+  and isolated equipped-Retro acceptance passed, including fresh Xbox startup,
+  all three legacy registry formats, restart and license denial. The acceptance
+  reads the installed manifest without executing a model or sending input.
+- Committed locally only; no installation, CI, push or publication for this
+  change. Xbox authentication/output/gameplay remain unverified. This is separate
+  from the frozen 0.4.4 publication; native engine and package identities unchanged.
+
 ### Clean staging-test junctions before the next CI checkout - October 12, 2026
 
 - The staging-service safety test now removes its exact temporary junction in

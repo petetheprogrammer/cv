@@ -10,14 +10,14 @@ import subprocess
 import uuid
 
 ITEMS = {
-    'qt': ('.deps/Qt', ['tools/bootstrap.ps1', 'tools/bootstrap-requirements.txt']),
+    'qt': ('.deps/Qt', ['tools/bootstrap.ps1', 'tools/install-qt.py', 'tools/bootstrap-requirements.txt']),
     'browser': ('.tools/playwright', ['server/Apollo.Server.Tests/packages.lock.json']),
     'runtime': ('.deps/customer-runtime-cache', ['tools/requirements-customer-runtime.lock',
                'tools/aim/requirements-win64.lock', 'tools/cv/requirements-meter-cuda-win64.lock',
                'tools/Prepare-CustomerRuntime.ps1', 'tools/assemble-customer-runtime.py']),
 }
 COMPILER_PINS = ['tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1',
-                 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json']
+                 'tools/install-qt.py', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json']
 
 
 def require(condition, message):

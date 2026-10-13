@@ -11,18 +11,15 @@ try {
     }
     & ./.tools/bootstrap/Scripts/python.exe -m pip install -r tools/bootstrap-requirements.txt
     if ($LASTEXITCODE -ne 0) { throw 'Build-tool installation failed.' }
-    if (!(Test-Path '.deps/Qt/6.10.3/mingw_64/lib/cmake/Qt6/Qt6Config.cmake')) {
-        & ./.tools/bootstrap/Scripts/python.exe -m aqt install-qt windows desktop 6.10.3 win64_mingw --archives qtbase -O .deps/Qt
-        if ($LASTEXITCODE -ne 0) { throw 'Qt archive installation failed.' }
-    }
-    if (!(Test-Path '.deps/Qt/6.10.3/mingw_64/lib/cmake/Qt6NetworkAuth/Qt6NetworkAuthConfig.cmake')) {
-        & ./.tools/bootstrap/Scripts/python.exe -m aqt install-qt windows desktop 6.10.3 win64_mingw --modules qtnetworkauth --noarchives -O .deps/Qt
-        if ($LASTEXITCODE -ne 0) { throw 'Qt NetworkAuth installation failed.' }
+    if (!(Test-Path '.deps/Qt/6.11.3/mingw_64/lib/cmake/Qt6/Qt6Config.cmake') -or
+        !(Test-Path '.deps/Qt/6.11.3/mingw_64/lib/cmake/Qt6NetworkAuth/Qt6NetworkAuthConfig.cmake')) {
+        & ./.tools/bootstrap/Scripts/python.exe tools/install-qt.py
+        if ($LASTEXITCODE -ne 0) { throw 'Verified Qt kit installation failed.' }
     }
     if (!(Test-Path '.deps/Qt/Tools/mingw1310_64/bin/g++.exe')) {
         & ./.tools/bootstrap/Scripts/python.exe -m aqt install-tool windows desktop tools_mingw1310 qt.tools.win64_mingw1310 -O .deps/Qt
         if ($LASTEXITCODE -ne 0) { throw 'Compiler archive installation failed.' }
     }
     & "$PSScriptRoot/prepare-updater.ps1"
-    Write-Output 'Project-local Qt 6.10.3, MinGW 13.1 and the pinned updater are ready. Run ./tools/build.ps1.'
+    Write-Output 'Project-local Qt 6.11.3, MinGW 13.1 and the pinned updater are ready. Run ./tools/build.ps1.'
 } finally { Pop-Location }
