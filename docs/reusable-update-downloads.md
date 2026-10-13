@@ -3,6 +3,14 @@
 Implemented locally, October 12, 2026. This source change is not a published
 desktop release or an installed update-origin upgrade.
 
+Owner exception recorded October 12: publish Beta 0.4.3 from a locally built and
+verified package, and merge with `[skip ci]`. The owner will open the host session
+for the one-time publication/origin upgrade. This overrides the normal CI path
+below for this release only; no CI result may be fabricated, and the automatic
+publisher/agent verification rules remain unchanged. Use the final local release
+receipt and pinned hashes, preserve rollback state and verify the public route
+before declaring publication complete.
+
 Apollo can avoid downloading unchanged GPU libraries on every update. It uses
 the existing installed package cache to reconstruct the next complete signed
 release package, then passes that verified package to the existing installer.

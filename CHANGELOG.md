@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Beta 0.4.3 owner-authorized local release - October 12, 2026
+
+- Advance the desktop version for reusable GPU-library update downloads.
+- The owner explicitly authorized merging and publishing this version without
+  GitHub CI. Record the local build/tests and signed artifact hashes separately;
+  do not describe this release as CI-verified or reuse an older verification run.
+- This is a one-release exception. Normal CI and automated publication checks
+  are unchanged. The installed host agent cannot accept a non-CI release, so
+  publication and the range-capable origin upgrade require the owner's separate
+  host session. Merge alone does not activate the release.
+
 ### Reuse GPU libraries during update downloads - staged locally, October 12, 2026
 
 - Reconstruct the next full update from unchanged cached vision-runtime ZIP
