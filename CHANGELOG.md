@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Equip MLB calibration automatically - staged locally, October 12, 2026
+
+- Remove the calibration import/file section from Auto Swing controls; keep
+  calibrated timing adjustment. Embed the reviewed Retro v4 PlayStation reference
+  so a matching fresh profile needs no manual calibration-file selection.
+- Preserve valid saved profiles and per-button tuning. New Titan and Remote Play
+  profiles use separate +27 ms / +40 ms defaults; recover missing default copies
+  without arming output. Other models and Xbox do not inherit this calibration.
+- Preserve model/capture/license checks and keep disabled-control explanations
+  visible instead of overwriting them with generic native preview status.
+- Local customer build, SwingControls/CV-window regressions and isolated acceptance
+  with the installed Retro model passed. No new gameplay test, CI, push or release;
+  this is separate from the frozen 0.4.3 publication and current customer install.
+
 ### Beta 0.4.3 owner-authorized local release - October 12, 2026
 
 - Advance the desktop version for reusable GPU-library update downloads.

@@ -67,8 +67,13 @@ canceled by this recovery operation. No output deadline is extended.
 
 Remote Play has a separate swing calibration registry and Auto Green timing
 offset. Switching output disarms scripts. Existing Titan calibrations are not
-automatically borrowed; deliberate imports are identified as timing baselines
-unless marked as measured for Remote Play. No external Remote Play library is
+automatically borrowed. The equipped Retro v4 product reference now loads without
+a picker, using a separate +40 ms Remote Play default when no timing is saved.
+Existing Remote Play adjustments remain intact. This remains a timing baseline,
+not a relabeling of the original Titan measurements; details are available in
+the timing-adjustment tooltip. Other models do not inherit that reference. See
+[equipped calibration](apollo-auto-swing.md#calibrated-contact-size-mode).
+No external Remote Play library is
 linked. The installed normal Apollo and its profile remain untouched.
 
 ## Verification
@@ -259,7 +264,8 @@ The connection panel omits the descriptive **Script readiness** checklist as of
 the October 11 cleanup. Connection status and script controls provide their
 existing status/error messages; per-frame license and output gates remain
 authoritative. Swing calibration remains keyed by connection, console, model and
-button; imported Titan timing is visibly an unverified Remote Play baseline.
+button; imported Titan timing is identified as a Remote Play baseline in the
+timing-adjustment tooltip, without a calibration picker or file summary.
 Green release delay and Aim lead/smoothing use separate Remote Play settings.
 Changing connection disarms output and restores that connection's saved values.
 
