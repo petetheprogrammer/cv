@@ -82,6 +82,21 @@ cleaning removes prior binaries and test outputs before each run. The pre-check
 rejects workspace links, except the two known runtime junctions which are safely
 unlinked without following them before checkout.
 
+The staging-service safety fixture also creates a deliberately redirected
+release to verify that service setup rejects it. The fixture must remove that
+exact junction in `finally`, on success and assertion failure, while retaining
+its inert target and JSON evidence. It is not an allowed persistent checkout
+link. Run 38341875645 stopped because the preceding successful Windows test had
+left this fixture behind. Its inspected target was another inert directory under
+the same CI checkout; only the junction was unlinked and target hashes remained
+unchanged. A complete non-following scan then found no checkout links.
+
+Local regression validation passed 25 tests and 28 subtests, including actual
+Windows junction creation/cleanup and a forced assertion failure. The installed
+bootstrap, its identity checks and its link allowlist were not changed. Its
+retained Actions event file was already removed, so complete installed-preflight
+acceptance remains with the next real workflow run.
+
 Local Qt, browser and customer-runtime caches are copies outside checkout,
 keyed by dependency pins and checked against their file hashes. Compiler results
 use ccache with content validation and a separate 4 GB local limit; no linked

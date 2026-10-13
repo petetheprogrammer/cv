@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Clean staging-test junctions before the next CI checkout - October 12, 2026
+
+- The staging-service safety test now removes its exact temporary junction in
+  `finally`, including when an assertion fails. Its inert target files and test
+  evidence remain. The installed checkout guard still rejects unexpected links.
+- Repaired the inspected leftover from the previous PROX run by unlinking only
+  that junction; verified target hashes and a link-free checkout afterward.
+- Passed 25 local CI-policy/runner tests and 28 subtests, including real Windows
+  success/failure cleanup checks. Full hybrid verification remains required.
+
 ### Correct owner-key timestamp verification - October 12, 2026
 
 - Check each redeemed key's machine-readable UTC expiry independently of the

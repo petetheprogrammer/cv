@@ -49,8 +49,21 @@ $config.Storage.ArtifactRoot="$root\packages"
 Test-Case 'Reject mismatched cluster version' $false
 [IO.File]::WriteAllText("$root\pgdata\PG_VERSION",'17')
 $junction=Join-Path $root 'releases\redirected'
-New-Item -ItemType Junction -Path $junction -Target $release | Out-Null
-Test-Case 'Reject redirected release junction' $false $junction
+try {
+    New-Item -ItemType Junction -Path $junction -Target $release | Out-Null
+    Test-Case 'Reject redirected release junction' $false $junction
+} finally {
+    # Preserve inert evidence, but never leave a link for the next checkout.
+    # Remove only our exact junction, without following or deleting its target.
+    if (Test-Path -LiteralPath $junction) {
+        $item=Get-Item -LiteralPath $junction -Force
+        if ($item.FullName -ine [IO.Path]::GetFullPath($junction) -or $item.LinkType -ne 'Junction' -or
+            @($item.Target).Count -ne 1 -or [IO.Path]::GetFullPath($item.Target[0]) -ine [IO.Path]::GetFullPath($release)) {
+            throw 'Test junction changed; refusing cleanup of an unexpected path.'
+        }
+        [IO.Directory]::Delete($item.FullName,$false)
+    }
+}
 # Keep these tiny inert fixtures as evidence; no real service/database is touched.
 [IO.File]::WriteAllText((Join-Path $output 'results.json'),(@{passed=$results.Count;failed=0;skipped=0;tests=$results} | ConvertTo-Json -Depth 5))
 Write-Output ("{0} passed; 0 failed; 0 skipped. No services installed or real deployment changed." -f $results.Count)
