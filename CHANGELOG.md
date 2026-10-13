@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Hide fixed Auto Swing timing controls - October 13, 2026
+
+- Keep Calibrated timing adjustment visible while hiding the complete
+  Button-to-contact lead, legacy Timing adjustment, Button hold, Late detection
+  grace and Wait between swings rows. Also hide the disabled PCI contact
+  adjustment and Capture delay for PCI rows.
+- Preserve every existing value, default, bound, persistence key and worker
+  setting in the background. Detection, swing-button and active PCI controls
+  remain available; engine behavior and licensing are unchanged.
+- Local Release build and the existing SwingControls/CV-window suites passed.
+  Reviewed rendered Batting/PCI pages using isolated settings and inert scripts.
+  Staged locally with shared Titan timing; no installation, push, CI or release.
+
 ### Share Titan timing between PlayStation and Xbox - October 13, 2026
 
 - Use one Titan calibration registry for both consoles. The MLB selector now

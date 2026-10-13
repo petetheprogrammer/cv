@@ -189,6 +189,10 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         "Minimum time between automatic swings. Use enough time to avoid multiple swings on one pitch.");
     contactTiming_ = range("Calibrated timing adjustment", "swingContactTiming", "swing/contactTimingMs", -100, 100, 0, 1, " ms",
         "Fine adjustment to the equipped calibration: negative swings earlier, positive later. Saved separately for each connection and swing button. The calibration already includes button and capture delay.");
+    // Retain saved values, bounds and worker settings without exposing these
+    // fixed/legacy timing fields or leaving their labels and spacing visible.
+    for(auto* spin:{lead_,timing_,pulse_,lateGrace_,cooldown_})
+        form->setRowVisible(spin->parentWidget(),false);
     layout->addLayout(form);
     strikesOnly_ = new QCheckBox("Only swing at pitches in the strike zone");
     strikesOnly_->setObjectName("swingStrikesOnly");
@@ -238,6 +242,9 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
         "Extra projection time after the expected bat-contact time (queued swing plus Button-to-contact lead). Higher values aim farther along the measured curve; lower values aim nearer. Sparse or noisy tracks use a short straight-line fallback. This changes PCI positioning, not swing timing; it is a screen-space estimate, not measured 3-D depth.");
     pciCaptureDelay_ = range("Capture delay for PCI", "swingPciCaptureDelay", "swing/pciCaptureDelayMs", 0, 300, 0, 5, " ms",
         "Calibrated delay between the game image and its arrival from the capture card. This is separate from Apollo's measured processing age. Adds forecast time for PCI only; it does not change when the swing button is pressed. Zero means no additional capture-delay compensation. A timing offset can suggest a starting estimate but does not measure this delay.");
+    // The calibrated engine ignores these legacy offsets as well.
+    for(auto* spin:{pciLead_,pciCaptureDelay_})
+        form->setRowVisible(spin->parentWidget(),false);
     pciSmoothing_ = range("PCI smoothing", "swingPciSmoothing", "swing/pciSmoothingMs", 0, 100, 20, 5, " ms",
         "Smooth small corrections near the predicted contact point. Large moves automatically use less smoothing once three measured forecasts agree. New measurements keep correcting the target as the pitch breaks. Higher values calm fine movement; zero follows every target immediately.");
     pciSmoothing_->parentWidget()->setEnabled(!pciMode_->currentData().toBool());
