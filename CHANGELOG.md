@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Beta 0.4.4 release preparation - October 12, 2026
+
+- Advance the desktop version for automatic Retro calibration and clearer
+  disabled Auto Swing status. Preserve the Beta feed, trust pins, native script
+  descriptors and reusable-runtime updater introduced in 0.4.3.
+- Owner authorized hybrid verification, then merge and immediate publication on
+  success. Windows build/tests use PROX; backend and compatibility jobs remain
+  on GitHub. Publish only the exact successful main-verification artifact through
+  the existing signed-manifest and desktop host approval workflow.
+- This entry records preparation and authorization, not a passed CI run or live
+  release. The separately prepared 0.4.3 artifact remains immutable.
+
 ### Equip MLB calibration automatically - staged locally, October 12, 2026
 
 - Remove the calibration import/file section from Auto Swing controls; keep
