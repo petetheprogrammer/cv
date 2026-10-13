@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Beta 0.4.5 release preparation - October 13, 2026
+
+- Prepare the shared Titan timing, simplified Auto Swing controls and security
+  fixes below as version 0.4.5. The owner authorized hybrid CI, merge after
+  passing verification and immediate publication on October 13.
+- Keep heavy Windows checks on PROX and backend/compatibility checks on GitHub.
+  Promote only the exact verified main artifact through the existing signed
+  manifest and host publication gates. Preparation is not evidence of publication.
+- The previous 0.4.4 publication is complete. No backend schema or native script
+  descriptor change is included in this batch. Clean-PC installation and actual
+  tester gameplay remain distinct acceptance checks.
+
 ### Security review before tester onboarding - October 13, 2026
 
 - Reject model references to network/device paths, traversal, alternate streams

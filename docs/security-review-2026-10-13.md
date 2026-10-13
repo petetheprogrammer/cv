@@ -93,3 +93,14 @@ Separate existing release work includes model/package registration and delivery,
 recovery of signing keys, and off-site recovery. This review did not prove those
 operations complete or assess the live host's patching/firewall/credential state.
 Do not share owner-only tooling, configuration or keys with testers.
+
+## Authorized release follow-up
+
+On October 13 the owner requested the full CI, merge and publication sequence.
+Version 0.4.5 includes these fixes and the staged Titan/control-panel changes.
+The local Windows runner was online; the previous 0.4.4 host publication reported
+complete with no pending operation. Automation must stop on failed checks,
+changed source or main, unexpected release metadata, an uncertain write, or a
+host publication failure. Publication is complete only after the host report
+and independently verified public manifest agree. This authorization does not
+turn a development-PC check into clean-PC or physical gameplay evidence.
