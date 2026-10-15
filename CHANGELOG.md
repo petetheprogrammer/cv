@@ -13,6 +13,10 @@
 - Local verification covers Windows, not Linux or physical gameplay. It records
   source and package hashes but does not authorize publishing; existing host
   release checks and source workflows are retained.
+- Validation: 38 targeted tests and eight subtests passed, including real
+  PowerShell 5/7 launcher checks. The installed Control Room displayed live
+  local progress. The first complete run is in progress against `6b8b706`;
+  this entry does not claim that the full suite has passed.
 
 ### Recover from PostgreSQL registry throttling in CI - October 13, 2026
 
