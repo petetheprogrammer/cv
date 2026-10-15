@@ -1,6 +1,7 @@
 [CmdletBinding()]
-param([string]$Source = (Split-Path -Parent $PSScriptRoot))
+param([string]$Source = '')
 $ErrorActionPreference = 'Stop'
+if (!$Source) { $Source = Split-Path -Parent $PSScriptRoot }
 $repo = (Resolve-Path -LiteralPath $Source).Path
 $launcher = Join-Path $repo 'tools\Start-LocalVerification.ps1'
 if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) { throw 'Local verification entry point is missing.' }

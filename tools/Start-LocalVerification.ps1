@@ -1,10 +1,11 @@
 [CmdletBinding()]
-param([string]$Source = (Split-Path -Parent $PSScriptRoot), [switch]$NoBrowser, [switch]$Plan)
+param([string]$Source = '', [switch]$NoBrowser, [switch]$Plan)
 $ErrorActionPreference = 'Stop'
+if (!$Source) { $Source = Split-Path -Parent $PSScriptRoot }
 $repo = [IO.Path]::GetFullPath($Source)
 $python = 'C:\ApolloCI\python\Scripts\python.exe'
 if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Install the Apollo CI tools on this PC first.' }
-& $python -I -c 'import sys; assert sys.version_info[:3] == (3,12,10); import yaml; assert yaml.__version__ == "6.0.3"' 2>$null
+& $python -I -c 'import sys, yaml; assert sys.version_info[:3] == (3,12,10); assert tuple(map(int,yaml.__version__.split(chr(46)))) == (6,0,3)' 2>$null
 if ($LASTEXITCODE) {
     & $python -m pip install --only-binary=:all: PyYAML==6.0.3
     if ($LASTEXITCODE) { throw 'Local verification parser installation failed.' }

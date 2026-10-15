@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,6 +16,16 @@ spec.loader.exec_module(local)
 
 
 class LocalVerificationTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt' and Path(r'C:\ApolloCI\python\Scripts\python.exe').is_file(), 'Installed PROX launcher tools')
+    def test_launcher_resolves_its_source_in_both_windows_shells(self):
+        for shell in ('powershell.exe', r'C:\ApolloCI\pwsh\pwsh.exe'):
+            with self.subTest(shell=shell):
+                result = subprocess.run([shell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                                         str(ROOT / 'tools/Start-LocalVerification.ps1'), '-Plan', '-NoBrowser'],
+                                        cwd=tempfile.gettempdir(), capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(len(json.loads(result.stdout)), len(local.plan(ROOT)))
+
     def test_all_workflow_test_commands_are_included_without_actions_uploads(self):
         stages = local.plan(ROOT)
         commands = '\n'.join(s['command'] for s in stages)
