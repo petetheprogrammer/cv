@@ -13,15 +13,19 @@
 - Add optional local-verification model input: snapshot pinned encrypted bytes,
   stage only the approved model/manifest, test fresh Xbox defaults, then archive
   the exact bundle. No plaintext models, training checkpoints or vaults ship.
-- Validation so far: 14 targeted Python tests and all 87 CTests passed; the real
+- Validation: all 22 local stages passed against `2086a03`: 2,015 Python tests
+  passed (5 optional skips), all 87 CTests and 262 backend tests passed. The real
   encrypted input matched its inventory and passed fresh Xbox-profile selection.
   The compiled loader's CPU inference exactly matched the original, refused a
   missing key and rejected tampering without writing plaintext model files.
 - Imported the single wrapped customer Auto Swing model through the authenticated
-  private owner registry; its expected ID/hash is Available. Full local backend
-  verification and installer packaging are still running against `2086a03`.
-  Live customer key issuance, installer acceptance and public hosting recovery
-  remain pending. No Actions run, source push or release publication occurred.
+  private owner registry; its expected ID/hash is Available. Prepared Beta 0.4.5
+  from the exact tested archive and verified the signed publication. The host
+  restored its existing 0.4.4 feed; PROX verified the public manifest signature
+  and installer HEAD. Live customer key issuance, clean-PC/real upgrade acceptance,
+  Xbox gameplay and 0.4.5 publication remain pending. No Actions run, source push
+  or new release publication occurred. The existing host still requires GitHub
+  evidence; local verification does not authorize bypassing its publication gate.
 
 ### Run the full verification suite locally - October 15, 2026
 

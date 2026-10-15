@@ -37,10 +37,20 @@ expected key ID and ciphertext hash as Available. No license/entitlement was
 created or redeemed. The compiled model loader decrypted in memory to the exact
 original bytes; CPU inference was identical, absent-key loading was denied, and
 modified ciphertext failed authentication. A fresh Xbox profile in the real
-staged bundle equipped the model/calibration without enabling output. The complete
-local suite is still running against `2086a03`; installer preparation follows
-automatically only on success. Live customer key issuance and Xbox gameplay are
-not yet verified, and the download origin remains under separate host repair.
+staged bundle equipped the model/calibration without enabling output.
+
+Packaging follow-up, October 15: all 22 local stages passed against `2086a03`, with
+2,015 Python passes (5 optional skips), 87 CTests and 262 backend passes. Exact
+tested-file comparisons passed for the Beta 0.4.5 package including the encrypted
+model. Its Setup is 2,146,153,436 bytes; the full package is 2,138,468,316 bytes,
+both within the existing 2 GiB limits. The existing pinned key signed sequence 6;
+the publication tool verified signature, identities and artifact hashes before
+and after staging. No upload or publication occurred. The host restored 0.4.4;
+PROX independently verified its public manifest signature and installer HEAD.
+Live customer key issuance, clean-PC installation, an actual customer upgrade,
+physical Xbox gameplay and publication of 0.4.5 remain pending. The installed host
+agent's GitHub evidence requirement is unchanged; a local test pass is not a
+replacement approval or a fabricated Actions run.
 
 Local implementation, October 11, 2026. This does not enable production model
 delivery or replace the customer release approval process. The licensing backend
