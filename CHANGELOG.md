@@ -23,9 +23,14 @@
   from the exact tested archive and verified the signed publication. The host
   restored its existing 0.4.4 feed; PROX verified the public manifest signature
   and installer HEAD. Live customer key issuance, clean-PC/real upgrade acceptance,
-  Xbox gameplay and 0.4.5 publication remain pending. No Actions run, source push
-  or new release publication occurred. The existing host still requires GitHub
+  Xbox gameplay and 0.4.5 publication remain pending. At preparation, no Actions
+  run, source push or new publication had occurred. The host still requires GitHub
   evidence; local verification does not authorize bypassing its publication gate.
+- The owner subsequently approved one manual 0.4.5 Beta publication without
+  GitHub CI. Saved the exact tested source on a dedicated release branch and
+  uploaded a private transport draft; a full read-back matched its SHA-256.
+  The handoff preserves normal future agent gates. Host publication is pending;
+  the approval/upload does not mean customer downloads have switched versions.
 
 ### Run the full verification suite locally - October 15, 2026
 

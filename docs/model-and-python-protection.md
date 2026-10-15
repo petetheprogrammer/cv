@@ -52,6 +52,17 @@ physical Xbox gameplay and publication of 0.4.5 remain pending. The installed ho
 agent's GitHub evidence requirement is unchanged; a local test pass is not a
 replacement approval or a fabricated Actions run.
 
+The owner subsequently approved a one-time host publication of this exact 0.4.5
+Beta using the completed local results, without GitHub CI. The exact tested commit
+is saved on `releases/local-beta-0.4.5-2086a03`, not merged into main. Private draft
+release `414257280` contains the 58,960,950-byte transfer and explicit approval.
+PROX downloaded the entire transfer back and verified its hash; the local
+PowerShell reconstruction produced the exact signed package/Setup and rejected
+an incorrect base before writes. The separate host handoff requires a guarded
+publication-only switch, preserving the API/database/licenses/keys, unchanged
+origin binaries and normal future agent gates. No CI run or host publication was
+performed by that upload; the public feed still needs the host transaction.
+
 Local implementation, October 11, 2026. This does not enable production model
 delivery or replace the customer release approval process. The licensing backend
 and model registry must be updated before customers select encrypted models.
