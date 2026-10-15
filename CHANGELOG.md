@@ -31,6 +31,11 @@
   uploaded a private transport draft; a full read-back matched its SHA-256.
   The handoff preserves normal future agent gates. Host publication is pending;
   the approval/upload does not mean customer downloads have switched versions.
+- Host completion received October 15: Beta 0.4.5 / sequence 6 is published and
+  the scheduled agent reports healthy publication. PROX independently verified
+  the public manifest with the existing pin, both artifact lengths, and six exact
+  HTTPS byte ranges. No full remote artifact download or customer runtime/upgrade,
+  live model-key load, or physical Xbox gameplay acceptance is claimed.
 
 ### Run the full verification suite locally - October 15, 2026
 

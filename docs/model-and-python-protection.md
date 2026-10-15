@@ -63,6 +63,17 @@ publication-only switch, preserving the API/database/licenses/keys, unchanged
 origin binaries and normal future agent gates. No CI run or host publication was
 performed by that upload; the public feed still needs the host transaction.
 
+Host completion was subsequently received at 21:04 UTC on October 15: version
+0.4.5 / sequence 6 is live, the prior publication is retained, and a normal
+scheduled agent poll reports published with no pending operation or report error.
+The host reports only the Beta service restarted and all unrelated infrastructure
+and licensing state preserved. PROX independently matched the public manifest
+bytes and verified its signature with the existing pin, both artifact HEAD sizes,
+and the first/middle/last 64 KiB of both files over normally validated HTTPS.
+These are range checks, not full remote artifact downloads. The public Setup now
+contains the encrypted MLB model; fresh customer installation, real upgrade,
+licensed model loading and physical Xbox gameplay remain client acceptance work.
+
 Local implementation, October 11, 2026. This does not enable production model
 delivery or replace the customer release approval process. The licensing backend
 and model registry must be updated before customers select encrypted models.
