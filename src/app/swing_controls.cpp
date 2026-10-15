@@ -3,6 +3,7 @@
 #include "app/value_controls.h"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -46,7 +47,7 @@ QJsonArray jsonBox(const std::array<double, 4>& box) {
 }
 }
 
-SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent), store_(store) {
+SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& bundleRoot) : QWidget(parent), store_(store) {
     setObjectName("swingControls");
     if(store_.value("swing/console").toString()=="xbox")console_="xbox";
     // Keep the old registries intact. Resolve legacy conflicts using the console
@@ -98,6 +99,21 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent) : QWidget(parent
     layout->addWidget(label("Align the pitching box and strike zone with your camera, then check your saved timing before enabling Auto Swing.", "hint"));
     modelPath_ = store_.value("swing/model").toString();
     modelValid_ = validateModel(modelPath_, &onnxPath_);
+    if (!modelValid_) {
+        // Fresh customer profiles have no owner-specific Documents path. Only
+        // equip our exact public manifest with an encrypted sibling. The worker
+        // still requires the matching licensed model key before inference.
+        const QDir bundle(bundleRoot.isEmpty() ? QCoreApplication::applicationDirPath() : bundleRoot);
+        const auto candidate = bundle.filePath("models/mlb-retro-v4.json");
+        QFile supplied(candidate), expected(":/models/mlb-retro-v4.json");
+        if (supplied.open(QIODevice::ReadOnly) && supplied.size() <= 65536 &&
+            expected.open(QIODevice::ReadOnly) && supplied.readAll() == expected.readAll() &&
+            QFileInfo(bundle.filePath("models/mlb-retro-v4.ennx")).isFile() && validateModel(candidate, &onnxPath_)) {
+            modelPath_ = candidate;
+            modelValid_ = true;
+            store_.setValue("swing/model", modelPath_);
+        }
+    }
 
     layout = detection;
     layout->addWidget(label("Set the tracking areas", "section"));
@@ -593,7 +609,8 @@ void SwingControls::restoreContactCalibration() {
         // Equip the reviewed product default on fresh profiles, or recover a
         // missing/damaged saved copy. The ordinary loader still checks the
         // exact detector-manifest hash and calibration data before accepting it.
-        if(contactProfile_.isEmpty() && loadContactCalibration(":/calibrations/mlb-retro-v4.json",true)) {
+        if(contactProfile_.isEmpty() && (loadContactCalibration(":/calibrations/mlb-retro-v4.json",true) ||
+            loadContactCalibration(":/calibrations/mlb-retro-v4-customer.json",true))) {
             contactTiming_->setValue(store_.value(key+"/timingMs",remotePlay_?40:27).toInt());
             if(!store_.contains("swing/focusDetection")) {
                 const QSignalBlocker blockFocus(focusDetection_);

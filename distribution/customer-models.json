@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "models": [
+    {
+      "product": "auto-swing",
+      "keyId": "6a0bfc5267f34fbab6ad4425cb652dfc",
+      "manifest": "mlb-retro-v4.json",
+      "manifestSha256": "efbe0f470251d5f1a726a03a6b097312fca2342d39ffb74fd2b40b7a1e693f76",
+      "file": "mlb-retro-v4.ennx",
+      "containerSha256": "c8e4848d617bbb3d51264b4f30b8f931ecf221705eae3036b773b04ec32e2501",
+      "bytes": 10775073,
+      "payloadSha256": "baadc281bda25600eefd52554dbc198b79339659b2af1dd979494b31ae3c9cf7"
+    }
+  ]
+}

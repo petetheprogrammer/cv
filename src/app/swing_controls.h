@@ -15,7 +15,7 @@ class QLabel;
 namespace apollo::app {
 class SwingControls final : public QWidget {
 public:
-    explicit SwingControls(QSettings& settings, QWidget* parent = nullptr);
+    explicit SwingControls(QSettings& settings, QWidget* parent = nullptr, const QString& bundleRoot = {});
     QJsonObject settings() const;
     void setRemotePlay(bool remote);
     bool enabled() const;

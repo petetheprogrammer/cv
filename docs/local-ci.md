@@ -59,6 +59,16 @@ page on disk without opening it. `-Source <checkout>` tests another clean,
 committed feature checkout. The existing Actions workflow remains available for
 explicitly requested cloud verification while the delivery migration is pending.
 
+For the MLB customer installer, pass `-CustomerModels <encrypted-input-folder>`.
+The folder must contain the exact two files pinned in
+`distribution/customer-models.json`. The runner copies only those verified bytes
+to an immutable input snapshot outside its source checkout and records their
+hashes/sizes in `status.json`. After assembling the clean customer bundle it
+stages the model and tests fresh Xbox model/calibration defaults before creating
+the tested archive. No model key, vault, account token or production connection
+is needed. Without this option the general code suite still runs, but its
+model-free archive is not a ready-to-use MLB customer installer.
+
 `tools/Install-LocalVerification.ps1` creates **Apollo Local Tests** on the
 desktop, pointing to the selected source checkout. Its minimized console remains
 available for startup errors. Run `tools/Install-ControlRoom.ps1` to install the

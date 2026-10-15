@@ -58,11 +58,21 @@ class LocalVerificationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'new workflow action'):
                 local.plan(root)
 
+    def test_customer_models_are_tested_before_the_exact_bundle_is_archived(self):
+        stages=local.plan(ROOT,True)
+        names=[s['name'] for s in stages]
+        index=names.index('Equip reviewed encrypted MLB model and verify fresh customer defaults')
+        self.assertEqual(names[index-1],'Assemble tested desktop bundle')
+        self.assertLess(index,names.index('Package allowlisted desktop and run bundle smoke test'))
+        self.assertIn('stage-customer-models.py',stages[index]['command'])
+        self.assertIn('--customer-bundle',stages[index]['command'])
+        self.assertNotIn(names[index],[s['name'] for s in local.plan(ROOT)])
+
     def test_environment_drops_credentials_production_and_import_overrides(self):
         hostile = {'GH_TOKEN': 'secret', 'GITHUB_TOKEN': 'secret', 'APOLLO_AUTH_ISSUER': 'https://production.invalid',
                    'APOLLO_TEST_PG_CONNECTION': 'production', 'ConnectionStrings__Postgres': 'secret',
                    'PYTHONPATH': 'foreign', 'PSModulePath': 'foreign', 'QT_PLUGIN_PATH': 'foreign',
-                   'PATH': 'untrusted', 'SystemRoot': r'C:\Windows'}
+                   'APOLLO_CUSTOMER_MODELS': 'unreviewed', 'PATH': 'untrusted', 'SystemRoot': r'C:\Windows'}
         with patch.dict(os.environ, hostile):
             env = local.environment(Path('checkout'), Path('run'), 'a' * 40)
         for key in hostile:

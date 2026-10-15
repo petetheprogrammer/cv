@@ -1,5 +1,36 @@
 # Encrypted models and compiled customer Python
 
+## Customer MLB bundle (October 15, 2026)
+
+The customer model recipe is `distribution/customer-models.json`; it pins the
+encrypted Retro v4 container and its public inference manifest. The weights and
+key vault are not repository inputs. The public manifest deliberately omits owner
+training paths and receipts. It therefore has a new hash and separately wrapped
+model registration. The customer calibration retains every original measurement
+and default, changing only the detector-manifest hash. Existing owner manifests
+and calibrations continue to work unchanged.
+
+Fresh profiles automatically equip `models/mlb-retro-v4.json` only when it exactly
+matches the embedded public manifest and its `.ennx` sibling exists. Valid saved
+model selections are preserved. Missing old installation paths can recover to
+the newly installed model. Automatic selection never falls back to plaintext and
+does not start vision, arm output, create a license or bypass server key checks.
+Titan uses the shared Xbox/PlayStation calibration; Remote Play keeps its separate
+timing adjustment. The measurements retain their original PlayStation provenance;
+physical Xbox gameplay is still an acceptance test.
+
+Run the complete local suite with `-CustomerModels <prepared-folder>` (see
+`local-ci.md`). The staging tool copies only pinned public metadata and ciphertext,
+never owner vaults, checkpoints or other source-folder files. Hash/header failures
+stop before modifying the bundle. The final archive includes these exact inputs;
+do not append models to an already verified archive or installer.
+
+The new customer key registration must be imported through the authenticated
+private owner model registry before real licensed loading works. Local tests do
+not prove that registration or public-download availability. Live registration,
+fresh-client key issuance, installer/upgrade acceptance and hosting restoration
+are pending at this change's initial commit.
+
 Local implementation, October 11, 2026. This does not enable production model
 delivery or replace the customer release approval process. The licensing backend
 and model registry must be updated before customers select encrypted models.

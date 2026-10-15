@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Include the licensed MLB model in customer installers - October 15, 2026
+
+- Equip the reviewed encrypted Retro v4 model on fresh customer profiles, with
+  matching calibration and separate Titan / Remote Play timing. Preserve valid
+  existing model selections and never restore automatic controller output.
+- Use public inference metadata without owner training paths. Keep the original
+  model/calibration pairing supported; the customer calibration changes only its
+  manifest hash. Encrypted weights and DPAPI keys remain outside Git.
+- Add optional local-verification model input: snapshot pinned encrypted bytes,
+  stage only the approved model/manifest, test fresh Xbox defaults, then archive
+  the exact bundle. No plaintext models, training checkpoints or vaults ship.
+- Validation so far: 14 targeted Python tests passed; the real encrypted input
+  matched its pinned inventory. Full local verification, live model registration,
+  installer acceptance and public hosting recovery remain pending.
+
 ### Run the full verification suite locally - October 15, 2026
 
 - Add a standalone PROX runner with an isolated committed checkout, disposable

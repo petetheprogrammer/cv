@@ -1,0 +1,13 @@
+{
+  "schema": "apollo.aim-model/1",
+  "name": "MLB Retro v4",
+  "model": "mlb-retro-v4.onnx",
+  "sha256": "baadc281bda25600eefd52554dbc198b79339659b2af1dd979494b31ae3c9cf7",
+  "output": "yolov8",
+  "architecture": "yolo11n.yaml",
+  "input_size": 960,
+  "classes": ["ball"],
+  "target_classes": ["ball"],
+  "preprocessing": "letterbox",
+  "model_version": 4
+}

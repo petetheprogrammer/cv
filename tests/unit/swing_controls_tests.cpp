@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -59,6 +60,64 @@ int main(int argc, char** argv) {
         !measured->matches(1280,720,true,1,false) && !measured->matches(1920,1080,false,1,false) &&
         !measured->matches(1920,1080,true,2,false),
         "equipped calibration retains native model, capture and button validation");
+    QFile publicModel(":/models/mlb-retro-v4.json"), publicCalibration(":/calibrations/mlb-retro-v4-customer.json");
+    check(publicModel.open(QIODevice::ReadOnly) && publicCalibration.open(QIODevice::ReadOnly), "public model metadata and calibration embedded");
+    const auto publicBytes = publicModel.readAll();
+    auto publicCalibrationJson = QJsonDocument::fromJson(publicCalibration.readAll()).object();
+    check(publicCalibrationJson["model_sha256"].toString() == QString::fromLatin1(QCryptographicHash::hash(publicBytes,QCryptographicHash::Sha256).toHex()),
+        "customer calibration binds to the exact public manifest");
+    publicCalibrationJson["model_sha256"] = equippedHash;
+    check(publicCalibrationJson == equippedJson, "public metadata removes owner paths without changing any calibration measurement or default");
+    {
+        const auto bundle = temporary.path()+"/customer";
+        check(QDir().mkpath(bundle+"/models"), "create isolated customer model fixture");
+        write(bundle+"/models/mlb-retro-v4.json",publicBytes);
+        // Native selection only checks identity and presence. Authenticated
+        // decryption and licensed key issuance have separate regression suites.
+        write(bundle+"/models/mlb-retro-v4.ennx","encrypted fixture; never run inference");
+        QSettings fresh(temporary.path()+"/customer.ini",QSettings::IniFormat);
+        fresh.setValue("swing/console","xbox");
+        apollo::app::SwingControls controls(fresh,nullptr,bundle);
+        check(fresh.value("swing/model").toString()==bundle+"/models/mlb-retro-v4.json" &&
+            controls.settings()["swing_contact_enabled"].toBool() && controls.settings()["swing_contact_timing_ms"].toInt()==27 &&
+            controls.settings()["swing_focus_detection"].toBool() && !controls.enabled(),
+            "fresh Xbox customer equips the encrypted model and calibration without arming output");
+        controls.setRemotePlay(true);
+        check(controls.settings()["swing_contact_timing_ms"].toInt()==40 && !controls.enabled(),
+            "customer model keeps Remote Play timing separate");
+        controls.setAvailability(true,true,{});
+        controls.setExecutionAvailability(false,"Auto Swing license required");
+        controls.setOutputEnabled(true);
+        check(!controls.outputAvailable() && !controls.enabled(),"equipped customer model does not bypass licensing");
+        QSettings preserved(temporary.path()+"/preserved.ini",QSettings::IniFormat);
+        write(temporary.path()+"/custom.json",publicBytes);
+        write(temporary.path()+"/mlb-retro-v4.ennx","custom encrypted fixture");
+        preserved.setValue("swing/model",temporary.path()+"/custom.json");
+        apollo::app::SwingControls custom(preserved,nullptr,bundle);
+        check(preserved.value("swing/model").toString()==temporary.path()+"/custom.json","valid saved owner model remains selected");
+        write(bundle+"/models/mlb-retro-v4.json",publicBytes+" ");
+        QSettings altered(temporary.path()+"/altered.ini",QSettings::IniFormat);
+        apollo::app::SwingControls rejected(altered,nullptr,bundle);
+        check(altered.value("swing/model").toString().isEmpty() && !rejected.settings()["swing_contact_enabled"].toBool(),
+            "automatic selection refuses altered customer metadata");
+        write(bundle+"/models/mlb-retro-v4.json",publicBytes);
+        check(QFile::remove(bundle+"/models/mlb-retro-v4.ennx"),"remove isolated encrypted fixture");
+        write(bundle+"/models/mlb-retro-v4.onnx","plaintext fixture");
+        QSettings missing(temporary.path()+"/missing.ini",QSettings::IniFormat);
+        apollo::app::SwingControls noFallback(missing,nullptr,bundle);
+        check(missing.value("swing/model").toString().isEmpty(),"automatic customer selection never falls back to plaintext");
+    }
+    if(argc==3 && QString::fromLocal8Bit(argv[1])=="--customer-bundle") {
+        QSettings fresh(temporary.path()+"/real-customer.ini",QSettings::IniFormat);
+        fresh.setValue("swing/console","xbox");
+        apollo::app::SwingControls controls(fresh,nullptr,QString::fromLocal8Bit(argv[2]));
+        check(controls.settings()["swing_contact_enabled"].toBool() &&
+            controls.settings()["swing_focus_detection"].toBool() && !controls.enabled(),
+            "real bundle equips customer model and calibration on a fresh Xbox profile");
+        controls.setExecutionAvailability(false,"Auto Swing license required");
+        controls.setAvailability(true,true,{});controls.setOutputEnabled(true);
+        check(!controls.outputAvailable() && !controls.enabled(),"real bundle remains disarmed without a run lease");
+    }
     // Optional local acceptance with the owner's already-installed detector.
     // Never execute/copy model weights, alter the real profile, or commit its
     // private manifest just to reproduce the production SHA-256 in a fixture.

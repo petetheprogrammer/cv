@@ -1,0 +1,54 @@
+{
+  "schema": "apollo.swing-contact/1",
+  "console": "playstation",
+  "camera": "Retro - Cody Bellinger - 78 mph curveball practice",
+  "resolution": [1920, 1080],
+  "model_sha256": "efbe0f470251d5f1a726a03a6b097312fca2342d39ffb74fd2b40b7a1e693f76",
+  "focus_detection": true,
+  "button": 1,
+  "samples": [
+    {
+      "pitch_id": "manual-78-curve-2",
+      "reviewed": true,
+      "timing": "Good",
+      "radius_px": 12.181979749812621,
+      "radius_uncertainty_px": 0.4719856701468019,
+      "command_to_contact_ms": 214.1133
+    },
+    {
+      "pitch_id": "manual-78-curve-5",
+      "reviewed": true,
+      "timing": "Perfect",
+      "radius_px": 12.083300598765675,
+      "radius_uncertainty_px": 0.5392868391479642,
+      "command_to_contact_ms": 236.8205
+    },
+    {
+      "pitch_id": "manual-78-curve-6",
+      "reviewed": true,
+      "timing": "Good",
+      "radius_px": 12.178825815172425,
+      "radius_uncertainty_px": 0.4521688092698583,
+      "command_to_contact_ms": 214.9057
+    }
+  ],
+  "note": "Combined native button-to-captured-contact interval; do not add separate capture delay. Remote Play uses this contact reference with a separate timing adjustment, not a new measurement of the source pitches.",
+  "pci_plane": {
+    "radius_px": 14.568920381400016,
+    "reviewed": true,
+    "camera": "Retro / Derek Jeter / Wrigley / mixed fastballs and curves",
+    "sample_count": 8,
+    "validation_count": 6,
+    "validation_median_before_px": 50.81585880913542,
+    "validation_median_after_px": 15.358881439974176,
+    "validation": [
+      {"before_px": 46.309956368859474, "after_px": 13.107924062092104},
+      {"before_px": 46.87125455770838, "after_px": 17.90453694954862},
+      {"before_px": 54.76046306056246, "after_px": 25.698657397885903},
+      {"before_px": 56.097556832221116, "after_px": 13.728020160912937},
+      {"before_px": 74.29478046701564, "after_px": 16.989742719035416},
+      {"before_px": 34.442549717667795, "after_px": 4.729080979411561}
+    ],
+    "note": "Game placement depth; original contact radius and button timing remain unchanged."
+  }
+}

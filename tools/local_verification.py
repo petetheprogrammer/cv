@@ -76,7 +76,7 @@ def git(root, *args):
     return subprocess.check_output(['git', '-C', str(root), *args], text=True, encoding='utf-8').strip()
 
 
-def plan(root):
+def plan(root, customer_models=False):
     data = yaml.load((root / '.github/workflows/verify.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
     require({s['name'] for s in data['jobs']['backend']['steps'] if 'run' in s} == BACKEND_STAGES,
             'Backend workflow stages changed; review full local coverage before running.')
@@ -104,6 +104,14 @@ def plan(root):
         elif name == 'Package allowlisted desktop and run bundle smoke test':
             command = command.replace('$env:GITHUB_SHA', '$env:APOLLO_TESTED_COMMIT')
         steps.append({'name': name, 'shell': item.get('shell', 'pwsh'), 'command': command})
+        if customer_models and name == 'Assemble tested desktop bundle':
+            steps.append({'name': 'Equip reviewed encrypted MLB model and verify fresh customer defaults', 'shell': 'pwsh', 'command': '''
+python tools/stage-customer-models.py --source $env:APOLLO_CUSTOMER_MODELS --bundle dist/Apollo
+if ($LASTEXITCODE) { throw 'Customer model staging failed.' }
+$env:PATH = "$PWD/.deps/Qt/6.11.3/mingw_64/bin;$PWD/.deps/Qt/Tools/mingw1310_64/bin;$env:PATH"
+& ./build/swing_controls_tests.exe --customer-bundle "$PWD/dist/Apollo"
+if ($LASTEXITCODE) { throw 'Fresh customer model/calibration acceptance failed.' }
+'''.strip()})
     require(SKIP_WINDOWS.issubset(seen) and NATIVE_STEP in seen, 'Verification workflow changed; review local stage mapping.')
     steps.extend([
         {'name': 'Compile setup tool and check database migration model', 'shell': 'pwsh', 'command': '''
@@ -306,7 +314,7 @@ def check_evidence(root):
     return {'python': python['totals'], 'ctest': dict(ctest.attrib), 'backend': dict(counts.attrib)}
 
 
-def run(source, home, open_browser):
+def run(source, home, open_browser, customer_models=None):
     ordinary(home)
     home.mkdir(parents=True, exist_ok=True)
     commit, tree = preflight(source, home)
@@ -325,9 +333,16 @@ def run(source, home, open_browser):
             webbrowser.open((home / 'progress.html').as_uri())
         try:
             subprocess.run(['git', '-C', str(source), 'worktree', 'add', '--detach', str(root), commit], check=True)
-            stages = plan(root)
+            stages = plan(root, customer_models is not None)
             state['steps'] = [{'name': s['name'], 'status': 'pending'} for s in stages]
             env = environment(root, run_dir, commit)
+            if customer_models is not None:
+                spec = importlib.util.spec_from_file_location('customer_models', root / 'tools/stage-customer-models.py')
+                model_tool = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(model_tool)
+                snapshot = run_dir / 'customer-models'
+                state['customerModels'] = model_tool.copy_verified(customer_models, snapshot, root)
+                env['APOLLO_CUSTOMER_MODELS'] = str(snapshot)
             spec = importlib.util.spec_from_file_location('local_cache', root / 'tools/local_ci_cache.py')
             cache = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(cache)
@@ -390,13 +405,14 @@ def main():
     parser.add_argument('--home', type=Path, default=DEFAULT_HOME)
     parser.add_argument('--open', action='store_true')
     parser.add_argument('--plan', action='store_true')
+    parser.add_argument('--customer-models', type=Path, help='Reviewed external encrypted models; snapshot and test them before packaging.')
     args = parser.parse_args()
     source = args.source.absolute()
     if args.plan:
-        print(json.dumps(plan(source), indent=2))
+        print(json.dumps(plan(source, args.customer_models is not None), indent=2))
         return 0
     try:
-        return run(source, args.home.absolute(), args.open)
+        return run(source, args.home.absolute(), args.open, args.customer_models.absolute() if args.customer_models else None)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print('Local verification could not start: ' + str(error), file=sys.stderr)
         return 1

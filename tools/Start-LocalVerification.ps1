@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Source = '', [switch]$NoBrowser, [switch]$Plan)
+param([string]$Source = '', [switch]$NoBrowser, [switch]$Plan, [string]$CustomerModels = '')
 $ErrorActionPreference = 'Stop'
 if (!$Source) { $Source = Split-Path -Parent $PSScriptRoot }
 $repo = [IO.Path]::GetFullPath($Source)
@@ -13,5 +13,6 @@ if ($LASTEXITCODE) {
 $arguments = @((Join-Path $repo 'tools\local_verification.py'), '--source', $repo)
 if (!$NoBrowser) { $arguments += '--open' }
 if ($Plan) { $arguments += '--plan' }
+if ($CustomerModels) { $arguments += @('--customer-models', $CustomerModels) }
 & $python @arguments
 exit $LASTEXITCODE

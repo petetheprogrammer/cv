@@ -113,7 +113,10 @@ qt_add_executable(Apollo WIN32 src/app/main.cpp src/app/main_window.cpp src/app/
 function(apollo_swing_calibration target)
   qt_add_resources(${target} swing_calibration
     PREFIX "/calibrations" BASE "assets/calibrations"
-    FILES assets/calibrations/mlb-retro-v4.json)
+    FILES assets/calibrations/mlb-retro-v4.json assets/calibrations/mlb-retro-v4-customer.json)
+  qt_add_resources(${target} swing_model
+    PREFIX "/models" BASE "assets/models"
+    FILES assets/models/mlb-retro-v4.json)
 endfunction()
 apollo_swing_calibration(Apollo)
 target_sources(Apollo PRIVATE src/app/connection_dialog.cpp)
