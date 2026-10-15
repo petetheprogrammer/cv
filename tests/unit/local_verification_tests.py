@@ -1,0 +1,127 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location('local_verification', ROOT / 'tools/local_verification.py')
+local = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(local)
+
+
+class LocalVerificationTests(unittest.TestCase):
+    def test_all_workflow_test_commands_are_included_without_actions_uploads(self):
+        stages = local.plan(ROOT)
+        commands = '\n'.join(s['command'] for s in stages)
+        for required in ('run-python-tests.py', '-Stage Build', '-Stage Test', '-Stage Bundle',
+                         'Test-DiscordSetup.ps1', 'Test-StagingServiceSetup.ps1',
+                         'Test-HostAgent.ps1', 'Test-DesktopAgent.ps1', 'Test-TunnelScripts.ps1',
+                         'Test-EncryptedBackup.ps1', 'test-updater.ps1', 'beta_update_publication.py',
+                         'Test-Backend.ps1', 'Test-UpdateAccessBuild.ps1', 'package-verified.ps1',
+                         'has-pending-model-changes', 'licensing_tests.exe --contract', 'New-BackendManifest.ps1'):
+            self.assertIn(required, commands)
+        self.assertNotIn(' -Filter ', commands)
+        self.assertNotIn('ci_verification.py', commands)
+        self.assertNotIn('local_ci_cache.py', commands)
+        self.assertNotIn('upload-artifact', commands)
+        self.assertNotIn('$env:GITHUB_SHA', commands)
+        display = next(s for s in stages if s['name'].startswith('Verify native test display'))
+        self.assertEqual(display['command'], './tools/prepare-ci-display.ps1 -CheckOnly')
+
+    def test_new_workflow_test_is_not_silently_skipped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            workflow = root / '.github/workflows/verify.yml'
+            workflow.parent.mkdir(parents=True)
+            data = yaml.load((ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader)
+            data['jobs']['windows']['steps'].append({'name': 'New real regression', 'run': 'throw "test"', 'shell': 'pwsh'})
+            workflow.write_text(yaml.safe_dump(data))
+            self.assertTrue(any(s['name'] == 'New real regression' for s in local.plan(root)))
+            data['jobs']['windows']['steps'].append({'uses': 'third-party/new-tests@1234'})
+            workflow.write_text(yaml.safe_dump(data))
+            with self.assertRaisesRegex(ValueError, 'new workflow action'):
+                local.plan(root)
+
+    def test_environment_drops_credentials_production_and_import_overrides(self):
+        hostile = {'GH_TOKEN': 'secret', 'GITHUB_TOKEN': 'secret', 'APOLLO_AUTH_ISSUER': 'https://production.invalid',
+                   'APOLLO_TEST_PG_CONNECTION': 'production', 'ConnectionStrings__Postgres': 'secret',
+                   'PYTHONPATH': 'foreign', 'PSModulePath': 'foreign', 'QT_PLUGIN_PATH': 'foreign',
+                   'PATH': 'untrusted', 'SystemRoot': r'C:\Windows'}
+        with patch.dict(os.environ, hostile):
+            env = local.environment(Path('checkout'), Path('run'), 'a' * 40)
+        for key in hostile:
+            if key not in ('PATH', 'SystemRoot'):
+                self.assertNotIn(key, env)
+        self.assertNotIn('GITHUB_ACTIONS', env)
+        self.assertNotIn('GITHUB_RUN_ID', env)
+        self.assertNotIn('untrusted', env['PATH'])
+        self.assertEqual(env['APOLLO_TEST_NO_HARDWARE'], '1')
+        self.assertEqual(env['APOLLO_BUILD_JOBS'], '8')
+        self.assertEqual(env['DOTNET_PROCESSOR_COUNT'], '2')
+
+    def test_html_escapes_process_output_and_failure_does_not_look_passed(self):
+        state = dict(status='failed', commit='a' * 40, directory='<script>bad()</script>',
+                     updatedAt='today', message='<img src=x>', output='<script>alert(1)</script>',
+                     steps=[{'name': '<bad>', 'status': 'failed'}])
+        page = local.report_html(state)
+        self.assertNotIn('<script>', page)
+        self.assertIn('&lt;script&gt;', page)
+        self.assertIn('0/1 stages passed', page)
+        self.assertNotIn('http-equiv="refresh"', page)
+        state['status'] = 'running'
+        self.assertIn('http-equiv="refresh"', local.report_html(state))
+
+    def test_evidence_requires_full_backend_without_skipped_native_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            python = root / 'artifacts/verification/python/summary.json'
+            python.parent.mkdir(parents=True)
+            python.write_text(json.dumps({'files': [{'exit': 0}], 'totals': {'passed': 5}}))
+            ctest = root / 'build/test-results.xml'
+            ctest.parent.mkdir()
+            ctest.write_text('<testsuite tests="3" failures="0" errors="0"/>')
+            backend = root / 'artifacts/verification/native-signin/backend.trx'
+            backend.parent.mkdir()
+            template = '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><ResultSummary><Counters passed="258" failed="0" error="0" notExecuted="{}"/></ResultSummary></TestRun>'
+            backend.write_text(template.format(0))
+            self.assertEqual(local.check_evidence(root)['backend']['passed'], '258')
+            backend.write_text(template.format(1))
+            with self.assertRaisesRegex(ValueError, 'skipped'):
+                local.check_evidence(root)
+            backend.write_text(template.format(0))
+            ctest.write_text('<testsuite tests="3" failures="1" errors="0"/>')
+            with self.assertRaisesRegex(ValueError, r'C\+\+'):
+                local.check_evidence(root)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows runner lock')
+    def test_second_run_cannot_take_active_lock_and_lock_releases(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            with local.run_lock(home):
+                with self.assertRaisesRegex(ValueError, 'already active'):
+                    with local.run_lock(home):
+                        self.fail('Second run acquired active lock')
+            with local.run_lock(home):
+                pass
+
+    @unittest.skipUnless(os.name == 'nt', 'Real PowerShell failure boundary')
+    def test_real_failing_step_preserves_failure_and_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run = Path(folder)
+            env = local.environment(ROOT, run, 'a' * 40)
+            updates = []
+            with self.assertRaisesRegex(ValueError, 'failed'):
+                local.execute_step(1, {'name': 'Intentional failure', 'shell': 'powershell',
+                                      'command': "Write-Output 'fixture started'; throw 'fixture failed'"},
+                                   ROOT, run, env, lambda output, seconds: updates.append(output))
+            self.assertIn('fixture failed', (run / '01.log').read_text())
+            self.assertTrue(updates)
+
+
+if __name__ == '__main__':
+    unittest.main()

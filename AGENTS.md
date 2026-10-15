@@ -3,6 +3,12 @@
 The owner requires documentation for every completed change. Push changes and
 start GitHub CI only when the owner requests it.
 
+- As of October 15, 2026, prefer `tools/Start-LocalVerification.ps1` for the full
+  test suite on PROX. Use a clean committed source snapshot; do not start an
+  Actions run merely to test a feature. Read `docs/local-ci.md` for retained
+  evidence and platform coverage. A local pass is not authorization to bypass
+  the existing host's GitHub release approval or artifact trust requirements.
+
 - Update the relevant reference in `docs/` or README and add a concise entry to
   `CHANGELOG.md`. Explain behavior, compatibility or migration details, validation,
   and material limitations. Mark proposals as proposals.

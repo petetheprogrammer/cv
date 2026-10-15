@@ -1,0 +1,406 @@
+"""Run Apollo verification on this Windows PC, without an Actions job or upload.
+
+Run only committed source in a new detached worktree. Reuse the workflow's real
+Windows commands; replace the focused backend pass with its complete isolated
+suite, then check migrations and fresh desktop/backend contracts locally.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import csv
+from datetime import datetime, timezone
+import hashlib
+import html
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+import webbrowser
+
+import yaml
+
+DEFAULT_HOME = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'ApolloProject' / 'LocalVerification'
+CI_HOME = Path(r'C:\ApolloCI')
+WORK_HOME = CI_HOME / 'runner/_local'
+SKIP_WINDOWS = {
+    'Check local runner identity and separate checkout',
+    'Restore verified PR evidence or select full verification',
+    'Restore local dependency and compiler caches',
+    'Save local dependency caches',
+}
+NATIVE_STEP = 'Actual Qt browser PKCE and device registration (disposable PostgreSQL)'
+BACKEND_STAGES = {
+    'Restore verified PR evidence or select full verification',
+    'Start disposable PostgreSQL (pinned registry fallback)',
+    'Restore pinned backend dependencies', 'Compile backend and test code',
+    'Install Chromium for browser sign-in tests',
+    'Test sign-in, licensing, account security and database behavior',
+    'Issue fresh licensing contracts after reusing the full PR suite',
+    'Verify backend produced desktop sign-in contract files',
+    'Compile backend setup tool', 'Restore database migration tools',
+    'Check database schema matches committed migrations',
+    'Backup and restore disposable database', 'Publish versioned server',
+    'Inventory the exact published backend',
+    'Collect PostgreSQL diagnostics and remove disposable container',
+}
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def ordinary(path):
+    for part in (path, *path.parents):
+        require(not part.is_symlink() and not part.is_junction(), 'Linked verification paths are not supported: ' + str(part))
+
+
+def atomic_json(path, value):
+    temporary = path.with_suffix('.pending')
+    temporary.write_text(json.dumps(value, indent=2), encoding='utf-8')
+    os.replace(temporary, path)
+
+
+def git(root, *args):
+    return subprocess.check_output(['git', '-C', str(root), *args], text=True, encoding='utf-8').strip()
+
+
+def plan(root):
+    data = yaml.load((root / '.github/workflows/verify.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
+    require({s['name'] for s in data['jobs']['backend']['steps'] if 'run' in s} == BACKEND_STAGES,
+            'Backend workflow stages changed; review full local coverage before running.')
+    steps = []
+    seen = set()
+    for item in data['jobs']['windows']['steps']:
+        if 'run' not in item:
+            # These provision hosted tools, manage caches, or upload artifacts.
+            require(any(item.get('uses', '').startswith('actions/' + name + '@')
+                        for name in ('checkout', 'setup-python', 'setup-dotnet', 'cache', 'upload-artifact')),
+                    'Review the new workflow action for local verification coverage.')
+            continue
+        name = item['name']
+        seen.add(name)
+        if name in SKIP_WINDOWS:
+            continue
+        command = item['run']
+        if name == 'Verify native test display (local display is never changed)':
+            command = './tools/prepare-ci-display.ps1 -CheckOnly'
+        elif name == NATIVE_STEP:
+            focused = " -Filter 'FullyQualifiedName~Actual_Qt_client|FullyQualifiedName~Maintenance'"
+            require(command.count(focused) == 1, 'Review the backend suite selection before running locally.')
+            command = command.replace(focused, '')
+            name = 'Complete backend, native sign-in, migrations and database recovery tests'
+        elif name == 'Package allowlisted desktop and run bundle smoke test':
+            command = command.replace('$env:GITHUB_SHA', '$env:APOLLO_TESTED_COMMIT')
+        steps.append({'name': name, 'shell': item.get('shell', 'pwsh'), 'command': command})
+    require(SKIP_WINDOWS.issubset(seen) and NATIVE_STEP in seen, 'Verification workflow changed; review local stage mapping.')
+    steps.extend([
+        {'name': 'Compile setup tool and check database migration model', 'shell': 'pwsh', 'command': '''
+dotnet build server/Apollo.Server.Setup -c Release -maxcpucount:2 -p:RestoreLockedMode=true
+if ($LASTEXITCODE) { throw 'Backend setup build failed.' }
+Push-Location server
+try {
+    dotnet tool restore
+    if ($LASTEXITCODE) { throw 'Migration tool restore failed.' }
+    dotnet ef migrations has-pending-model-changes --project Apollo.Server --configuration Release --no-build
+    if ($LASTEXITCODE) { throw 'Committed database migrations do not match the model.' }
+} finally { Pop-Location }
+'''.strip()},
+        {'name': 'Verify real backend leases and menu permissions in the C++ client', 'shell': 'pwsh', 'command': '''
+$contracts = 'artifacts/verification/native-signin'
+foreach ($name in @('lease-contract.json','menu-contract.json')) {
+    if (!(Test-Path -LiteralPath "$contracts/$name" -PathType Leaf)) { throw "Missing backend contract: $name" }
+}
+& ./artifacts/contract-runner/licensing_tests.exe --contract "$contracts/lease-contract.json"
+if ($LASTEXITCODE) { throw 'Backend / desktop licensing compatibility failed.' }
+'''.strip()},
+        {'name': 'Package exact tested Windows backend and record its inventory', 'shell': 'pwsh', 'command': '''
+$commit = $env:APOLLO_TESTED_COMMIT
+$directory = "artifacts/server-$commit"
+dotnet publish server/Apollo.Server -c Release -r win-x64 --self-contained true -maxcpucount:2 -o $directory -p:RestoreLockedMode=true "-p:SourceRevisionId=$commit" -p:DebugType=None
+if ($LASTEXITCODE) { throw 'Backend packaging failed.' }
+Compress-Archive -LiteralPath $directory -DestinationPath "$directory.zip"
+$hash = (Get-FileHash -LiteralPath "$directory.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$PWD/$directory.sha256", "$hash  server-$commit.zip`n")
+./server/scripts/deployment/New-BackendManifest.ps1 -Commit $commit -Directory $directory -Archive "$directory.zip" -Output "$directory.json"
+'''.strip()},
+    ])
+    return steps
+
+
+def environment(root, run, commit):
+    # Inherit only ordinary Windows process essentials. No GitHub token,
+    # production connection string, Python overrides or signing configuration.
+    keep = {'SYSTEMROOT', 'WINDIR', 'SYSTEMDRIVE', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP',
+            'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)',
+            'PROGRAMDATA', 'COMMONPROGRAMFILES', 'COMMONPROGRAMFILES(X86)', 'COMPUTERNAME',
+            'USERNAME', 'USERDOMAIN', 'USERDOMAIN_ROAMINGPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+            'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'SESSIONNAME'}
+    env = {k: v for k, v in os.environ.items() if k.upper() in keep}
+    system = Path(env['SystemRoot'] if 'SystemRoot' in env else env['SYSTEMROOT'])
+    paths = [CI_HOME / 'python/Scripts', CI_HOME / 'dotnet', CI_HOME / 'pwsh',
+             Path(r'C:\Program Files\Git\cmd'), system / 'System32', system,
+             system / 'System32/WindowsPowerShell/v1.0']
+    env.update(PATH=os.pathsep.join(map(str, paths)), APOLLO_TEST_NO_HARDWARE='1',
+               CUDA_VISIBLE_DEVICES='', QT_QPA_PLATFORM='windows', APOLLO_BUILD_JOBS='8',
+               APOLLO_TESTED_COMMIT=commit, DOTNET_ROOT=str(CI_HOME / 'dotnet'),
+               DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1', DOTNET_PROCESSOR_COUNT='2',
+               NUGET_PACKAGES=str(CI_HOME / 'cache/nuget'),
+               PLAYWRIGHT_BROWSERS_PATH=str(root / '.tools/playwright'),
+               PIP_CACHE_DIR=str(CI_HOME / 'cache/pip'),
+               CCACHE_CONFIGPATH=str(root / 'tools/ccache.conf'), CCACHE_MAXSIZE='4G',
+               YOLO_OFFLINE='true', YOLO_AUTOINSTALL='false',
+               PYTHONUTF8='1', PYTHONIOENCODING='utf-8', GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
+               # Compatibility output files consumed by the existing workflow
+               # commands; there is deliberately no GITHUB_ACTIONS/run/token.
+               GITHUB_ENV=str(run / 'stage-environment.txt'),
+               GITHUB_STEP_SUMMARY=str(run / 'summary.md'))
+    return env
+
+
+@contextmanager
+def run_lock(home):
+    import msvcrt
+    with (home / 'running.lock').open('a+b') as handle:
+        handle.seek(0, 2)
+        if handle.tell() == 0:
+            handle.write(b'0')
+            handle.flush()
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise ValueError('A local verification run is already active. Open its progress page.') from None
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def preflight(source, home):
+    require(os.name == 'nt', 'This local suite requires Windows and an unlocked desktop.')
+    import ctypes
+    require(not ctypes.windll.shell32.IsUserAnAdmin(), 'Run local tests as your normal user, not administrator.')
+    session = ctypes.c_uint()
+    require(ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session)) and session.value,
+            'Native UI verification needs an interactive Windows session.')
+    ordinary(source)
+    ordinary(home)
+    ordinary(WORK_HOME)
+    require(not git(source, 'status', '--porcelain', '--untracked-files=normal'),
+            'Commit the intended source first. Local verification tests an exact committed snapshot.')
+    settings = json.loads((CI_HOME / 'bootstrap/runner-settings.json').read_text(encoding='utf-8-sig'))
+    identity = subprocess.check_output(['whoami', '/user', '/fo', 'csv', '/nh'], text=True)
+    require(settings.get('schema') == 1 and next(csv.reader(identity.splitlines()))[1] == settings.get('ownerSid'),
+            'Use the Windows account selected during Apollo CI setup.')
+    require((CI_HOME / 'python/Scripts/python.exe').is_file() and (CI_HOME / 'pwsh/pwsh.exe').is_file()
+            and (CI_HOME / 'dotnet/dotnet.exe').is_file(), 'The existing Apollo CI tool installation is incomplete.')
+    require(shutil.disk_usage(home).free >= 35 * 1024**3, 'Keep at least 35 GiB free for an isolated full build.')
+    return git(source, 'rev-parse', 'HEAD'), git(source, 'rev-parse', 'HEAD^{tree}')
+
+
+def report_html(state):
+    esc = html.escape
+    rows = ''.join('<tr><td>' + esc(s['status']) + '</td><td>' + esc(s['name']) + '</td><td>'
+                   + str(s.get('seconds', '')) + '</td></tr>' for s in state['steps'])
+    completed = sum(s['status'] == 'passed' for s in state['steps'])
+    refresh = '<meta http-equiv="refresh" content="5">' if state['status'] == 'running' else ''
+    return f'''<!doctype html><html lang="en"><meta charset="utf-8">{refresh}
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Apollo local tests</title>
+<style>body{{font:16px system-ui;background:#10151d;color:#edf0f4;max-width:1000px;margin:40px auto;padding:0 24px}}
+h1{{font-size:32px}}p,small{{color:#b9c5d6}}progress{{width:100%;height:20px;accent-color:#66d8ae}}
+table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:12px;border-bottom:1px solid #293340}}
+pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#19212d;padding:16px}}code{{overflow-wrap:anywhere}}
+</style><h1>Apollo local tests · {esc(state['status'])}</h1>
+<p>Commit <code>{esc(state['commit'])}</code> · Windows · {completed}/{len(state['steps'])} stages passed</p>
+<progress value="{completed}" max="{len(state['steps']) or 1}"></progress>
+<p>{esc(state.get('message',''))}</p><p>Updated {esc(state['updatedAt'])}. This page refreshes while tests run.
+Closing it does not stop verification. No GitHub Actions job or artifact upload.</p>
+<table><thead><tr><th>Status</th><th>Stage</th><th>Seconds</th></tr></thead><tbody>{rows}</tbody></table>
+<h2>Current output</h2><pre>{esc(state.get('output',''))}</pre>
+<p>Logs and tested files: <code>{esc(state['directory'])}</code></p>
+<p>Full suite runs on Windows. Linux compatibility and physical gameplay are separate.
+Passing this run does not publish an update or replace the host's existing release approval.</p></html>'''
+
+
+def save_state(home, run, state):
+    state['updatedAt'] = now()
+    atomic_json(run / 'status.json', state)
+    atomic_json(home / 'latest.json', state)
+    for path in (run / 'progress.html', home / 'progress.html'):
+        temporary = path.with_suffix('.pending')
+        temporary.write_text(report_html(state), encoding='utf-8')
+        os.replace(temporary, path)
+
+
+def tail(path):
+    if not path.exists():
+        return ''
+    with path.open('rb') as stream:
+        stream.seek(max(0, path.stat().st_size - 6000))
+        return stream.read(6000).decode('utf-8', errors='replace')
+
+
+def execute_step(index, step, root, run, env, update):
+    require(step['shell'] in ('powershell', 'pwsh'), 'Unexpected local stage shell.')
+    script = run / f'{index:02d}.ps1'
+    script.write_text("$ErrorActionPreference='Stop'\n" + step['command'] +
+                      "\nif (Test-Path variable:\\LASTEXITCODE) { exit $LASTEXITCODE }\n", encoding='utf-8-sig')
+    executable = str(CI_HOME / 'pwsh/pwsh.exe') if step['shell'] == 'pwsh' else 'powershell.exe'
+    log = run / f'{index:02d}.log'
+    output_env = Path(env['GITHUB_ENV'])
+    output_env.write_text('', encoding='utf-8')
+    started = time.monotonic()
+    with log.open('wb') as output:
+        process = subprocess.Popen([executable, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script)],
+                                   cwd=root, env=env, stdout=output, stderr=subprocess.STDOUT,
+                                   creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            while process.poll() is None:
+                update(tail(log), round(time.monotonic() - started))
+                if time.monotonic() - started > 3600:
+                    raise TimeoutError('Stage exceeded one hour; see its retained log.')
+                time.sleep(2)
+        finally:
+            if process.poll() is None:
+                # Only the process tree created for this stage, never by name.
+                subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                process.wait(timeout=30)
+    update(tail(log), round(time.monotonic() - started))
+    require(process.returncode == 0, f"{step['name']} failed (exit {process.returncode}). Open {log}")
+    for line in output_env.read_text(encoding='utf-8-sig').splitlines():
+        if not line.strip():
+            continue
+        key, value = line.split('=', 1)
+        require(key == 'CMAKE_CXX_COMPILER_LAUNCHER', 'Unexpected stage environment output.')
+        env[key] = value
+
+
+def check_evidence(root):
+    import xml.etree.ElementTree as ET
+    python = json.loads((root / 'artifacts/verification/python/summary.json').read_text())
+    require(python['files'] and all(x['exit'] == 0 for x in python['files']) and python['totals']['passed'] > 0,
+            'Python suite evidence is incomplete or failed.')
+    ctest = ET.parse(root / 'build/test-results.xml').getroot()
+    require(int(ctest.get('tests', '0')) > 0 and all(int(ctest.get(k, '0')) == 0 for k in ('failures', 'errors')),
+            'C++ suite evidence is incomplete or failed.')
+    backend = ET.parse(root / 'artifacts/verification/native-signin/backend.trx').getroot()
+    ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+    counts = backend.find('t:ResultSummary/t:Counters', ns)
+    require(counts is not None and int(counts.get('passed', '0')) > 0
+            and all(int(counts.get(k, '0')) == 0 for k in ('failed', 'error', 'notExecuted')),
+            'Full backend suite failed, skipped a required fixture, or produced no evidence.')
+    return {'python': python['totals'], 'ctest': dict(ctest.attrib), 'backend': dict(counts.attrib)}
+
+
+def run(source, home, open_browser):
+    ordinary(home)
+    home.mkdir(parents=True, exist_ok=True)
+    commit, tree = preflight(source, home)
+    with run_lock(home):
+        # Keep the source path short for Windows toolchains with MAX_PATH limits.
+        name = datetime.now(timezone.utc).strftime('%y%m%d%H%M%S-') + uuid.uuid4().hex[:6]
+        run_dir = WORK_HOME / name
+        run_dir.mkdir(parents=True)
+        root = run_dir / 'src'
+        state = {'schema': 1, 'id': name, 'pid': os.getpid(), 'source': str(source), 'commit': commit,
+                 'tree': tree, 'directory': str(run_dir), 'startedAt': now(), 'status': 'running',
+                 'platform': 'windows', 'linuxVerified': False, 'publicationApproved': False,
+                 'message': 'Creating an isolated checkout of the exact commit.', 'steps': []}
+        save_state(home, run_dir, state)
+        if open_browser:
+            webbrowser.open((home / 'progress.html').as_uri())
+        try:
+            subprocess.run(['git', '-C', str(source), 'worktree', 'add', '--detach', str(root), commit], check=True)
+            stages = plan(root)
+            state['steps'] = [{'name': s['name'], 'status': 'pending'} for s in stages]
+            env = environment(root, run_dir, commit)
+            spec = importlib.util.spec_from_file_location('local_cache', root / 'tools/local_ci_cache.py')
+            cache = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cache)
+            state['message'] = 'Restoring checked local dependency caches.'
+            save_state(home, run_dir, state)
+            cache.transfer('restore', root, CI_HOME / 'cache')
+            compiler = CI_HOME / 'cache/compiler' / cache.key(root, cache.COMPILER_PINS)
+            cache.ordinary(compiler)
+            compiler.mkdir(parents=True, exist_ok=True)
+            env['CCACHE_DIR'] = str(compiler)
+            for i, stage in enumerate(stages, 1):
+                current = state['steps'][i - 1]
+                current.update(status='running', startedAt=now())
+                state['message'] = stage['name']
+                state['output'] = ''
+                def update(output, elapsed):
+                    state['output'] = output
+                    current['seconds'] = elapsed
+                    save_state(home, run_dir, state)
+                update('', 0)
+                try:
+                    execute_step(i, stage, root, run_dir, env, update)
+                    current.update(status='passed', finishedAt=now())
+                except BaseException:
+                    current.update(status='failed', finishedAt=now())
+                    raise
+            state['message'] = 'Checking test evidence and exact source; saving reusable dependency caches.'
+            save_state(home, run_dir, state)
+            state['tests'] = check_evidence(root)
+            require(git(root, 'rev-parse', 'HEAD') == commit and git(root, 'rev-parse', 'HEAD^{tree}') == tree
+                    and not git(root, 'status', '--porcelain', '--untracked-files=normal'),
+                    'Source changed during verification; this run cannot pass.')
+            artifacts = {}
+            for path in sorted((root / 'artifacts/release').glob('*')) + sorted((root / 'artifacts').glob('server-*.*')):
+                if path.is_file():
+                    with path.open('rb') as stream:
+                        artifacts[path.relative_to(root).as_posix()] = {
+                            'sha256': hashlib.file_digest(stream, 'sha256').hexdigest(), 'bytes': path.stat().st_size}
+            require(any(n.endswith('.zip') and n.startswith('artifacts/release/') for n in artifacts)
+                    and any(n.endswith('.zip') and n.startswith('artifacts/server-') for n in artifacts),
+                    'Tested desktop or backend archive is missing.')
+            state['artifacts'] = artifacts
+            cache.transfer('save', root, CI_HOME / 'cache')
+            state.update(status='passed', message='All local stages passed. Tested packages are retained on this PC.')
+        except BaseException as error:
+            state.update(status='failed', message=str(error) or type(error).__name__)
+            for item in state['steps']:
+                if item['status'] == 'pending':
+                    item['status'] = 'not run'
+        state['finishedAt'] = now()
+        save_state(home, run_dir, state)
+        print(state['message'], flush=True)
+        print('Progress and logs: ' + str(run_dir / 'progress.html'), flush=True)
+        return 0 if state['status'] == 'passed' else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--home', type=Path, default=DEFAULT_HOME)
+    parser.add_argument('--open', action='store_true')
+    parser.add_argument('--plan', action='store_true')
+    args = parser.parse_args()
+    source = args.source.absolute()
+    if args.plan:
+        print(json.dumps(plan(source), indent=2))
+        return 0
+    try:
+        return run(source, args.home.absolute(), args.open)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print('Local verification could not start: ' + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

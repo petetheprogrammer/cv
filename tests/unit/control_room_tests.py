@@ -4,6 +4,7 @@ import http.client
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -259,6 +260,27 @@ class ServerTests(unittest.TestCase):
     def test_local_session_required_for_private_api(self):
         self.assertEqual(self.call('/api/ping',authenticated=False)[0],401)
         self.assertEqual(self.call('/api/ping')[0],200)
+
+    def test_local_results_are_authenticated_and_do_not_need_github(self):
+        with patch.dict(os.environ, {'LOCALAPPDATA': self.temp.name}):
+            self.assertEqual(self.call('/api/local-verification', authenticated=False)[0], 401)
+            code, _, raw = self.call('/api/local-verification')
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(raw)['status'], 'not_started')
+            path = Path(self.temp.name) / 'ApolloProject/LocalVerification/latest.json'
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'schema': 1, 'status': 'running', 'steps': [], 'commit': 'a'*40}))
+            code, _, raw = self.call('/api/local-verification')
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(raw)['commit'], 'a'*40)
+            path.write_text('x' * 256001)
+            self.assertEqual(self.call('/api/local-verification')[0], 502)
+
+    def test_local_script_is_served_and_packaged_by_installer(self):
+        code, _, raw = self.call('/local.js', authenticated=False)
+        self.assertEqual(code, 200)
+        self.assertIn(b'/api/local-verification', raw)
+        self.assertIn("'local.js'", (ROOT / 'tools/Install-ControlRoom.ps1').read_text())
 
     def test_rebinding_and_cross_origin_blocked(self):
         self.assertEqual(self.call('/api/ping',headers={'Host':'attacker.test'})[0],403)

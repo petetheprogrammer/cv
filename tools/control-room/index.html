@@ -6,6 +6,7 @@
   <script src="/app.js" defer></script>
   <script src="/operations.js" defer></script>
   <script src="/desktop.js" defer></script>
+  <script src="/local.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -13,6 +14,7 @@
     <div class="workspace"><span class="workspace-icon">S</span><div>SleetVision<small>petetheprogrammer / cv</small></div></div>
     <div class="nav-caption">WORKSPACE</div>
     <a class="nav-item active" href="#activity"><span>◫</span> Activity</a>
+    <a class="nav-item" href="#local-tests"><span>✓</span> Local tests</a>
     <a class="nav-item" href="#desktop-controls"><span>↓</span> Desktop releases</a>
     <a class="nav-item" href="#deployment"><span>↗</span> Deployment</a>
     <a class="nav-item" href="https://github.com/petetheprogrammer/cv/actions" target="_blank" rel="noopener noreferrer"><span>⌘</span> GitHub Actions ↗</a>
@@ -27,6 +29,18 @@
         <article class="summary-card"><div class="card-label">MAIN BRANCH <span>↳</span></div><div id="main-title" class="card-value">Loading…</div><p id="main-sub">Reading the current commit</p><div id="main-check" class="card-foot"></div></article>
         <article class="summary-card"><div class="card-label">CHECKS IN PROGRESS <span>◎</span></div><div id="active-title" class="card-value">—</div><p id="active-sub">Checking recent runs</p><div class="card-foot">Refreshes every 20 seconds</div></article>
         <article class="summary-card"><div class="card-label">PUBLIC SIGN-IN API <span>⌁</span></div><div id="health-title" class="card-value">Checking…</div><p id="health-sub">api.sleetvision.com</p><div class="card-foot">Reachability is separate from installed version</div></article>
+      </section>
+      <section id="local-tests" class="deployment-section">
+        <article class="deployment-card">
+          <div class="section-heading"><h2 id="local-title">Local tests</h2><button id="local-refresh" class="button secondary">Refresh local status</button></div>
+          <p id="local-message" role="status">Reading this PC's verification status…</p>
+          <p id="local-source" class="small"></p>
+          <progress id="local-progress" max="1" value="0" aria-label="Local verification stages completed"></progress>
+          <p id="local-count" class="small"></p>
+          <details><summary>Stages and current output</summary><div id="local-stages"></div><pre id="local-output"></pre></details>
+          <p id="local-directory" class="small"></p>
+          <p class="hint">Open Apollo Local Tests to start. The full suite runs on Windows with disposable databases. Linux compatibility and physical gameplay are separate. Passing tests does not publish a release.</p>
+        </article>
       </section>
       <section id="activity" class="activity-section">
         <div class="section-heading"><h2>Workflow activity</h2><button id="follow" class="quiet-button" aria-pressed="true">● Following latest</button></div>

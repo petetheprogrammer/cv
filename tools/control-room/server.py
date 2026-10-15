@@ -30,7 +30,7 @@ GITHUB = f'https://github.com/{REPOSITORY}'
 API = f'https://api.github.com/repos/{REPOSITORY}/'
 HERE = Path(__file__).resolve().parent
 LIMIT = 2 * 1024 * 1024
-VERSION = hashlib.sha256(b''.join((HERE / name).read_bytes() for name in ('server.py', 'host_operations.py', 'desktop_operations.py', 'app.js', 'operations.js', 'desktop.js', 'style.css', 'index.html'))).hexdigest()[:16]
+VERSION = hashlib.sha256(b''.join((HERE / name).read_bytes() for name in ('server.py', 'host_operations.py', 'desktop_operations.py', 'app.js', 'operations.js', 'desktop.js', 'local.js', 'style.css', 'index.html'))).hexdigest()[:16]
 _spec = importlib.util.spec_from_file_location('apollo_host_operations', HERE / 'host_operations.py')
 _operations = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_operations)
@@ -46,6 +46,22 @@ def utc_now():
 
 class DashboardError(Exception):
     """Only safe, user-facing messages may be passed here."""
+
+
+def local_verification_status():
+    # Fixed local path, not a browser-supplied file reader. No GitHub API call.
+    path = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'ApolloProject/LocalVerification/latest.json'
+    for part in (path, *path.parents):
+        if part.is_symlink() or (hasattr(part, 'is_junction') and part.is_junction()):
+            raise DashboardError('Local verification state must not be redirected.')
+    if not path.is_file():
+        return {'status': 'not_started', 'steps': []}
+    if path.stat().st_size > 256000:
+        raise DashboardError('Local verification state is too large.')
+    value = json.loads(path.read_text(encoding='utf-8'))
+    if value.get('schema') != 1 or value.get('status') not in ('running', 'failed', 'passed') or not isinstance(value.get('steps'), list):
+        raise DashboardError('Local verification state is invalid.')
+    return value
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -450,6 +466,7 @@ class Handler(BaseHTTPRequestHandler):
         files = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                  '/operations.js': ('operations.js', 'text/javascript; charset=utf-8'),
                  '/desktop.js': ('desktop.js', 'text/javascript; charset=utf-8'),
+                 '/local.js': ('local.js', 'text/javascript; charset=utf-8'),
                  '/style.css': ('style.css', 'text/css; charset=utf-8'), '/icon.svg': ('icon.svg', 'image/svg+xml')}
         try:
             if self.path in files:
@@ -459,6 +476,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {'app': 'ApolloControlRoom', 'pid': os.getpid(), 'version': VERSION})
             if self.path == '/api/overview':
                 return self.reply(200, self.server.dashboard.overview())
+            if self.path == '/api/local-verification':
+                return self.reply(200, local_verification_status())
             match = re.fullmatch(r'/api/runs/([1-9][0-9]{0,19})', self.path)
             if match:
                 return self.reply(200, self.server.dashboard.details(int(match[1])))

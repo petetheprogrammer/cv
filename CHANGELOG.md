@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Run the full verification suite locally - October 15, 2026
+
+- Add a standalone PROX runner with an isolated committed checkout, disposable
+  PostgreSQL, full Windows/Python/backend suites, native sign-in, migration and
+  recovery checks, real updater tests and fresh desktop/backend contracts.
+- Keep caches, logs and exact tested archives on PROX; no Actions job or artifact
+  upload. Show live stage progress on a local page and in Control Room. Preserve
+  eight compilation jobs, two CTests and the native interactive display checks.
+- Local verification covers Windows, not Linux or physical gameplay. It records
+  source and package hashes but does not authorize publishing; existing host
+  release checks and source workflows are retained.
+
 ### Recover from PostgreSQL registry throttling in CI - October 13, 2026
 
 - Move the disposable Linux test database out of automatic service initialization

@@ -1,4 +1,71 @@
-# PROX Windows verification
+# Local verification on PROX
+
+## Standalone full suite (no GitHub Actions job)
+
+The development default is now the local entry point:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\Start-LocalVerification.ps1
+```
+
+Commit the intended changes first. The runner checks the selected Windows user,
+refuses elevation, and creates a new detached worktree of that exact commit under
+`C:\ApolloCI\runner\_local`. This short path accommodates Windows toolchains.
+The latest status and progress page live in
+`%LOCALAPPDATA%\ApolloProject\LocalVerification`. It never cleans a developer
+checkout or installs over the customer app. Only one local run may execute at a
+time. Keep the Windows session signed in and unlocked; native test windows may
+appear. The real display check is retained and never changes local resolution.
+
+The entry point reads the Windows test commands from `verify.yml`, including the
+complete Python/CTest suites, operational-script fixtures, real isolated updater
+tests, native Qt/CNG sign-in, allowlisted customer packaging and smoke tests.
+It replaces the focused backend pass with the **entire backend test suite** on a
+fresh loopback PostgreSQL cluster, including backup/restore and maintenance
+rehearsal. It also checks the EF migration model, setup-tool build, real ASP.NET
+lease/menu contracts in the C++ client and exact backend packaging. Required
+native/backend fixtures must not skip. Failures stop the run and retain logs.
+
+The suite runs entirely on **Windows**. Linux is not needed for the current
+Windows customer app and host. This is the same backend test suite on Windows,
+not proof of Linux behavior; Linux deployment compatibility needs a separate
+Linux run if that platform becomes a target. Physical consoles and GPU gameplay
+remain separate acceptance checks.
+
+Pinned tools, CPU test environments, verified dependency copies, NuGet/pip caches
+and ccache remain local. Compilation uses up to eight jobs and CTests remain
+limited to two. Each run starts with fresh source/build/test outputs; previous
+test outcomes and application binaries are never reused as a passing result.
+At least 35 GiB free space is required. Completed run directories are retained
+for review; no automatic destructive cleanup is performed.
+
+An automatically refreshed **Apollo local tests** page opens on launch. The
+**Local tests** section in the updated Control Room also reads this PC's status
+independently of GitHub availability. Both show stages, current output, exact
+source and the directory containing logs and tested files. Closing the browser
+does not stop tests. No chat session, Actions job, GitHub credential or artifact
+upload is required. Initial dependency downloads still require internet access.
+
+`status.json` records the source commit/tree, test totals, archive sizes and
+SHA-256 values. This is local evidence, **not a signed release authorization**.
+Existing host agents still require their reviewed GitHub approval/artifact path.
+The local entry point does not merge, publish, deploy, issue licenses, alter
+branch protection, disable existing workflows or bypass those checks. Migrating
+the delivery trust/transfer path is separate from moving all test execution here.
+Do not label a local pass as a GitHub verification pass.
+
+Use `-Plan` to inspect stages without building. `-NoBrowser` keeps the progress
+page on disk without opening it. `-Source <checkout>` tests another clean,
+committed feature checkout. The existing Actions workflow remains available for
+explicitly requested cloud verification while the delivery migration is pending.
+
+`tools/Install-LocalVerification.ps1` creates **Apollo Local Tests** on the
+desktop, pointing to the selected source checkout. Its minimized console remains
+available for startup errors. Run `tools/Install-ControlRoom.ps1` to install the
+updated dashboard with the Local tests section; existing installed dashboard
+versions are retained.
+
+## Existing GitHub-coordinated runner
 
 The Windows job can use PROX's CPU while GitHub continues to record logs, required
 checks and exact tested artifacts. The Linux backend/database job and final
