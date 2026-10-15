@@ -31,6 +31,17 @@ not prove that registration or public-download availability. Live registration,
 fresh-client key issuance, installer/upgrade acceptance and hosting restoration
 are pending at this change's initial commit.
 
+Registration follow-up, October 15 at 4:21 PM EDT: the authenticated private owner
+registry accepted the one customer Auto Swing registration and displayed its
+expected key ID and ciphertext hash as Available. No license/entitlement was
+created or redeemed. The compiled model loader decrypted in memory to the exact
+original bytes; CPU inference was identical, absent-key loading was denied, and
+modified ciphertext failed authentication. A fresh Xbox profile in the real
+staged bundle equipped the model/calibration without enabling output. The complete
+local suite is still running against `2086a03`; installer preparation follows
+automatically only on success. Live customer key issuance and Xbox gameplay are
+not yet verified, and the download origin remains under separate host repair.
+
 Local implementation, October 11, 2026. This does not enable production model
 delivery or replace the customer release approval process. The licensing backend
 and model registry must be updated before customers select encrypted models.
