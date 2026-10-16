@@ -1,0 +1,84 @@
+# Customer activity and Apollo versions
+
+The private `/owner/users` page lists each customer's reported Auto Swing trigger
+total and last reported Apollo version per registered PC. Search by email/account
+or exact version; pagination preserves both filters. Open a customer for totals
+per PC. Times use the existing America/New_York formatter, including DST.
+Unknown versions say **Not reported**. Report timestamps describe observations,
+not online presence or proof of the software currently running. Diagnostic
+uploads from old builds also refresh the version, and retained pre-migration
+diagnostics are a fallback. Revoked registrations are explicitly labeled.
+
+## What one trigger means
+
+The customer desktop counts a unique APSW scheduled action only after
+`NativeBridge::submitFeedback` accepts it. Both Titan Two and PS5 Remote Play use
+this path. Repeated frames for the same engine session/action, neutral packets,
+PCI movement, stops, disabled output and rejected submissions do not increment
+the counter. The recording callback performs only in-memory work.
+
+This measures **triggered/scheduled commands**, not console acknowledgements,
+full swings, contact, hits or a specific in-game batter. A queued command later
+cancelled by stopping or losing the connection can still be counted. Manual
+controller swings and owner-development execution are excluded. Historical
+swings cannot be reconstructed. These are client-reported analytics, not a
+tamper-proof billing or anti-cheat record.
+
+## Delivery and licensing boundaries
+
+`POST /api/activity` uses the existing bearer token and single-use P-256 device
+proof with purpose `activity`. The account comes from authentication; the device
+must belong to that account and match its proof key. Incrementing a counter
+requires a current Auto Swing lease for the active device/assignment, active
+entitlement and registered non-retired script package. Aim Engine / Auto Green
+leases cannot substitute. Version-only reports require no paid script. Reporting
+does not issue or modify any entitlement, assignment or lease.
+
+Each client session has a random counter ID and cumulative total. PostgreSQL's
+existing account row lock serializes updates; retries and lower/out-of-order
+snapshots cannot add the same triggers twice. Totals sum across counters/devices.
+Counts are bounded at 1,000,000 per counter and 1,000 new counters/account/day;
+existing API limits also apply. Owner read authorization, MFA, private-ingress
+denial, no-store responses and audit logging remain in force.
+
+The account timer saves changed totals approximately every 500 ms using atomic
+files and a short nonblocking directory lock. Each process writes its own file;
+acknowledgements cannot remove a newer persisted total. Unsent numeric totals
+survive normal exit, restart and temporary network errors, and are retried only
+under the same server-registered device/account with valid Auto Swing access.
+No email, token, lease, model, input stream or raw gameplay data is saved in the
+queue. Abrupt power loss before a timer save, disk failure, deletion of local
+settings or losing the device registration can lose unreported counts. This
+best-effort metric must not be represented as exact physical gameplay evidence.
+
+Pending totals normally upload every 30 seconds, with backoff on failure. Versions
+report on signed-in startup and at least every ten minutes while connected.
+On an older server, an unsupported activity endpoint backs off for ten minutes.
+Errors leave normal licensing and output untouched. Account/profile withdrawal
+stops collection, clears the observed local queue and deletes server aggregates
+and version fields along with diagnostics. Aggregate totals and last version
+are otherwise retained; diagnostic attachments retain their existing 30-day
+policy. The signup disclosure and Discord download notice describe the new
+aggregate fields. No anonymous/pre-sign-in uploads were added.
+
+## Rollout and verification
+
+Apply the additive `CustomerActivity` migration before deploying this backend.
+It adds nullable version fields to `DeviceRegistrations` and the `SwingActivities`
+table. It does not change existing accounts, password hashes, licenses, keys,
+device assignments or script package identities. Rolling back the migration
+deletes this new reporting data; rollback of the app alone can leave the additive
+schema in place. Use the normal reviewed host migration/deployment procedure;
+source implementation is not an applied production migration.
+
+Publish a customer desktop build containing the reporting callback after the
+backend is ready. Existing desktops continue to work and can report versions
+through diagnostics, but cannot supply historical swing totals. No new signed
+script descriptor is required solely for this host-side counting callback.
+
+Local coverage includes real PostgreSQL idempotency/concurrency, authentication,
+cross-account/device rejection, per-script licensing, expiry/revocation, sharing
+deletion, legacy-version fallback and owner search; Chromium renders/searches the
+real owner pages on desktop/mobile; native tests exercise command deduplication,
+durable retries, account isolation and signed CNG activity upload. Physical
+console/output acceptance and a live production upload remain separate checks.

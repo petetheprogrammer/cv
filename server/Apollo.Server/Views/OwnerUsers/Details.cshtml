@@ -3,6 +3,8 @@
 <p><a href="/owner/users">All users</a> · <a href="/owner/keys">Manage license keys</a> · <a href="/owner">Support dashboard</a></p>
 <dl class="account-facts">
 <dt>Account ID</dt><dd>@Model.User.Id</dd>
+<dt>Auto Swing triggers</dt><dd data-swing-total="@Model.User.SwingTriggers">@Model.User.SwingTriggers.ToString("N0") reported</dd>
+<dt>Last swing report (Eastern)</dt><dd>@OwnerTime.Format(Model.User.LastSwingReport, "No swing report yet")</dd>
 <dt>Role / status</dt><dd>@Model.User.Role / @(Model.User.DisabledAt == null ? "Enabled" : "Disabled")</dd>
 <dt>Created (Eastern)</dt><dd>@OwnerTime.Format(Model.User.CreatedAt)</dd>
 <dt>Email verification</dt><dd>@(!Model.User.HasLogin ? "Login not provisioned" : Model.User.EmailConfirmed ? "Verified" : "Not verified")</dd>
@@ -18,8 +20,9 @@
 </tbody></table></div>
 @if (Model.Licenses.Count == 0) { <p>No licenses recorded.</p> }
 <h2>Registered PCs</h2><p>Latest 50 registrations. Device ID / HWID is the device-key identifier, not a hardware specification or a claim of hardware attestation. Last seen is device activity, not a login timestamp.</p>
-<div class="table-scroll"><table><thead><tr><th>PC / Device ID</th><th>Status</th><th>Key protection</th><th>Last seen (Eastern)</th></tr></thead><tbody>
-@foreach (var device in Model.Devices) { <tr><td>@device.Name<br><small>@device.DeviceId</small></td><td>@(device.RevokedAt != null ? "Revoked" : device.Assigned ? "Linked for licensing" : "Registered")</td><td>@device.Protection</td><td>@OwnerTime.Format(device.LastSeenAt)</td></tr> }
+<p>Trigger totals count unique scheduled commands, not confirmed swings, contact or hits. Interrupted output can cancel a scheduled command. Older builds have no swing history. Versions are last reported, and can be stale.</p>
+<div class="table-scroll"><table><thead><tr><th>PC / Device ID</th><th>Status</th><th>Apollo version / reported (Eastern)</th><th>Auto Swing triggers</th><th>Key protection</th><th>Last seen (Eastern)</th></tr></thead><tbody>
+@foreach (var device in Model.Devices) { <tr><td>@device.Name<br><small>@device.DeviceId</small></td><td>@(device.RevokedAt != null ? "Revoked" : device.Assigned ? "Linked for licensing" : "Registered")</td><td>@(device.ApolloVersion ?? "Not reported")<br><small>@OwnerTime.Format(device.VersionReportedAt, "No version report")</small></td><td>@device.SwingTriggers.ToString("N0") reported</td><td>@device.Protection</td><td>@OwnerTime.Format(device.LastSeenAt)</td></tr> }
 </tbody></table></div>
 @if (Model.Devices.Count == 0) { <p>No PCs registered.</p> }
 <h2>Support tickets</h2><p>Latest 50 tickets. Open a ticket for its retained diagnostic attachment.</p>

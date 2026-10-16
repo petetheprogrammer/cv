@@ -15,8 +15,8 @@ public sealed class SupportService(ApolloDbContext db, DeviceProof proof, Securi
         if (account.DiagnosticsAcceptedAt is null || account.DiagnosticsPolicyVersion != ProfilePolicy.Version) throw new ApiFault(403, "sharing_disabled");
         var now = clock.GetUtcNow();
         var p = ProfilePolicy.Validate(DeviceProof.Read<TechnicalProfile>(operation.Payload), now);
-        if (!await db.DeviceRegistrations.AnyAsync(x => x.Id == p.DeviceId && x.AccountId == account.Id && x.KeyThumbprint == DeviceProof.KeyClaim(http.User) && x.RevokedAt == null))
-            throw new ApiFault(403, "wrong_device");
+        var device = await db.DeviceRegistrations.SingleOrDefaultAsync(x => x.Id == p.DeviceId && x.AccountId == account.Id && x.KeyThumbprint == DeviceProof.KeyClaim(http.User) && x.RevokedAt == null)
+            ?? throw new ApiFault(403, "wrong_device");
         if (await db.AdminAuditEvents.CountAsync(x => x.ActorAccountId == account.Id && x.Action == "diagnostics.upload" && x.OccurredAt > now.AddDays(-1)) >= options.ReportLimitPerDay)
             throw new ApiFault(429, "profile_daily_limit");
         var report = new DiagnosticReport { AccountId = account.Id, DeviceId = p.DeviceId, CollectedAt = p.CollectedAt, ReceivedAt = now,
@@ -24,6 +24,9 @@ public sealed class SupportService(ApolloDbContext db, DeviceProof proof, Securi
             ApolloVersion = p.ApolloVersion, Script = p.ScriptId, ObservedIp = http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             ProfileJson = JsonSerializer.Serialize(p, DeviceProof.Json) };
         db.DiagnosticReports.Add(report);
+        // Older desktop builds still report versions through diagnostics.
+        device.ApolloVersion = p.ApolloVersion;
+        device.VersionReportedAt = now;
         db.AdminAuditEvents.Add(new AdminAuditEvent { ActorAccountId = account.Id, Action = "diagnostics.upload", SubjectType = "report", SubjectId = report.Id.ToString(), OccurredAt = now });
         return new { report.Id, report.CollectedAt, report.DeleteAfter };
     });
@@ -62,6 +65,7 @@ public sealed class SupportService(ApolloDbContext db, DeviceProof proof, Securi
             // row lock also serializes in-flight uploads so they cannot recreate deleted data.
             account.DiagnosticsAcceptedAt = null;
             await db.DiagnosticReports.Where(x => x.AccountId == account.Id).ExecuteDeleteAsync();
+            await ActivityService.Delete(db, account.Id);
         }
         db.AdminAuditEvents.Add(new AdminAuditEvent { ActorAccountId = account.Id, Action = purpose, SubjectType = "account", SubjectId = account.Id.ToString(), OccurredAt = now });
         return new { sharingEnabled = account.DiagnosticsAcceptedAt is not null };

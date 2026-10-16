@@ -40,6 +40,9 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         using var customer = new Customer(server) { Email = "player@example.test" }; await customer.Create(); await customer.Register();
         await server.WithDb(async db => {
             var device = await db.DeviceRegistrations.SingleAsync(x => x.Id == customer.DeviceId); device.DisplayName = "Gaming PC";
+            device.ApolloVersion = "0.4.6"; device.VersionReportedAt = server.Clock.Now;
+            db.SwingActivities.Add(new Apollo.Server.Diagnostics.SwingActivity { Id = Guid.NewGuid(), AccountId = customer.AccountId,
+                DeviceId = device.Id, Total = 235, StartedAt = server.Clock.Now.AddHours(-1), UpdatedAt = server.Clock.Now });
             foreach (var age in new[] { 0, 1 }) db.DiagnosticReports.Add(new DiagnosticReport {
                 AccountId = customer.AccountId, DeviceId = customer.DeviceId, CollectedAt = DateTimeOffset.Parse("2026-10-10T16:46:03Z").AddDays(-age),
                 ReceivedAt = server.Clock.Now, DeleteAfter = server.Clock.Now.AddDays(10), Gpu = "Intel(R) Graphics; NVIDIA GeForce RTX 5070 Ti",
@@ -73,6 +76,20 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         await page.GetByPlaceholder("Search customer email").FillAsync("no-match@example.test");
         await page.GetByRole(AriaRole.Button, new() { Name = "Filter reports", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Locator(".report-card")).ToHaveCountAsync(0);
+        await page.SetViewportSizeAsync(1440, 1050);
+        await page.GotoAsync(origin + "/owner/users");
+        await page.GetByLabel("Apollo version", new() { Exact = true }).FillAsync("0.4.6");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Search users", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator("tr[data-account-id]")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("[data-swing-total='235']")).ToContainTextAsync("235 reported");
+        await Assertions.Expect(page.Locator("tr[data-account-id]")).ToContainTextAsync(customer.Email);
+        if (!string.IsNullOrEmpty(screenshots)) await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "activity-desktop.png"), FullPage = true });
+        await page.SetViewportSizeAsync(390, 844);
+        await page.WaitForFunctionAsync("document.documentElement.scrollWidth <= window.innerWidth", null, new() { Timeout = 5000 });
+        if (!string.IsNullOrEmpty(screenshots)) await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "activity-mobile.png"), FullPage = true });
+        await page.GetByRole(AriaRole.Link, new() { Name = customer.Email, Exact = true }).ClickAsync();
+        await Assertions.Expect(page.Locator("[data-swing-total='235']")).ToContainTextAsync("235 reported");
+        await Assertions.Expect(page.Locator("body")).ToContainTextAsync("0.4.6");
     }
 
     [Theory]

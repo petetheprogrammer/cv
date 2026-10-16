@@ -74,6 +74,7 @@ public sealed class SupportController(ApolloDbContext db, SupportService support
         account.DiagnosticsAcceptedAt = enabled ? clock.GetUtcNow() : null;
         if (enabled) account.DiagnosticsPolicyVersion = ProfilePolicy.Version;
         if (!enabled) await db.DiagnosticReports.Where(x => x.AccountId == account.Id).ExecuteDeleteAsync();
+        if (!enabled) await ActivityService.Delete(db, account.Id);
         db.AdminAuditEvents.Add(new AdminAuditEvent { ActorAccountId = account.Id, Action = enabled ? "sharing.accept" : "sharing.revoke_delete", SubjectType = "account", SubjectId = account.Id.ToString(), OccurredAt = clock.GetUtcNow() });
         await db.SaveChangesAsync(); await tx.CommitAsync();
         return Redirect("/support");

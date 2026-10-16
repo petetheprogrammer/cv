@@ -57,6 +57,7 @@ builder.Services.AddScoped<DeviceProof>();
 builder.Services.AddScoped<LicenseService>();
 builder.Services.AddScoped<ModelKeys>();
 builder.Services.AddScoped<SupportService>();
+builder.Services.AddScoped<ActivityService>();
 builder.Services.AddHostedService<RetentionWorker>();
 builder.Services.AddRateLimiter(options =>
 {
@@ -180,6 +181,7 @@ api.MapPost("/menus/authorize", (HttpContext http, SignedOperation body, License
 api.MapPost("/keys/redeem", (HttpContext http, SignedOperation body, RedemptionService service) => service.Redeem(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/keys/activate", (HttpContext http, SignedOperation body, RedemptionService service) => service.Activate(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/support/profiles", (HttpContext http, SignedOperation body, SupportService service) => service.Upload(http, body));
+api.MapPost("/activity", (HttpContext http, SignedOperation body, ActivityService service) => service.Report(http, body));
 api.MapPost("/support/tickets", (HttpContext http, SignedOperation body, SupportService service) => service.Ticket(http, body));
 api.MapPost("/support/revoke-sharing", (HttpContext http, SignedOperation body, SupportService service) => service.Sharing(http, body, "revoke-sharing"));
 api.MapPost("/support/delete-reports", (HttpContext http, SignedOperation body, SupportService service) => service.Sharing(http, body, "delete-reports"));

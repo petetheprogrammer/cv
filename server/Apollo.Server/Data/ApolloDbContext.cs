@@ -12,6 +12,7 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
     public DbSet<DiscordLinkAttempt> DiscordLinkAttempts => Set<DiscordLinkAttempt>();
     public DbSet<DeviceChallenge> DeviceChallenges => Set<DeviceChallenge>();
     public DbSet<DiagnosticReport> DiagnosticReports => Set<DiagnosticReport>();
+    public DbSet<Apollo.Server.Diagnostics.SwingActivity> SwingActivities => Set<Apollo.Server.Diagnostics.SwingActivity>();
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Product> Products => Set<Product>();
@@ -62,6 +63,14 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
             entity.Property(x => x.NonceDigest).HasMaxLength(64);
         });
         modelBuilder.Entity<DeviceChallenge>().HasIndex(x => x.ExpiresAt);
+        modelBuilder.Entity<Apollo.Server.Diagnostics.SwingActivity>(entity =>
+        {
+            entity.HasIndex(x => new { x.AccountId, x.StartedAt });
+            entity.HasIndex(x => x.DeviceId);
+            entity.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<DeviceRegistration>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable(t => t.HasCheckConstraint("CK_SwingActivities_Total", "\"Total\" BETWEEN 0 AND 1000000"));
+        });
         modelBuilder.Entity<DiagnosticReport>(entity =>
         {
             entity.HasIndex(x => new { x.AccountId, x.CollectedAt });
@@ -121,6 +130,7 @@ public sealed class ApolloDbContext(DbContextOptions<ApolloDbContext> options) :
 
         modelBuilder.Entity<DeviceRegistration>(entity =>
         {
+            entity.Property(value => value.ApolloVersion).HasMaxLength(64);
             entity.HasIndex(value => new { value.AccountId, value.KeyThumbprint }).IsUnique();
             entity.Property(value => value.KeyThumbprint).HasMaxLength(64);
             entity.Property(value => value.DisplayName).HasMaxLength(200);

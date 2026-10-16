@@ -302,6 +302,10 @@ namespace Apollo.Server.Data.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ApolloVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -330,6 +334,9 @@ namespace Apollo.Server.Data.Migrations
                         .HasColumnType("bytea");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("VersionReportedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
@@ -831,6 +838,39 @@ namespace Apollo.Server.Data.Migrations
                     b.HasIndex("AccountId", "CreatedAt");
 
                     b.ToTable("SupportTickets");
+                });
+
+            modelBuilder.Entity("Apollo.Server.Diagnostics.SwingActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Total")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId");
+
+                    b.HasIndex("AccountId", "StartedAt");
+
+                    b.ToTable("SwingActivities", t =>
+                        {
+                            t.HasCheckConstraint("CK_SwingActivities_Total", "\"Total\" BETWEEN 0 AND 1000000");
+                        });
                 });
 
             modelBuilder.Entity("Apollo.Server.Licensing.ProtectedModel", b =>
@@ -1441,6 +1481,21 @@ namespace Apollo.Server.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ReportId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Apollo.Server.Diagnostics.SwingActivity", b =>
+                {
+                    b.HasOne("Apollo.Server.Data.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Apollo.Server.Data.DeviceRegistration", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Apollo.Server.Licensing.ProtectedModel", b =>

@@ -1,5 +1,13 @@
 # Technical profile disclosure — apollo-profile/2
 
+The October 16 customer-activity implementation adds signed-in aggregate Auto
+Swing trigger counts and last-reported Apollo version per registered device.
+These are numeric command totals, not controller streams or confirmed gameplay
+outcomes. See [customer activity](customer-activity.md) for exact semantics,
+retry behavior, retention, withdrawal and rollout. The account disclosure and
+Discord notice include these fields. Existing license and sign-in policy gates
+remain unchanged; upload success is never required to keep a valid lease.
+
 The October 11 local desktop change prepares a technical compatibility profile
 automatically on the first ordinary launch, before sign-in. The download notice
 in `discord-download-disclosure.txt` must accompany that build's Discord download

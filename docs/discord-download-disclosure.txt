@@ -23,6 +23,14 @@ model weights, training datasets or arbitrary files are collected. No Windows
 administrator permission is needed for this scan. Unavailable fields remain
 unknown, and failed uploads do not interrupt a valid script license.
 
+Reporting-enabled builds also send the installed Apollo version and aggregate
+counts of triggered Auto Swing commands after accepted sign-in. These are linked
+to your account and registered PC for the private owner dashboard. Counts are
+not ball contact or game outcomes. Only random counter IDs and numeric totals
+are queued locally for retry; no controller stream is saved. Aggregate counts
+and the last reported version remain until sharing/report deletion, which also
+clears queued counts when the app observes withdrawal.
+
 Profiles can refresh on later launches or configuration changes. Uploads are
 limited; diagnostic profiles are retained for 30 days by default. Account,
 device and security records have separate retention. You can withdraw sharing

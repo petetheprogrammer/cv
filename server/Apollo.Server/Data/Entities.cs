@@ -96,6 +96,8 @@ public sealed class Entitlement
 
 public sealed class DeviceRegistration
 {
+    public string? ApolloVersion { get; set; }
+    public DateTimeOffset? VersionReportedAt { get; set; }
     public string Protection { get; set; } = "unknown";
     public string? LastIp { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();

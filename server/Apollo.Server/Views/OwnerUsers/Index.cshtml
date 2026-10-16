@@ -2,17 +2,21 @@
 <h1>Users &amp; accounts</h1>
 <p><a href="/owner">Support dashboard</a> · <a href="/owner/keys">Manage license keys</a></p>
 <p>All registered accounts appear here, even before they activate a PC or submit a ticket. Account access is owner-only and audited.</p>
-<form method="get" action="/owner/users"><label>Search email or account ID <input name="q" value="@Model.Search" maxlength="320" placeholder="Email or account ID"></label><button>Search users</button> <a href="/owner/users">Clear search</a></form>
+<form method="get" action="/owner/users"><label>Search email or account ID <input name="q" value="@Model.Search" maxlength="320" placeholder="Email or account ID"></label><label>Apollo version <input name="apolloVersion" value="@Model.ApolloVersion" maxlength="64" placeholder="Any version"></label><button>Search users</button> <a href="/owner/users">Clear search</a></form>
+<p>Auto Swing triggers are unique scheduled swing commands accepted by Apollo's output connection, not confirmed contact or hits. Totals start with reporting-enabled builds. Versions are the last reported version per PC, not a claim that the PC is online.</p>
 <p>@Model.Total account(s) found · Page @Model.Page · Up to @Model.PageSize per page</p>
-<div class="table-scroll"><table><thead><tr><th>Email / account</th><th>Role / status</th><th>Email verified</th><th>Active licenses / PCs</th><th>Created (Eastern)</th></tr></thead><tbody>
+<div class="table-scroll"><table><thead><tr><th>Email / account</th><th>Role / status</th><th>Email verified</th><th>Active licenses / PCs</th><th>Auto Swing triggers</th><th>Apollo versions / last report (Eastern)</th><th>Created (Eastern)</th></tr></thead><tbody>
 @foreach (var user in Model.Users) {
-<tr data-account-id="@user.Id"><td><a href="/owner/users/@user.Id">@(user.Email ?? "No email recorded")</a><br><small>@user.Id</small></td><td>@user.Role<br>@(user.DisabledAt == null ? "Enabled" : "Disabled")</td><td>@(!user.HasLogin ? "Login not provisioned" : user.EmailConfirmed ? "Verified" : "Not verified")</td><td>@user.ActiveLicenses license(s)<br>@user.RegisteredPcs PC(s)</td><td>@OwnerTime.Format(user.CreatedAt)</td></tr>
+<tr data-account-id="@user.Id"><td><a href="/owner/users/@user.Id">@(user.Email ?? "No email recorded")</a><br><small>@user.Id</small></td><td>@user.Role<br>@(user.DisabledAt == null ? "Enabled" : "Disabled")</td><td>@(!user.HasLogin ? "Login not provisioned" : user.EmailConfirmed ? "Verified" : "Not verified")</td><td>@user.ActiveLicenses license(s)<br>@user.RegisteredPcs PC(s)</td><td data-swing-total="@user.SwingTriggers">@user.SwingTriggers.ToString("N0") reported<br><small>@OwnerTime.Format(user.LastSwingReport, "No swing report yet")</small></td><td>
+@if (user.Devices.Count == 0) { <span>Not reported</span> }
+@foreach (var device in user.Devices) { <div><strong>@(device.ApolloVersion ?? "Not reported")</strong> · @device.Name @(device.RevokedAt != null ? "(revoked)" : "")<br><small>@OwnerTime.Format(device.VersionReportedAt, "No version report")</small></div> }
+</td><td>@OwnerTime.Format(user.CreatedAt)</td></tr>
 }
 </tbody></table></div>
 @if (Model.Users.Count == 0) { <p>No accounts on this page. Try a different search or return to the first page.</p> }
 <nav aria-label="User pages">
-@if (Model.Page > 1) { <a href="@Url.Action("Index", "OwnerUsers", new { q = Model.Search, page = Model.Page - 1 })">Previous page</a> }
-@if (Model.HasNext) { <a href="@Url.Action("Index", "OwnerUsers", new { q = Model.Search, page = Model.Page + 1 })">Next page</a> }
+@if (Model.Page > 1) { <a href="@Url.Action("Index", "OwnerUsers", new { q = Model.Search, apolloVersion = Model.ApolloVersion, page = Model.Page - 1 })">Previous page</a> }
+@if (Model.HasNext) { <a href="@Url.Action("Index", "OwnerUsers", new { q = Model.Search, apolloVersion = Model.ApolloVersion, page = Model.Page + 1 })">Next page</a> }
 </nav>
 <h2>Passwords stay private</h2>
 <p>Passwords cannot be viewed or recovered. Apollo stores one-way password hashes, not readable passwords. Hashes and sign-in secrets are never shown here. For a forgotten password, direct the customer to the <a href="/account/request-email">email verification / password-reset page</a>; reset links go to their verified inbox.</p>

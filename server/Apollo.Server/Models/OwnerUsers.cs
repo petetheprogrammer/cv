@@ -16,9 +16,12 @@ public sealed class OwnerUserRow
     public bool TwoFactorEnabled { get; init; }
     public int ActiveLicenses { get; init; }
     public int RegisteredPcs { get; init; }
+    public long SwingTriggers { get; init; }
+    public DateTimeOffset? LastSwingReport { get; init; }
+    public IReadOnlyList<OwnerUserDevice> Devices { get; set; } = [];
 }
 
-public sealed record OwnerUserList(string Search, int Page, int PageSize, int Total, IReadOnlyList<OwnerUserRow> Users)
+public sealed record OwnerUserList(string Search, int Page, int PageSize, int Total, IReadOnlyList<OwnerUserRow> Users, string ApolloVersion = "")
 {
     public bool HasNext => (long)Page * PageSize < Total;
 }
@@ -42,5 +45,6 @@ public sealed class OwnerUserLicense
 }
 
 public sealed record OwnerUserDevice(Guid Id, string Name, string DeviceId, string Protection,
-    DateTimeOffset LastSeenAt, DateTimeOffset? RevokedAt, bool Assigned);
+    DateTimeOffset LastSeenAt, DateTimeOffset? RevokedAt, bool Assigned, string? ApolloVersion,
+    DateTimeOffset? VersionReportedAt, long SwingTriggers);
 public sealed record OwnerUserTicket(Guid Id, string Subject, DateTimeOffset CreatedAt);

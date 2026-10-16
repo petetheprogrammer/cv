@@ -501,6 +501,9 @@ int main(int argc,char** argv) {
             if(!nativeBridge.submitFeedback(*packet,expiry,receiver)) {
                 controls.disarm();controls.setStatus("Auto Swing stopped: controller output unavailable.");return;
             }
+#ifndef APOLLO_DEVELOPMENT
+            account.recordSwingTrigger(*packet);
+#endif
             controls.setStatus(!nativeSwingStatus.isEmpty()?nativeSwingStatus:(*packet)[5]==3?"One swing scheduled. Watch the pitch prediction in the preview.":
                 "Auto Swing enabled. Waiting for a confirmed strike prediction.");
             return;

@@ -44,8 +44,21 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
             TwoFactorEnabled = identity != null && identity.TwoFactorEnabled,
             ActiveLicenses = db.Entitlements.Count(x => x.AccountId == account.Id && account.DisabledAt == null &&
                 x.Product.IsActive && x.RevokedAt == null && x.StartsAt <= now && (x.ExpiresAt == null || x.ExpiresAt > now)),
-            RegisteredPcs = db.DeviceRegistrations.Count(x => x.AccountId == account.Id && x.RevokedAt == null)
+            RegisteredPcs = db.DeviceRegistrations.Count(x => x.AccountId == account.Id && x.RevokedAt == null),
+            SwingTriggers = db.SwingActivities.Where(x => x.AccountId == account.Id).Sum(x => (long?)x.Total) ?? 0,
+            LastSwingReport = db.SwingActivities.Where(x => x.AccountId == account.Id).Max(x => (DateTimeOffset?)x.UpdatedAt)
         };
+
+    private IQueryable<OwnerUserDevice> Devices(Guid accountId, DateTimeOffset now) =>
+        db.DeviceRegistrations.AsNoTracking().Where(x => x.AccountId == accountId)
+        .OrderByDescending(x => x.LastSeenAt).ThenBy(x => x.Id).Take(50)
+        .Select(x => new OwnerUserDevice(x.Id, x.DisplayName, x.KeyThumbprint, x.Protection, x.LastSeenAt, x.RevokedAt,
+            db.DeviceAssignments.Any(a => a.AccountId == accountId && a.DeviceRegistrationId == x.Id),
+            x.ApolloVersion ?? db.DiagnosticReports.Where(r => r.AccountId == accountId && r.DeviceId == x.Id && r.DeleteAfter > now)
+                .OrderByDescending(r => r.ReceivedAt).ThenByDescending(r => r.Id).Select(r => r.ApolloVersion).FirstOrDefault(),
+            x.VersionReportedAt ?? db.DiagnosticReports.Where(r => r.AccountId == accountId && r.DeviceId == x.Id && r.DeleteAfter > now)
+                .OrderByDescending(r => r.ReceivedAt).ThenByDescending(r => r.Id).Select(r => (DateTimeOffset?)r.ReceivedAt).FirstOrDefault(),
+            db.SwingActivities.Where(a => a.AccountId == accountId && a.DeviceId == x.Id).Sum(a => (long?)a.Total) ?? 0));
 
     private async Task Audit(Guid owner, string action, string subject)
     {
@@ -55,12 +68,17 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
     }
 
     [HttpGet("/owner/users")]
-    public async Task<IActionResult> Index(string? q, int page = 1)
+    public async Task<IActionResult> Index(string? q, int page = 1, string? apolloVersion = null)
     {
         var owner = await Owner();
-        if (!ModelState.IsValid || q?.Length > 320 || page is < 1 or > 1_000_000) return BadRequest();
+        if (!ModelState.IsValid || q?.Length > 320 || apolloVersion?.Length > 64 || page is < 1 or > 1_000_000) return BadRequest();
         q = q?.Trim() ?? "";
-        var query = Rows(clock.GetUtcNow());
+        apolloVersion = apolloVersion?.Trim() ?? "";
+        var now = clock.GetUtcNow();
+        var query = Rows(now);
+        if (apolloVersion.Length > 0) query = query.Where(a => db.DeviceRegistrations.Any(d => d.AccountId == a.Id &&
+            (d.ApolloVersion ?? db.DiagnosticReports.Where(r => r.AccountId == a.Id && r.DeviceId == d.Id && r.DeleteAfter > now)
+                .OrderByDescending(r => r.ReceivedAt).ThenByDescending(r => r.Id).Select(r => r.ApolloVersion).FirstOrDefault()) == apolloVersion));
         if (q.Length > 0)
         {
             var normalized = q.ToUpperInvariant();
@@ -70,8 +88,9 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
         var total = await query.CountAsync();
         var users = await query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip((page - 1) * PageSize).Take(PageSize).ToListAsync();
+        foreach (var user in users) user.Devices = await Devices(user.Id, now).ToListAsync();
         await Audit(owner, "users.list", page.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return View(new OwnerUserList(q, page, PageSize, total, users));
+        return View(new OwnerUserList(q, page, PageSize, total, users, apolloVersion));
     }
 
     [HttpGet("/owner/users/{id:guid}")]
@@ -89,10 +108,7 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
             .OrderByDescending(x => x.StartsAt).ThenBy(x => x.Id).Take(50)
             .Select(x => new OwnerUserLicense { Product = x.Product.DisplayName, ProductEnabled = x.Product.IsActive,
                 Source = x.Source, StartsAt = x.StartsAt, ExpiresAt = x.ExpiresAt, RevokedAt = x.RevokedAt }).ToListAsync();
-        var devices = await db.DeviceRegistrations.AsNoTracking().Where(x => x.AccountId == id)
-            .OrderByDescending(x => x.LastSeenAt).ThenBy(x => x.Id).Take(50)
-            .Select(x => new OwnerUserDevice(x.Id, x.DisplayName, x.KeyThumbprint, x.Protection, x.LastSeenAt, x.RevokedAt,
-                db.DeviceAssignments.Any(a => a.AccountId == id && a.DeviceRegistrationId == x.Id))).ToListAsync();
+        var devices = await Devices(id, now).ToListAsync();
         var tickets = await db.SupportTickets.AsNoTracking().Where(x => x.AccountId == id)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Take(50)
             .Select(x => new OwnerUserTicket(x.Id, x.Subject, x.CreatedAt)).ToListAsync();

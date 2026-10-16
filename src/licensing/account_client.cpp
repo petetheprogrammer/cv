@@ -26,7 +26,7 @@ qint64 utc(){return QDateTime::currentSecsSinceEpoch();}
 const QByteArray authority=QByteArray::fromBase64(QByteArray(APOLLO_LEASE_SPKI));
 const QByteArray publisher=QByteArray::fromBase64(QByteArray(APOLLO_PACKAGE_SPKI));
 }
-AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(parent),sessionStore_(directory),issuer_(QStringLiteral(APOLLO_AUTH_ISSUER)),oauth_(&network_),callback_(QHostAddress::LocalHost,0),
+AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(parent),activity_(directory+"/activity"),sessionStore_(directory),issuer_(QStringLiteral(APOLLO_AUTH_ISSUER)),oauth_(&network_),callback_(QHostAddress::LocalHost,0),
     settings_(directory+"/account.ini",QSettings::IniFormat) {
     callback_.close();callback_.setCallbackPath("/callback");callback_.setCallbackHost("127.0.0.1");
     callback_.setCallbackText(signInCallbackPage());
@@ -173,6 +173,7 @@ void AccountClient::signIn(){
 }
 void AccountClient::signOut(){sessionStore_.clear();remembered_.reset();sessionDeadline_=0;sessionSaved_=false;restoringSession_=resumeRetry_=false;resetSession(false);}
 void AccountClient::resetSession(bool preserveStartupProfile){
+    activity_.bind({});activityUploading_=false;activityRetryAt_=versionReportAt_=0;
     if(!preserveStartupProfile){++startupGeneration_;startupProfileEnabled_=false;startupProfile_={};}
     ++epoch_;callback_.close();loginTimeout_.stop();oauth_.setToken({});oauth_.setRefreshToken({});lease_.clear();leaseToken_.clear();device_.clear();sharing_=false;
     for(auto reply:network_.findChildren<QNetworkReply*>())reply->abort();
@@ -235,7 +236,7 @@ void AccountClient::signedPost(const QString& purpose,const QString& path,const 
     const auto payload=QJsonDocument(value).toJson(QJsonDocument::Compact);
     post("api/devices/challenge",{{"purpose",purpose},{"payloadDigest",QString::fromLatin1(QCryptographicHash::hash(payload,QCryptographicHash::Sha256).toHex())}},
         [this,payload,path,purpose,done=std::move(done)](int status,const QJsonObject& challenge){
-        if(purpose=="profile" && !sharing_){done(403,{});return;}
+        if((purpose=="profile" || purpose=="activity") && !sharing_){done(403,{});return;}
         if(status!=200){done(status,challenge);return;}
         const auto generation=epoch_;const auto key=key_;const auto message=challenge["message"].toString().toUtf8();
         if(message.size()>2048){done(400,{});return;}
@@ -247,7 +248,7 @@ void AccountClient::signedPost(const QString& purpose,const QString& path,const 
         auto watcher=new QFutureWatcher<QByteArray>(this);
         connect(watcher,&QFutureWatcher<QByteArray>::finished,this,[this,watcher,generation,payload,path,purpose,challenge,done]{
             const auto signature=watcher->result();watcher->deleteLater();if(generation!=epoch_)return;
-            if(purpose=="profile" && !sharing_){done(403,{});return;}
+            if((purpose=="profile" || purpose=="activity") && !sharing_){done(403,{});return;}
             if(signature.size()!=64){done(400,{});return;}
             post(path,{{"challengeId",challenge["id"]},{"signature",QString::fromLatin1(signature.toBase64())},{"payload",QString::fromUtf8(payload)}},done);
         });watcher->setFuture(QtConcurrent::run([key,message]{return key->sign(message);}));
@@ -269,6 +270,7 @@ void AccountClient::finishDeviceSignIn(const QJsonObject& reply,bool resumed){
     if(!sharing_){startupProfileEnabled_=false;startupProfile_={};++collectionGeneration_;collectorTimeout_.stop();collector_.kill();}
     rememberSession(reply["session"].toObject());
     if(!signedIn())return;
+    activity_.bind(device_);if(!sharing_)activity_.discard();
     setStatus(resumed?"Saved sign-in verified. Checking your current licenses...":"Signed in successfully. Checking your account...");
     if(!useStartupProfile())collectProfile();
     // Restoration cannot register/assign a new PC or transfer a license.
@@ -497,6 +499,27 @@ void AccountClient::tick(){
     if(!device_.isEmpty() && mono()>=renewAt_)renew();
     if(signedIn() && mono()>=accountRefreshAt_)refreshAccount();
     if(sharing_ && !uploading_ && mono()>=profileRetryAt_){if(!pendingProfile_.isEmpty())uploadProfile();else collectProfile();}
+    if(sharing_ && signedIn()){activity_.persist();if(!activityUploading_ && mono()>=activityRetryAt_)reportActivity();}
+}
+void AccountClient::recordSwingTrigger(std::span<const std::uint8_t> packet){
+    if(sharing_ && signedIn() && product_=="auto-swing" && executionAllowed())activity_.observe(packet);
+}
+void AccountClient::reportActivity(){
+    if(!sharing_ || !signedIn())return;
+    const auto entry=(product_=="auto-swing" && executionAllowed())?activity_.pending():std::optional<ActivityJournal::Entry>{};
+    activityRetryAt_=mono()+30'000;
+    if(!entry && mono()<versionReportAt_)return;
+    const auto version=QCoreApplication::applicationVersion();if(version.isEmpty())return;
+    QJsonObject payload{{"deviceId",device_},{"apolloVersion",version},{"counterId",entry?entry->id:QUuid().toString(QUuid::WithoutBraces)},
+        {"totalSwings",entry?entry->total:0}};
+    if(entry)payload["leaseDigest"]=QString::fromLatin1(QCryptographicHash::hash(leaseToken_,QCryptographicHash::Sha256).toHex());
+    activityUploading_=true;
+    signedPost("activity","api/activity",payload,[this,entry](int status,const QJsonObject& reply){
+        activityUploading_=false;if(!sharing_)return;
+        if(status==200){if(entry)activity_.acknowledge(*entry,reply["acceptedTotal"].toInteger(-1));versionReportAt_=mono()+600'000;}
+        else activityRetryAt_=mono()+((status==404 || status==400)?600'000:60'000);
+        // Telemetry failure never alters a lease, signs out, or interrupts output.
+    });
 }
 void AccountClient::collectProfile(bool ticketRefresh){
     if(!sharing_ || !signedIn() || collector_.state()!=QProcess::NotRunning)return;
@@ -577,6 +600,7 @@ void AccountClient::sendTicket(){
     signedPost("ticket","api/support/tickets",value,[this](int status,const QJsonObject& reply){setStatus(status==200?"Support ticket created: "+reply["id"].toString()+". Latest available profile attached; its collection time is shown in the portal.":"Ticket not sent. Retry when connected.");});
 }
 void AccountClient::stopSharing(){
+    activity_.discard();
     sessionStore_.clear();remembered_.reset();sessionDeadline_=0;
     ++startupGeneration_;startupProfileEnabled_=false;startupProfile_={};
     sharing_=false;pendingProfile_={};++collectionGeneration_;collectorTimeout_.stop();collector_.kill();
@@ -592,6 +616,7 @@ void AccountClient::acceptSharing(){
     signedPost("accept-sharing","api/support/accept-sharing",{{"policyVersion",technicalProfilePolicy}},[this](int status,const QJsonObject&){
         if(status!=200){setStatus("Acceptance was not confirmed. Sharing remains stopped; retry when connected.");return;}
         settings_.setValue("sharingWithdrawn/"+keyId_,false);sharing_=true;scannedThisSession_=false;
+        activity_.bind(device_);activityRetryAt_=versionReportAt_=0;
         setStatus("Technical-profile policy accepted. You can now enter your license key.");collectProfile();renewAt_=0;refreshAccount(true);
     });
 }

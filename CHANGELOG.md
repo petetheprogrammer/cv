@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Customer swing totals and Apollo versions - October 16, 2026
+
+- Add owner-only per-account/per-device Auto Swing trigger totals, Apollo version
+  filtering and Eastern-time report timestamps, with legacy diagnostic fallback.
+- Count unique accepted scheduled commands for Titan Two and PS5 Remote Play;
+  persist numeric retry counters and authenticate reports with device proof and
+  the matching Auto Swing lease. No contact/hit or historical-swing claims.
+- Add the additive CustomerActivity migration and update collection disclosures.
+  Preserve per-script licensing and stop/delete reporting on sharing withdrawal.
+- Local focused backend checks (49), browser checks and journal tests passed;
+  full local verification pending. No push, GitHub CI, host schema/deployment or
+  customer desktop publication performed for this feature.
+
 ### Eight-character minimum for new accounts - October 16, 2026
 
 - Lower signup validation and both password inputs from 12 to 8 characters;

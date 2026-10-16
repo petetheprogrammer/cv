@@ -4,6 +4,7 @@
 #include "menu_lease.h"
 #include "protected_package.h"
 #include "session_store.h"
+#include "activity_journal.h"
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QOAuth2AuthorizationCodeFlow>
@@ -54,6 +55,7 @@ public:
     void requestModelKey(const QJsonObject& request,std::function<void(QByteArray,QString)> done);
     void configureSwing(const QJsonObject& settings);
     void stopPackage();
+    void recordSwingTrigger(std::span<const std::uint8_t> packet);
     QString swingExecutionError() const;
     QString swingConfigurationError() const{return nativeConfigurationError_;}
     bool swingOutputReady() const{return executionAllowed() && native_ && native_->configured();}
@@ -71,6 +73,10 @@ private:
     void signedPost(const QString& purpose,const QString& path,const QJsonObject& value,Done done);
     void registerDevice();void renew();void tick();void setStatus(const QString& value);
     void uploadProfile();void sendTicket();void stopSharing();
+    void reportActivity();
+    ActivityJournal activity_;
+    bool activityUploading_{};
+    qint64 activityRetryAt_{},versionReportAt_{};
     void ensureDeviceKey(std::function<void(bool)> done);
     void resetSession(bool preserveStartupProfile);
     void startProfileCollector(bool startup);
