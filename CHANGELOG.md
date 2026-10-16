@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Eight-character minimum for new accounts - October 16, 2026
+
+- Lower signup validation and both password inputs from 12 to 8 characters;
+  retain case, digit, symbol and confirmation requirements.
+- Preserve existing passwords and sign-in sessions without a database migration
+  or forced reset. Password resets keep the existing 12-character minimum.
+- Validation: Release build and all 56 focused account/security tests passed
+  locally, including signup boundaries, existing sessions and reset behavior.
+- Local source only; backend deployment is required for the public signup form.
+
 ### Include the licensed MLB model in customer installers - October 15, 2026
 
 - Equip the reviewed encrypted Retro v4 model on fresh customer profiles, with

@@ -2,8 +2,10 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Apollo.Server.Diagnostics;
 using Apollo.Server.Security;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Apollo.Server.Tests;
@@ -27,6 +29,95 @@ public sealed class AccountFormTests : IAsyncLifetime
         ["acceptDiagnostics"] = "true", ["policyVersion"] = ProfilePolicy.Version,
         ["returnUrl"] = "/connect/authorize?state=preserve-me"
     };
+
+    [Theory]
+    [InlineData("Aa1!abc", false)] // Seven characters, otherwise valid.
+    [InlineData("Aa1!abcd", true)]
+    [InlineData("Aa1!abcdefg", true)]
+    [InlineData("Aa1!abcdefgh", true)]
+    [InlineData("aa1!abcd", false)] // Missing uppercase.
+    [InlineData("AA1!ABCD", false)] // Missing lowercase.
+    [InlineData("Aa!!abcd", false)] // Missing digit.
+    [InlineData("Aa12abcd", false)] // Missing symbol.
+    public async Task Signup_accepts_eight_characters_and_keeps_complexity_and_verification(string password, bool accepted)
+    {
+        RequireVerification();
+        using var browser = server.Browser();
+        var page = await browser.GetStringAsync("/account/register");
+        Assert.Matches("id=\"registerPassword\"[^>]*minlength=\"8\"", page);
+        Assert.Matches("id=\"registerConfirmPassword\"[^>]*minlength=\"8\"", page);
+        Assert.Contains("Use at least 8 characters", page);
+        var fields = Registration();
+        fields["password"] = fields["confirmPassword"] = password;
+        fields["returnUrl"] = "/support";
+        // Direct POST exercises server enforcement without browser/JavaScript validation.
+        var response = await TestServer.Form(browser, "/account/register", fields);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(password, html);
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/support")).StatusCode);
+        if (!accepted)
+        {
+            Assert.Contains("Could not create this account", html);
+            Assert.Contains("password of at least 8 characters", html);
+            await server.WithDb(async db =>
+            {
+                Assert.False(await db.Users.AnyAsync());
+                Assert.False(await db.Accounts.AnyAsync());
+                Assert.False(await db.AccountMailEntries.AnyAsync());
+            });
+            return;
+        }
+        Assert.Contains("Please verify your email", html);
+        await server.WithDb(async db =>
+        {
+            var user = await db.Users.SingleAsync();
+            Assert.False(user.EmailConfirmed);
+            Assert.NotEqual(password, user.PasswordHash);
+            Assert.Single(await db.Accounts.ToListAsync());
+            Assert.Single(await db.AccountMailEntries.ToListAsync());
+            user.EmailConfirmed = true;
+            await db.SaveChangesAsync();
+        });
+        using var fresh = server.Browser();
+        var login = await TestServer.Form(fresh, "/account/login", new() { ["email"] = fields["email"], ["password"] = password });
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await fresh.GetAsync("/support")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Existing_password_and_sessions_are_preserved_when_signup_minimum_changes()
+    {
+        var policy = server.Services.GetRequiredService<IOptions<IdentityOptions>>().Value.Password;
+        Assert.Equal(8, policy.RequiredLength);
+        policy.RequiredLength = 12; // Seed an account under the previous policy.
+        using var customer = new Customer(server);
+        await customer.Create();
+        string? hash = null, stamp = null;
+        await server.WithDb(async db =>
+        {
+            var user = await db.Users.FindAsync(customer.AccountId);
+            hash = user!.PasswordHash; stamp = user.SecurityStamp;
+        });
+        policy.RequiredLength = 8;
+        using var signup = server.Browser();
+        var fields = Registration();
+        fields["password"] = fields["confirmPassword"] = "Aa1!abcd";
+        fields["returnUrl"] = "/support";
+        Assert.Equal(HttpStatusCode.Redirect, (await TestServer.Form(signup, "/account/register", fields)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await customer.Api.GetAsync("/api/account")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await customer.Browser.GetAsync("/support")).StatusCode);
+        using var fresh = server.Browser();
+        Assert.Equal(HttpStatusCode.Redirect, (await TestServer.Form(fresh, "/account/login", new()
+        { ["email"] = customer.Email, ["password"] = Customer.Password })).StatusCode);
+        await server.WithDb(async db =>
+        {
+            var user = await db.Users.FindAsync(customer.AccountId);
+            Assert.Equal(hash, user!.PasswordHash);
+            Assert.Equal(stamp, user.SecurityStamp);
+            Assert.Equal(2, await db.Users.CountAsync());
+        });
+    }
 
     [Theory]
     [InlineData("confirmEmail", null)]

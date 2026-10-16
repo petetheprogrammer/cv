@@ -2,6 +2,23 @@
 
 ## Account forms update (prepared for host deployment)
 
+October 16 signup adjustment (local, not deployed): new accounts accept passwords
+of at least **8 characters**, with the existing uppercase, lowercase, digit and
+symbol requirements. Both confirmation inputs, help text and server validation
+agree. Existing password hashes, security stamps, sessions and licenses require
+no update or forced reset. Password resets retain their existing 12-character
+minimum. No database migration or desktop update is needed; the hosting backend
+must be deployed before the public signup page changes.
+
+Local validation for this adjustment: Release build succeeded and all 56 selected
+account-form, account-security and security tests passed with no skips on an
+isolated PostgreSQL cluster. Coverage includes rejection at seven characters,
+acceptance at eight, retained complexity/email verification, existing password
+hash/security-stamp and session preservation, and the unchanged reset minimum.
+The test project's existing Pkcs/Xml 10.0.11 transitive packages produced NuGet
+security advisories; dependency lock files were not changed in this adjustment.
+This focused pass is not full release verification or a live deployment.
+
 Development/builds stay on PROX or hosted CI. The new
 [approved deployment workflow](backend-deployments.md) provides maintenance
 windows, dated updates, pause/resume/cancel and deploy-now controls. Its one-time

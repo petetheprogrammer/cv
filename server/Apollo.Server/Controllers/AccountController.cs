@@ -77,7 +77,7 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
         var result = await users.CreateAsync(user, password ?? "");
         if (!result.Succeeded)
         {
-            ViewData["Error"] = "Could not create this account. Use a unique email and a password of at least 12 characters with upper/lowercase letters, a digit and a symbol.";
+            ViewData["Error"] = "Could not create this account. Use a unique email and a password of at least 8 characters with upper/lowercase letters, a digit and a symbol.";
             return View("Register", (object)(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/support"));
         }
         db.Accounts.Add(new Account { Id = user.Id, Subject = user.Id.ToString(), Email = email,

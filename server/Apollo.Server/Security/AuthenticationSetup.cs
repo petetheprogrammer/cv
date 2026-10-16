@@ -23,7 +23,8 @@ public static class AuthenticationSetup
             .ProtectKeysWithCertificate(certificate);
         builder.Services.AddIdentity<AuthUser, IdentityRole<Guid>>(options =>
         {
-            options.Password.RequiredLength = 12;
+            // New account passwords; the reset endpoint retains its existing 12-character minimum.
+            options.Password.RequiredLength = 8;
             options.User.RequireUniqueEmail = true;
             options.Lockout.MaxFailedAccessAttempts = 5;
             options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);

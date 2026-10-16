@@ -62,6 +62,14 @@ public sealed class AccountSecurityTests : IAsyncLifetime
     {
         using var c=await New();await server.WithDb(async db=>{(await db.Users.FindAsync(c.AccountId))!.EmailConfirmed=true;await db.SaveChangesAsync();});
         var token=await MailToken(c,"reset");using var browser=server.Browser();
+        Assert.Contains("minlength=\"12\"", await browser.GetStringAsync(token.Path));
+        foreach (var shortPassword in new[] { "Aa1!abcd", "Aa1!abcdefg" })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await TestServer.Form(browser, "/account/reset-password", new()
+            { ["userId"] = token.UserId, ["code"] = token.Code, ["password"] = shortPassword }, token.Path)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await c.Api.GetAsync("/api/account")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await c.Browser.GetAsync("/support")).StatusCode);
+        }
         var fields=new Dictionary<string,string>{{"userId",token.UserId},{"code",token.Code},{"password","New-fixture-only-Password-42!"}};
         Assert.Equal(HttpStatusCode.Redirect,(await TestServer.Form(browser,"/account/reset-password",fields,token.Path)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,(await c.Api.GetAsync("/api/account")).StatusCode);
