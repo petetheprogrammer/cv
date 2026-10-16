@@ -107,11 +107,10 @@ guards, and five passing isolated PostgreSQL checks: initial application,
 idempotence, partial-schema refusal, unknown-history refusal and rollback of an
 injected data mutation. The host must still restore/rehearse against its protected
 backup before applying that exact SQL, then verify actual service/publication
-completion. Remote shell access is not configured; the current computer-use skill
-does not allow executing terminal commands through Chrome Remote Desktop. This
-leaves one host-session execution, rather than a claim of automatic local-only
-deployment. No live migration, backend switch or desktop publication is claimed
-by these preparation results.
+completion. Preparation alone does not claim a live migration, backend switch
+or desktop publication. The owner subsequently authorized private SSH access
+from PROX; see [host remote shell](host-remote-shell.md). Reviewed host operations
+can now run directly from PROX without sending another host-session handoff.
 
 Prepared and uploaded the reviewed transfer to private draft release `415383668`
 on October 16. The 85,518,014-byte archive has SHA-256
@@ -122,6 +121,41 @@ approved 0.4.5 base. The first reconstruction rehearsal rejected a template's
 incorrect expected-base hash before writing outputs; the corrected pinned script
 passed exact reconstruction and wrong-base refusal before upload. The source is
 saved at `releases/local-activity-0.4.6-187a03c`, not merged into main. No GitHub
-Actions, host execution or customer publication occurred. The Desktop handoff
+Actions, host execution or customer publication occurred during preparation. The Desktop handoff
 `Apollo-0.4.6-Host-Deploy.txt` points to the private draft and reviewed operation;
 the one-time approval expires October 18, 2026 at 00:00 UTC.
+
+On October 16, the backend was deployed over the new private SSH connection to
+exact release commit `187a03c03eb406538257185154fe4e715ef35a0c`. The host restored
+its fresh protected backup and verified all 31 original table fingerprints,
+rehearsed the migration twice, applied the guarded live transaction and switched
+only the backend service. Identity hashes, liveness/readiness, public sign-up and
+the authenticated activity endpoint passed. The normal scheduled report confirms
+the new commit, healthy/unpaused, with no pending operation or recovery journal.
+The generated wrapper's `tableSnapshots=1` receipt field was a PowerShell array
+counting mistake; the independent verification records the actual 31-table count.
+No database credentials, signing keys, accounts, licenses or device assignments
+were changed, and no GitHub Actions run was used.
+
+Beta 0.4.6 / signed manifest sequence 7 was published at 6:10 PM EDT on October
+16. The host reconstructed and fully hash-checked the exact approved installer
+and package, then passed 57 isolated/local/public HTTP checks. PROX independently
+verified the public manifest, both file sizes and first/last 64 KiB ranges, and
+used the native pinned verifier against the public manifest and approved local
+package. The manifest expires October 30 at 5:09:05 PM EDT. These range checks
+are not a claim of downloading both entire files again from the public hostname.
+
+Two operational-wrapper issues were corrected with retained evidence: the first
+rehearsal incorrectly expected the private readiness endpoint to return 404
+(its designed response is 204); a later live switch granted the virtual service
+SID read access instead of the existing LocalService account. The latter switch
+rolled back to a verified healthy 0.4.5 publication. LocalService then passed the
+complete origin `--check` under its actual identity, and the corrected publication
+passed. No application/release bytes, service identity or normal approval rules
+were changed to resolve these issues. Temporary probes were stopped/removed;
+the existing backend/database/tunnel/private updater were preserved during the
+successful publication, and the original scheduled-task states were restored.
+
+The backend and feed are live. A real customer upgrade and production activity
+upload remain acceptance checks; no fabricated customer report, physical swing
+or gameplay outcome was used to claim success. Counts begin on updated clients.

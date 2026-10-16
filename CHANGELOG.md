@@ -36,6 +36,13 @@
   exact desktop reconstruction and a complete read-back of the 85.5 MB private
   GitHub transfer passed. Draft release `415383668` and the Desktop handoff are
   ready for host execution. This upload did not change the live backend/feed.
+- Subsequently deployed exact commit `187a03c` and the additive migration over
+  private SSH, with a 31-table backup/restore verification, repeat schema rehearsal
+  and healthy scheduled backend reporting. Published Beta 0.4.6 / sequence 7;
+  57 host HTTP checks and independent PROX manifest/signature/size/range checks
+  passed. Corrected operational probe/account-ACL assumptions with a verified
+  rollback before final publication; release bytes stayed unchanged. Customer
+  upgrade/activity-upload acceptance remains unverified. No GitHub Actions used.
 
 ### Eight-character minimum for new accounts - October 16, 2026
 
