@@ -15,13 +15,13 @@
 <dt>Linked Discord user ID</dt><dd>@(Model.DiscordUserId ?? "Not linked")</dd>
 </dl>
 <h2>License history</h2><p>Latest 50 grants. Active account access does not itself prove an execution lease or a working commercial engine. New license keys can be revealed from their key details; older hash-only keys cannot be recovered.</p>
-<div class="table-scroll"><table><thead><tr><th>Script</th><th>Source</th><th>Status</th><th>Starts (Eastern)</th><th>Expires (Eastern)</th></tr></thead><tbody>
+<div class="table-scroll"><table class="customer-activity-table"><thead><tr><th>Script</th><th>Source</th><th>Status</th><th>Starts (Eastern)</th><th>Expires (Eastern)</th></tr></thead><tbody>
 @foreach (var license in Model.Licenses) { <tr><td>@license.Product</td><td>@license.Source</td><td>@license.Status(Model.Now, Model.User.DisabledAt == null)</td><td>@OwnerTime.Format(license.StartsAt)</td><td>@OwnerTime.Format(license.ExpiresAt, "No scheduled expiry")</td></tr> }
 </tbody></table></div>
 @if (Model.Licenses.Count == 0) { <p>No licenses recorded.</p> }
 <h2>Registered PCs</h2><p>Latest 50 registrations. Device ID / HWID is the device-key identifier, not a hardware specification or a claim of hardware attestation. Last seen is device activity, not a login timestamp.</p>
 <p>Trigger totals count unique scheduled commands, not confirmed swings, contact or hits. Interrupted output can cancel a scheduled command. Older builds have no swing history. Versions are last reported, and can be stale.</p>
-<div class="table-scroll"><table><thead><tr><th>PC / Device ID</th><th>Status</th><th>Apollo version / reported (Eastern)</th><th>Auto Swing triggers</th><th>Key protection</th><th>Last seen (Eastern)</th></tr></thead><tbody>
+<div class="table-scroll"><table class="customer-activity-table"><thead><tr><th>PC / Device ID</th><th>Status</th><th>Apollo version / reported (Eastern)</th><th>Auto Swing triggers</th><th>Key protection</th><th>Last seen (Eastern)</th></tr></thead><tbody>
 @foreach (var device in Model.Devices) { <tr><td>@device.Name<br><small>@device.DeviceId</small></td><td>@(device.RevokedAt != null ? "Revoked" : device.Assigned ? "Linked for licensing" : "Registered")</td><td>@(device.ApolloVersion ?? "Not reported")<br><small>@OwnerTime.Format(device.VersionReportedAt, "No version report")</small></td><td>@device.SwingTriggers.ToString("N0") reported</td><td>@device.Protection</td><td>@OwnerTime.Format(device.LastSeenAt)</td></tr> }
 </tbody></table></div>
 @if (Model.Devices.Count == 0) { <p>No PCs registered.</p> }
