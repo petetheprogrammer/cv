@@ -105,8 +105,10 @@ public sealed class MaintenanceTests : IClassFixture<TestServer>
             MaintenanceExecutor.Apply(server.Connection,request with { AuditOwnerId=Guid.NewGuid() }))).Message);
     }
 
-    [Fact]
-    public async Task New_model_table_requires_separate_review_without_weakening_the_agent_schema_gate()
+    [Theory]
+    [InlineData("ProtectedModelKeys")]
+    [InlineData("CustomerActivity")]
+    public async Task New_tables_require_separate_review_without_weakening_the_agent_schema_gate(string migrationName)
     {
         // Separate fixture because this test deliberately starts with the previous schema.
         var isolated = new TestServer();
@@ -114,18 +116,18 @@ public sealed class MaintenanceTests : IClassFixture<TestServer>
         try {
             await using var db = MaintenanceExecutor.Context(isolated.Connection);
             var migrations = SchemaCatalog.Migrations(db).Keys.ToArray();
-            var latest = migrations[^1];
-            Assert.Contains("ProtectedModelKeys",latest);
-            await db.GetService<IMigrator>().MigrateAsync(migrations[^2]);
+            var index = Array.FindIndex(migrations, x => x.EndsWith("_" + migrationName, StringComparison.Ordinal));
+            Assert.True(index > 0);
+            await db.GetService<IMigrator>().MigrateAsync(migrations[index - 1]);
             var request = new MaintenanceRequest(1,false,[],"",Guid.Empty,"124");
             Assert.Equal("schema_approval_required",(await Assert.ThrowsAsync<MaintenanceFault>(()=>
                 MaintenanceExecutor.Apply(isolated.Connection,request))).Message);
             Assert.Equal("schema_manual_review",(await Assert.ThrowsAsync<MaintenanceFault>(()=>
                 MaintenanceExecutor.Apply(isolated.Connection,request with { AllowAdditiveSchema=true }))).Message);
-            Assert.Equal([latest],(await db.Database.GetPendingMigrationsAsync()).ToArray());
+            Assert.Equal(migrations[index..],(await db.Database.GetPendingMigrationsAsync()).ToArray());
             // Explicit migration is exercised only in this disposable database.
             // Host automation must continue to reject unreviewed new tables.
-            await db.GetService<IMigrator>().MigrateAsync(latest);
+            await db.GetService<IMigrator>().MigrateAsync(migrations[^1]);
             Assert.Empty(await db.Database.GetPendingMigrationsAsync());
             Assert.Empty((await MaintenanceExecutor.Apply(isolated.Connection,request)).MigrationsApplied);
         } finally { await ((IAsyncLifetime)isolated).DisposeAsync(); }
