@@ -2,9 +2,11 @@
 
 The local desktop provides Xbox control labels, a setup guide and shared Titan MLB
 timing for PlayStation and Xbox. It uses the existing native Titan PROG transport and
-unchanged receiver programs. **No Xbox is available on PROX: console authentication,
-real Xbox monitor reports, output and gameplay timing remain unverified.**
-This is preview preparation, not a claim of customer-ready Xbox compatibility.
+unchanged receiver programs. **On October 16, 2026, the owner confirmed that Xbox
+works with Apollo through the Titan Two setup.** This is a user-reported hardware
+result; the exact Xbox model, controller, firmware and Apollo version were not
+provided. The report establishes that the tested setup works, without asserting
+that every script, button, timing configuration or recovery case was tested.
 Xbox Remote Play is not implemented and is a separate future transport.
 
 ## Setup
@@ -99,6 +101,7 @@ backend change or CI run is part of this local change. The native engine and
 receiver/package identities are unchanged. Local validation results are recorded
 in the changelog; the staged change is not a published customer update.
 
-When Xbox hardware is available, verify authentication and sustained passthrough,
-all input labels (especially View), receiver output, stale/disconnect cancellation,
-license expiry and practice-pitch timing before promoting preview support.
+The October 16 owner report supersedes the earlier lack of a working Xbox test.
+Detailed acceptance results for sustained passthrough, all input labels
+(especially View), stale/disconnect cancellation, license expiry and measured
+practice-pitch timing have not been supplied.

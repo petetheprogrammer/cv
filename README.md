@@ -16,9 +16,9 @@ have a locally tested customer staging path: per-script licensed `.ennx` model
 keys and source-free `.pyd` runtime modules. Production model-key activation still
 requires reviewed schema maintenance, backend deployment and model registration.
 
-[Xbox through Titan Two](docs/xbox-titan.md) has local preview controls and a
-separate MLB timing-calibration profile. Xbox hardware/gameplay acceptance is
-still pending; Xbox Remote Play is not implemented.
+[Xbox through Titan Two](docs/xbox-titan.md) was confirmed working by the owner
+on October 16, 2026. PlayStation and Xbox share Titan MLB timing; the detailed
+hardware/test matrix remains unrecorded. Xbox Remote Play is not implemented.
 
 [Dataset Studio](docs/dataset-studio.md) and [NetX](docs/netx-network-timing.md)
 are withheld from normal/customer builds for now. Their menus, panels and launch

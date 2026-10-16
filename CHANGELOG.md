@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Xbox through Titan Two confirmation - October 16, 2026
+
+- Record the owner's confirmation that Xbox works with Apollo through Titan Two.
+  Update the compatibility reference and README; exact hardware/build details
+  and individual acceptance checks were not supplied. Documentation only, with
+  no new automated or physical tests performed.
+
 ### Private host remote shell - October 16, 2026
 
 - Enable and verify owner-authorized SSH/SFTP from PROX to the existing host,
