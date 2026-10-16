@@ -8,9 +8,14 @@
   retain case, digit, symbol and confirmation requirements.
 - Preserve existing passwords and sign-in sessions without a database migration
   or forced reset. Password resets keep the existing 12-character minimum.
-- Validation: Release build and all 56 focused account/security tests passed
-  locally, including signup boundaries, existing sessions and reset behavior.
-- Local source only; backend deployment is required for the public signup form.
+- Validation: 56 focused account/security tests passed, followed by all 21 local
+  verification stages: 2,015 Python passes (five optional skips), 87 CTests and
+  271 backend passes with no backend skips. No GitHub Actions run was started.
+- Deployed tested commit `bc3cb22` to the primary backend through the existing
+  remote connection with owner authorization. Exact package verification, fresh
+  backup/isolated restore, health and service-preservation checks passed; the
+  public signup page and normal host heartbeat confirm the update. Main was not
+  merged and the installed agent's future approval rules remain unchanged.
 
 ### Include the licensed MLB model in customer installers - October 15, 2026
 

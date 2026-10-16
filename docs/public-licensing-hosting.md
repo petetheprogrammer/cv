@@ -7,8 +7,9 @@ of at least **8 characters**, with the existing uppercase, lowercase, digit and
 symbol requirements. Both confirmation inputs, help text and server validation
 agree. Existing password hashes, security stamps, sessions and licenses require
 no update or forced reset. Password resets retain their existing 12-character
-minimum. No database migration or desktop update is needed; the hosting backend
-must be deployed before the public signup page changes.
+minimum. No database migration or desktop update is needed. This change is live
+on the primary backend as of October 16, 2026, 2:12 PM EDT, from tested commit
+`bc3cb22597502ab11a1de931c11b40085a5a15ef`.
 
 Local validation for this adjustment: Release build succeeded and all 56 selected
 account-form, account-security and security tests passed with no skips on an
@@ -17,12 +18,34 @@ acceptance at eight, retained complexity/email verification, existing password
 hash/security-stamp and session preservation, and the unchanged reset minimum.
 The test project's existing Pkcs/Xml 10.0.11 transitive packages produced NuGet
 security advisories; dependency lock files were not changed in this adjustment.
-This focused pass is not full release verification or a live deployment.
+The later complete local run `261016174828-272e1c` passed all 21 Windows stages:
+2,015 Python tests (five optional skips), 87 CTests and 271 backend tests with
+no backend skips. It also passed native licensing contracts, schema validation,
+isolated update/restart and exact backend packaging. An earlier run stopped on
+a Control Room loopback `WinError 10053`; all 36 focused Control Room checks and
+the complete fresh rerun subsequently passed. Linux was not tested.
+
+The owner explicitly authorized local verification and deployment without
+Actions. PROX used the existing Chrome Remote Desktop connection for a one-time
+host operation. The private transfer and exact backend archive were hash-checked;
+a fresh protected backup was restored into isolated PostgreSQL and all 31 table
+snapshots matched before switching only `ApolloLicensingStaging`. Schema, protected
+configuration and signing material were preserved. Database, Cloudflared and
+both update services retained their processes. Local health, ingress denial and
+lease-authority checks passed. PROX independently observed HTTP 200 and both
+signup inputs at `minlength="8"`; the normal host heartbeat then reported the
+new commit healthy, unpaused, with no pending operation or failure.
+
+The source is retained on `releases/local-backend-password-bc3cb22`; this operation
+did not merge main, start an Actions job, publish a desktop update, or alter the
+installed agent's approval rules. The normal agent still needs its existing
+Actions-backed approval path. This one-time remote operation is not a permanent
+replacement for that deployment workflow.
 
 Development/builds stay on PROX or hosted CI. The new
 [approved deployment workflow](backend-deployments.md) provides maintenance
-windows, dated updates, pause/resume/cancel and deploy-now controls. Its one-time
-host installation and live deployment acceptance are still pending.
+windows, dated updates, pause/resume/cancel and deploy-now controls. The installed
+v2 host agent remains enabled and resumes its normal reporting after maintenance.
 
 With verified email required, a correct-password login for an unverified account
 automatically requests verification mail and shows **Please verify your email**.
