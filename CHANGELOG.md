@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Private host remote shell - October 16, 2026
+
+- Enable and verify owner-authorized SSH/SFTP from PROX to the existing host,
+  using a pinned host key, a dedicated client key, and narrowly scoped LAN access.
+  Password login and forwarding remain disabled; host services were preserved.
+- Document direct operations, address-change limits and revocation in
+  `docs/host-remote-shell.md`. No GitHub Actions or deployment-gate changes.
+
 ### Customer swing totals and Apollo versions - October 16, 2026
 
 - Add owner-only per-account/per-device Auto Swing trigger totals, Apollo version
