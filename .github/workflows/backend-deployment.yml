@@ -89,7 +89,7 @@ jobs:
           if ($manifest.commit -cne $env:DEPLOY_COMMIT -or (Get-FileHash -LiteralPath $archive).Hash.ToLowerInvariant() -cne $manifest.archiveSha256) { throw 'Tested artifact mismatch.' }
           Expand-DeploymentArchive $archive "$PWD/unpacked"
           Assert-BackendPackage "$PWD/unpacked/server-$env:DEPLOY_COMMIT" $manifest $env:DEPLOY_COMMIT
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-request-${{ github.run_id }}
           path: approved/*
@@ -100,7 +100,7 @@ jobs:
         run: |
           'Owner-approved request queued. The installed host agent applies pause/schedule controls and performs its own provenance, schema, backup and health checks. A successful workflow means QUEUED, not deployed. No production credentials or host access were used by this workflow.' >> $env:GITHUB_STEP_SUMMARY
       - name: Publish small dashboard summary
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-control-${{ github.run_id }}
           path: approved/request.json
