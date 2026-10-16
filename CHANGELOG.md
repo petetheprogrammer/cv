@@ -11,9 +11,12 @@
   the matching Auto Swing lease. No contact/hit or historical-swing claims.
 - Add the additive CustomerActivity migration and update collection disclosures.
   Preserve per-script licensing and stop/delete reporting on sharing withdrawal.
-- Local focused backend checks (49), browser checks and journal tests passed;
-  full local verification pending. No push, GitHub CI, host schema/deployment or
-  customer desktop publication performed for this feature.
+- Local verification at `1548313` passed all 21 stages: 2,015 Python passes
+  (5 optional skips), 89 CTests and 280 backend tests; owner-page browser and
+  focused maintenance checks also passed. No GitHub Actions were used.
+- Prepare customer version 0.4.6 with the pinned encrypted MLB model for the
+  owner's approved rollout. Backend migration/deployment and desktop publication
+  remain pending until independently verified on the host/public feed.
 
 ### Eight-character minimum for new accounts - October 16, 2026
 

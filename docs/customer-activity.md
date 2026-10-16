@@ -82,3 +82,12 @@ deletion, legacy-version fallback and owner search; Chromium renders/searches th
 real owner pages on desktop/mobile; native tests exercise command deduplication,
 durable retries, account isolation and signed CNG activity upload. Physical
 console/output acceptance and a live production upload remain separate checks.
+
+The full local run `261016200312-22c4d8` at `1548313` passed all 21 stages:
+2,015 Python tests (five optional skips), 89 CTests and 280 backend tests. The
+owner approved local-test deployment on October 16. Customer release preparation
+uses version 0.4.6 and the pinned encrypted MLB model; that final release bundle
+must pass its own exact-source packaging checks before publication. The current
+host agent still requires GitHub artifacts, so this is a one-time reviewed local
+transfer, not a change to the agent's normal approval rules. Neither the source
+version nor the owner's approval alone means the release is live.
