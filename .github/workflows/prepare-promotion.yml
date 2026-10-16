@@ -37,7 +37,7 @@ jobs:
           foreach($name in @('Windows desktop and Python','Backend and PostgreSQL migrations','Release gate')) {
             if (!($checks.check_runs | Where-Object { $_.name -eq $name -and $_.head_sha -eq $env:REQUESTED_SHA -and $_.conclusion -eq 'success' -and $_.app.slug -eq 'github-actions' })) { throw "Required check missing: $name" }
           }
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.verification_run }}
