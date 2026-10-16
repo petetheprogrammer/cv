@@ -112,3 +112,16 @@ does not allow executing terminal commands through Chrome Remote Desktop. This
 leaves one host-session execution, rather than a claim of automatic local-only
 deployment. No live migration, backend switch or desktop publication is claimed
 by these preparation results.
+
+Prepared and uploaded the reviewed transfer to private draft release `415383668`
+on October 16. The 85,518,014-byte archive has SHA-256
+`14198fc0885b19c0886f922e0b4eed43873d49e9d6898d4dfbb0fc5cc427ecb9`;
+a complete GitHub read-back matched. The signed desktop publication is version
+0.4.6 / sequence 7 and reconstructs the exact tested installer/package from the
+approved 0.4.5 base. The first reconstruction rehearsal rejected a template's
+incorrect expected-base hash before writing outputs; the corrected pinned script
+passed exact reconstruction and wrong-base refusal before upload. The source is
+saved at `releases/local-activity-0.4.6-187a03c`, not merged into main. No GitHub
+Actions, host execution or customer publication occurred. The Desktop handoff
+`Apollo-0.4.6-Host-Deploy.txt` points to the private draft and reviewed operation;
+the one-time approval expires October 18, 2026 at 00:00 UTC.

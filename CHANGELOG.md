@@ -24,6 +24,10 @@
   rerun against unchanged source. Five isolated schema transaction/retry/rollback
   checks also passed. Source is saved on a release branch without GitHub Actions;
   host execution and customer publication remain pending.
+- Prepared signed Beta 0.4.6 / sequence 7 and the one-time backend/schema transfer;
+  exact desktop reconstruction and a complete read-back of the 85.5 MB private
+  GitHub transfer passed. Draft release `415383668` and the Desktop handoff are
+  ready for host execution. This upload did not change the live backend/feed.
 
 ### Eight-character minimum for new accounts - October 16, 2026
 
