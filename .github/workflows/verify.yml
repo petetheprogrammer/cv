@@ -100,13 +100,13 @@ jobs:
             server/.config/dotnet-tools.json
       - name: Restore pinned Qt and compiler SDK cache
         if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
-        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps/Qt
           key: ${{ runner.os }}-${{ runner.arch }}-qt-v1-${{ hashFiles('tools/bootstrap.ps1', 'tools/install-qt.py', 'tools/bootstrap-requirements.txt') }}
       - name: Restore verified Windows tool downloads
         if: steps.reuse.outputs.reused != 'true'
-        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .deps/velopack/*/sdk.zip
@@ -117,13 +117,13 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-tool-downloads-v1-${{ hashFiles('tools/prepare-updater.ps1', 'tools/prepare-update-access.ps1', 'tools/Get-PostgresTestTool.ps1', 'tools/Get-AgeTestTool.ps1') }}
       - name: Restore pinned Chromium browser cache
         if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
-        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/playwright
           key: ${{ runner.os }}-${{ runner.arch }}-chromium-v1-${{ hashFiles('server/Apollo.Server.Tests/packages.lock.json') }}
       - name: Restore locked customer runtime downloads
         if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
-        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps/customer-runtime-cache
           key: ${{ runner.os }}-${{ runner.arch }}-runtime-v1-${{ hashFiles('tools/requirements-customer-runtime.lock', 'tools/aim/requirements-win64.lock', 'tools/cv/requirements-meter-cuda-win64.lock', 'tools/Prepare-CustomerRuntime.ps1', 'tools/assemble-customer-runtime.py') }}
@@ -183,7 +183,7 @@ jobs:
           ./server/scripts/Test-UpdateHostLaunch.ps1 -UnsignedBeta -OutputDirectory artifacts/verification/update-host-beta
       - name: Restore C++ compiler cache
         if: steps.reuse.outputs.reused != 'true' && runner.environment != 'self-hosted'
-        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/compiler-cache
           key: ${{ runner.os }}-${{ runner.arch }}-cpp-v1-${{ hashFiles('tools/Get-CompilerCache.ps1', 'tools/ccache.conf', 'tools/bootstrap.ps1', 'tools/install-qt.py', 'tools/bootstrap-requirements.txt', 'tools/prepare-ci-windows.ps1', 'CMakePresets.json') }}-${{ github.sha }}
@@ -336,7 +336,7 @@ jobs:
             server/.config/dotnet-tools.json
       - name: Restore pinned Chromium browser cache
         if: steps.reuse.outputs.reused != 'true'
-        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/playwright
           key: ${{ runner.os }}-${{ runner.arch }}-chromium-v1-${{ hashFiles('server/Apollo.Server.Tests/packages.lock.json') }}
