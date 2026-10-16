@@ -17,6 +17,13 @@
 - Prepare customer version 0.4.6 with the pinned encrypted MLB model for the
   owner's approved rollout. Backend migration/deployment and desktop publication
   remain pending until independently verified on the host/public feed.
+- Release snapshot `187a03c` passed all 22 local stages, including the encrypted
+  model/defaults check: 2,015 Python passes (5 optional skips), 89 CTests and 280
+  backend tests. A progress-file sharing violation interrupted the first attempt;
+  its receipt/logs were retained and the interrupted build and remaining checks
+  rerun against unchanged source. Five isolated schema transaction/retry/rollback
+  checks also passed. Source is saved on a release branch without GitHub Actions;
+  host execution and customer publication remain pending.
 
 ### Eight-character minimum for new accounts - October 16, 2026
 

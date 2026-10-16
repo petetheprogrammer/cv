@@ -91,3 +91,24 @@ must pass its own exact-source packaging checks before publication. The current
 host agent still requires GitHub artifacts, so this is a one-time reviewed local
 transfer, not a change to the agent's normal approval rules. Neither the source
 version nor the owner's approval alone means the release is live.
+
+Release snapshot `187a03c` passed all 22 local stages in
+`261016204838-27ec6d`, with the same 2,015/89/280 passing test totals and five
+optional Python skips. The first attempt hit a Windows sharing violation while
+replacing its progress JSON. Its original receipt/logs remain retained; a reviewed
+continuation revalidated the clean commit/tree, prior stage commands and pinned
+model inputs, then reran cache preparation, the interrupted build and every later
+stage. Only progress replacement gained bounded retries. No application source,
+test assertions or pass criteria were changed to obtain the pass.
+
+The one-time host transfer includes a fixed-commit deployment/recovery wrapper,
+the exact EF-generated migration inside serializable history/data-preservation
+guards, and five passing isolated PostgreSQL checks: initial application,
+idempotence, partial-schema refusal, unknown-history refusal and rollback of an
+injected data mutation. The host must still restore/rehearse against its protected
+backup before applying that exact SQL, then verify actual service/publication
+completion. Remote shell access is not configured; the current computer-use skill
+does not allow executing terminal commands through Chrome Remote Desktop. This
+leaves one host-session execution, rather than a claim of automatic local-only
+deployment. No live migration, backend switch or desktop publication is claimed
+by these preparation results.
