@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import subprocess
 
 ROOT=Path(__file__).resolve().parents[2]
 def digest(data):return hashlib.sha256(data).hexdigest()
@@ -14,9 +15,11 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('bundle','source','encrypted','vault'):parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--inference-model',type=Path,required=True);args=parser.parse_args()
-    sys.path.insert(0,str(args.bundle.resolve()/'python'))
+    executable=args.bundle.resolve()/'python-runtime/apollo_python.exe'
+    if Path(sys.executable).resolve()!=executable:
+        raise SystemExit(subprocess.call([str(executable),'-I','-B',__file__,*sys.argv[1:]]))
     from apollo_cv import model_crypto
-    assert Path(model_crypto.__file__).suffix=='.pyd'
+    assert model_crypto.__name__ in sys.builtin_module_names
     spec=importlib.util.spec_from_file_location('owner_model_pack',ROOT/'tools/protect-models.py')
     pack=importlib.util.module_from_spec(spec);spec.loader.exec_module(pack)
     records=json.loads(pack.dpapi(args.vault.read_bytes(),False))['models']

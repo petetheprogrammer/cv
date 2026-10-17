@@ -558,7 +558,7 @@ void TitanSlotsWindow::run(const QString& action) {
     suspendTitanFor(action);
     status_->setText(action=="Compile"?"Compiling source with Apollo…":action=="InspectSlots"?"Reading Titan memory slots…":action=="ProgramSlot"?"Verifying and programming the selected slot…":"Preparing source and includes…");
     if(embedded&&(action=="Prepare"||action=="Compile"))status_->setText("Verifying embedded controller bytecode (no source extraction)...");
-    process_.setProgram(embedded?programmer:python);process_.setArguments(args);process_.start();deadline_.start(120000);updateActions();
+    process_.setProgram(embedded?programmer:cv::pythonExecutableForModule(helper,python));process_.setArguments(args);process_.start();deadline_.start(120000);updateActions();
 }
 void TitanSlotsWindow::complete(int code) {
     if(completionReceived_)return;

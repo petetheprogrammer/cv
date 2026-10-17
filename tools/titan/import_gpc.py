@@ -47,6 +47,8 @@ def compiler_hash(programmer):
     entries = [(p.name, sha(p.read_bytes())) for p in sorted(Path(__file__).parent.iterdir())
                if p.suffix in (".py", ".pyd", ".json")]
     entries.append(("native-programmer", sha(programmer.read_bytes())))
+    if hasattr(sys, '_apollo_embedded_modules'):
+        entries.append(("embedded-compiler", sha(Path(sys.executable).read_bytes())))
     return sha(json.dumps(entries, separators=(",", ":")).encode())
 
 

@@ -19,7 +19,7 @@ def checked(root,relative):
 
 def verify(compiled):
     manifest=json.loads((compiled/'compiled-python.json').read_text(encoding='utf-8'))
-    if (manifest.get('schema'),manifest.get('python'),manifest.get('platform'))!=(1,'3.12','win_amd64'):
+    if (manifest.get('schema'),manifest.get('python'),manifest.get('platform'))!=(2,'3.12','win_amd64'):
         raise ValueError('Unsupported compiled module platform')
     expected={relative:(source,module) for source,relative,module in build.inputs()}
     records=manifest['modules']
@@ -27,8 +27,13 @@ def verify(compiled):
     for record in records:
         source,module=expected[record['file']]
         if (record['source']!=source.relative_to(ROOT).as_posix() or record['sourceSha256']!=build.digest(source) or
-            record['module']!=module or record['sha256']!=build.digest(checked(compiled,record['file']))):
+            record['module']!=module):
             raise ValueError('Compiled module integrity or source revision mismatch')
+    executable=manifest.get('executable',{})
+    if executable.get('file')!=build.EXECUTABLE or executable.get('sha256')!=build.digest(checked(compiled,build.EXECUTABLE)):
+        raise ValueError('Embedded executable integrity mismatch')
+    if manifest.get('buildInputs')!={path:build.digest(ROOT/path) for path in build.BUILD_INPUTS}:
+        raise ValueError('Embedded launcher build inputs mismatch')
     return manifest
 
 def install(bundle,compiled):
@@ -37,6 +42,8 @@ def install(bundle,compiled):
     if policy.get('ownerDevelopment') is not False or policy.get('internalTools') is not False:
         raise ValueError('Use an isolated customer bundle; owner development sources must remain intact')
     manifest=verify(compiled)
+    target=checked(bundle,build.EXECUTABLE)
+    checked(bundle,'compiled-python.json')
     # Validate every destination and removal before writing anything. Only known
     # Apollo modules are touched; third-party Python packages remain intact.
     removals=[]
@@ -55,17 +62,18 @@ def install(bundle,compiled):
         folder=destination.parent
         original=checked(bundle,str(Path(relative).parent/source.name))
         if original.is_file():removals.append(original)
+        old=checked(bundle,str(Path(relative).with_suffix('.pyd')))
+        if old.is_file():removals.append(old)
         cache=checked(bundle,str(Path(relative).parent/'__pycache__'))
         if cache.is_dir():
             for bytecode in cache.glob(source.stem+'.*.pyc'):removals.append(checked(bundle,bytecode.relative_to(bundle)))
-    for record in manifest['modules']:
-        target=checked(bundle,record['file']);target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copyfile(compiled/record['file'],target)
-        if build.digest(target)!=record['sha256']:raise RuntimeError('Installed extension verification failed')
+    target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(compiled/build.EXECUTABLE,target)
+    if build.digest(target)!=manifest['executable']['sha256']:raise RuntimeError('Installed executable verification failed')
     for path in removals:path.unlink()
     shutil.copyfile(compiled/'compiled-python.json',bundle/'compiled-python.json')
     verify(bundle)
-    print('Installed and verified '+str(len(manifest['modules']))+' compiled Apollo modules.')
+    print('Installed and verified '+str(len(manifest['modules']))+' embedded Apollo modules.')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--bundle',type=Path,required=True)

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Embedded customer Python modules - October 17, 2026
+
+- Link all 23 Apollo-owned Cython modules into one isolated Python worker EXE;
+  remove loose Apollo `.pyd` files while retaining third-party runtimes and the
+  normal source-based development workflow. Preserve existing script identities,
+  saved paths, worker isolation, per-script licensing and encrypted model access.
+- Verify source/launcher/executable hashes during staging, reject leftover code,
+  and include the executable in Titan compiler review identities. Add real
+  embedded-runtime import, crypto, compiler, profile, entry-point and commercial
+  boundary checks plus installer tampering/migration fixtures.
+- Staged locally only. No installed customer update, host change or publication;
+  full local verification results follow completion.
+
 ### Beta 0.4.7 publication - October 16, 2026
 
 - Prepare the connection selectors and fixed PCI defaults for Beta 0.4.7.

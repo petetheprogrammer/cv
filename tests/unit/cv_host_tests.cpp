@@ -283,6 +283,24 @@ int main(int argc, char** argv) {
         QFile encrypted(directory.filePath("model.ennx"));check(encrypted.open(QIODevice::WriteOnly),"Encrypted-path fixture created");encrypted.write("fixture");encrypted.close();
         check(distributedModelPath(directory.filePath("model.onnx"))==encrypted.fileName() && distributedModelFile(encrypted.fileName()),"Encrypted siblings preserve original manifest paths");
     }
+    {
+        QTemporaryDir bundle;
+        QDir(bundle.path()).mkpath("python-runtime");
+        const auto executable=bundle.filePath("python-runtime/apollo_python.exe");
+        QFile worker(executable);check(worker.open(QIODevice::WriteOnly),"Embedded worker fixture created");worker.write("fixture");worker.close();
+        QFile index(bundle.filePath("compiled-python.json"));check(index.open(QIODevice::WriteOnly),"Embedded index fixture created");
+        index.write(R"({"schema":2,"executable":{"file":"python-runtime/apollo_python.exe"},"modules":[{"file":"scripts/cv/mlb_auto_swing.py"},{"file":"cv/worker.py"}]})");index.close();
+        // Empty logical module directories do not have to survive ZIP extraction.
+        const auto script=bundle.filePath("scripts/cv/mlb_auto_swing.py");
+        check(!QFileInfo::exists(script) && pythonModuleFile(script),"Embedded scripts resolve without loose files or directories");
+        check(pythonModulePath(bundle.filePath("scripts/cv/mlb_auto_swing.pyd"))==script,"Old pyd paths migrate to embedded logical identity");
+        check(pythonSourceName(script)=="mlb_auto_swing.py","Paid product identity preserved");
+        check(pythonEntry(script)==QStringList({"--apollo-module","scripts/cv/mlb_auto_swing.py"}),"Embedded entry uses fixed argv");
+        check(pythonExecutableForModule(script,"missing.exe")==executable,"Module launches through its own embedded runtime");
+        check(!pythonModuleFile(bundle.filePath("scripts/cv/unknown.py")),"Unknown embedded scripts rejected");
+        check(!pythonModuleFile(bundle.filePath("scripts/cv/../../outside.py")),"Unlisted paths rejected");
+        check(QFile::remove(executable) && !pythonModuleFile(script),"Missing embedded executable fails closed");
+    }
     for(const auto scenario:{"model_allowed","model_denied","model_invalid","model_cancel"}) {
         WorkerHost host;bool asked=false;WorkerHost::ModelKeyDone delayed;
         if(QString(scenario)!="model_denied")host.requestModelKey=[&](const QJsonObject& value,WorkerHost::ModelKeyDone done){

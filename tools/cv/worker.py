@@ -93,6 +93,13 @@ def read_command(stream):
     return strict_json(raw.decode("utf-8"))
 
 
+def embedded_module(path):
+    if not hasattr(sys, '_apollo_embedded_modules'):
+        return None
+    from _apollo_embed import module_for_path
+    return module_for_path(path)
+
+
 def validate_start(command):
     required = {"version", "command", "deviceIndex", "scriptPath", "settings",
                 "width", "height", "fps"}
@@ -108,10 +115,11 @@ def validate_start(command):
     if not isinstance(path, str) or len(path) > 8192:
         raise ValueError("Invalid script path")
     script = Path(path)
-    if path and (not script.is_absolute() or script.suffix.lower() not in (".py", ".pyd") or not script.is_file()):
+    embedded = embedded_module(path) if path else None
+    if path and not embedded and (not script.is_absolute() or script.suffix.lower() not in (".py", ".pyd") or not script.is_file()):
         raise ValueError("Select an existing absolute .py or .pyd script path")
     limit = 16*1024*1024 if script.suffix.lower() == '.pyd' else 1024*1024
-    if path and script.stat().st_size > limit:
+    if path and not embedded and script.stat().st_size > limit:
         raise ValueError("Script exceeds its size limit")
     if not isinstance(command["settings"], dict):
         raise ValueError("Settings must be a JSON object")
@@ -302,6 +310,9 @@ class EventWriter:
 
 
 def install_api_path(explicit_path=None):
+    if hasattr(sys, '_apollo_embedded_modules'):
+        import apollo_cv
+        return
     # Source/build/deploy layouts are explicit, not inherited PYTHONPATH.
     here = Path(__file__).resolve()
     candidates = ([Path(explicit_path)] if explicit_path else
@@ -315,15 +326,19 @@ def install_api_path(explicit_path=None):
 
 
 def load_script(path, settings):
-    path = Path(path).resolve(strict=True)
-    # User scripts may import neighboring source modules; they are trusted code.
-    sys.path.insert(0, str(path.parent))
-    spec = importlib.util.spec_from_file_location(path.stem if path.suffix.lower()=='.pyd' else "apollo_user_cv", path)
-    if spec is None or spec.loader is None:
-        raise ValueError("Could not load selected Python script")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    embedded = embedded_module(path)
+    if embedded:
+        module = importlib.import_module(embedded)
+    else:
+        path = Path(path).resolve(strict=True)
+        # User scripts may import neighboring source modules; they are trusted code.
+        sys.path.insert(0, str(path.parent))
+        spec = importlib.util.spec_from_file_location(path.stem if path.suffix.lower()=='.pyd' else "apollo_user_cv", path)
+        if spec is None or spec.loader is None:
+            raise ValueError("Could not load selected Python script")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
     if not callable(getattr(module, "process", None)):
         raise ValueError("Script must export process(frame, context)")
     if hasattr(module, "update_settings") and not callable(module.update_settings):

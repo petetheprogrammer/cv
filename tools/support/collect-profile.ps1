@@ -20,7 +20,10 @@ try { $gpus = @(Get-CimInstance Win32_VideoController -Property Name,DriverVersi
 if ($PythonPath -and (Test-Path -LiteralPath $PythonPath -PathType Leaf)) {
     try {
         $compiledProfile=Join-Path $PSScriptRoot 'runtime_profile.pyd'
-        if (Test-Path -LiteralPath $compiledProfile -PathType Leaf) {
+        $embedded=Join-Path (Split-Path -Parent $PSScriptRoot) 'python-runtime/apollo_python.exe'
+        if (Test-Path -LiteralPath $embedded -PathType Leaf) {
+            $versions=(& $embedded -I --apollo-module support/runtime_profile.py 2>$null) | ConvertFrom-Json
+        } elseif (Test-Path -LiteralPath $compiledProfile -PathType Leaf) {
             $versions=(& $PythonPath -I -c 'import sys; sys.path.insert(0,sys.argv[1]); import runtime_profile; runtime_profile.main()' $PSScriptRoot 2>$null) | ConvertFrom-Json
         } else { $versions = (& $PythonPath -I (Join-Path $PSScriptRoot 'runtime-profile.py') 2>$null) | ConvertFrom-Json }
         $profile.dependencyVersions = ($versions | ConvertTo-Json -Compress)

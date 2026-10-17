@@ -238,7 +238,8 @@ bool WorkerHost::start(const WorkerConfig& config) {
         const auto reason=authorizeScript(config.scriptPath);if(!reason.isEmpty()){fail(reason);return false;}
     }
     if (process_.state() != QProcess::NotRunning || status_.state == WorkerState::Starting || status_.state == WorkerState::Stopping) return false;
-    if (!QFileInfo(config.pythonExecutable).isFile() || !QFileInfo(config.workerPath).isFile() || !QFileInfo(config.apiPath).isDir()) {
+    const bool embeddedWorker=!embeddedPythonModule(config.workerPath).path.isEmpty();
+    if (!QFileInfo(pythonExecutableForModule(config.workerPath,config.pythonExecutable)).isFile() || !pythonModuleFile(config.workerPath) || (!embeddedWorker && !QFileInfo(config.apiPath).isDir())) {
         fail("Apollo Python is not installed. Run tools/setup-cv.ps1 from the Apollo folder."); return false;
     }
     if (!config.scriptPath.isEmpty() && !pythonModuleFile(config.scriptPath)) {
@@ -272,8 +273,9 @@ bool WorkerHost::start(const WorkerConfig& config) {
     environment.insert("PYTHONNOUSERSITE", "1");
     environment.insert("PYTHONUNBUFFERED", "1");
     process_.setProcessEnvironment(environment);
-    process_.setWorkingDirectory(QFileInfo(config_.scriptPath.isEmpty() ? config_.workerPath : config_.scriptPath).absolutePath());
-    process_.setProgram(config_.pythonExecutable);
+    process_.setWorkingDirectory(embeddedWorker ? QFileInfo(pythonExecutableForModule(config_.workerPath,config_.pythonExecutable)).absolutePath() :
+        QFileInfo(config_.scriptPath.isEmpty() ? config_.workerPath : config_.scriptPath).absolutePath());
+    process_.setProgram(pythonExecutableForModule(config_.workerPath,config_.pythonExecutable));
     process_.setArguments(QStringList{"-I", "-u"}+pythonEntry(config_.workerPath)+QStringList{"--api-path", config_.apiPath});
     process_.setProcessChannelMode(QProcess::SeparateChannels);
     process_.setReadChannel(QProcess::StandardOutput);

@@ -46,12 +46,10 @@ try {
         cmake --install build --prefix dist/Apollo
         if ($LASTEXITCODE -ne 0) { throw 'Local installation failed.' }
         $builder=if($ProtectedPythonBuilder){$ProtectedPythonBuilder}else{"$repoRoot/.tools/protected-build/Scripts/python.exe"}
+        & ./tools/Prepare-CustomerRuntime.ps1 -Destination "$bundlePath/python-runtime" -Python $builder -Cache $RuntimeCache
         & ./tools/Finalize-CustomerPython.ps1 -BundleRoot $bundlePath -MaxBuildJobs $MaxBuildJobs -BuilderPython $builder
         $updateConfig = Get-Content -LiteralPath "$bundlePath/update-config.json" -Raw | ConvertFrom-Json
         if ($updateConfig.channel -ceq 'beta') {
-            & ./tools/Prepare-CustomerRuntime.ps1 -Destination "$bundlePath/python-runtime" -Python $builder -Cache $RuntimeCache
-            & "$bundlePath/python-runtime/python.exe" -I -B "$repoRoot/tests/integration/protected_python.py" --bundle $bundlePath
-            if ($LASTEXITCODE) { throw 'Portable compiled-script integration failed.' }
             & ./tools/Install-BetaNativePackages.ps1 -BundleRoot $bundlePath
         }
         & ./tools/sync-plugins.ps1 -Destination dist/Apollo/plugins

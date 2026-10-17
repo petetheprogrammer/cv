@@ -1,5 +1,46 @@
 # Encrypted models and compiled customer Python
 
+## Embedded customer modules (October 17, 2026; not published)
+
+Customer builds now link the 23 Apollo-owned Cython modules into
+`python-runtime/apollo_python.exe`. The executable registers its compiled modules
+with CPython before startup and imports them from memory; it never extracts source
+or `.pyd` files. Third-party CPython/Qt/OpenCV/ONNX/CUDA libraries and notices remain
+separate, including third-party `.pyd` files. The main app and paid engines remain
+C++; capture/vision and compiler helpers retain their existing separate processes.
+
+Development sources and ordinary Python launching remain supported. Packaging
+prepares the portable runtime, compiles/link the embedded executable, and removes
+only the allowlisted Apollo sources, older Apollo extensions and bytecode from an
+isolated customer stage. Schema 2 of `compiled-python.json` records logical module
+paths, module/source hashes, launcher/build-input hashes and the executable hash.
+The index contains no Python implementation. Release gates reject loose Apollo
+modules, generated source/object files, stale build inputs and redirected paths.
+
+Logical `.py` identities and old `.pyd` paths resolve through that index, even
+when empty directories are absent after installation. The executable uses its
+own compiled allowlist, not the external index, for imports and entry selection.
+It pins Python's search paths to the adjacent portable runtime and prioritizes
+its built-in modules over writable-folder lookalikes. Titan compile-review hashes
+include the containing executable, so an embedded compiler change invalidates an
+old review. The profile collector uses the same embedded runtime.
+
+Source edits still happen in separate modules. A customer module change requires
+recompiling/linking this worker and shipping it through the normal signed update;
+individual embedded modules cannot be replaced independently. The interpreter's
+ordinary isolated CLI remains available for offline test tooling, without granting
+licenses or controller authority. Embedding is packaging, not encryption or a
+new authorization boundary; binaries remain reverse-engineerable. No backend,
+model-key, entitlement, native-engine descriptor or hardware-output policy changes.
+
+Validation includes the real portable executable importing all 23 modules,
+diagnostic reloads, AES-GCM vector, native compiler identity, worker EOF/profile
+entry, invalid-entry rejection, import-shadowing and commercial adapter boundary.
+Unit fixtures cover source/hash/allowlist tampering, development-bundle refusal,
+dependency preservation and old-path lookup with absent logical directories.
+The clean desktop/regression/package run is recorded after completion. No push,
+GitHub Actions, customer installation or publication is part of this change.
+
 ## Customer MLB bundle (October 15, 2026)
 
 The customer model recipe is `distribution/customer-models.json`; it pins the
@@ -147,11 +188,13 @@ Use a separate Windows CPython **3.12 x64** build environment. Install the pinne
 Windows wheels in `tools/requirements-protected-build.txt` with
 `pip install --require-hashes --only-binary=:all: -r tools/requirements-protected-build.txt`.
 The build interpreter needs Python's headers and `python312.dll`; the local
-compiler is MinGW GCC 13.1.0. Limit compilation to two jobs.
+compiler is MinGW GCC 13.1.0. PROX permits up to eight compilation jobs; hosted
+builds remain at two.
 
 ```powershell
 python tools/build-protected-python.py --output <new-private-build-folder> --compiler <gcc.exe> --jobs 2
-# First CMake-install to a fresh isolated customer directory, then:
+# First CMake-install to a fresh isolated customer directory and prepare its
+# portable runtime with Prepare-CustomerRuntime.ps1, then:
 python tools/install-protected-python.py --bundle <customer-stage> --compiled <new-private-build-folder>
 powershell -NoProfile -File tools/Assert-ProtectedPythonDistribution.ps1 -BundleRoot <customer-stage>
 python -I tests/integration/protected_python.py --bundle <customer-stage>
@@ -159,12 +202,13 @@ python -I tests/integration/protected_python.py --bundle <customer-stage>
 
 The 23 Apollo-owned runtime modules include seven script adapters, the worker,
 shared vision package, Titan compiler/import helpers, and software profile helper.
-They ship as Cython `.pyd` extension modules with source/binary hashes in
-`compiled-python.json`. The native application and paid engines remain C++.
+They ship as built-in Cython modules in `python-runtime/apollo_python.exe` with
+source and executable hashes in `compiled-python.json`. The native application
+and paid engines remain C++.
 The PowerShell profile collector remains PowerShell; third-party Python packages
 and their notices are not transformed. Cython compilation is not encryption.
 
-`_private-build` contains generated C and copied source: never ship it. Owner-only
+`_private-build` contains generated C, object files and copied source: never ship it. Owner-only
 offline calibration/profiling helpers are excluded from customer bundles.
 The final packaging gate rejects readable Apollo Python, generated C, unexpected
 extensions, stale source revisions, DPAPI vaults, plaintext models and filesystem

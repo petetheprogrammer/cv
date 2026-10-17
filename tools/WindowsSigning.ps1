@@ -24,13 +24,14 @@ function Assert-ApolloSignedPackage([string]$Package, [string]$Installer, [strin
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($Package)
     try {
-        $required = @('Apollo.exe','apollo_protected_worker.exe','apollo_titan_program.exe','Squirrel.exe','Apollo private test_ExecutionStub.exe')
+        $required = @('Apollo.exe','apollo_protected_worker.exe','apollo_titan_program.exe','python-runtime/apollo_python.exe','Squirrel.exe','Apollo private test_ExecutionStub.exe')
         $pinned = @{'velopack_libc_win_x64_msvc.dll'='3387c5f362501374b2f2d942466c3ec565ac573ec24e3d6e7679c0b8e7828b12'}
         if ($HasAccessHelper) { $pinned['cloudflared-access.exe']='f096265ec2fcbe9bb6e2d64268db167ced3fcbb83d894bdb9e2fcdb26f2ea7e2' }
         foreach ($name in ($required + @($pinned.Keys))) {
             $entries = @($zip.Entries | Where-Object { $_.FullName -ceq ('lib/app/' + $name) })
             if ($entries.Count -ne 1 -or $entries[0].Length -gt 256MB) { throw 'Missing, duplicate or oversized signing evidence in package.' }
             $path = Join-Path $VerificationDirectory $name
+            New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entries[0], $path, $false)
             if ($pinned.ContainsKey($name)) {
                 if ((Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -ne $pinned[$name]) { throw 'Signing changed a pinned third-party runtime.' }

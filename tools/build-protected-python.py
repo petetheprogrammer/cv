@@ -9,9 +9,11 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import sysconfig
 
 ROOT = Path(__file__).resolve().parents[1]
+EXECUTABLE = 'python-runtime/apollo_python.exe'
+BUILD_INPUTS = ['tools/build-protected-python.py', 'tools/embedded-python/launcher.c',
+                'tools/embedded-python/bootstrap.py']
 
 def inputs():
     result = []
@@ -21,11 +23,11 @@ def inputs():
             if installed == 'cv' and source.name != 'worker.py': continue
             name = source.stem.replace('-', '_')
             module = ('apollo_cv' if name == '__init__' else 'apollo_cv.' + name) if installed == 'python/apollo_cv' else name
-            result.append((source, installed + '/' + name + '.pyd', module))
+            result.append((source, installed + '/' + name + '.py', module))
     for name in ['minecraft_fishing', 'frame_diagnostic', 'rectangle_detection', 'detection_recording',
                  'mlb_auto_swing', 'aim_engine', 'green_meter']:
         folder = 'distribution/customer-scripts' if name in ('mlb_auto_swing','aim_engine','green_meter') else 'scripts/cv'
-        result.append((ROOT / folder / (name + '.py'), 'scripts/cv/' + name + '.pyd', name))
+        result.append((ROOT / folder / (name + '.py'), 'scripts/cv/' + name + '.py', name))
     return result
 
 def digest(path):
@@ -58,20 +60,42 @@ def main():
         copied = private / source.name.replace('-', '_')
         shutil.copyfile(source, copied)
         c = private / 'module.c'
-        destination = output / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination = private / 'module.o'
         subprocess.run([sys.executable, '-m', 'cython', '-3', '--no-docstrings', '--module-name', module,
             '-X', 'annotation_typing=False', '-X', 'binding=True', '-X', 'embedsignature=False',
             '-o', str(c), copied.name], check=True, cwd=private)
-        subprocess.run([str(compiler), '-shared', '-O2', '-fwrapv', '-fno-strict-aliasing', '-s',
-            '-I'+str(include), str(c), str(library), '-o', str(destination)], check=True, cwd=private, env=environment)
+        subprocess.run([str(compiler), '-c', '-O2', '-fwrapv', '-fno-strict-aliasing',
+            '-DCYTHON_NO_PYINIT_EXPORT', '-I'+str(include), str(c), '-o', str(destination)], check=True, cwd=private, env=environment)
         print('Compiled ' + relative, flush=True)
         return {'source':source.relative_to(ROOT).as_posix(), 'sourceSha256':digest(source),
-                'file':relative, 'sha256':digest(destination), 'module':module}
+                'file':relative, 'module':module}
+    entries = inputs()
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        records = list(pool.map(build, inputs()))
-    (output / 'compiled-python.json').write_text(json.dumps({'schema':1,'python':'3.12','platform':'win_amd64',
-        'compiler':'Cython 3.3.0','modules':records}, indent=2)+'\n', encoding='utf-8')
-    print('Compiled customer modules: ' + str(len(records)))
+        records = list(pool.map(build, entries))
+    bootstrap = (ROOT/'tools/embedded-python/bootstrap.py', '_apollo_embed.py', '_apollo_embed')
+    build(bootstrap)
+    all_entries = entries + [bootstrap]
+    header = ['#pragma once']
+    for _, _, name in all_entries:
+        header.append('PyMODINIT_FUNC PyInit_' + name.rsplit('.', 1)[-1] + '(void);')
+    header.append('static int apollo_register_modules(void) {')
+    for _, _, name in all_entries:
+        header.append('if (PyImport_AppendInittab(' + json.dumps(name) + ', PyInit_' + name.rsplit('.', 1)[-1] + ') < 0) return -1;')
+    header += ['return 0; }', 'static PyObject *apollo_module_index(void) {', 'PyObject *index = PyDict_New();', 'if (!index) return NULL;']
+    for _, relative, name in entries:
+        header += ['{ PyObject *name = PyUnicode_FromString(' + json.dumps(name) + ');',
+                   'if (!name || PyDict_SetItemString(index, ' + json.dumps(relative) + ', name) < 0) { Py_XDECREF(name); Py_DECREF(index); return NULL; } Py_DECREF(name); }']
+    header += ['return index; }']
+    (generated/'embedded_modules.h').write_text('\n'.join(header)+'\n', encoding='utf-8')
+    executable = output / EXECUTABLE
+    executable.parent.mkdir(parents=True)
+    objects = [str(generated / relative.replace('/', '_') / 'module.o') for _, relative, _ in all_entries]
+    subprocess.run([str(compiler), '-O2', '-s', '-municode', '-I'+str(include), '-I'+str(generated),
+        str(ROOT/'tools/embedded-python/launcher.c'), *objects, str(library), '-o', str(executable)], check=True, env=environment)
+    manifest = {'schema':2, 'python':'3.12', 'platform':'win_amd64', 'compiler':'Cython 3.3.0',
+                'executable':{'file':EXECUTABLE, 'sha256':digest(executable)}, 'modules':records,
+                'buildInputs':{path:digest(ROOT/path) for path in BUILD_INPUTS}}
+    (output / 'compiled-python.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
+    print('Embedded customer modules: ' + str(len(records)))
 
 if __name__ == '__main__': main()
