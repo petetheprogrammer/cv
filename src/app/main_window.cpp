@@ -4,6 +4,7 @@
 #include "controller_labels.h"
 #include "plugins/catalog.h"
 #include <QApplication>
+#include <QButtonGroup>
 #include <QCloseEvent>
 #include <QDateTime>
 #include <QDockWidget>
@@ -276,7 +277,7 @@ MainWindow::MainWindow(QString directory) {
     connectionLayout->setSpacing(8);
     auto* connectionHeading = new QHBoxLayout;
     connectionHeading->setSpacing(6);
-    connectionHeading_=label("Titan Two", "heading");connectionHeading_->setObjectName("connectionHeading");
+    connectionHeading_=label("Console", "heading");connectionHeading_->setObjectName("connectionHeading");
     connectionHeading->addWidget(connectionHeading_);
     connectionHeading->addStretch();
     connectionStatus_ = label("Checking device", "caption");
@@ -284,32 +285,56 @@ MainWindow::MainWindow(QString directory) {
     connectionStatus_->setObjectName("connectionStatus");
     connectionHeading->addWidget(connectionStatus_);
     connectionLayout->addLayout(connectionHeading);
-    auto* setupConnection=new QPushButton("Choose connection / setup");setupConnection->setObjectName("chooseConnection");
-    connect(setupConnection,&QPushButton::clicked,this,[this]{if(onConnectionSetupRequested)onConnectionSetupRequested();});
-    connectionLayout->addWidget(setupConnection);
+    const auto choiceRow=[&](const char* first,const char* firstId,const char* second,const char* secondId,
+                             QPushButton*& firstButton,QPushButton*& secondButton) {
+        auto* row=new QHBoxLayout;row->setSpacing(4);auto* group=new QButtonGroup(this);
+        firstButton=new QPushButton(first);firstButton->setObjectName(firstId);
+        secondButton=new QPushButton(second);secondButton->setObjectName(secondId);
+        for(auto* button:{firstButton,secondButton}) {
+            button->setCheckable(true);button->setMinimumHeight(32);button->setCursor(Qt::PointingHandCursor);
+            group->addButton(button);row->addWidget(button,1);
+        }
+        firstButton->setChecked(true);connectionLayout->addLayout(row);
+    };
+    choiceRow("PS5","connectionPs5","Xbox","connectionXbox",ps5Button_,xboxButton_);
+    connectionLayout->addWidget(label("Connection method","caption"));
+    choiceRow("Titan Two","connectionTitan","Remote Play","connectionRemote",titanButton_,remoteButton_);
+    const auto requestSelection=[this](bool xbox,bool remote) {
+        // Keep the confirmed selection if the owner rejects a switch during
+        // device maintenance. The root stops scripts before applying a choice.
+        const bool unchanged=xbox==xboxConsole_ && remote==remotePlay_;
+        setConnectionSelection(xboxConsole_,remotePlay_);
+        if(!unchanged && !(xbox&&remote) && onConnectionSelectionRequested)
+            onConnectionSelectionRequested(xbox,remote);
+    };
+    connect(ps5Button_,&QPushButton::clicked,this,[this,requestSelection]{requestSelection(false,remotePlay_);});
+    connect(xboxButton_,&QPushButton::clicked,this,[requestSelection]{requestSelection(true,false);});
+    connect(titanButton_,&QPushButton::clicked,this,[this,requestSelection]{requestSelection(xboxConsole_,false);});
+    connect(remoteButton_,&QPushButton::clicked,this,[this,requestSelection]{requestSelection(xboxConsole_,true);});
+    setupConnection_=new QPushButton("Setup");setupConnection_->setObjectName("chooseConnection");
+    connect(setupConnection_,&QPushButton::clicked,this,[this]{if(onConnectionSetupRequested)onConnectionSetupRequested();});
     connectionHelp_=label("PROG to PC · OUTPUT to console", "hint");connectionHelp_->setWordWrap(true);connectionHelp_->setObjectName("connectionHelp");
-    connectionLayout->addWidget(connectionHelp_);
     deviceIdentity_ = label("USB connection", "caption");
     deviceIdentity_->setObjectName("deviceIdentity");
     deviceIdentity_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    connectionLayout->addWidget(deviceIdentity_);
-    auto* connectionBody = new QVBoxLayout;
-    connectionBody->setSpacing(8);
     connectionDetail_ = label("Looking for your Titan Two.", "muted");
     connectionDetail_->setObjectName("connectionDetail");
     connectionDetail_->setWordWrap(true);
-    connectionBody->addWidget(connectionDetail_, 1);
     connectButton_ = new QPushButton("Connect Titan");
     connectButton_->setMinimumHeight(32);
     connectButton_->setObjectName("connectButton");
-    connectButton_->setMinimumWidth(160);
+    connectButton_->setMinimumWidth(100);
     connectButton_->setEnabled(false);
     connect(connectButton_, &QPushButton::clicked, this, [this] {
         if(sessionActive_) { if(onDisconnectRequested) onDisconnectRequested(); }
         else if(onConnectRequested) onConnectRequested();
     });
-    connectionBody->addWidget(connectButton_);
-    connectionLayout->addLayout(connectionBody);
+    auto* connectionActions=new QHBoxLayout;connectionActions->setSpacing(6);
+    connectionActions->addWidget(connectButton_,2);connectionActions->addWidget(setupConnection_,1);
+    connectionLayout->addLayout(connectionActions);
+    connectionLayout->addWidget(connectionHelp_);
+    connectionLayout->addWidget(deviceIdentity_);
+    connectionLayout->addWidget(connectionDetail_);
     auto* details = new QPushButton("Connection details");
     details->setObjectName("connectionDetailsButton");
     details->setProperty("role", "quiet");
@@ -322,7 +347,7 @@ MainWindow::MainWindow(QString directory) {
     bridgeLayout->setSizeConstraint(QLayout::SetMinimumSize);
     auto* bridgeScroll=new QScrollArea;bridgeScroll->setWidgetResizable(true);bridgeScroll->setFrameShape(QFrame::NoFrame);
     bridgeScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);bridgeScroll->setMinimumSize(250,100);bridgeScroll->setWidget(bridgePanel);
-    bridgeDock_ = new WorkspaceDock("Titan Bridge", "titanBridgeDock", this); bridgeDock_->setWidget(bridgeScroll); addDockWidget(Qt::RightDockWidgetArea, bridgeDock_); panelsMenu_->addAction(bridgeDock_->panelAction());
+    bridgeDock_ = new WorkspaceDock("Connection", "titanBridgeDock", this); bridgeDock_->setWidget(bridgeScroll); addDockWidget(Qt::RightDockWidgetArea, bridgeDock_); panelsMenu_->addAction(bridgeDock_->panelAction());
 
     auto* inputCard = card("controllerCard");
     auto* inputLayout = new QVBoxLayout(inputCard);
@@ -532,14 +557,21 @@ void MainWindow::setSessionActive(bool active) {
     connectButton_->setEnabled(active || canConnect_);
 }
 void MainWindow::setRemotePlay(bool remote) {
+    setConnectionSelection(remote?false:xboxConsole_,remote);
+}
+void MainWindow::setConnectionSelection(bool xbox,bool remote) {
+    if(xbox)remote=false; // Xbox Remote Play has no implementation.
     if(remote&&!remotePlay_&&slotsDock_)titanSlotsVisible_=!slotsDock_->isHidden();
     const bool restoreTitan=!remote&&remotePlay_;
-    remotePlay_=remote;setSessionActive(sessionActive_);
-    bridgeDock_->setWindowTitle(remote?"PS5 Remote Play":"Titan Bridge");
-    bridgeDock_->panelAction()->setText(remote?"PS5 Remote Play":"Titan Bridge");
-    connectionHeading_->setText(remote?"PS5 Remote Play":"Titan Two");
-    connectionHelp_->setText(remote?"DualSense USB to PC · PS5 on your local network. Pair once in setup, then reconnect here.":"PROG to PC · OUTPUT to console. Select the script's receiver in Memory slots.");
-    if(auto* tree=findChild<QTreeView*>("scriptFiles"))tree->setToolTip(remote?"Double-click a Python script. Apollo uses its Remote Play receiver automatically.":"Double-click a Python script. Drag a GPC receiver onto a Titan memory slot.");
+    xboxConsole_=xbox;remotePlay_=remote;setSessionActive(sessionActive_);
+    ps5Button_->setChecked(!xbox);xboxButton_->setChecked(xbox);
+    titanButton_->setChecked(!remote);remoteButton_->setChecked(remote);remoteButton_->setEnabled(!xbox);
+    remoteButton_->setToolTip(xbox?"Xbox Remote Play is not available yet. Use Titan Two.":"Connect your PS5 directly over the local network.");
+    setupConnection_->setToolTip(remote?"Pair your PS5 or manage a saved Remote Play connection.":"View Titan wiring, output protocol and script setup.");
+    connectionHelp_->setText(remote?"DualSense USB to PC · PS5 on your local network. Pair once in setup, then reconnect here.":xbox?
+        "PROG to PC · OUTPUT to Xbox. Select the Xbox output protocol in Gtuner. Remote Play is currently PS5 only.":
+        "PROG to PC · OUTPUT to PS5. Starting a script prepares its receiver in slot 1.");
+    if(auto* tree=findChild<QTreeView*>("scriptFiles"))tree->setToolTip(remote?"Double-click a Python script. Apollo uses its Remote Play receiver automatically.":"Starting a supported script connects Titan and prepares its receiver in slot 1.");
     applyTransportVisibility();
     if(restoreTitan&&slotsDock_)slotsDock_->setVisible(titanSlotsVisible_);
     setWindowTitle(remote?"Apollo · PS5 Remote Play preview":"Apollo");

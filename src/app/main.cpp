@@ -117,9 +117,12 @@ int main(int argc,char** argv) {
     apollo::output::Bridge nativeBridge;
     const auto connectionConfigPath=dataDirectory+"/connection.json";
     QFile connectionConfig(connectionConfigPath);
+    QJsonObject savedConnection;
     if(!noHardware&&connectionConfig.open(QIODevice::ReadOnly)){
-        const auto saved=QJsonDocument::fromJson(connectionConfig.readAll()).object();
-        nativeBridge.configureRemote(saved["remote"].toBool(),{QUuid(saved["pairingId"].toString()),saved["autoConnect"].toBool()});
+        savedConnection=QJsonDocument::fromJson(connectionConfig.readAll()).object();
+        nativeBridge.configureRemote(savedConnection["remote"].toBool()&&savedConnection["console"]!="xbox",
+            {QUuid(savedConnection["pairingId"].toString()),savedConnection["autoConnect"].toBool()});
+        connectionConfig.close();
     }
     apollo::titan::MeterFeedbackRouter meterRouter;
     apollo::titan::AimFeedbackRouter aimRouter;
@@ -127,7 +130,12 @@ int main(int argc,char** argv) {
     apollo::titan::SwingFeedbackRouter swingRouter;
     apollo::app::CvWindow cvWindow(dataDirectory,&window);
     cvWindow.setRemotePlay(nativeBridge.remoteSelected());
-    window.setRemotePlay(nativeBridge.remoteSelected());
+    // Migrate the existing Titan label choice when connection.json predates
+    // console selection. An old Remote Play profile always means PS5.
+    bool xboxConsole=!nativeBridge.remoteSelected() && (savedConnection.contains("console")?
+        savedConnection["console"]=="xbox":cvWindow.swingControls().settings()["swing_console"]=="xbox");
+    cvWindow.swingControls().setConsole(xboxConsole);
+    window.setConnectionSelection(xboxConsole,nativeBridge.remoteSelected());
     apollo::app::TitanSlotsWindow slotsWindow(dataDirectory,&window);
 #ifdef APOLLO_INTERNAL_TOOLS
     apollo::app::DatasetStudio datasetStudio(dataDirectory,&window);
@@ -645,6 +653,27 @@ int main(int argc,char** argv) {
         window.appendEvent("controller.connect_requested",nativeBridge.remoteSelected()?"Connecting USB DualSense through PS5 Remote Play.":"Opening direct Titan Two HID monitoring.");
     };
     window.onConnectRequested=connect; window.onDisconnectRequested=disconnect; window.onRefreshRequested=refreshDevices;
+    const auto applyConnection=[&](bool xbox,bool remote,const apollo::remote::Configuration& config) {
+        xboxConsole=xbox;
+        nativeBridge.configureRemote(remote,config);
+        cvWindow.setRemotePlay(remote);
+        cvWindow.swingControls().setConsole(xbox);
+        window.setConnectionSelection(xbox,remote);
+        if(!writeJson(connectionConfigPath,{{"console",xbox?"xbox":"ps5"},{"remote",remote},
+            {"pairingId",config.pairingId.toString(QUuid::WithoutBraces)},{"autoConnect",config.autoConnect}}))
+            QMessageBox::warning(&window,"Connection settings","The connection changed, but its settings could not be saved.");
+        connectionError.clear();
+        window.setBridgeStatus("Disconnected",remote?"Connect your PS5, then start your script.":"Start your script to connect Titan and prepare slot 1.",false,!noHardware);
+        window.appendEvent("controller.transport",QString("%1 / %2 selected. Scripts are off.").arg(xbox?"Xbox":"PS5",remote?"Remote Play":"Titan Two"));
+    };
+    window.onConnectionSelectionRequested=[&](bool xbox,bool remote) {
+        if((xbox&&remote)||deviceMaintenance||slotsWindow.busy())return;
+        if(xbox==xboxConsole&&remote==nativeBridge.remoteSelected())return;
+        cvWindow.stopForClose();account.stopPackage();disconnect();
+        const auto config=nativeBridge.remoteConfiguration();
+        applyConnection(xbox,remote,config);
+        if(remote&&config.pairingId.isNull())window.onConnectionSetupRequested();
+    };
     window.onConnectionSetupRequested=[&]{
         if(deviceMaintenance||slotsWindow.busy())return;
         // Setup owns a manual-only test connection. Release the app connection
@@ -652,13 +681,7 @@ int main(int argc,char** argv) {
         cvWindow.stopForClose();account.stopPackage();disconnect();
         apollo::app::ConnectionDialog dialog(nativeBridge.remoteSelected(),nativeBridge.remoteConfiguration(),&window);
         if(dialog.exec()!=QDialog::Accepted)return;
-        nativeBridge.configureRemote(dialog.remoteSelected(),dialog.configuration());
-        cvWindow.setRemotePlay(dialog.remoteSelected());
-        window.setRemotePlay(dialog.remoteSelected());
-        const auto c=dialog.configuration();
-        if(!writeJson(connectionConfigPath,{{"remote",dialog.remoteSelected()},{"pairingId",c.pairingId.toString(QUuid::WithoutBraces)},{"autoConnect",c.autoConnect}}))
-            QMessageBox::warning(&window,"Connection settings","The connection changed, but its settings could not be saved.");
-        connectionError.clear();window.appendEvent("controller.transport",dialog.remoteSelected()?"Remote Play selected. Press Connect, then start vision and enable the script when ready.":"Titan Two selected. Press Connect to resume.");
+        applyConnection(xboxConsole,dialog.remoteSelected(),dialog.configuration());
         if(dialog.connectRequested())connect();
     };
     QObject::connect(window.menuBar()->addAction("Connection"),&QAction::triggered,&window,[&]{window.onConnectionSetupRequested();});

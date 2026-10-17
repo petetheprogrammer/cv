@@ -36,7 +36,9 @@ struct SetupResult {
 struct ConnectionDialog::Impl {
     ConnectionDialog& dialog;
     QString directory,state;
-    QComboBox *transport{},*saved{},*discovered{};
+    QComboBox *saved{},*discovered{};
+    bool remoteSelected{};
+    remote::Configuration initialConfiguration;
     QWidget *titan{},*remotePanel{},*setup{};
     QTabWidget* steps{};
     QLineEdit *address{},*account{},*callback{},*pin{};
@@ -49,15 +51,14 @@ struct ConnectionDialog::Impl {
     QTimer testTimer;QElapsedTimer testElapsed;
     bool busy{},closing{},testing{};
 
-    Impl(ConnectionDialog& owner,bool selected,remote::Configuration config,QString path):dialog(owner),directory(std::move(path)) {
+    Impl(ConnectionDialog& owner,bool selected,remote::Configuration config,QString path):dialog(owner),directory(std::move(path)),remoteSelected(selected),initialConfiguration(config) {
         if(directory.isEmpty())directory=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/ApolloNativeRemotePlay/pairings";
-        dialog.setWindowTitle("Apollo connection setup");dialog.setObjectName("connectionSetup");dialog.resize(670,740);dialog.setMinimumWidth(600);
+        dialog.setWindowTitle(selected?"PS5 Remote Play setup":"Titan Two setup");dialog.setObjectName("connectionSetup");dialog.resize(670,selected?740:300);dialog.setMinimumWidth(600);
         dialog.setStyleSheet("QWidget#remoteSetupContent { background: #2b2d32; } QGroupBox { border: 1px solid #42454e; border-radius: 4px; margin-top: 8px; padding-top: 9px; } QGroupBox::title { subcontrol-origin: margin; left: 8px; }");
         auto* root=new QVBoxLayout(&dialog);
-        note("Choose how you connect",root)->setProperty("role","heading");
-        transport=new QComboBox;transport->setObjectName("connectionTransport");transport->addItems({"Titan Two","PS5 Remote Play"});transport->setCurrentIndex(selected?1:0);root->addWidget(transport);
+        note(selected?"Set up PS5 Remote Play":"Set up Titan Two",root)->setProperty("role","heading");
         titan=new QWidget;auto* titanLayout=new QVBoxLayout(titan);titanLayout->setContentsMargins(0,4,0,4);
-        note("Connect Titan PROG to this PC and Titan OUTPUT to your console. Use Apollo's memory slots to install or select the receiver for your script.",titanLayout);root->addWidget(titan);
+        note("Connect Titan PROG to this PC and Titan OUTPUT to your console. In Gtuner, choose the console's output protocol and complete its controller authentication setup, then close Gtuner. Starting a supported script in Apollo connects Titan, installs its receiver in slot 1 and selects that slot.",titanLayout);root->addWidget(titan);
         auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);root->addWidget(scroll,1);remotePanel=scroll;
         auto* content=new QWidget;content->setObjectName("remoteSetupContent");scroll->setWidget(content);auto* layout=new QVBoxLayout(content);layout->setContentsMargins(9,8,9,8);
         note("PS5 Remote Play",layout)->setProperty("role","heading");
@@ -106,7 +107,7 @@ struct ConnectionDialog::Impl {
             if(dialog.remoteSelected()&&dialog.configuration().pairingId.isNull()){status->setText("Pair your PS5 first, or select a saved console.");setup->show();return;}
             stopTest();dialog.accept();
         });
-        QObject::connect(transport,&QComboBox::currentIndexChanged,&dialog,[this]{stopTest();showTransport();});showTransport();
+        titan->setVisible(!remoteSelected);remotePanel->setVisible(remoteSelected);
         QObject::connect(add,&QPushButton::clicked,&dialog,[this]{stopTest();setup->show();steps->setCurrentIndex(0);});
         QObject::connect(testSaved,&QPushButton::clicked,&dialog,[this]{setup->show();steps->setCurrentIndex(3);});
         QObject::connect(saved,&QComboBox::currentIndexChanged,&dialog,[this]{stopTest();});
@@ -158,7 +159,7 @@ struct ConnectionDialog::Impl {
             if(!s.receiverActive){stopTest();testStatus->setText(s.detail);}
         });
         QObject::connect(&watcher,&QFutureWatcher<SetupResult>::finished,&dialog,[this]{
-            const auto result=watcher.result();busy=false;remotePanel->setEnabled(true);transport->setEnabled(true);save->setEnabled(true);
+            const auto result=watcher.result();busy=false;remotePanel->setEnabled(true);save->setEnabled(true);
             if(closing){dialog.QDialog::reject();return;}
             if(!result.error.isEmpty()){status->setText(result.error);return;}
             if(result.kind==SetupResult::Search){discovered->clear();for(const auto& console:result.consoles)discovered->addItem(QString("%1 · %2%3").arg(console.name,console.address.toString(),console.power==remote::ConsolePower::Standby?" · Rest mode — wake first":""),console.address.toString());status->setText("Select your PS5, then continue to account setup.");}
@@ -168,10 +169,9 @@ struct ConnectionDialog::Impl {
     }
     std::shared_ptr<std::atomic_bool> prepare(){cancel=std::make_shared<std::atomic_bool>(false);return cancel;}
     template<class F> void startJob(const QString& text,F task){
-        stopTest();busy=true;status->setText(text);remotePanel->setEnabled(false);transport->setEnabled(false);save->setEnabled(false);watcher.setFuture(QtConcurrent::run(std::move(task)));
+        stopTest();busy=true;status->setText(text);remotePanel->setEnabled(false);save->setEnabled(false);watcher.setFuture(QtConcurrent::run(std::move(task)));
     }
     QByteArray validAccount() const {const auto encoded=account->text().trimmed().toLatin1();const auto decoded=QByteArray::fromBase64Encoding(encoded,QByteArray::AbortOnBase64DecodingErrors);return decoded&&decoded.decoded.size()==8&&decoded.decoded.toBase64()==encoded?decoded.decoded:QByteArray{};}
-    void showTransport(){const bool remote=transport->currentIndex()==1;titan->setVisible(!remote);remotePanel->setVisible(remote);}
     void stopTest(){testTimer.stop();if(testing)testBridge.disconnect();testing=false;if(testStart)testStart->setEnabled(true);if(testStop)testStop->setEnabled(false);if(saved)saved->setEnabled(true);if(testStatus)testStatus->setText("Controller test stopped. Scripts are off.");}
     void loadSaved(QUuid selected){
         saved->clear();int loaded=0;
@@ -187,8 +187,8 @@ struct ConnectionDialog::Impl {
 };
 ConnectionDialog::ConnectionDialog(bool remote,const remote::Configuration& config,QWidget* parent,QString path):QDialog(parent),impl_(std::make_unique<Impl>(*this,remote,config,std::move(path))) {}
 ConnectionDialog::~ConnectionDialog(){if(impl_->cancel)*impl_->cancel=true;impl_->watcher.waitForFinished();impl_->stopTest();}
-bool ConnectionDialog::remoteSelected() const{return impl_->transport->currentIndex()==1;}
-remote::Configuration ConnectionDialog::configuration() const{return {impl_->saved->currentData().toUuid(),impl_->automatic->isChecked()};}
+bool ConnectionDialog::remoteSelected() const{return impl_->remoteSelected;}
+remote::Configuration ConnectionDialog::configuration() const{return impl_->remoteSelected?remote::Configuration{impl_->saved->currentData().toUuid(),impl_->automatic->isChecked()}:impl_->initialConfiguration;}
 bool ConnectionDialog::connectRequested() const{return impl_->connectNow->isChecked();}
 void ConnectionDialog::reject(){
     impl_->stopTest();impl_->callback->clear();impl_->pin->clear();

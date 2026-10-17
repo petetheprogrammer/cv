@@ -27,6 +27,7 @@ public:
     // a simulated runtime and displays only reports supplied by that service.
     std::function<void()> onConnectRequested;
     std::function<void()> onConnectionSetupRequested;
+    std::function<void(bool xbox, bool remote)> onConnectionSelectionRequested;
     std::function<void()> onDisconnectRequested;
     std::function<void()> onRefreshRequested;
     std::function<void()> onUpdatesRequested;
@@ -36,6 +37,7 @@ public:
     std::function<bool()> canClose;
     void setSessionActive(bool active);
     void setRemotePlay(bool remote);
+    void setConnectionSelection(bool xbox, bool remote);
     void setBridgeStatus(const QString& title, const QString& detail, bool connected, bool canConnect);
     void setDeviceIdentity(const QString& identity);
     void setControllerState(const core::ControllerState& state, const QString& source = {});
@@ -84,6 +86,7 @@ private:
     QPlainTextEdit *diagnostics_{}, *logPanel_{};
     QLabel *connectionStatus_{}, *connectionDetail_{}, *deviceIdentity_{}, *inputStatus_{}, *buttons_{}, *footer_{};
     QPushButton* connectButton_{};
+    QPushButton *ps5Button_{}, *xboxButton_{}, *titanButton_{}, *remoteButton_{}, *setupConnection_{};
     QLabel *connectionHeading_{}, *connectionHelp_{};
     ControllerPreview* controllerPreview_{};
     std::array<QLabel*, 6> axes_{};
@@ -92,6 +95,7 @@ private:
     bool sessionActive_{}, canConnect_{}, bridgeConnected_{}, controllerDataAvailable_{}, layoutRestored_{};
     int acceptedPlugins_{};
     bool remotePlay_{};
+    bool xboxConsole_{};
     bool titanSlotsVisible_{true};
 };
 }

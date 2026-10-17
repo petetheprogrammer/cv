@@ -164,8 +164,7 @@ int main(int argc, char** argv) {
         check(recovered.settings()["swing_contact_enabled"].toBool() &&
             recovered.settings()["swing_contact_timing_ms"].toInt()==19,
             "missing equipped copy is recreated while preserving Titan tuning");
-        auto* console=recovered.findChild<QComboBox*>("swingConsole");
-        console->setCurrentIndex(console->findData("xbox"));
+        recovered.setConsole(true);
         recovered.setAvailability(true,true,{});
         check(recovered.settings()["swing_contact_enabled"].toBool() && recovered.outputAvailable() && !recovered.enabled() &&
             recovered.settings()["swing_contact_timing_ms"].toInt()==19,
@@ -589,14 +588,14 @@ int main(int argc, char** argv) {
         consoles.setValue("swing/model",model);consoles.setValue("swing/button",2);
         consoles.setValue("swing/contactProfile",ownedContact);consoles.setValue("swing/contactTimingMs",-8);
         apollo::app::SwingControls platform(consoles);
-        auto* console=platform.findChild<QComboBox*>("swingConsole");
+        check(!platform.findChild<QComboBox*>("swingConsole"),"console choice belongs in the main Connection panel");
         auto* swingButton=platform.findChild<QComboBox*>("swingButton");
         auto* fine=platform.findChild<QSpinBox*>("swingContactTiming");
         platform.setAvailability(true,true,{});platform.setOutputEnabled(true);
         check(platform.enabled(),"legacy PlayStation profile can still arm with valid fixtures");
         int stopped=0;platform.onEnabledChanged=[&](bool enabled){if(!enabled)++stopped;};
         const auto revision=platform.revision();
-        console->setCurrentIndex(console->findData("xbox"));
+        platform.setConsole(true);
         check(stopped==1 && platform.revision()!=revision && !platform.enabled() && platform.outputAvailable(),"changing labels cancels active output but retains calibrated Titan readiness");
         check(platform.settings()["swing_contact_enabled"].toBool() && fine->value()==-8 && swingButton->currentData().toInt()==2 &&
             consoles.value("swing/contactProfile").toString()==ownedContact && consoles.value("swing/contactTimingMs").toInt()==-8,
@@ -609,7 +608,7 @@ int main(int argc, char** argv) {
         check(platform.selectContactCalibration(xboxPath),"explicit Xbox calibration import accepted");
         fine->setValue(11);platform.setOutputEnabled(true);
         check(platform.enabled() && consoles.contains("swing/titan/calibrations/"+hash+"/buttons/1/profile"),"Xbox measurements persist in the shared Titan registry with unchanged receiver button IDs");
-        console->setCurrentIndex(console->findData("playstation"));
+        platform.setConsole(false);
         check(!platform.enabled() && fine->value()==11 && swingButton->currentData().toInt()==1 && swingButton->currentText()=="X / Cross",
             "PlayStation labels retain the same Titan button and timing while disarmed");
         check(fine->toolTip().contains("measured on Xbox") && platform.selectContactCalibration(xboxPath),
@@ -620,7 +619,7 @@ int main(int argc, char** argv) {
         invalidConsole["console"]="playstation";invalidConsole["transport"]="remote-play";
         write(invalidPath,QJsonDocument(invalidConsole).toJson());
         check(!platform.selectContactCalibration(invalidPath),"Remote Play measurements cannot silently become Titan timing");
-        console->setCurrentIndex(console->findData("xbox"));
+        platform.setConsole(true);
         check(!platform.enabled() && fine->value()==11 && swingButton->currentText()=="A","Xbox labels preserve shared timing without arming");
         swingButton->setCurrentIndex(swingButton->findData(2));
         check(fine->value()==-8 && !platform.enabled(),"shared Titan still preserves distinct timing for different swing buttons");
@@ -657,8 +656,7 @@ int main(int argc, char** argv) {
             migrated.settings()["swing_contact_timing_ms"].toInt()==(preferXbox?11:-8) && !migrated.enabled(),
             "legacy migration prefers the previously selected console's valid measurements and timing");
         migrated.findChild<QSpinBox*>("swingContactTiming")->setValue(37);
-        auto* labels=migrated.findChild<QComboBox*>("swingConsole");
-        labels->setCurrentIndex(labels->findData(preferXbox?"playstation":"xbox"));
+        migrated.setConsole(!preferXbox);
         apollo::app::SwingControls restart(old);
         check(restart.settings()["swing_contact_timing_ms"].toInt()==37 && !restart.enabled() &&
             old.value("swing/remotePlay/contactTimingMs").toInt()==55,
@@ -686,8 +684,9 @@ int main(int argc, char** argv) {
         apollo::app::SwingControls separate(transports);
         check(separate.settings()["swing_contact_enabled"].toBool(),"Titan calibration fixture unavailable");
         separate.setRemotePlay(true);
+        separate.setConsole(true);
         check(!separate.settings()["swing_contact_enabled"].toBool() && !separate.enabled() &&
-            !separate.findChild<QComboBox*>("swingConsole")->isEnabled(),"Remote Play silently inherited Titan timing or Xbox selection");
+            separate.settings()["swing_console"]=="playstation","Remote Play cannot inherit Titan timing or Xbox selection");
         auto* buttons=separate.findChild<QComboBox*>("swingButton");
         check(buttons,"Swing button selector missing");buttons->setCurrentIndex(buttons->findData(2));
         check(separate.selectContactCalibration(ownedContact),"Explicit Remote Play baseline import rejected");

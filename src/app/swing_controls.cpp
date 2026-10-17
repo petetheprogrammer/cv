@@ -91,13 +91,6 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     auto* layout = general;
     layout->setSpacing(14);
     layout->addWidget(label("Setup", "section"));
-    auto* consoleRow=new QFormLayout;
-    consoleProfile_=new ValueComboBox;consoleProfile_->setObjectName("swingConsole");
-    consoleProfile_->addItem("PlayStation", "playstation");
-    consoleProfile_->addItem("Xbox", "xbox");
-    consoleProfile_->setCurrentIndex(consoleProfile_->findData(console_));
-    consoleProfile_->setToolTip("Choose controller button names. PlayStation and Xbox share Titan timing. Configure Titan's output protocol in Gtuner; this selector does not change the device.");
-    consoleRow->addRow("Button labels",consoleProfile_);layout->addLayout(consoleRow);
     auto* consoleHelp=label({},"hint");consoleHelp->setObjectName("swingConsoleHelp");layout->addWidget(consoleHelp);
     layout->addWidget(label("Align the pitching box and strike zone with your camera, then check your saved timing before enabling Auto Swing.", "hint"));
     modelPath_ = store_.value("swing/model").toString();
@@ -305,19 +298,6 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
         changed(true);
         updateAvailability();
     });
-    connect(consoleProfile_,&QComboBox::currentIndexChanged,this,[this] {
-        if(consoleProfile_->currentData().toString()==console_)return;
-        finishEdit();
-        persist(); // Labels change; the shared Titan button and timing stay put.
-        disarm();
-        shortcutReleased_=pitchShortcutReleased_=false;
-        console_=consoleProfile_->currentData().toString();
-        store_.setValue("swing/console",console_);
-        updateConsoleLabels();
-        restoreContactCalibration();
-        changed(true);
-        updateAvailability();
-    });
     connect(strikesOnly_, &QCheckBox::toggled, this, [this] { changed(true); });
     connect(pitchWindow_, &QCheckBox::toggled, this, [this] { changed(true); });
     connect(focusDetection_, &QCheckBox::toggled, this, [this] { changed(); });
@@ -507,14 +487,21 @@ QString SwingControls::calibrationRoot() const {
     if(remotePlay_) return "swing/remotePlay";
     return "swing/titan";
 }
+void SwingControls::setConsole(bool xbox) {
+    if(remotePlay_ && xbox)return;
+    const QString selected=xbox?"xbox":"playstation";
+    if(selected==console_)return;
+    finishEdit();persist();disarm();shortcutReleased_=pitchShortcutReleased_=false;
+    console_=selected;store_.setValue("swing/console",console_);
+    updateConsoleLabels();restoreContactCalibration();changed(true);updateAvailability();
+}
 void SwingControls::setRemotePlay(bool remote) {
     if(remotePlay_==remote) return;
     finishEdit();persist();disarm();shortcutReleased_=pitchShortcutReleased_=false;
     remotePlay_=remote;
     console_=remote?QString("playstation"):store_.value("swing/console","playstation").toString();
     {
-        const QSignalBlocker consoleBlock(consoleProfile_),buttonBlock(button_);
-        consoleProfile_->setCurrentIndex(consoleProfile_->findData(console_));consoleProfile_->setEnabled(!remote);
+        const QSignalBlocker buttonBlock(button_);
         button_->setCurrentIndex(button_->findData(std::clamp(store_.value(calibrationRoot()+"/button",1).toInt(),1,3)));
     }
     updateConsoleLabels();restoreContactCalibration();changed(true);updateAvailability();
@@ -533,7 +520,7 @@ void SwingControls::updateConsoleLabels() {
     findChild<QLabel*>("swingShortcutHelp")->setText(QString("Hold %1 + D-pad Left: Auto Swing on/off.\nHold %1 + D-pad Right: adjust pitching box / save and finish.\n%2: stop Auto Swing and PCI.").arg(trigger,stop));
     findChild<QLabel*>("swingConsoleHelp")->setText(remotePlay_
         ? "PS5 Remote Play keeps its own timing. The equipped Retro calibration loads automatically. Fine-tune timing with practice pitches."
-        : "PlayStation and Xbox share Titan timing. Button labels do not configure Titan; use Gtuner for its output protocol.");
+        : "Choose PS5 or Xbox in the Connection panel. Both share Titan timing; configure Titan's output protocol in Gtuner.");
 }
 
 QString SwingControls::contactModelKey() const {

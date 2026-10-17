@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Console and connection choices - October 16, 2026
+
+- Replace the repeated Titan headings with one Connection panel containing
+  PS5/Xbox and Titan Two/Remote Play buttons. Remember the selection, migrate
+  existing label preferences, retain saved PS5 pairing, and use the selected
+  console for Auto Swing labels without a duplicate selector in script controls.
+- Xbox selects Titan and disables unsupported Remote Play. Setup opens only the
+  selected method; an unpaired PS5 opens its guide. Switching stops scripts and
+  the old connection before applying changes, without arming output. Preserve
+  licensing, separate timing, slot visibility and existing dock layout IDs.
+- Local build, connection/setup checks, swing controls, offscreen/native layout
+  tests and native Windows disconnected startup/restart checks passed. Reviewed
+  rendered PS5/Titan/Xbox panels and setup screens. The initial offscreen app
+  smoke failed its exact-size geometry assertion; the native Windows checks
+  passed. No live controller test, installed-app replacement, CI or publication.
+
 ### Equip PCI ranges without sliders - October 16, 2026
 
 - Use 85% horizontal and 86% vertical PCI range for new profiles and remove both

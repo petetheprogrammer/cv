@@ -211,14 +211,34 @@ These are remaining tasks, not implemented features. Packet captures alone
 cannot reveal every encrypted protocol detail, so they do not guarantee that
 registration or input transport can be completed immediately.
 
-## Integrated connection setup (October 11 local preview)
+## Integrated connection setup
 
-Open **Connection** or **Choose connection / setup**. Choose Titan Two or PS5
-Remote Play. Opening setup stops the current capture/script session, releases
+The **Connection** dock has two sets of buttons: **PS5 / Xbox** and
+**Titan Two / Remote Play**. Select the console, then its connection method.
+Xbox selects Titan Two and disables Remote Play, which is currently PS5 only.
+Selecting PS5 again leaves Titan selected until Remote Play is explicitly chosen.
+The old dock ID is preserved, so saved layouts continue to work.
+
+The selection is saved in `connection.json` with the existing PS5 pairing and
+reconnect preference. Profiles without a saved console use the previous Titan
+button-label choice; existing Remote Play profiles use PS5. Auto Swing takes its
+button labels from this panel rather than a second selector in its own controls.
+Titan console selection does not program the device's output protocol; configure
+that and controller authentication in Gtuner. Scripts retain their existing
+license/receiver checks and separate Titan/Remote Play timing.
+
+**Setup** opens instructions for the selected method;
+the menu's **Connection** action opens the same setup. Selecting Remote Play
+without a saved pairing opens PS5 setup automatically. Changing the console or
+method, or opening setup, stops the current capture/script session, releases
 its run lease and disconnects its controller carrier; canceling setup leaves
 scripts stopped. Titan and Remote Play never own an output session concurrently.
+Changing an already-selected choice does nothing. A switch rejected while Titan
+maintenance is busy keeps the confirmed selection. Selecting a connection never
+arms a script; use Connect (or the existing Titan script-start preparation) and
+enable output deliberately. Setup's optional Connect after saving remains available.
 
-Remote Play has its own heading, instructions and connection button.
+Remote Play has its own instructions, setup and connection button.
 Titan memory slots and Xbox/Titan setup actions disappear in this mode,
 including after Reset layout. Switching back restores the user's Titan slot
 visibility. The dock retains its legacy object ID for saved-layout compatibility.

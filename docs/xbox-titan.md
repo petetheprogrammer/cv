@@ -17,10 +17,11 @@ Xbox Remote Play is not implemented and is a separate future transport.
 2. Connect the console's official Xbox controller to Titan **INPUT-B** for
    authentication, Titan **OUTPUT** to the console, and Titan **PROG** to the PC.
    Verify ordinary controller operation on the console before testing automation.
-3. Select **Titan Two** as Apollo's connection and choose the capture card. Start
+3. In Apollo's **Connection** panel, select **Xbox**, then **Titan Two**, and
+   choose the capture card. Start
    vision connects Titan, prepares the matching receiver in slot 1 and selects it.
    Receiver installation does not enable automatic output.
-4. Open **Auto Swing > General > Button labels > Xbox**. The equipped Retro model
+4. Auto Swing uses Xbox button labels from the Connection panel. The equipped Retro model
    uses the same automatic calibration and saved Titan timing as PlayStation.
    Enable Auto Swing deliberately for practice pitches and tune the timing if
    needed. Shared settings do not establish identical measured console latency.

@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QMenu>
 #include <QLabel>
+#include <QPushButton>
 #include <QSettings>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -495,7 +496,9 @@ int main(int argc, char** argv) {
         window.setRemotePlay(true);events();
         check(window.panel("titanSlotsDock")->isHidden()&&!window.findChild<QAction*>("openTitanSlots")->isVisible()&&
             !window.panel("titanSlotsDock")->panelAction()->isVisible(),"Remote Play hides memory slots and their actions");
-        check(window.findChild<QLabel*>("connectionHeading")->text()=="PS5 Remote Play","Remote panel is labeled for its actual transport");
+        check(window.panel("titanBridgeDock")->windowTitle()=="Connection" &&
+            window.findChild<QPushButton*>("connectionPs5")->isChecked() &&
+            window.findChild<QPushButton*>("connectionRemote")->isChecked(),"Connection panel shows the selected console and method");
         window.findChild<QAction*>("resetWorkspaceLayout")->trigger();events();
         check(window.panel("titanSlotsDock")->isHidden(),"Reset layout cannot expose Titan slots in Remote Play");
         window.saveLayout();window.restoreLayout();window.setRemotePlay(true);events();
