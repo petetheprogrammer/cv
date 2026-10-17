@@ -1,23 +1,66 @@
 # Apollo Beta delivery from PROX
 
-The Beta feed is `https://updates-beta.sleetvision.com/manifest.json`. The public
-release is 0.4.3 as independently checked on PROX October 12, 2026. The next
-desktop version is 0.4.4, which equips the matching Retro calibration automatically
-and preserves disabled-control explanations. Its existing signed native descriptors
-remain at `native-beta-0.4.1` because the script engines are unchanged; desktop
-and script-package versions are independent.
+The Beta feed is `https://updates-beta.sleetvision.com/manifest.json`. Public
+version **0.4.7**, sequence **8**, was verified from PROX October 16, 2026 at
+10:11 PM EDT. It contains the console/transport selectors and fixed PCI defaults.
+Auto Swing uses the newly registered `native-beta-0.4.7` descriptor; Aim Engine
+and Auto Green retain `native-beta-0.4.1`. Desktop and script-package versions
+are independent.
 
-Version 0.4.4 is being prepared for verification, not yet published. After passing
-CI and merging, package the exact verified main artifact, sign a new manifest
-with a sequence higher than the public feed, and approve publication through
-Desktop releases. The owner authorized hybrid CI, merge after success, then
-immediate publication of the exact verified artifact; this does not waive CI.
 For update acceptance, leave the installed customer app
 running until public publication is verified, then close and reopen it. It should
 offer Update or Exit and install the published newer version when Update is selected. Keep the installed
 copy untouched before this check; a local executable replacement would bypass
 the customer update path. Real customer upgrade acceptance is separate from host
 publication and automated isolated-updater tests.
+
+## Verified local 0.4.7 publication
+
+The owner requested local verification and publication without GitHub Actions.
+Exact snapshot `133322aacc6a1b90e107e6e5e953934fb30ead85` passed all 22 stages in
+local run `261017014530-ed9a6b`: 2,015 Python tests passed, five optional fixtures
+skipped, all 89 CTests and all 280 backend tests passed. The release package was
+compared file by file against that tested archive before signing. Source is saved
+at `releases/local-connection-0.4.7-133322a`; it was not merged into main.
+
+Private SSH carried a 24,314,186-byte transport which reconstructs the exact
+installer/package from the verified 0.4.6 base. Both complete reconstructed files
+matched their approved hashes on PROX and the host. This transport size is not a
+measurement of customer update downloads.
+
+Before publication, the host verified an online database backup in an isolated
+restored cluster, rehearsed the exact registration and its idempotent repeat,
+and checked the new descriptor with the deployed backend's pinned publisher.
+The live serializable registration added only the release and owner audit event;
+all pre-existing rows were fingerprinted and preserved. No migration, entitlement
+change or backend restart was performed. The encrypted Retro v4 model is unchanged.
+
+The Beta origin passed isolated rehearsal, switched to the new immutable
+publication, and passed 57 HTTP checks across rehearsal/local/public endpoints.
+PROX independently checked HTTPS, exact manifest bytes and signature, download
+lengths and first/last 64 KiB ranges. Full public file downloads and an actual
+customer upgrade were not performed in this session. Existing Apollo stayed open.
+Only the Beta download service restarted; backend/database/tunnel/private updater
+processes and protected configuration were preserved. Both agents are enabled,
+unpaused, with no pending operation or unresolved journal. GitHub observation
+`7133450013` independently reports Published for 0.4.7; no Actions run was created.
+
+Public identities:
+
+- Manifest SHA-256: `7bb63adfd579d13713053ca7c2589cb0ba19d5535525ae8beb8c679773903cd7`.
+  Expires October 31, 2026 at 02:04:40 UTC (October 30 at 10:04:40 PM EDT).
+- Full package: 2,138,476,017 bytes;
+  SHA-256 `c11b914ecb792b0c2797f4a6debf85fb5c69cc97ff89155b2cd745d18c8efab4`.
+- Setup: 2,146,161,137 bytes;
+  SHA-256 `8548717749a130599b28a23b7ecd8639ef685d4730ae69b33b3afe0772d74b03`.
+- Auto Swing descriptor: 492 bytes;
+  SHA-256 `0f460ee7468529938a272fe7797fa953b07c0f3cf479d3516f00c0794dd3a609`.
+
+PROX retains public receipts in
+`%LOCALAPPDATA%/ApolloProject/HostAccess/Release047`, and exact release files in
+`C:/ApolloCI/runner/_local/release-047-133322a`. Protected backups remain on the
+host. The prior publication is retained for recovery. Normal agent approval
+rules remain unchanged; this was the owner's explicit local release operation.
 
 ## Release boundaries
 
@@ -35,8 +78,8 @@ publication and automated isolated-updater tests.
   JIT headers are retained. Third-party Python remains readable; Apollo's own
   modules remain compiled `.pyd` files. Downloaded archives/wheels are cached,
   but their hashes are checked on every assembly.
-  The local full package is 2,127,294,992 bytes (about 2.13 GB), mostly NVIDIA
-  libraries; Setup is 2,134,980,112 bytes. This is close to the 2 GiB limit, which
+  The 0.4.7 full package is 2,138,476,017 bytes (about 2.14 GB), mostly NVIDIA
+  libraries; Setup is 2,146,161,137 bytes. This is close to the 2 GiB limit, which
   packaging enforces. Version 0.4.3 adds reuse of unchanged cached package records
   when the origin supports HTTPS ranges. Clients on 0.4.1/0.4.2 need one full
   transition download; first installs stay full. Later download sizes depend on
@@ -47,11 +90,12 @@ publication and automated isolated-updater tests.
   changes require new signed descriptors. Each script still requires its own
   entitlement and device-bound lease. Register new versions through existing
   Host operations before distributing them; do not redeem customer keys again.
-- Model weights, personal calibration files, accounts, device identities and
+- Plaintext model weights, personal calibration files, accounts, device identities and
   personal settings are not copied into the customer package. Version 0.4.4 embeds
   a sanitized, reviewed Retro product calibration; existing tuning takes precedence.
-  Encrypted-model activation remains a separate
-  dependency; see [model protection](model-and-python-protection.md).
+  The reviewed encrypted Retro v4 model is included using the pinned customer
+  model inventory and existing matching-license key registration; see
+  [model protection](model-and-python-protection.md).
 
 ## After explicit CI and merge approval
 

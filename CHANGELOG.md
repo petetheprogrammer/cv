@@ -2,13 +2,20 @@
 
 ## Unreleased
 
-### Beta 0.4.7 release preparation - October 16, 2026
+### Beta 0.4.7 publication - October 16, 2026
 
 - Prepare the connection selectors and fixed PCI defaults for Beta 0.4.7.
   Refresh only the signed Auto Swing descriptor to match its native engine;
   retain the existing Aim Engine, Auto Green and encrypted model identities.
-- Full local release verification, host descriptor registration and signed
-  publication are required before this version is available to customers.
+- Release snapshot `133322a` passed all 22 local stages: 2,015 Python tests
+  (five optional skips), 89 CTests and 280 backend tests. Its exact tested files
+  were packaged and signed, and the matching Auto Swing descriptor registered
+  after backup/restore and idempotence rehearsal. Existing rows were preserved.
+- Published sequence 8 through private SSH with 57 host HTTP checks and separate
+  PROX signature/download-range checks. The host reports Published. Backend,
+  database, keys and adjacent services were preserved; only the Beta updater
+  restarted. No Actions run or main merge; the source is saved on a release
+  branch. This session did not install the update or verify customer gameplay.
 
 ### Console and connection choices - October 16, 2026
 
