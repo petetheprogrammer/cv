@@ -14,9 +14,13 @@
   failure/no-evidence handling. Retain eight build jobs and two test jobs.
 - Show coverage in the progress page/Control Room and provide separate local
   development/release shortcuts. No GitHub run, deployment or app publication.
-- Validation: targeted mode-selection, cache invalidation/corruption/interruption,
-  junction containment, parallel failure reporting and shell syntax checks;
-  real local cold/warm acceptance is recorded below when complete.
+- Validation: 28 targeted checks plus six subtests, shell syntax checks, and
+  source `d393c0f` passed the full Python suite locally (2,031 passed, five
+  optional skips) in 66 seconds versus the previous 108 seconds. Real installed
+  environment integrity/reuse took 6.41 seconds without an installation.
+  Initial acceptance exposed long temporary paths and an overlapping loopback
+  fixture; short per-file temp paths and serialized special fixtures resolved
+  both. Full release packaging/native/backend verification was not rerun.
 
 ### Embedded customer Python modules - October 17, 2026
 

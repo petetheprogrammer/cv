@@ -320,7 +320,7 @@ Closing it does not stop verification. No GitHub Actions job or artifact upload.
 <table><thead><tr><th>Status</th><th>Stage</th><th>Seconds</th></tr></thead><tbody>{rows}</tbody></table>
 <h2>Current output</h2><pre>{esc(state.get('output',''))}</pre>
 <p>Logs and tested files: <code>{esc(state['directory'])}</code></p>
-<p>Full suite runs on Windows. Linux compatibility and physical gameplay are separate.
+<p>Checks run on Windows. Linux compatibility and physical gameplay are separate.
 Passing this run does not publish an update or replace the host's existing release approval.</p></html>'''
 
 

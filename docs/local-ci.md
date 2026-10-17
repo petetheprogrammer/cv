@@ -62,6 +62,8 @@ paths under `C:\ApolloCI\cache\environments`, keyed by Python executable/DLL
 identity, dependency pins and their preparation scripts. First use installs them;
 later runs verify every cached file's SHA-256 and attach only those environments
 to fresh worktrees. They are never relocated (console entry points embed paths).
+Inventory checks inspect each entry once instead of repeatedly traversing its
+ancestors; nested junctions/reparse points still fail before their contents are read.
 Changed pins create a new environment. Interrupted installation or checksum
 mismatch stops the run for inspection, never falls back to unchecked tools.
 Keep these caches local; they are not a hostile-code sandbox or release evidence.
@@ -71,7 +73,11 @@ The existing GitHub runner still uses its own preparation and cleanup rules.
 Compilation uses up to eight jobs. Independent Python test files now run in
 separate processes, at most two at once, each with its own temporary directory,
 YOLO settings, JUnit and log. Missing/malformed evidence, no tests, timeouts and
-failures remain failures. Existing results directories cannot be reused. CTests
+failures remain failures. Existing results directories cannot be reused.
+The temporary directories use short Windows temp paths (recorded per file), so
+legacy PowerShell deployment fixtures do not exceed Windows path limits. Nested
+scheduling and loopback-dashboard fixtures run outside the parallel pool.
+CTests
 retain their two-test limit and desktop resource locks. The two-test limit is
 not multiplied by running backend and desktop suites concurrently.
 Each run starts with fresh source/build/test outputs; previous
@@ -118,6 +124,27 @@ updated dashboard with the Local tests section; existing installed dashboard
 versions are retained. The dashboard and progress page distinguish development
 coverage from release verification. Give the user the page after starting a long
 run rather than keeping a chat session open to poll. Neither shortcut publishes.
+
+### October 17 optimization acceptance
+
+Source `d393c0f` passed the complete Python scope in local run
+`C:\ApolloCI\runner\_local\261017174633-9e070d`: 2,031 passed, five optional
+skips, no failures. Python execution took 66 seconds (the earlier sequential
+run took 108 seconds). This first run prepared new installed environments;
+that installation/verification stage took 194 seconds. A separate warm check
+verified and reused both environments in 6.41 seconds, with installation
+explicitly forbidden by the acceptance probe. Its receipt is
+`warm-environment-check.json` beside `status.json`. These are measurements on
+PROX, not a guarantee for every machine or a full warm release benchmark.
+
+The preceding acceptance run failed on Windows path length and an overlapping
+loopback fixture. The final run uses short independent temp directories and
+serializes nested scheduler/dashboard fixtures. Targeted mode-selection,
+cache corruption/invalidation/interruption, nested junction rejection,
+concurrency/failure reporting and PowerShell syntax checks passed. Desktop
+development/release shortcuts and the updated Control Room shortcut were
+installed. No customer app, production service, GitHub run or publication was
+changed; full native/backend release verification remains for a release candidate.
 
 ## Existing GitHub-coordinated runner
 
