@@ -15,6 +15,17 @@ spec.loader.exec_module(runner)
 
 
 class PythonRunnerTests(unittest.TestCase):
+    def test_nested_scheduler_fixtures_run_after_parallel_workers_finish(self):
+        with tempfile.TemporaryDirectory() as folder:
+            seen = []
+            def run_file(root, output, test):
+                seen.append(test.name)
+                return dict(file=test.name, exit=0, tests=1, failures=0, errors=0, skipped=0)
+            with patch.object(runner, 'run_file', run_file):
+                self.assertEqual(runner.run_suite(Path(folder), Path(folder)/'results',
+                    [Path('cpp_ci_tests.py'), Path('normal_tests.py')], 2), 0)
+            self.assertEqual(seen, ['normal_tests.py', 'cpp_ci_tests.py'])
+
     def test_two_workers_overlap_with_a_hard_concurrency_bound_and_keep_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -52,7 +63,7 @@ def test_settings():
     path = pathlib.Path(os.environ['YOLO_CONFIG_DIR'])
     path.mkdir(parents=True)
     (path/'sentinel').write_text(__file__)
-    assert path.parent.name == pathlib.Path(__file__).stem
+    assert path.parent.name.startswith('apyt-')
 '''
             (tests/'one_tests.py').write_text(source)
             (tests/'two_tests.py').write_text(source + '\ndef test_failure(): assert False\n')
@@ -62,6 +73,7 @@ def test_settings():
             self.assertEqual(summary['totals']['passed'], 2)
             self.assertEqual(summary['totals']['failures'], 1)
             self.assertEqual(summary['totals']['errors'], 0)
+            self.assertNotEqual(summary['files'][0]['temporaryDirectory'], summary['files'][1]['temporaryDirectory'])
             for bad in (['../one_tests.py'], ['absent_tests.py'], ['one_tests.py']*2):
                 with self.assertRaises(ValueError): runner.select_tests(root, bad)
 

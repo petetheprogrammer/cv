@@ -6,9 +6,13 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+# These scheduling fixtures themselves start two children. Run them outside the
+# pool so nested scheduling never multiplies the approved two-test limit.
+SERIAL_FILES = {'cpp_ci_tests.py', 'python_test_runner_tests.py', 'control_room_tests.py'}
 
 def select_tests(root, names):
     available = {p.name: p for p in sorted((root / 'tests/unit').glob('*_tests.py'))}
@@ -22,8 +26,10 @@ def select_tests(root, names):
 
 def run_file(root, output, test):
     started = time.monotonic()
-    scratch = output / test.stem
-    scratch.mkdir()
+    # Some .NET Framework / PowerShell fixtures still have MAX_PATH limits.
+    # Keep each sandbox under the ordinary short Windows temp root, not under
+    # the deeply nested JUnit folder. Record it alongside the retained evidence.
+    scratch = Path(tempfile.mkdtemp(prefix='apyt-'))
     report = output / (test.stem + '.xml')
     env = dict(os.environ, CUDA_VISIBLE_DEVICES='', APOLLO_TEST_NO_HARDWARE='1',
                YOLO_OFFLINE='true', YOLO_AUTOINSTALL='false',
@@ -49,7 +55,8 @@ def run_file(root, output, test):
         text += '\nMissing or malformed JUnit evidence.'
         counts['errors'], code = 1, code or 1
     (output / (test.stem + '.txt')).write_text(text, encoding='utf-8')
-    return dict(file=test.name, exit=code, seconds=round(time.monotonic() - started, 2), **counts)
+    return dict(file=test.name, exit=code, seconds=round(time.monotonic() - started, 2),
+                temporaryDirectory=str(scratch), **counts)
 
 
 def run_suite(root, output, tests, jobs):
@@ -60,14 +67,18 @@ def run_suite(root, output, tests, jobs):
         raise ValueError('Use a fresh Python results directory; old evidence cannot be reused.')
     totals = dict(tests=0, failures=0, errors=0, skipped=0)
     files = []
+    def record(item):
+        for key in totals:
+            totals[key] += item[key]
+        files.append(item)
+        print(item['file'], json.dumps(item), flush=True)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(run_file, root, output, test) for test in tests]
+        futures = [pool.submit(run_file, root, output, test) for test in tests if test.name not in SERIAL_FILES]
         for future in as_completed(futures):
-            item = future.result()
-            for key in totals:
-                totals[key] += item[key]
-            files.append(item)
-            print(item['file'], json.dumps(item), flush=True)
+            record(future.result())
+    for test in tests:
+        if test.name in SERIAL_FILES:
+            record(run_file(root, output, test))
     files.sort(key=lambda item: item['file'])
     totals['passed'] = totals['tests'] - totals['failures'] - totals['errors'] - totals['skipped']
     (output / 'summary.json').write_text(json.dumps(dict(totals=totals, files=files, jobs=jobs), indent=2), encoding='utf-8')

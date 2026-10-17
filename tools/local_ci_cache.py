@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import uuid
 
@@ -45,12 +46,22 @@ def key(root, pins):
 def inventory(root):
     ordinary(root)
     result = {}
-    for directory, dirs, files in os.walk(root, followlinks=False):
-        for name in dirs + files:
-            ordinary(Path(directory) / name)
-        for name in files:
-            path = Path(directory) / name
-            result[path.relative_to(root).as_posix()] = digest(path)
+    pending = [root]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                # The root ancestors and each directory on the way down are
+                # already checked. Do not stat every ancestor again per file.
+                require(not stat.S_ISLNK(info.st_mode)
+                        and not (getattr(info, 'st_file_attributes', 0) & 0x400),
+                        'Cache paths may not use links or reparse points.')
+                path = Path(entry.path)
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append(path)
+                else:
+                    require(stat.S_ISREG(info.st_mode), 'Unexpected cache file type.')
+                    result[path.relative_to(root).as_posix()] = digest(path)
     return result
 
 

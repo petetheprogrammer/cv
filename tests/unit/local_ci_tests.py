@@ -109,6 +109,7 @@ class LocalCacheTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             try:
                 with self.assertRaisesRegex(ValueError, 'links'): cache.inventory(link)
+                with self.assertRaisesRegex(ValueError, 'links'): cache.inventory(root)
             finally: link.rmdir()
 
     def test_only_dependencies_are_cached(self):
