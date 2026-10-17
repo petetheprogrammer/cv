@@ -1230,7 +1230,8 @@ class PciTests(unittest.TestCase):
     def setUp(self):
         self.engine = swing.SwingEngine()
         self.settings = swing.Settings(enabled=True, pci_enabled=True,
-            zone_box=(.25,.25,.5,.5), pci_lead_ms=0, pci_smoothing_ms=0)
+            zone_box=(.25,.25,.5,.5), pci_lead_ms=0, pci_smoothing_ms=0,
+            pci_x_range=70, pci_y_range=70)  # Preserve the legacy calibration exercised below.
         self.now = 1_000_000_000
 
     def test_recorded_breaking_pitches_do_not_freeze_pci_before_the_break(self):
@@ -1285,6 +1286,9 @@ class PciTests(unittest.TestCase):
                                    1000, 1000, self.now+age_ms*1_000_000)
 
     def test_center_edges_and_y_sign(self):
+        for defaults in (swing.Settings(), swing.Settings.read({})):
+            self.assertEqual(map_stick(750,500,500,500,250,250,defaults), (85,0))
+            self.assertEqual(map_stick(500,750,500,500,250,250,defaults), (0,86))
         self.assertEqual(self.target(), (0,0))
         self.assertEqual(self.target(250,500), (-70,0))
         self.assertEqual(self.target(750,500), (70,0))
@@ -1855,7 +1859,7 @@ class CallbackTests(unittest.TestCase):
             self.assertEqual(outputs[0][5],0)
             self.assertEqual(outputs[0][30:34],bytes(4))
             self.assertTrue(any(p[30]==1 for p in outputs))
-            self.assertEqual(outputs[-1][31],128)
+            self.assertEqual(outputs[-1][31],134)  # 40% of the half-zone maps to 34% stick at the 85% default.
             self.assertEqual(swing._detector.count,6)
             swing.update_settings(dict(config,swing_pci_enabled=False))
             now+=20_000_000

@@ -78,6 +78,11 @@ int main(int argc, char** argv) {
         QSettings fresh(temporary.path()+"/customer.ini",QSettings::IniFormat);
         fresh.setValue("swing/console","xbox");
         apollo::app::SwingControls controls(fresh,nullptr,bundle);
+        check(controls.settings()["swing_pci_x_range"].toInt()==85 &&
+            controls.settings()["swing_pci_y_range"].toInt()==86 &&
+            !controls.findChild<QWidget*>("swingPciX") && !controls.findChild<QWidget*>("swingPciY") &&
+            !controls.findChild<QWidget*>("swingPciXSlider") && !controls.findChild<QWidget*>("swingPciYSlider"),
+            "fresh customer uses equipped PCI ranges without range controls");
         check(fresh.value("swing/model").toString()==bundle+"/models/mlb-retro-v4.json" &&
             controls.settings()["swing_contact_enabled"].toBool() && controls.settings()["swing_contact_timing_ms"].toInt()==27 &&
             controls.settings()["swing_focus_detection"].toBool() && !controls.enabled(),
@@ -186,6 +191,8 @@ int main(int argc, char** argv) {
     }
     QSettings store(temporary.path() + "/cv.ini", QSettings::IniFormat);
     store.setValue("swing/enabled", true);
+    store.setValue("swing/pciXRange",72);
+    store.setValue("swing/pciYRange",93);
     apollo::app::SwingControls controls(store);
     auto* enabled = controls.findChild<QCheckBox*>("swingEnabled");
     auto* pitch = controls.findChild<QPushButton*>("swingEditPitch");
@@ -461,12 +468,10 @@ int main(int argc, char** argv) {
     check(controls.enabled() && controls.settings()["swing_focus_detection"].toBool() &&
         store.value("swing/focusDetection").toBool(), "focused view changes apply live without disabling Auto Swing");
     auto* pciEnabled = controls.findChild<QCheckBox*>("swingPciEnabled");
-    auto* pciX = controls.findChild<QSpinBox*>("swingPciX");
-    check(pciEnabled && pciX && !pciEnabled->isChecked() && !pciX->isEnabled(), "PCI opt-in defaults off");
-    pciEnabled->setChecked(true);
-    pciX->setValue(85);
-    auto* pciMode=controls.findChild<QComboBox*>("swingPciMode");
     auto* pciSmoothing=controls.findChild<QSpinBox*>("swingPciSmoothing");
+    check(pciEnabled && pciSmoothing && !pciEnabled->isChecked() && !pciSmoothing->isEnabled(), "PCI opt-in defaults off");
+    pciEnabled->setChecked(true);
+    auto* pciMode=controls.findChild<QComboBox*>("swingPciMode");
     auto* pciSmoothingSlider=controls.findChild<QSlider*>("swingPciSmoothingSlider");
     check(pciMode && pciSmoothing && !pciMode->currentData().toBool() && pciSmoothing->isEnabled(),
         "existing profiles default to Follow with manual override");
@@ -491,9 +496,10 @@ int main(int argc, char** argv) {
     check(controls.enabled() && controls.settings()["swing_pci_capture_delay_ms"].toInt()==160 &&
         store.value("swing/pciCaptureDelayMs").toInt()==160 && controls.settings()["swing_timing_ms"].toInt()==-175,
         "PCI capture compensation applies live independently of swing timing");
-    check(controls.enabled() && pciX->isEnabled() && controls.settings()["swing_pci_enabled"].toBool() &&
-        controls.settings()["swing_pci_x_range"].toInt()==85 && store.value("swing/pciXRange").toInt()==85,
-        "PCI tuning applies live and persists without disabling Auto Swing");
+    check(controls.enabled() && controls.settings()["swing_pci_enabled"].toBool() &&
+        controls.settings()["swing_pci_x_range"].toInt()==72 && store.value("swing/pciXRange").toInt()==72 &&
+        controls.settings()["swing_pci_y_range"].toInt()==93 && store.value("swing/pciYRange").toInt()==93,
+        "changing other controls preserves existing PCI range calibration in output and storage");
     auto* pciYOffset=controls.findChild<QSpinBox*>("swingPciYOffset");
     auto* pciXOffset=controls.findChild<QSpinBox*>("swingPciXOffset");
     check(pciYOffset && pciXOffset && pciYOffset->value()==0 && pciXOffset->value()==0,
@@ -512,7 +518,7 @@ int main(int argc, char** argv) {
     check(controls.enabled() && controls.settings()["swing_pci_squared_response"].toBool() &&
         store.value("swing/pciSquaredResponse").toBool(), "calibrated radial response applies and persists live");
     pciEnabled->setChecked(false);
-    check(!pciX->isEnabled() && controls.enabled(), "disabling PCI leaves timing-only Auto Swing enabled");
+    check(!pciSmoothing->isEnabled() && controls.enabled(), "disabling PCI leaves timing-only Auto Swing enabled");
     button->setCurrentIndex(button->findData(2));
     check(!controls.enabled() && cancelled && controls.revision() != liveRevision && controls.settings()["swing_button"].toInt() == 2,
         "changing swing button cancels output and resets revision");
@@ -549,6 +555,8 @@ int main(int argc, char** argv) {
     QApplication::sendEvent(slider, &wheel);
     check(timing->value() == -300 && slider->value() == -300, "scroll wheel cannot change calibration timing values");
     apollo::app::SwingControls restored(store);
+    check(restored.settings()["swing_pci_x_range"].toInt()==72 && restored.settings()["swing_pci_y_range"].toInt()==93,
+        "existing PCI ranges survive restart after removing their controls");
     check(restored.settings()["swing_pci_snap"].toBool() && !restored.enabled(),
         "Snap mode survives restart without automatically arming output");
     check(box(restored, "swing_pitch_box") == box(controls, "swing_pitch_box") &&

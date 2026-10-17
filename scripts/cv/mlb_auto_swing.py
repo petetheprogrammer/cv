@@ -102,8 +102,8 @@ class Settings:
     edit_box: int = 0
     late_grace_ms: int = 75
     pci_enabled: bool = False
-    pci_x_range: int = 70
-    pci_y_range: int = 70
+    pci_x_range: int = 85
+    pci_y_range: int = 86
     pci_lead_ms: int = 30
     pci_smoothing_ms: int = 20
     pci_invert_y: bool = False
@@ -138,8 +138,8 @@ class Settings:
             integer(value, 'swing_edit_box', 0, 0, 2),
             integer(value, 'swing_late_grace_ms', 75, 0, 150),
             boolean(value, 'swing_pci_enabled', False),
-            integer(value, 'swing_pci_x_range', 70, 10, 150),
-            integer(value, 'swing_pci_y_range', 70, 10, 150),
+            integer(value, 'swing_pci_x_range', 85, 10, 150),
+            integer(value, 'swing_pci_y_range', 86, 10, 150),
             integer(value, 'swing_pci_lead_ms', 30, 0, 100),
             integer(value, 'swing_pci_smoothing_ms', 20, 0, 100),
             boolean(value, 'swing_pci_invert_y', False),

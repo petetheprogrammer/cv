@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Equip PCI ranges without sliders - October 16, 2026
+
+- Use 85% horizontal and 86% vertical PCI range for new profiles and remove both
+  range controls. Keep saved tuning active and persisted in the background;
+  align native and Python fallbacks. Swing timing and license gates are unchanged.
+- Local validation: 132 Python swing tests, native configuration and offscreen
+  control tests passed; native/Python parity matched 61 scenarios and 2,189 frame
+  decisions. No GitHub CI, installed-app replacement or publication performed.
+
 ### Xbox through Titan Two confirmation - October 16, 2026
 
 - Record the owner's confirmation that Xbox works with Apollo through Titan Two.

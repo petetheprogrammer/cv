@@ -12,7 +12,7 @@ struct Settings {
     bool enabled{}, strikesOnly{true}, pitchWindow{true}, focus{}, baseline{}, autoZone{};
     bool pciEnabled{}, pciInvertY{}, pciSquared{}, pciSnap{};
     int button{1}, pulseMs{350}, cooldownMs{2500}, lateGraceMs{75}, editBox{}, timingMs{};
-    int pciX{70}, pciY{70}, pciXOffset{}, pciYOffset{}, pciSmoothingMs{20};
+    int pciX{85}, pciY{86}, pciXOffset{}, pciYOffset{}, pciSmoothingMs{20};
     Box pitchBox{.35,.15,.30,.40}, zoneBox{.40,.52,.20,.32};
     static std::optional<Settings> read(const QJsonObject&,QString& error);
 };

@@ -657,9 +657,12 @@ Fixed Zone, Directional and Timing are not supported by this positional mapping.
 Align Apollo's strike-zone rectangle, enable **Auto PCI (Zone hitting)**, then
 enable Auto Swing. PCI is never restored as live output on application startup.
 
-Start with horizontal/vertical range 70%, look-ahead 30 ms and smoothing 20 ms.
-These are calibration starting points, not tested optimum values. Lower each
-range if the game cursor overshoots the ball; raise it if travel falls short.
+New profiles use horizontal range 85% and vertical range 86%, matching the owner's
+chosen defaults. These two controls are removed from the menu; the values remain
+active in the background. Existing saved ranges are preserved, including after
+changing other settings or restarting. Native and Python defaults match. This
+does not establish optimum calibration for every camera or game configuration.
+PCI smoothing starts at 20 ms.
 Invert vertical movement only if the game cursor moves in the opposite direction.
 **Compensate MLB PCI response curve** inverts the radial squared stick response
 measured in Zone hitting. At 35% stick, cursor travel was about 12% of full travel;
@@ -781,13 +784,13 @@ All boxes are normalized `[left, top, width, height]` inside the capture image.
 | `swing_edit_box` | 0 | 0 none, 1 pitch box, 2 strike box |
 | `swing_pci_enabled` | false | Optional PCI; requires Auto Swing enabled |
 | `swing_pci_snap` | false | Manual PCI until 50 ms before a queued swing; bounded stick takeover through the button hold, at most 350 ms after the press |
-| `swing_pci_x_range` / `swing_pci_y_range` | 70 | Deflection at the zone edge, 10–150%; output bounded to 100% |
+| `swing_pci_x_range` / `swing_pci_y_range` | 85 / 86 | Background deflection at the zone edge; saved values retained, 10–150%; output bounded to 100%; no range sliders |
 | `swing_pci_lead_ms` | 30 | Additional PCI contact projection time, 0–100 ms |
 | `swing_pci_capture_delay_ms` | 0 | Additional game-image-to-capture delay used only for PCI projection, 0–300 ms |
 | `swing_pci_smoothing_ms` | 20 | Fine-correction response time, 0–100 ms; confirmed large moves reduce smoothing automatically; zero disables |
 | `swing_pci_invert_y` | false | Reverse vertical stick output |
 | `swing_pci_x_offset` / `swing_pci_y_offset` | 0 | Mapping correction, −100 to +100% of zone half-width/height; right/down positive |
-| `swing_pci_squared_response` | false | Invert the measured MLB radial squared response; calibrate ranges before enabling |
+| `swing_pci_squared_response` | false | Invert the measured MLB radial squared response; check PCI placement after changing |
 | `swing_auto_zone` | false | Find and hold the game's strike-zone rectangle between pitches; waits for a first confirmed match |
 | `swing_focus_detection` | false | One fixed crop around both calibrated boxes; validate with the selected model/camera |
 

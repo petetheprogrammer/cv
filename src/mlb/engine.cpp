@@ -37,7 +37,7 @@ std::optional<Settings> Settings::read(const QJsonObject& value,QString& error) 
     s.pciEnabled=boolean("swing_pci_enabled",false);s.pciInvertY=boolean("swing_pci_invert_y",false);s.pciSquared=boolean("swing_pci_squared_response",false);s.pciSnap=boolean("swing_pci_snap",false);
     s.button=number("swing_button",1,1,3,true);s.pulseMs=number("swing_pulse_ms",350,40,600,true);s.cooldownMs=number("swing_cooldown_ms",2500,800,8000,true);
     s.lateGraceMs=number("swing_late_grace_ms",75,0,150,true);s.editBox=number("swing_edit_box",0,0,2,true);s.timingMs=number("swing_contact_timing_ms",0,-100,100,true);
-    s.pciX=number("swing_pci_x_range",70,10,150,true);s.pciY=number("swing_pci_y_range",70,10,150,true);
+    s.pciX=number("swing_pci_x_range",85,10,150,true);s.pciY=number("swing_pci_y_range",86,10,150,true);
     s.pciXOffset=number("swing_pci_x_offset",0,-100,100,true);s.pciYOffset=number("swing_pci_y_offset",0,-100,100,true);s.pciSmoothingMs=number("swing_pci_smoothing_ms",20,0,100,true);
     s.pitchBox=box("swing_pitch_box",s.pitchBox);s.zoneBox=box("swing_zone_box",s.zoneBox);
     if(!valid){if(error.isEmpty())error="Invalid Auto Swing settings.";return {};}

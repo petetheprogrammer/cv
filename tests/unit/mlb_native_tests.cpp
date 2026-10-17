@@ -51,6 +51,11 @@ int main(int argc,char** argv) {
     bad=c;bad["resolution"]=QJsonArray{1920,1080.5};check(!Calibration::read(bad,modelHash,error),"fractional resolution rejected");
     bad=c;auto samples=bad["samples"].toArray();auto sample=samples[0].toObject();sample["reviewed"]=false;samples[0]=sample;bad["samples"]=samples;check(!Calibration::read(bad,modelHash,error),"unreviewed reference rejected");
     check(!Settings::read({{"swing_enabled",1}},error),"integer cannot arm output");
+    const auto defaults=Settings::read({},error);
+    const auto savedRanges=Settings::read({{"swing_pci_x_range",72},{"swing_pci_y_range",93}},error);
+    check(defaults && defaults->pciX==85 && defaults->pciY==86 && Settings{}.pciX==85 && Settings{}.pciY==86 &&
+        savedRanges && savedRanges->pciX==72 && savedRanges->pciY==93,
+        "native defaults match equipped PCI ranges while explicit calibration remains supported");
     for(double confidence:{.01,.02,.03,.04}){
         const auto settings=Settings::read({{"swing_confidence",confidence}},error);
         check(settings && settings->confidence==confidence,"native engine accepts the actual sub-five-percent threshold");

@@ -61,6 +61,9 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     }
     pitchBox_ = loadBox("swing/pitchBox", pitchBox_);
     zoneBox_ = loadBox("swing/zoneBox", zoneBox_);
+    // Retain existing tuning without exposing range sliders in the controls.
+    pciXRange_ = std::clamp(store_.value("swing/pciXRange", pciXRange_).toInt(), 10, 150);
+    pciYRange_ = std::clamp(store_.value("swing/pciYRange", pciYRange_).toInt(), 10, 150);
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(0,0,0,0);
     auto* body = new QHBoxLayout;
@@ -241,10 +244,6 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     pciMode_->setCurrentIndex(store_.value("swing/pciSnap", false).toBool() ? 1 : 0);
     pciMode_->setToolTip("Snap takes over 50 ms before a queued automatic swing and releases by the end of its button hold, at most 350 ms after the press. Your stick controls the rest of the pitch. Stale video, disabling Auto PCI, or Circle / B releases control. Snap uses contact prediction directly; PCI smoothing applies to Follow mode.");
     form->addRow("PCI mode", pciMode_);
-    pciX_ = range("Horizontal range", "swingPciX", "swing/pciXRange", 10, 150, 70, 1, " %",
-        "Left-stick deflection at the strike-zone edge. Lower this if the PCI moves farther than the ball; raise it if the PCI falls short. Align the strike-zone box first.");
-    pciY_ = range("Vertical range", "swingPciY", "swing/pciYRange", 10, 150, 70, 1, " %",
-        "Vertical stick deflection at the strike-zone edge. Adjust separately from horizontal range to match your camera and PCI travel.");
     pciXOffset_ = range("Horizontal correction", "swingPciXOffset", "swing/pciXOffset", -100, 100, 0, 1, " %",
         "Shift PCI placement left (negative) or right (positive), as a percentage of half the strike-zone width. Correct a consistent position error without moving the zone or changing swing timing. Requires a centered PCI anchor.");
     pciYOffset_ = range("Vertical correction", "swingPciYOffset", "swing/pciYOffset", -100, 100, 0, 1, " %",
@@ -252,7 +251,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     pciSquaredResponse_ = new QCheckBox("Compensate MLB PCI response curve");
     pciSquaredResponse_->setObjectName("swingPciSquaredResponse");
     pciSquaredResponse_->setChecked(store_.value("swing/pciSquaredResponse", false).toBool());
-    pciSquaredResponse_->setToolTip("Compensate the nonlinear radial stick response measured in MLB Zone hitting. Prevents small target movements from falling short. Recalibrate horizontal and vertical range when changing this; existing profiles default to the original linear mapping.");
+    pciSquaredResponse_->setToolTip("Compensate the nonlinear radial stick response measured in MLB Zone hitting. Prevents small target movements from falling short. Check PCI placement after changing this; existing profiles default to the original linear mapping.");
     form->addRow(pciSquaredResponse_);
     pciLead_ = range("PCI contact adjustment", "swingPciLead", "swing/pciLeadMs", 0, 100, 30, 5, " ms",
         "Extra projection time after the expected bat-contact time (queued swing plus Button-to-contact lead). Higher values aim farther along the measured curve; lower values aim nearer. Sparse or noisy tracks use a short straight-line fallback. This changes PCI positioning, not swing timing; it is a screen-space estimate, not measured 3-D depth.");
@@ -295,7 +294,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     connect(editPitch_, &QPushButton::clicked, this, [this] { editBox_ == 1 ? finishEdit() : beginEdit(1); });
     connect(editZone_, &QPushButton::clicked, this, [this] { editBox_ == 2 ? finishEdit() : beginEdit(2); });
     connect(done_, &QPushButton::clicked, this, [this] { finishEdit(); });
-    for (auto* spin : {confidence_, lead_, timing_, pulse_, cooldown_, lateGrace_, pciX_, pciY_, pciLead_, pciSmoothing_, pciCaptureDelay_, pciXOffset_, pciYOffset_, contactTiming_})
+    for (auto* spin : {confidence_, lead_, timing_, pulse_, cooldown_, lateGrace_, pciLead_, pciSmoothing_, pciCaptureDelay_, pciXOffset_, pciYOffset_, contactTiming_})
         connect(spin, &QSpinBox::valueChanged, this, [this] { changed(); });
     connect(button_, &QComboBox::currentIndexChanged, this, [this] {
         // contactKey_ still belongs to the previous selection. Save its fine
@@ -369,8 +368,8 @@ QJsonObject SwingControls::settings() const {
         {"swing_cooldown_ms", cooldown_->value()}, {"swing_strikes_only", strikesOnly_->isChecked()},
         {"swing_pitch_window", pitchWindow_->isChecked()}, {"swing_pitch_box", jsonBox(pitchBox_)},
         {"swing_zone_box", jsonBox(zoneBox_)}, {"swing_edit_box", editBox_}, {"swing_late_grace_ms", lateGrace_->value()},
-        {"swing_pci_enabled", pciEnabled_->isChecked()}, {"swing_pci_snap", pciMode_->currentData().toBool()}, {"swing_pci_x_range", pciX_->value()},
-        {"swing_pci_y_range", pciY_->value()}, {"swing_pci_lead_ms", pciLead_->value()},
+        {"swing_pci_enabled", pciEnabled_->isChecked()}, {"swing_pci_snap", pciMode_->currentData().toBool()}, {"swing_pci_x_range", pciXRange_},
+        {"swing_pci_y_range", pciYRange_}, {"swing_pci_lead_ms", pciLead_->value()},
         {"swing_pci_smoothing_ms", pciSmoothing_->value()}, {"swing_pci_invert_y", pciInvertY_->isChecked()},
         {"swing_focus_detection", focusDetection_->isChecked()},
         {"swing_pci_capture_delay_ms", pciCaptureDelay_->value()},
@@ -424,8 +423,8 @@ void SwingControls::persist() {
     store_.setValue("swing/focusDetection", focusDetection_->isChecked());
     store_.setValue("swing/pciEnabled", pciEnabled_->isChecked());
     store_.setValue("swing/pciSnap", pciMode_->currentData().toBool());
-    store_.setValue("swing/pciXRange", pciX_->value());
-    store_.setValue("swing/pciYRange", pciY_->value());
+    store_.setValue("swing/pciXRange", pciXRange_);
+    store_.setValue("swing/pciYRange", pciYRange_);
     store_.setValue("swing/pciXOffset", pciXOffset_->value());
     store_.setValue("swing/pciYOffset", pciYOffset_->value());
     store_.setValue("swing/pciSquaredResponse", pciSquaredResponse_->isChecked());

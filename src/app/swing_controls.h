@@ -70,7 +70,8 @@ private:
     QString modelPath_;
     QPushButton *editPitch_{}, *editZone_{}, *done_{};
     QSpinBox *confidence_{}, *timing_{}, *lead_{}, *pulse_{}, *cooldown_{}, *lateGrace_{};
-    QSpinBox *pciX_{}, *pciY_{}, *pciLead_{}, *pciSmoothing_{}, *pciCaptureDelay_{};
+    int pciXRange_{85}, pciYRange_{86};
+    QSpinBox *pciLead_{}, *pciSmoothing_{}, *pciCaptureDelay_{};
     QSpinBox *pciXOffset_{}, *pciYOffset_{};
     QComboBox *button_{}, *pciMode_{};
     QComboBox* consoleProfile_{};
