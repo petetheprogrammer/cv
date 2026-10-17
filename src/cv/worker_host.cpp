@@ -239,7 +239,7 @@ bool WorkerHost::start(const WorkerConfig& config) {
     }
     if (process_.state() != QProcess::NotRunning || status_.state == WorkerState::Starting || status_.state == WorkerState::Stopping) return false;
     const bool embeddedWorker=!embeddedPythonModule(config.workerPath).path.isEmpty();
-    if (!QFileInfo(pythonExecutableForModule(config.workerPath,config.pythonExecutable)).isFile() || !pythonModuleFile(config.workerPath) || (!embeddedWorker && !QFileInfo(config.apiPath).isDir())) {
+    if (!QFileInfo(pythonExecutableForModule(config.workerPath,config.pythonExecutable)).isFile() || (!embeddedWorker && !QFileInfo(config.workerPath).isFile()) || (!embeddedWorker && !QFileInfo(config.apiPath).isDir())) {
         fail("Apollo Python is not installed. Run tools/setup-cv.ps1 from the Apollo folder."); return false;
     }
     if (!config.scriptPath.isEmpty() && !pythonModuleFile(config.scriptPath)) {

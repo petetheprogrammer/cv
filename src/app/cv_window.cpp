@@ -578,7 +578,7 @@ void CvWindow::advanceScriptSwitch() {
 
 void CvWindow::applyScriptSelection(const QString& path) {
     const QFileInfo info(path);
-    if(!info.isFile()) { localError_="The selected script is no longer available."; return; }
+    if(!cv::pythonModuleFile(path)) { localError_="The selected script is no longer available."; return; }
     localError_.clear();
     script_->setText(info.absoluteFilePath()); settings_->setValue("scriptPath", info.absoluteFilePath());
     settings_->sync();
@@ -955,7 +955,7 @@ void CvWindow::refreshStatus() {
     startCapture_->setEnabled(!changingMode && !active && !discovering && sources_->currentIndex()>=0 && sources_->currentData().toInt()>=0);
     stopCapture_->setEnabled(changingMode || startAfterDiscovery_ || (active && status.state!=cv::WorkerState::Stopping));
     startCapture_->setText(status.state==cv::WorkerState::Starting?"Starting capture...":"Start capture");
-    start_->setEnabled(!preparingVision_ && !changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && QFileInfo(script_->text()).isFile());
+    start_->setEnabled(!preparingVision_ && !changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && cv::pythonModuleFile(script_->text()));
     start_->setText(preparingVision_?"Preparing vision...":status.visionPending?"Updating vision...":"Start vision");
     start_->setToolTip(!active?"Start capture first.":remotePlay_?"Starts the selected script using Apollo's Remote Play receiver. Enable output separately when ready.":"Built-in scripts automatically equip their Titan receiver in slot 1 before vision starts. Existing slot 1 contents are replaced when necessary.");
     stop_->setEnabled(preparingVision_ || resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && status.visionRunning && !status.visionPending));

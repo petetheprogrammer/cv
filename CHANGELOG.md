@@ -11,7 +11,7 @@
 - Verify source/launcher/executable hashes during staging, reject leftover code,
   and include the executable in Titan compiler review identities. Add real
   embedded-runtime import, crypto, compiler, profile, entry-point and commercial
-  boundary checks plus installer tampering/migration fixtures.
+  boundary checks plus installer tampering/migration and script-selection UI fixtures.
 - Staged locally only. No installed customer update, host change or publication;
   full local verification results follow completion.
 

@@ -180,6 +180,20 @@ int main(int argc,char** argv) {
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication application(argc,argv);
     {
+        QTemporaryDir embedded;
+        QDir(embedded.path()).mkpath("python-runtime");
+        QFile executable(embedded.filePath("python-runtime/apollo_python.exe"));
+        check(executable.open(QIODevice::WriteOnly),"create embedded runtime UI fixture");executable.write("inert fixture");executable.close();
+        QFile index(embedded.filePath("compiled-python.json"));
+        check(index.open(QIODevice::WriteOnly),"create embedded module UI index");
+        index.write(R"({"schema":2,"executable":{"file":"python-runtime/apollo_python.exe"},"modules":[{"file":"scripts/cv/mlb_auto_swing.py"}]})");index.close();
+        const auto path=embedded.filePath("scripts/cv/mlb_auto_swing.py");
+        CvWindow window(embedded.path(),nullptr,[]{return CaptureDevices{};});
+        window.selectScript(path);
+        check(window.selectedScriptPath()==path,"vision controls select an embedded script without a loose file");
+        check(window.paidProduct()=="auto-swing","embedded script retains matching product licensing");
+    }
+    {
         QTemporaryDir transportDirectory;QSettings saved(transportDirectory.filePath("cv.ini"),QSettings::IniFormat);
         saved.setValue("meterDelayMs",20);saved.setValue("aim/lead",17);saved.setValue("aim/smoothing",44);saved.sync();
         CvWindow window(transportDirectory.path(),nullptr,[]{return CaptureDevices{};});

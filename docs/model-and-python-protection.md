@@ -10,7 +10,7 @@ separate, including third-party `.pyd` files. The main app and paid engines rema
 C++; capture/vision and compiler helpers retain their existing separate processes.
 
 Development sources and ordinary Python launching remain supported. Packaging
-prepares the portable runtime, compiles/link the embedded executable, and removes
+prepares the portable runtime, compiles/links the embedded executable, and removes
 only the allowlisted Apollo sources, older Apollo extensions and bytecode from an
 isolated customer stage. Schema 2 of `compiled-python.json` records logical module
 paths, module/source hashes, launcher/build-input hashes and the executable hash.
@@ -38,6 +38,8 @@ diagnostic reloads, AES-GCM vector, native compiler identity, worker EOF/profile
 entry, invalid-entry rejection, import-shadowing and commercial adapter boundary.
 Unit fixtures cover source/hash/allowlist tampering, development-bundle refusal,
 dependency preservation and old-path lookup with absent logical directories.
+Resource-card availability and vision selection/start checks use the same logical
+module resolver; UI fixtures cover those paths without loose script files.
 The clean desktop/regression/package run is recorded after completion. No push,
 GitHub Actions, customer installation or publication is part of this change.
 

@@ -1,5 +1,6 @@
 #include "app/resource_library.h"
 #include "titan/builtin_controller.h"
+#include "cv/python_module.h"
 #include <QApplication>
 #include <QDir>
 #include <QDrag>
@@ -154,6 +155,18 @@ int main(int argc, char** argv) {
 
     }
 
+    {
+        QTemporaryDir embedded;
+        write(embedded.filePath("python-runtime/apollo_python.exe"),"inert fixture");
+        write(embedded.filePath("compiled-python.json"),R"({"schema":2,"executable":{"file":"python-runtime/apollo_python.exe"},"modules":[{"file":"scripts/cv/aim_engine.py"}]})");
+        apollo::app::ResourceLibrary builtins(nullptr,embedded.path());
+        auto* use=builtins.findChild<QPushButton*>("resource_aim_use");
+        check(use&&use->isEnabled(),"embedded script card is enabled without a loose script file");
+        QString equipped;
+        builtins.onUseScript=[&](const QString& path){equipped=path;builtins.setSelectedScript(path);};
+        use->click();
+        check(equipped==embedded.filePath("scripts/cv/aim_engine.py")&&use->text()=="Equipped","embedded script card equips logical identity");
+    }
     apollo::app::ResourceLibrary library(nullptr, root);
     check(library.findChild<QLabel*>("resourceCatalogOrigin")->text().contains("INCLUDED"), "catalog honestly labeled");
     QString selected, installed;
@@ -204,6 +217,6 @@ int main(int argc, char** argv) {
     press(invalidButton);movePastThreshold(invalidButton);release(invalidButton);
     check(invalidButton.executions==0 && !invalidButton.isEnabled(),"invalid embedded resource cannot start a drag");
     if(argc>1)for(const auto& resource:apollo::app::builtinResources(QString::fromLocal8Bit(argv[1])))
-        check(resource.gpcAvailabilityError().isEmpty() && QFileInfo::exists(resource.pythonPath()),"real resource mapping remains available");
+        check(resource.gpcAvailabilityError().isEmpty() && apollo::cv::pythonModuleFile(resource.pythonPath()),"real resource mapping remains available");
     std::cout << "Resource library checks passed\n";
 }

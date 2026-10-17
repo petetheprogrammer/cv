@@ -364,7 +364,7 @@ QString ResourceLibrary::lastStatus() const { return status_->text(); }
 
 void ResourceLibrary::updateCards() {
     for (auto& card : cards_) {
-        const bool scriptExists = QFileInfo(card.resource.pythonPath()).isFile();
+        const bool scriptExists = cv::pythonModuleFile(card.resource.pythonPath());
         const QString gpcError = card.resource.gpcAvailabilityError();
         const bool selected = scriptExists && normalizedPath(card.resource.pythonPath()) == selectedScript_;
         if (!card.frame->property("selected").isValid() || card.frame->property("selected").toBool() != selected) {
