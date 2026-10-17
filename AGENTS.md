@@ -37,7 +37,9 @@ start GitHub CI only when the owner requests it.
 - A code push is not a customer release. Keep the existing tested-artifact and
   owner-promotion workflow; do not mark unfinished commercial packaging ready.
 - On this development PC, the owner approved up to eight compilation jobs on
-  October 12, 2026. Keep test concurrency at two and hosted builds at two.
+  October 12, 2026, and eight independent Python test workers on October 17.
+  Keep the nested-scheduler/dashboard Python fixtures outside the worker pool.
+  Keep native CTest concurrency and hosted builds at two.
   Preserve its owner
   development bundle: do not deploy customer packaging over the working owner
   Auto Swing scripts. Use an isolated release staging directory for packaging.

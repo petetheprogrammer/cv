@@ -10,9 +10,10 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-# These scheduling fixtures themselves start two children. Run them outside the
-# pool so nested scheduling never multiplies the approved two-test limit.
+# Scheduling fixtures launch their own workers; the dashboard uses a loopback
+# server. Keep these outside the independent-file pool.
 SERIAL_FILES = {'cpp_ci_tests.py', 'python_test_runner_tests.py', 'control_room_tests.py'}
+MAX_JOBS = 8
 
 def select_tests(root, names):
     available = {p.name: p for p in sorted((root / 'tests/unit').glob('*_tests.py'))}
@@ -60,8 +61,8 @@ def run_file(root, output, test):
 
 
 def run_suite(root, output, tests, jobs):
-    if jobs not in (1, 2):
-        raise ValueError('Python test concurrency must be one or two.')
+    if jobs not in range(1, MAX_JOBS + 1):
+        raise ValueError(f'Python test concurrency must be between one and {MAX_JOBS}.')
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise ValueError('Use a fresh Python results directory; old evidence cannot be reused.')
@@ -89,7 +90,7 @@ def run_suite(root, output, tests, jobs):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', required=True)
-    parser.add_argument('--jobs', type=int, choices=(1, 2), default=1)
+    parser.add_argument('--jobs', type=int, choices=range(1, MAX_JOBS + 1), default=1)
     parser.add_argument('--test', action='append', help='Exact tests/unit filename; repeat to select files.')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]

@@ -54,7 +54,7 @@ class LocalVerificationTests(unittest.TestCase):
         commands = '\n'.join(s['command'] for s in stages)
         self.assertIn("--test 'local_verification_tests.py'", commands)
         self.assertIn("-CTestRegex 'a''; throw ''bad'", commands)
-        self.assertIn('--jobs 2', commands)
+        self.assertIn('--jobs 8', commands)
         for names in (['../bad.py'], ['missing_tests.py'], ['local_verification_tests.py'] * 2):
             with self.assertRaises(ValueError): local.selected_plan(ROOT, python_tests=names)
 

@@ -26,32 +26,36 @@ class PythonRunnerTests(unittest.TestCase):
                     [Path('cpp_ci_tests.py'), Path('normal_tests.py')], 2), 0)
             self.assertEqual(seen, ['normal_tests.py', 'cpp_ci_tests.py'])
 
-    def test_two_workers_overlap_with_a_hard_concurrency_bound_and_keep_failure(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            lock = threading.Lock()
-            barrier = threading.Barrier(2)
-            active = 0
-            maximum = 0
-            def run_file(root, output, test):
-                nonlocal active, maximum
-                with lock:
-                    active += 1
-                    maximum = max(maximum, active)
-                barrier.wait(timeout=10)
-                time.sleep(.01)
-                with lock: active -= 1
-                return dict(file=test.name, exit=int(test.name=='bad_tests.py'), tests=1,
-                            failures=int(test.name=='bad_tests.py'), errors=0, skipped=0)
-            with patch.object(runner, 'run_file', run_file):
-                self.assertEqual(runner.run_suite(root, root/'results', [Path('ok_tests.py'), Path('bad_tests.py')], 2), 1)
-            self.assertEqual(maximum, 2)
-            summary = json.loads((root/'results/summary.json').read_text())
-            self.assertEqual(summary['totals']['passed'], 1)
-            self.assertEqual(summary['totals']['failures'], 1)
-            with self.assertRaisesRegex(ValueError, 'fresh'):
-                runner.run_suite(root, root/'results', [], 1)
-            with self.assertRaises(ValueError): runner.run_suite(root, root/'unused', [], 3)
+    def test_workers_overlap_with_a_hard_concurrency_bound_and_keep_failure(self):
+        for jobs in (2, 8):
+            with self.subTest(jobs=jobs), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                lock = threading.Lock()
+                barrier = threading.Barrier(jobs)
+                active = 0
+                maximum = 0
+                def run_file(root, output, test):
+                    nonlocal active, maximum
+                    with lock:
+                        active += 1
+                        maximum = max(maximum, active)
+                    barrier.wait(timeout=10)
+                    time.sleep(.01)
+                    with lock: active -= 1
+                    return dict(file=test.name, exit=int(test.name=='bad_tests.py'), tests=1,
+                                failures=int(test.name=='bad_tests.py'), errors=0, skipped=0)
+                with patch.object(runner, 'run_file', run_file):
+                    tests = [Path(f'ok_{i}_tests.py') for i in range(jobs * 2 - 1)] + [Path('bad_tests.py')]
+                    self.assertEqual(runner.run_suite(root, root/'results', tests, jobs), 1)
+                self.assertEqual(maximum, jobs)
+                summary = json.loads((root/'results/summary.json').read_text())
+                self.assertEqual(summary['totals']['passed'], jobs * 2 - 1)
+                self.assertEqual(summary['totals']['failures'], 1)
+                self.assertEqual(summary['jobs'], jobs)
+                with self.assertRaisesRegex(ValueError, 'fresh'):
+                    runner.run_suite(root, root/'results', [], 1)
+                for invalid in (0, 9):
+                    with self.assertRaises(ValueError): runner.run_suite(root, root/'unused', [], invalid)
 
     def test_real_subprocess_reports_missing_assertion_failure_and_isolated_settings(self):
         with tempfile.TemporaryDirectory() as folder:

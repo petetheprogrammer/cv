@@ -215,7 +215,7 @@ def selected_plan(root, mode='development', scope='all', python_tests=None, ctes
                 command += '\n./tools/prepare-updater.ps1 -PackTool'
             step['command'] = command
         elif step['name'] == 'Python regression suite':
-            step['command'] += ' --jobs 2' + ''.join(' --test ' + ps_quote(n) for n in python_tests or [])
+            step['command'] += ' --jobs 8' + ''.join(' --test ' + ps_quote(n) for n in python_tests or [])
             if python_tests:
                 step['name'] = 'Selected Python regression tests'
         elif ctest_regex and step['name'].startswith('Run complete CTest'):

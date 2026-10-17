@@ -71,15 +71,17 @@ Standalone runs suppress bytecode writes and do not share test settings/results.
 The existing GitHub runner still uses its own preparation and cleanup rules.
 
 Compilation uses up to eight jobs. Independent Python test files now run in
-separate processes, at most two at once, each with its own temporary directory,
+separate processes, at most eight at once (approved October 17), each with its own temporary directory,
 YOLO settings, JUnit and log. Missing/malformed evidence, no tests, timeouts and
 failures remain failures. Existing results directories cannot be reused.
 The temporary directories use short Windows temp paths (recorded per file), so
 legacy PowerShell deployment fixtures do not exceed Windows path limits. Nested
 scheduling and loopback-dashboard fixtures run outside the parallel pool.
 CTests
-retain their two-test limit and desktop resource locks. The two-test limit is
-not multiplied by running backend and desktop suites concurrently.
+retain their two-test limit and desktop resource locks. Backend and desktop
+suites are not run concurrently. The standalone local plan selects eight Python
+workers in both Development and Release modes; direct runner invocations still
+default to one unless `--jobs` is supplied, and hosted workflow settings are unchanged.
 Each run starts with fresh source/build/test outputs; previous
 test outcomes and application binaries are never reused as a passing result.
 At least 35 GiB free space is required. Completed run directories are retained

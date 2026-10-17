@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Eight local Python test workers - October 17, 2026
+
+- Raise standalone local Python verification to eight independent test processes,
+  as requested. Preserve per-file settings/results, serialized nested scheduler
+  and dashboard fixtures, and the two-test native CTest limit. Hosted defaults,
+  release checks and publishing approvals are unchanged.
+- Extend the concurrency regression to exercise two batches at both two and
+  eight workers, preserve failures, and reject worker counts outside 1–8.
+  Validation: 16 targeted tests and four subtests passed. A full local Python
+  timing check uses the existing progress dashboard.
+
 ### Faster local development checks - October 17, 2026
 
 - Default local checks to development mode with optional Python-file, desktop
