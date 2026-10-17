@@ -40,8 +40,19 @@ Unit fixtures cover source/hash/allowlist tampering, development-bundle refusal,
 dependency preservation and old-path lookup with absent logical directories.
 Resource-card availability and vision selection/start checks use the same logical
 module resolver; UI fixtures cover those paths without loose script files.
-The clean desktop/regression/package run is recorded after completion. No push,
-GitHub Actions, customer installation or publication is part of this change.
+Clean local verification of source `2e03c8d1e13f8c9ae205d5c0f6b94360f4e96e9d`
+passed all 22 stages: 2,022 Python tests (five optional skips), 89 CTests and 280
+backend tests without skips. It also passed portable embedded-runtime checks,
+fresh encrypted-model defaults, real isolated updater/restart, native licensing
+contracts and customer bundle smoke/packaging. Evidence is retained at
+`C:\ApolloCI\runner\_local\261017170857-d56c1b\status.json` and `progress.html`.
+The embedded executable is 4,559,360 bytes. The tested customer ZIP is
+2,135,317,670 bytes, SHA-256
+`515b9ee39b92248ec1d505f6de0f2a06bd989767aa20bf4474a5b599e642003b`.
+An earlier run was explicitly superseded before build/tests when review found
+remaining UI file-existence checks; it is not counted as passing evidence.
+No push, GitHub Actions, customer installation or publication occurred. Physical
+console/GPU gameplay and a real customer upgrade are separate acceptance checks.
 
 ## Customer MLB bundle (October 15, 2026)
 

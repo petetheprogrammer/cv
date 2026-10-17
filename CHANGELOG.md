@@ -12,8 +12,12 @@
   and include the executable in Titan compiler review identities. Add real
   embedded-runtime import, crypto, compiler, profile, entry-point and commercial
   boundary checks plus installer tampering/migration and script-selection UI fixtures.
-- Staged locally only. No installed customer update, host change or publication;
-  full local verification results follow completion.
+- Source `2e03c8d` passed all 22 local stages: 2,022 Python tests (five optional
+  skips), 89 CTests and 280 backend tests, plus customer packaging, encrypted-model
+  defaults, native licensing contracts and isolated update/restart checks.
+- Staged locally only. No GitHub Actions, push, installed customer update, host
+  change or publication; physical gameplay and real customer upgrade remain
+  separate acceptance checks.
 
 ### Beta 0.4.7 publication - October 16, 2026
 
