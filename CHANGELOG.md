@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Faster local development checks - October 17, 2026
+
+- Default local checks to development mode with optional Python-file, desktop
+  CTest and backend scopes; reserve complete operational checks and customer
+  packaging for explicit Release mode. Preserve native/backend licensing
+  contracts, exact committed-source receipts and all release-mode gates.
+- Reuse hash-verified installed Python tool/test environments at stable paths
+  when interpreter and dependency inputs match. Run independent Python test
+  files in two isolated processes, with separate settings/results and strict
+  failure/no-evidence handling. Retain eight build jobs and two test jobs.
+- Show coverage in the progress page/Control Room and provide separate local
+  development/release shortcuts. No GitHub run, deployment or app publication.
+- Validation: targeted mode-selection, cache invalidation/corruption/interruption,
+  junction containment, parallel failure reporting and shell syntax checks;
+  real local cold/warm acceptance is recorded below when complete.
+
 ### Embedded customer Python modules - October 17, 2026
 
 - Link all 23 Apollo-owned Cython modules into one isolated Python worker EXE;

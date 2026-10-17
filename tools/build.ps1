@@ -5,7 +5,8 @@ param(
     [string]$RuntimeCache='',
     [ValidateSet('All','Build','Test','Bundle')][string]$Stage = 'All',
     [ValidateRange(1,8)][int]$MaxBuildJobs = 2,
-    [ValidateRange(1,2)][int]$MaxTestJobs = 2
+    [ValidateRange(1,2)][int]$MaxTestJobs = 2,
+    [string]$CTestRegex = ''
 )
 $ErrorActionPreference = 'Stop'
 if ($Deploy -and $Stage -ne 'All') { throw 'Use -Deploy with the default All stage, or use -Stage Bundle after successful tests.' }
@@ -27,7 +28,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     }
     if ($Stage -in @('All','Test')) {
-        ctest --preset windows-local --parallel $MaxTestJobs --no-tests=error --output-junit test-results.xml
+        $selection = @()
+        if ($CTestRegex) { $selection = @('-R', $CTestRegex) }
+        ctest --preset windows-local --parallel $MaxTestJobs --no-tests=error --output-junit test-results.xml @selection
         if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
     }
     # In CI the preceding Build and Test steps must succeed before Bundle runs.

@@ -54,10 +54,12 @@ def inventory(root):
     return result
 
 
-def transfer(action, root, cache):
+def transfer(action, root, cache, names=None):
     ordinary(root)
     ordinary(cache)
     for name, (relative, pins) in ITEMS.items():
+        if names is not None and name not in names:
+            continue
         target = root / relative
         saved = cache / name / key(root, pins)
         ordinary(target)

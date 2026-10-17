@@ -24,7 +24,44 @@ class LocalVerificationTests(unittest.TestCase):
                                          str(ROOT / 'tools/Start-LocalVerification.ps1'), '-Plan', '-NoBrowser'],
                                         cwd=tempfile.gettempdir(), capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(len(json.loads(result.stdout)), len(local.plan(ROOT)))
+                self.assertEqual(len(json.loads(result.stdout)), len(local.selected_plan(ROOT)))
+
+    def test_development_scopes_omit_release_work_and_release_cannot_be_filtered(self):
+        for scope in ('all', 'python', 'desktop', 'backend'):
+            stages = local.selected_plan(ROOT, scope=scope)
+            commands = '\n'.join(s['command'] for s in stages)
+            self.assertNotIn('-Stage Bundle', commands)
+            self.assertNotIn('package-verified.ps1', commands)
+            self.assertNotIn('Test-StagingServiceSetup.ps1', commands)
+            self.assertNotIn('Compress-Archive', commands)
+            if scope == 'python':
+                self.assertEqual(len(stages), 2)
+                self.assertNotIn('-Stage Build', commands)
+                self.assertNotIn('Test-Backend.ps1', commands)
+            if scope in ('all', 'backend'):
+                self.assertIn('licensing_tests.exe --contract', commands)
+                self.assertIn('Test-Backend.ps1', commands)
+        release = local.selected_plan(ROOT, 'release')
+        self.assertEqual([s['name'] for s in release], [s['name'] for s in local.plan(ROOT)])
+        for kwargs in ({'scope':'python'}, {'python_tests':['local_verification_tests.py']}, {'ctest_regex':'licensing'}):
+            with self.assertRaisesRegex(ValueError, 'cannot use'):
+                local.selected_plan(ROOT, mode='release', **kwargs)
+        with self.assertRaisesRegex(ValueError, 'requires release'):
+            local.selected_plan(ROOT, customer_models=True)
+
+    def test_explicit_selections_are_recorded_in_commands_and_cannot_inject_shell(self):
+        stages = local.selected_plan(ROOT, python_tests=['local_verification_tests.py'], ctest_regex="a'; throw 'bad")
+        commands = '\n'.join(s['command'] for s in stages)
+        self.assertIn("--test 'local_verification_tests.py'", commands)
+        self.assertIn("-CTestRegex 'a''; throw ''bad'", commands)
+        self.assertIn('--jobs 2', commands)
+        for names in (['../bad.py'], ['missing_tests.py'], ['local_verification_tests.py'] * 2):
+            with self.assertRaises(ValueError): local.selected_plan(ROOT, python_tests=names)
+
+    def test_development_report_cannot_be_mistaken_for_release_validation(self):
+        state = dict(status='passed', mode='development', scope='python', commit='a'*40,
+                     directory='run', updatedAt='now', steps=[])
+        self.assertIn('Not full release verification', local.report_html(state))
 
     def test_all_workflow_test_commands_are_included_without_actions_uploads(self):
         stages = local.plan(ROOT)
@@ -53,6 +90,8 @@ class LocalVerificationTests(unittest.TestCase):
             data['jobs']['windows']['steps'].append({'name': 'New real regression', 'run': 'throw "test"', 'shell': 'pwsh'})
             workflow.write_text(yaml.safe_dump(data))
             self.assertTrue(any(s['name'] == 'New real regression' for s in local.plan(root)))
+            with self.assertRaisesRegex(ValueError, 'New workflow stage'):
+                local.selected_plan(root)
             data['jobs']['windows']['steps'].append({'uses': 'third-party/new-tests@1234'})
             workflow.write_text(yaml.safe_dump(data))
             with self.assertRaisesRegex(ValueError, 'new workflow action'):

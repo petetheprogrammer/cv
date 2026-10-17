@@ -6,7 +6,8 @@ async function loadLocalVerification() {
   try {
     const state = await api('/api/local-verification');
     const labels = {not_started:'No local run yet', running:'Running on PROX', passed:'Passed locally', failed:'Needs attention'};
-    text('local-title', labels[state.status] || 'Status unavailable');
+    const coverage = state.mode === 'development' ? `Development · ${state.scope || 'all'}` : 'Release verification';
+    text('local-title', (labels[state.status] || 'Status unavailable') + (state.commit ? ' · ' + coverage : ''));
     text('local-message', state.message || 'Open Apollo Local Tests to test the committed version on this PC.');
     text('local-source', state.commit ? `Commit ${sha(state.commit)} · ${date(state.updatedAt)}` : 'No Actions minutes or artifact uploads');
     const stages = state.steps || [];

@@ -147,6 +147,83 @@ $hash = (Get-FileHash -LiteralPath "$directory.zip" -Algorithm SHA256).Hash.ToLo
     return steps
 
 
+DEVELOPMENT_STEPS = {
+    'Install pinned test/build tools and Qt': {'python', 'desktop', 'backend'},
+    'Verify native test display (local display is never changed)': {'desktop', 'backend'},
+    'Python regression suite': {'python'},
+    'Prepare verified compiler cache': {'desktop', 'backend'},
+    'Build desktop (C++ with compiler cache)': {'desktop', 'backend'},
+    'Report compiler cache hits and misses': {'desktop', 'backend'},
+    'Run complete CTest suite (2 independent tests at a time)': {'desktop'},
+    'Complete backend, native sign-in, migrations and database recovery tests': {'backend'},
+    'Compile setup tool and check database migration model': {'backend'},
+    'Package freshly built desktop contract test runner': {'backend'},
+    'Verify real backend leases and menu permissions in the C++ client': {'backend'},
+}
+RELEASE_ONLY = {
+    'Discord setup safety checks (no credentials or network)',
+    'Staging service preflight safety (inert fixtures only)',
+    'Tunnel and staging provisioning safety (inert fixtures only)',
+    'Encrypted backup roundtrip (inert fixtures only)',
+    'Isolated loopback update origin and restart',
+    'Assemble tested desktop bundle',
+    'Real isolated Windows update and restart',
+    'Private update staging build boundary (no login credentials)',
+    'Package allowlisted desktop and run bundle smoke test',
+    'Package exact tested Windows backend and record its inventory',
+}
+
+
+def ps_quote(value):
+    return "'" + value.replace("'", "''") + "'"
+
+
+def selected_plan(root, mode='development', scope='all', python_tests=None, ctest_regex=None, customer_models=False):
+    require(mode in ('development', 'release') and scope in ('all', 'python', 'desktop', 'backend'),
+            'Unknown verification mode or scope.')
+    require(mode == 'development' or (scope == 'all' and not python_tests and not ctest_regex),
+            'Release verification cannot use focused scopes or test filters.')
+    require(not customer_models or mode == 'release', 'Customer model staging requires release verification.')
+    require(not python_tests or scope in ('python', 'all'), 'Python selection needs the python or all scope.')
+    require(not ctest_regex or scope in ('desktop', 'all'), 'CTest selection needs the desktop or all scope.')
+    if python_tests:
+        # The runner validates again inside the exact tested checkout.
+        require(len(set(python_tests)) == len(python_tests) and all(
+            re.fullmatch(r'[A-Za-z0-9_]+_tests\.py', n) and (root / 'tests/unit' / n).is_file()
+            for n in python_tests), 'Select existing unique Python test filenames from tests/unit.')
+    if ctest_regex:
+        require('\n' not in ctest_regex and '\r' not in ctest_regex, 'CTest selection must be one line.')
+    stages = plan(root, customer_models)
+    if mode == 'development':
+        require(all(s['name'] in DEVELOPMENT_STEPS or s['name'] in RELEASE_ONLY for s in stages),
+                'New workflow stage: review development coverage before selecting checks.')
+        stages = [s for s in stages if s['name'] in DEVELOPMENT_STEPS
+                  and (scope == 'all' or scope in DEVELOPMENT_STEPS[s['name']])]
+    for step in stages:
+        if step['name'] == 'Install pinned test/build tools and Qt':
+            # Some Python tests exercise the real compiler/CMake boundaries.
+            # Provision tools even for Python-only checks, without building Apollo.
+            kinds = ['bootstrap', 'tests']
+            if mode == 'release':
+                kinds.append('protected')
+            command = ('python tools/local_test_environments.py --cache ' + ps_quote(str(CI_HOME / 'cache/environments'))
+                       + ''.join(' --kind ' + k for k in kinds)
+                       + "\nif ($LASTEXITCODE) { throw 'Local test environment preparation failed.' }")
+            if 'bootstrap' in kinds:
+                command += '\n$env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"\n./tools/bootstrap.ps1'
+            if mode == 'release':
+                command += '\n./tools/prepare-updater.ps1 -PackTool'
+            step['command'] = command
+        elif step['name'] == 'Python regression suite':
+            step['command'] += ' --jobs 2' + ''.join(' --test ' + ps_quote(n) for n in python_tests or [])
+            if python_tests:
+                step['name'] = 'Selected Python regression tests'
+        elif ctest_regex and step['name'].startswith('Run complete CTest'):
+            step['command'] += ' -CTestRegex ' + ps_quote(ctest_regex)
+            step['name'] = 'Selected CTest regression tests (up to 2 at a time)'
+    return stages
+
+
 def environment(root, run, commit):
     # Inherit only ordinary Windows process essentials. No GitHub token,
     # production connection string, Python overrides or signing configuration.
@@ -169,7 +246,8 @@ def environment(root, run, commit):
                PIP_CACHE_DIR=str(CI_HOME / 'cache/pip'),
                CCACHE_CONFIGPATH=str(root / 'tools/ccache.conf'), CCACHE_MAXSIZE='4G',
                YOLO_OFFLINE='true', YOLO_AUTOINSTALL='false',
-               PYTHONUTF8='1', PYTHONIOENCODING='utf-8', GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
+               PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1',
+               YOLO_CONFIG_DIR=str(run / 'test-settings'), GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never',
                # Compatibility output files consumed by the existing workflow
                # commands; there is deliberately no GITHUB_ACTIONS/run/token.
                GITHUB_ENV=str(run / 'stage-environment.txt'),
@@ -225,6 +303,9 @@ def report_html(state):
                    + str(s.get('seconds', '')) + '</td></tr>' for s in state['steps'])
     completed = sum(s['status'] == 'passed' for s in state['steps'])
     refresh = '<meta http-equiv="refresh" content="5">' if state['status'] == 'running' else ''
+    coverage = ('Release verification: complete Windows suite and tested packages.'
+                if state.get('mode', 'release') == 'release' else
+                'Development checks: ' + state.get('scope', 'all') + '. Not full release verification; no release packages.')
     return f'''<!doctype html><html lang="en"><meta charset="utf-8">{refresh}
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Apollo local tests</title>
 <style>body{{font:16px system-ui;background:#10151d;color:#edf0f4;max-width:1000px;margin:40px auto;padding:0 24px}}
@@ -234,7 +315,7 @@ pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#19212d;padding:16px
 </style><h1>Apollo local tests · {esc(state['status'])}</h1>
 <p>Commit <code>{esc(state['commit'])}</code> · Windows · {completed}/{len(state['steps'])} stages passed</p>
 <progress value="{completed}" max="{len(state['steps']) or 1}"></progress>
-<p>{esc(state.get('message',''))}</p><p>Updated {esc(state['updatedAt'])}. This page refreshes while tests run.
+<p>{esc(coverage)}</p><p>{esc(state.get('message',''))}</p><p>Updated {esc(state['updatedAt'])}. This page refreshes while tests run.
 Closing it does not stop verification. No GitHub Actions job or artifact upload.</p>
 <table><thead><tr><th>Status</th><th>Stage</th><th>Seconds</th></tr></thead><tbody>{rows}</tbody></table>
 <h2>Current output</h2><pre>{esc(state.get('output',''))}</pre>
@@ -297,24 +378,35 @@ def execute_step(index, step, root, run, env, update):
         env[key] = value
 
 
-def check_evidence(root):
+def check_evidence(root, mode='release', scope='all', python_tests=None):
     import xml.etree.ElementTree as ET
-    python = json.loads((root / 'artifacts/verification/python/summary.json').read_text())
-    require(python['files'] and all(x['exit'] == 0 for x in python['files']) and python['totals']['passed'] > 0,
-            'Python suite evidence is incomplete or failed.')
-    ctest = ET.parse(root / 'build/test-results.xml').getroot()
-    require(int(ctest.get('tests', '0')) > 0 and all(int(ctest.get(k, '0')) == 0 for k in ('failures', 'errors')),
-            'C++ suite evidence is incomplete or failed.')
+    result = {}
+    if mode == 'release' or scope in ('all', 'python'):
+        python = json.loads((root / 'artifacts/verification/python/summary.json').read_text())
+        require(python['files'] and all(x['exit'] == 0 for x in python['files']) and python['totals']['passed'] > 0,
+                'Python suite evidence is incomplete or failed.')
+        if python_tests:
+            require(sorted(x['file'] for x in python['files']) == sorted(python_tests), 'Selected Python evidence mismatch.')
+        result['python'] = python['totals']
+    if mode == 'release' or scope in ('all', 'desktop'):
+        ctest = ET.parse(root / 'build/test-results.xml').getroot()
+        require(int(ctest.get('tests', '0')) > 0 and all(int(ctest.get(k, '0')) == 0 for k in ('failures', 'errors')),
+                'C++ suite evidence is incomplete or failed.')
+        result['ctest'] = dict(ctest.attrib)
+    if mode == 'development' and scope not in ('all', 'backend'):
+        return result
     backend = ET.parse(root / 'artifacts/verification/native-signin/backend.trx').getroot()
     ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
     counts = backend.find('t:ResultSummary/t:Counters', ns)
     require(counts is not None and int(counts.get('passed', '0')) > 0
             and all(int(counts.get(k, '0')) == 0 for k in ('failed', 'error', 'notExecuted')),
             'Full backend suite failed, skipped a required fixture, or produced no evidence.')
-    return {'python': python['totals'], 'ctest': dict(ctest.attrib), 'backend': dict(counts.attrib)}
+    result['backend'] = dict(counts.attrib)
+    return result
 
 
-def run(source, home, open_browser, customer_models=None):
+def run(source, home, open_browser, customer_models=None, mode='development', scope='all', python_tests=None, ctest_regex=None):
+    selected_plan(source, mode, scope, python_tests, ctest_regex, customer_models is not None)
     ordinary(home)
     home.mkdir(parents=True, exist_ok=True)
     commit, tree = preflight(source, home)
@@ -327,13 +419,15 @@ def run(source, home, open_browser, customer_models=None):
         state = {'schema': 1, 'id': name, 'pid': os.getpid(), 'source': str(source), 'commit': commit,
                  'tree': tree, 'directory': str(run_dir), 'startedAt': now(), 'status': 'running',
                  'platform': 'windows', 'linuxVerified': False, 'publicationApproved': False,
+                 'mode': mode, 'scope': scope, 'releaseVerified': False,
+                 'selection': {'python': python_tests or [], 'ctest': ctest_regex},
                  'message': 'Creating an isolated checkout of the exact commit.', 'steps': []}
         save_state(home, run_dir, state)
         if open_browser:
             webbrowser.open((home / 'progress.html').as_uri())
         try:
             subprocess.run(['git', '-C', str(source), 'worktree', 'add', '--detach', str(root), commit], check=True)
-            stages = plan(root, customer_models is not None)
+            stages = selected_plan(root, mode, scope, python_tests, ctest_regex, customer_models is not None)
             state['steps'] = [{'name': s['name'], 'status': 'pending'} for s in stages]
             env = environment(root, run_dir, commit)
             if customer_models is not None:
@@ -348,7 +442,9 @@ def run(source, home, open_browser, customer_models=None):
             spec.loader.exec_module(cache)
             state['message'] = 'Restoring checked local dependency caches.'
             save_state(home, run_dir, state)
-            cache.transfer('restore', root, CI_HOME / 'cache')
+            cache_names = None if mode == 'release' else (
+                          ['qt', 'browser'] if scope in ('all', 'backend') else ['qt'])
+            cache.transfer('restore', root, CI_HOME / 'cache', cache_names)
             compiler = CI_HOME / 'cache/compiler' / cache.key(root, cache.COMPILER_PINS)
             cache.ordinary(compiler)
             compiler.mkdir(parents=True, exist_ok=True)
@@ -371,7 +467,7 @@ def run(source, home, open_browser, customer_models=None):
                     raise
             state['message'] = 'Checking test evidence and exact source; saving reusable dependency caches.'
             save_state(home, run_dir, state)
-            state['tests'] = check_evidence(root)
+            state['tests'] = check_evidence(root, mode, scope, python_tests)
             require(git(root, 'rev-parse', 'HEAD') == commit and git(root, 'rev-parse', 'HEAD^{tree}') == tree
                     and not git(root, 'status', '--porcelain', '--untracked-files=normal'),
                     'Source changed during verification; this run cannot pass.')
@@ -381,12 +477,14 @@ def run(source, home, open_browser, customer_models=None):
                     with path.open('rb') as stream:
                         artifacts[path.relative_to(root).as_posix()] = {
                             'sha256': hashlib.file_digest(stream, 'sha256').hexdigest(), 'bytes': path.stat().st_size}
-            require(any(n.endswith('.zip') and n.startswith('artifacts/release/') for n in artifacts)
-                    and any(n.endswith('.zip') and n.startswith('artifacts/server-') for n in artifacts),
+            require(mode != 'release' or (any(n.endswith('.zip') and n.startswith('artifacts/release/') for n in artifacts)
+                    and any(n.endswith('.zip') and n.startswith('artifacts/server-') for n in artifacts)),
                     'Tested desktop or backend archive is missing.')
             state['artifacts'] = artifacts
-            cache.transfer('save', root, CI_HOME / 'cache')
-            state.update(status='passed', message='All local stages passed. Tested packages are retained on this PC.')
+            cache.transfer('save', root, CI_HOME / 'cache', cache_names)
+            state.update(status='passed', releaseVerified=mode == 'release', message=(
+                'Full local release verification passed. Publish the retained tested packages; do not rebuild them.'
+                if mode == 'release' else 'Selected development checks passed. No release package was built or approved.'))
         except BaseException as error:
             state.update(status='failed', message=str(error) or type(error).__name__)
             for item in state['steps']:
@@ -405,14 +503,20 @@ def main():
     parser.add_argument('--home', type=Path, default=DEFAULT_HOME)
     parser.add_argument('--open', action='store_true')
     parser.add_argument('--plan', action='store_true')
+    parser.add_argument('--mode', choices=('development', 'release'), default='development')
+    parser.add_argument('--scope', choices=('all', 'python', 'desktop', 'backend'), default='all')
+    parser.add_argument('--python-test', action='append')
+    parser.add_argument('--ctest-regex')
     parser.add_argument('--customer-models', type=Path, help='Reviewed external encrypted models; snapshot and test them before packaging.')
     args = parser.parse_args()
     source = args.source.absolute()
     if args.plan:
-        print(json.dumps(plan(source, args.customer_models is not None), indent=2))
+        print(json.dumps(selected_plan(source, args.mode, args.scope, args.python_test, args.ctest_regex,
+                                       args.customer_models is not None), indent=2))
         return 0
     try:
-        return run(source, args.home.absolute(), args.open, args.customer_models.absolute() if args.customer_models else None)
+        return run(source, args.home.absolute(), args.open, args.customer_models.absolute() if args.customer_models else None,
+                   args.mode, args.scope, args.python_test, args.ctest_regex)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print('Local verification could not start: ' + str(error), file=sys.stderr)
         return 1

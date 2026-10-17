@@ -1,12 +1,36 @@
 # Local verification on PROX
 
-## Standalone full suite (no GitHub Actions job)
+## Development checks and release verification (no GitHub Actions job)
 
-The development default is now the local entry point:
+The default now runs development checks without customer bundling, compression,
+installer acceptance, or the operational release fixtures. Choose an explicit
+scope and affected tests for the fastest iteration; the selection is recorded in
+the progress page and receipt. Examples:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\Start-LocalVerification.ps1
+# Selected Python files (repeatable array when invoking from PowerShell):
+.\tools\Start-LocalVerification.ps1 -Scope Python -PythonTest local_verification_tests.py,python_test_runner_tests.py
+# Build desktop and test a related group, including shared licensing checks:
+.\tools\Start-LocalVerification.ps1 -Scope Desktop -CTestRegex 'swing|licensing|cv_host'
+# Complete backend, migrations and native licensing/sign-in contracts:
+.\tools\Start-LocalVerification.ps1 -Scope Backend
+# Complete release verification and exact tested archives:
+.\tools\Start-LocalVerification.ps1 -Mode Release -CustomerModels C:\path\to\reviewed-encrypted-models
 ```
+
+Development `All` runs Python, desktop and backend/contract checks. Python-only
+checks still provision Qt/compiler tools because some Python fixtures test real
+build boundaries, but do not build Apollo. Backend checks build the native
+fixtures required for real sign-in and contract acceptance. Test names/patterns
+are explicit selections, not automatic claims that other features are unaffected.
+Unknown workflow stages require a mapping review before focused runs can start.
+New/shared build, licensing and packaging changes need the related integration
+checks or release mode before publication. Release mode rejects filters, retains
+the existing full coverage, and produces fresh tested artifacts only once per
+candidate. Use the retained artifacts and their hashes for publication; do not
+recompile an already verified candidate. Development mode cannot stage customer
+models and is explicitly marked `releaseVerified: false` with no release archive.
 
 Commit the intended changes first. The runner checks the selected Windows user,
 refuses elevation, and creates a new detached worktree of that exact commit under
@@ -17,7 +41,7 @@ checkout or installs over the customer app. Only one local run may execute at a
 time. Keep the Windows session signed in and unlocked; native test windows may
 appear. The real display check is retained and never changes local resolution.
 
-The entry point reads the Windows test commands from `verify.yml`, including the
+Release mode reads the Windows test commands from `verify.yml`, including the
 complete Python/CTest suites, operational-script fixtures, real isolated updater
 tests, native Qt/CNG sign-in, allowlisted customer packaging and smoke tests.
 It replaces the focused backend pass with the **entire backend test suite** on a
@@ -33,8 +57,24 @@ Linux run if that platform becomes a target. Physical consoles and GPU gameplay
 remain separate acceptance checks.
 
 Pinned tools, CPU test environments, verified dependency copies, NuGet/pip caches
-and ccache remain local. Compilation uses up to eight jobs and CTests remain
-limited to two. Each run starts with fresh source/build/test outputs; previous
+and ccache remain local. Installed virtual environments now live at stable keyed
+paths under `C:\ApolloCI\cache\environments`, keyed by Python executable/DLL
+identity, dependency pins and their preparation scripts. First use installs them;
+later runs verify every cached file's SHA-256 and attach only those environments
+to fresh worktrees. They are never relocated (console entry points embed paths).
+Changed pins create a new environment. Interrupted installation or checksum
+mismatch stops the run for inspection, never falls back to unchecked tools.
+Keep these caches local; they are not a hostile-code sandbox or release evidence.
+Standalone runs suppress bytecode writes and do not share test settings/results.
+The existing GitHub runner still uses its own preparation and cleanup rules.
+
+Compilation uses up to eight jobs. Independent Python test files now run in
+separate processes, at most two at once, each with its own temporary directory,
+YOLO settings, JUnit and log. Missing/malformed evidence, no tests, timeouts and
+failures remain failures. Existing results directories cannot be reused. CTests
+retain their two-test limit and desktop resource locks. The two-test limit is
+not multiplied by running backend and desktop suites concurrently.
+Each run starts with fresh source/build/test outputs; previous
 test outcomes and application binaries are never reused as a passing result.
 At least 35 GiB free space is required. Completed run directories are retained
 for review; no automatic destructive cleanup is performed.
@@ -69,11 +109,15 @@ the tested archive. No model key, vault, account token or production connection
 is needed. Without this option the general code suite still runs, but its
 model-free archive is not a ready-to-use MLB customer installer.
 
-`tools/Install-LocalVerification.ps1` creates **Apollo Local Tests** on the
-desktop, pointing to the selected source checkout. Its minimized console remains
+`tools/Install-LocalVerification.ps1` creates **Apollo Local Tests** (development)
+and **Apollo Release Verification** shortcuts, pointing to the selected source
+checkout. The release shortcut omits model inputs; supply `-CustomerModels` from
+PowerShell when preparing the customer MLB installer. Its minimized console remains
 available for startup errors. Run `tools/Install-ControlRoom.ps1` to install the
 updated dashboard with the Local tests section; existing installed dashboard
-versions are retained.
+versions are retained. The dashboard and progress page distinguish development
+coverage from release verification. Give the user the page after starting a long
+run rather than keeping a chat session open to poll. Neither shortcut publishes.
 
 ## Existing GitHub-coordinated runner
 

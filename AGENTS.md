@@ -3,8 +3,17 @@
 The owner requires documentation for every completed change. Push changes and
 start GitHub CI only when the owner requests it.
 
-- As of October 15, 2026, prefer `tools/Start-LocalVerification.ps1` for the full
-  test suite on PROX. Use a clean committed source snapshot; do not start an
+- As of October 17, 2026, use focused local development checks during iteration:
+  `tools/Start-LocalVerification.ps1 -Scope Python -PythonTest <file_tests.py>`
+  or `-Scope Desktop -CTestRegex <pattern>`, or `-Scope Backend`. Omit the scope
+  for all development checks. Select affected tests and shared contracts; use
+  broader coverage for shared, licensing, packaging or uncertain changes.
+  Use `-Mode Release` once for a release candidate, with reviewed customer model
+  inputs where required. Publish its exact tested artifacts instead of rebuilding.
+  A development pass is not full release evidence. After launching a long run,
+  give the progress page and end the turn unless active debugging is necessary;
+  the Control Room monitors it without a persistent chat.
+  Use a clean committed source snapshot; do not start an
   Actions run merely to test a feature. Read `docs/local-ci.md` for retained
   evidence and platform coverage. A local pass is not authorization to bypass
   the existing host's GitHub release approval or artifact trust requirements.
