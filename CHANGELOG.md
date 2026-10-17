@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Beta 0.4.7 release preparation - October 16, 2026
+
+- Prepare the connection selectors and fixed PCI defaults for Beta 0.4.7.
+  Refresh only the signed Auto Swing descriptor to match its native engine;
+  retain the existing Aim Engine, Auto Green and encrypted model identities.
+- Full local release verification, host descriptor registration and signed
+  publication are required before this version is available to customers.
+
 ### Console and connection choices - October 16, 2026
 
 - Replace the repeated Titan headings with one Connection panel containing

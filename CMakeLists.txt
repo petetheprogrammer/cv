@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Apollo VERSION 0.4.6 LANGUAGES CXX)
+project(Apollo VERSION 0.4.7 LANGUAGES CXX)
 include(cmake/InternalTools.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
