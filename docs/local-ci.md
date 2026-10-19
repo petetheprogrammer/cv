@@ -2,6 +2,14 @@
 
 ## Development checks and release verification (no GitHub Actions job)
 
+October 19 correction: trim trailing workflow-command whitespace before adding
+CTest/Python selection arguments. YAML block commands may end in a newline;
+previously a CTest filter became a separate PowerShell command, running the
+unfiltered suite and then failing the launcher. Real PowerShell binding fixtures
+cover this case and literal quoting. Original failed-run receipts remain intact.
+For MLB run `261019071056-99032b`, compilation and all 93 CTests passed, but the
+launcher failed afterward; that run is still recorded as failed, not relabeled.
+
 The default now runs development checks without customer bundling, compression,
 installer acceptance, or the operational release fixtures. Choose an explicit
 scope and affected tests for the fastest iteration; the selection is recorded in

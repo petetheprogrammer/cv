@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Local test filter command binding - October 19, 2026
+
+- Keep CTest/Python filter arguments on the intended command when a workflow
+  block ends in a newline. Preserve literal argument quoting and failure status.
+- Document Control Room's Local tests section separately from GitHub activity
+  and desktop publication. Preserve the original failed launcher receipt even
+  though its desktop build and 93 CTests passed.
+- All 14 local-runner regression tests passed, including actual argument binding
+  in Windows PowerShell and PowerShell 7. A corrected desktop rerun is separate.
+
 ### Preserve MLB strike-zone alignment during pitching-box edits - October 19, 2026
 
 - Keep the last confirmed automatic strike zone while entering, moving and

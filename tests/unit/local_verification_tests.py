@@ -63,6 +63,33 @@ class LocalVerificationTests(unittest.TestCase):
                      directory='run', updatedAt='now', steps=[])
         self.assertIn('Not full release verification', local.report_html(state))
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows command binding')
+    def test_ctest_filter_is_bound_to_build_command_after_yaml_trailing_newline(self):
+        selection="^(mlb_native|swing_python)$'; throw 'must remain data"
+        stages=local.selected_plan(ROOT,scope='desktop',ctest_regex=selection)
+        command=next(s['command'] for s in stages if s['name'].startswith('Selected CTest'))
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);(root/'tools').mkdir()
+            (root/'tools/build.ps1').write_text(
+                'param([string]$Stage,[int]$MaxTestJobs,[string]$CTestRegex)\n'
+                '@{stage=$Stage;jobs=$MaxTestJobs;filter=$CTestRegex} | ConvertTo-Json -Compress\n')
+            script=root/'run.ps1';script.write_text("$ErrorActionPreference='Stop'\n"+command)
+            for shell in ('powershell.exe',r'C:\ApolloCI\pwsh\pwsh.exe'):
+                if os.path.isabs(shell) and not Path(shell).is_file():continue
+                with self.subTest(shell=shell):
+                    run=subprocess.run([shell,'-NoProfile','-ExecutionPolicy','Bypass','-File',str(script)],cwd=root,
+                                       capture_output=True,text=True,timeout=15)
+                    self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+                    self.assertEqual(json.loads(run.stdout),dict(stage='Test',jobs=2,filter=selection))
+
+    def test_python_filters_and_workers_stay_on_the_invocation_line(self):
+        stage={'name':'Python regression suite','shell':'pwsh',
+               'command':'python tools/run-python-tests.py\r\n  '}
+        with patch.object(local,'plan',return_value=[stage]):
+            selected=local.selected_plan(ROOT,scope='python',python_tests=['local_verification_tests.py'])
+        self.assertEqual(selected[0]['command'],
+                         "python tools/run-python-tests.py --jobs 8 --test 'local_verification_tests.py'")
+
     def test_all_workflow_test_commands_are_included_without_actions_uploads(self):
         stages = local.plan(ROOT)
         commands = '\n'.join(s['command'] for s in stages)

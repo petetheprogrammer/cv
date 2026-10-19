@@ -9,6 +9,13 @@ reuses the helper or starts it again after a reboot.
 
 ## What it shows
 
+**Local tests** in the left sidebar shows builds and tests started on PROX,
+including the selected desktop checks, progress and current output. Expand
+**Stages and current output** to see individual build/test stages. It refreshes
+every five seconds independently of GitHub. **Workflow activity** and the top
+**Checks in progress** card describe GitHub workflows; **Desktop releases**
+describes customer publication, not local desktop test execution.
+
 **Desktop releases** separately reviews and schedules Apollo Beta publications,
 with pause/resume/cancel and host-reported completion. This needs the one-time
 [desktop delivery setup](desktop-delivery.md); backend approvals do not update
