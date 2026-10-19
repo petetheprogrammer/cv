@@ -24,9 +24,11 @@ configuration/protocol/regression checks, and 61 native/reference scenarios
 (2,189 frame decisions) passed. The native regression exercises preview then
 calibrated reconfiguration, neutral editing, preserved geometry, explicit
 re-enabling and a subsequent measured swing without another HUD rectangle.
-Live gameplay and customer installation are not claimed. The implementation
-identity changes, so customer delivery needs the normal signed engine descriptor
-registration and application release. The running installation is unchanged.
+Beta 0.4.8 subsequently passed complete local release verification and was
+published with its registered `native-beta-0.4.8` descriptor; see
+[delivery evidence](desktop-delivery.md). Live gameplay and a real customer
+upgrade are not claimed. The running installation is unchanged for updater
+acceptance.
 
 Customer builds use the [licensed native engine](commercial-package-boundary.md):
 sign in, open Auto Swing, and choose **Start MLB vision**. A server-authorized

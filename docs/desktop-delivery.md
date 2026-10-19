@@ -1,27 +1,59 @@
 # Apollo Beta delivery from PROX
 
-## Beta 0.4.8 candidate (not yet published)
+## Current public release: Beta 0.4.8
 
 The owner approved publication on October 19, 2026. The isolated
 `release/beta-0.4.8` branch combines the completed embedded-script work with the
 MLB pitching-box/confirmed-zone fix. Experimental Xbox Remote Play and private
-Dataset Studio changes are not part of this customer candidate. Xbox through
+Dataset Studio changes are not part of this customer release. Xbox through
 Titan Two and existing PS5 connections remain available.
 
-The matching `native-beta-0.4.8` Auto Swing descriptor must be registered before
-publication. Aim Engine, Auto Green and the encrypted Retro v4 model retain their
-existing identities. Run complete local release verification with the reviewed
-encrypted model, then package/sign only its retained archive. The release check
-does not publish automatically or claim a GitHub verification run. Continue the
-approved private-SSH publication process after its success; preserve rollback,
-database registration safeguards and independent public verification.
+The matching `native-beta-0.4.8` Auto Swing descriptor is registered. Aim Engine,
+Auto Green and the encrypted Retro v4 model retain their existing identities.
+Exact snapshot `f68be3fd31e527179e396f70f6f94d0f5cb1e192` passed all 22 stages in
+local release run `261019073438-145014`: 2,039 Python passes (five optional skips),
+89 CTests and 280 backend tests. Its exact archive was packaged, compared file by
+file, signed and published without rebuilding the application. Source is saved
+on `releases/local-mlb-zone-0.4.8-f68be3f`; no main merge or Actions run occurred.
+
+Sequence **9** was published October 19 at **5:56:37 AM EDT**. PROX independently
+verified the HTTPS manifest bytes/signature, download lengths and first/last
+64 KiB ranges at **5:56:57 AM EDT**. Host rehearsal/local/public checks passed
+57 HTTP assertions. Both complete files reconstructed to their approved hashes
+on PROX and the host; this does not claim full public downloads. A 24,108,988-byte
+SSH transfer reused the verified 0.4.7 base; that is transport size, not a measured
+customer update download.
+
+The registration verified a database backup through isolated restore, rehearsed
+the exact SQL twice, and verified its signed identity using the deployed backend.
+The live transaction added only the release and audit event and preserved all
+pre-existing rows. There was no schema, entitlement or backend-service change.
+Only the Beta download service restarted. The previous publication is retained
+for rollback; both agents are enabled/unpaused with no pending operation or
+unresolved journal. GitHub observation `7170782818` independently reports success
+and Published for 0.4.8.
+
+Public identities:
+
+- Manifest SHA-256: `2880aadd304c5fa772d78dfd71b9c49b315980a0062033441de78fd2e5606f6d`.
+  Expires November 2, 2026 at 09:50:25 UTC (4:50:25 AM EST).
+- Full package: 2,138,270,995 bytes;
+  SHA-256 `c60df845f36da4f4062f5d7a27353aa51f8f6a55b7b7d5b647fba88759b7d1d3`.
+- Setup: 2,145,956,115 bytes;
+  SHA-256 `137796f0a4f936abd71c811103ee64ffb4e0f800ea0625c8b69f2c399b87b2ed`.
+- Auto Swing descriptor: 492 bytes;
+  SHA-256 `9ae362e5008e743543162f4009c544df39f3461fc5ebb99d74a11304ef428a70`.
+
+PROX receipts are in `%LOCALAPPDATA%/ApolloProject/HostAccess/Release048`; exact
+release files are in `C:/ApolloCI/runner/_local/release-048-f68be3f`. Protected
+backups remain on the host. Normal agent trust/approval rules are unchanged.
 
 The customer install remains untouched for real updater acceptance. Passing
 automated tests and publishing the feed do not establish physical gameplay.
 
-## Current public release
+## Previous public release: Beta 0.4.7
 
-The Beta feed is `https://updates-beta.sleetvision.com/manifest.json`. Public
+The Beta feed is `https://updates-beta.sleetvision.com/manifest.json`. Previous
 version **0.4.7**, sequence **8**, was verified from PROX October 16, 2026 at
 10:11 PM EDT. It contains the console/transport selectors and fixed PCI defaults.
 Auto Swing uses the newly registered `native-beta-0.4.7` descriptor; Aim Engine
@@ -97,7 +129,8 @@ rules remain unchanged; this was the owner's explicit local release operation.
   No venv link, development Python path, pip, Torch or Ultralytics is distributed.
   Upstream test fixtures and sample ONNX models are excluded; licenses and CuPy
   JIT headers are retained. Third-party Python remains readable; Apollo's own
-  modules remain compiled `.pyd` files. Downloaded archives/wheels are cached,
+  modules are embedded in one isolated worker EXE as of 0.4.8; no loose Apollo
+  `.pyd` files are distributed. Downloaded archives/wheels are cached,
   but their hashes are checked on every assembly.
   The 0.4.7 full package is 2,138,476,017 bytes (about 2.14 GB), mostly NVIDIA
   libraries; Setup is 2,146,161,137 bytes. This is close to the 2 GiB limit, which

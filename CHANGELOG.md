@@ -2,19 +2,24 @@
 
 ## Unreleased
 
-### Beta 0.4.8 release preparation - October 19, 2026
+### Beta 0.4.8 publication - October 19, 2026
 
-- Prepare the owner's approved customer release with retained MLB strike-zone
+- Publish the owner's approved customer release with retained MLB strike-zone
   alignment while editing the pitching box and embedded Apollo Python modules.
   Use the last customer release plus those completed changes; the experimental
   Xbox Remote Play tester and private Dataset Studio work remain separate.
 - Advance the application version and refresh only the signed Auto Swing engine
   descriptor. Preserve the encrypted Retro v4 model, calibration, other script
   descriptors, customer settings, licensing and update authorities.
-- The corrected development run passed all six stages and eight selected desktop
-  suites. Full local release verification, exact-artifact publication, host
-  registration and customer upgrade/gameplay acceptance are separate pending
-  steps. No GitHub Actions run is required by the owner's local release request.
+- Exact snapshot `f68be3f` passed all 22 local release stages: 2,039 Python tests
+  passed (five optional skips), 89 CTests and 280 backend tests passed. The final
+  package matched the tested archive file by file; no application rebuild.
+- Register the matching descriptor after backup/restore and idempotence rehearsal,
+  preserving all existing rows. Publish signed sequence 9 over private SSH;
+  57 host HTTP checks and separate PROX signature/download-range checks passed.
+  GitHub observation `7170782818` reports Published for 0.4.8. No Actions run,
+  main merge, schema change or backend restart occurred. Installed Apollo stayed
+  untouched; actual customer upgrade and gameplay remain acceptance checks.
 
 ### Local test filter command binding - October 19, 2026
 
