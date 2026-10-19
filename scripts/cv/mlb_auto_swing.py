@@ -1128,9 +1128,12 @@ def update_settings(settings):
         raise ValueError('Stop vision before changing the Auto Swing model')
     updated = Settings.read(settings)
     calibration = (ContactCalibration.load(updated.contact_profile, _model) if updated.contact_enabled else None)
+    edit_changed = updated.edit_box != _settings.edit_box
     if (updated.auto_zone != _settings.auto_zone or updated.zone_box != _settings.zone_box or
-            updated.edit_box != _settings.edit_box):
+            (edit_changed and 2 in (updated.edit_box, _settings.edit_box))):
         _zone.clear()
+    elif edit_changed:
+        _zone.reset_confirmation()
     if updated != _settings:
         _frames.clear()
         _engine.reset_epoch()
@@ -1146,12 +1149,12 @@ def process(frame, context):
     fresh = captured_ns > 0 and 0 <= processed_ns-captured_ns < MAX_FRAME_AGE_NS
     effective = _settings
     zone_status = None
-    if _settings.auto_zone and not _settings.edit_box:
+    if _settings.auto_zone:
         # Look only at raw capture, never at Apollo's cyan preview overlay.
         # A measured candidate and any receiver-owned pulse freeze geometry.
         busy = (_engine.pending is not None or (_engine.track.last_ns is not None and
                 0 <= captured_ns-_engine.track.last_ns < 350_000_000))
-        if _zone.update(frame,captured_ns,_settings.zone_box,busy=busy,fresh=fresh):
+        if _zone.update(frame,captured_ns,_settings.zone_box,busy=busy,fresh=fresh,editing=bool(_settings.edit_box)):
             _frames.clear()
             _engine.disarm('Strike zone aligned - waiting for next pitch')
             print('Auto Swing: game strike zone aligned '+str(tuple(round(v,4) for v in _zone.box)))

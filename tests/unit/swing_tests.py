@@ -5,6 +5,7 @@ import struct
 import sys
 import time
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -392,6 +393,44 @@ class VerticalMotionTests(unittest.TestCase):
 
 class AutoZoneTests(unittest.TestCase):
     hint=(.458,.561,.0813,.1962)
+
+    def test_pitch_box_edits_keep_confirmed_zone_and_pause_output(self):
+        config=dict(swing_enabled=True,swing_pci_enabled=True,swing_auto_zone=True,
+                    swing_zone_box=list(self.hint))
+        found=ZoneDetection((.461,.563,.077,.184),.99)
+        frame=np.zeros((1080,1920,3),np.uint8)
+        try:
+            swing.configure(config)
+            swing._detector=SimpleNamespace(labels=['ball'],allowed=frozenset([0]),detect=lambda *args:[])
+            with patch('swing_zone.find_zone',return_value=found):
+                for i in range(3):swing._zone.update(frame,1_000_000_000+i*100_000_000,self.hint)
+            self.assertEqual(swing._zone.box,found.box)
+            for i,edit in enumerate((1,1,0)):
+                updated=dict(config,swing_edit_box=edit,swing_enabled=False,
+                             swing_pitch_box=[.2+i*.01,.2,.1,.1])
+                swing.update_settings(updated)
+                self.assertEqual(swing._zone.box,found.box)
+                self.assertIsNone(swing._zone.candidate)
+                now=1_300_000_000+i*100_000_000
+                with patch('swing_zone.find_zone',return_value=None), \
+                        patch.object(swing.time,'perf_counter_ns',return_value=now), \
+                        patch.object(swing._engine,'step',wraps=swing._engine.step) as step:
+                    result=swing.process(frame,Context(i+1,0,{},now,preview_requested=False))
+                self.assertEqual(step.call_args.args[5].zone_box,found.box)
+                self.assertEqual(result.feedback[5],0)
+                self.assertEqual(result.feedback[30],0)
+            swing.update_settings(dict(updated,swing_enabled=True))
+            with patch('swing_zone.find_zone',return_value=None), \
+                    patch.object(swing.time,'perf_counter_ns',return_value=1_600_000_000), \
+                    patch.object(swing._engine,'step',wraps=swing._engine.step) as step:
+                swing.process(frame,Context(4,0,{},1_600_000_000,preview_requested=False))
+            self.assertTrue(step.call_args.args[5].enabled)
+            self.assertEqual(step.call_args.args[5].zone_box,found.box)
+            swing.update_settings(dict(config,swing_edit_box=2))
+            self.assertIsNone(swing._zone.box,'Strike-zone guide editing still invalidates alignment')
+            swing.update_settings(config)
+            self.assertIsNone(swing._zone.box)
+        finally:swing.close()
 
     def test_real_hud_and_connected_field_edges_match_but_pitch_does_not(self):
         for name in ('swing-zone-visible.jpg','swing-zone-joined-edges.jpg'):

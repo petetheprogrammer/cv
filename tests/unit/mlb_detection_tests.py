@@ -100,6 +100,17 @@ class DetectorTests(unittest.TestCase):
                 self.assertIn(label,labels)
                 self.assertNotIn('Auto strike zone (+20%)',labels)
 
+    def test_pitch_box_edit_keeps_confirmed_zone_visible_without_detection(self):
+        box,labels,feedback=self.preview_zone(dict(swing_auto_zone=True,swing_edit_box=1,
+                                                 swing_detect_zone=(.5,.4,.2,.3)))
+        self.assertEqual(box,((480,370),(720,730),(255,220,0)))
+        self.assertIn('Auto strike zone (+20%)',labels)
+        self.assertNotIn('Adjusting strike-zone search guide',labels)
+        self.assertEqual(feedback[6],0)
+        _,labels,_=self.preview_zone(dict(swing_auto_zone=True,swing_edit_box=1))
+        self.assertIn('Searching for game strike zone',labels,
+                      'Editing must not invent a confirmation when no zone exists')
+
     def test_clearing_native_confirmation_returns_preview_to_searching(self):
         detector.configure(dict(swing_auto_zone=True,swing_detect_zone=(.5,.4,.2,.3)))
         detector.update_settings(dict(swing_auto_zone=True))

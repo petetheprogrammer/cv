@@ -72,5 +72,74 @@ int main(int argc,char** argv) {
     check(edge && edge->zoneCandidate && (*edge->zoneCandidate)[0]+(*edge->zoneCandidate)[2]<=1 && (*edge->zoneCandidate)[1]+(*edge->zoneCandidate)[3]<=1,"float32 edge rectangles normalize into frame");
     putFloat(52,.21f);check(!Frame::decode(measured,1920,1080,1,2,error),"genuinely out-of-frame measured zone rejected");
     Engine engine;Frame frame;check(engine.step(frame).feedback.isEmpty(),"unconfigured engine emits no commands");
+    {
+        const auto cal=*Calibration::read(c,modelHash,error);
+        const auto hash=QByteArray::fromHex(modelHash.toLatin1());
+        Settings base;base.autoZone=true;base.enabled=true;base.pciEnabled=true;base.pitchWindow=false;
+        const Box aligned{.4,.5,.2,.3};
+        auto configure=[&](Engine& target,const Settings& settings,const QByteArray& identity) {
+            // The licensed wrapper configures preview before the calibrated engine.
+            check(target.configurePreview(settings,identity,error),"configure zone preview");
+            check(target.configure(settings,cal,identity,error),"configure calibrated zone engine");
+        };
+        auto measure=[&](Engine& target,const Settings& settings,qint64 stamp,std::optional<Box> candidate=std::nullopt) {
+            Frame f;f.width=1920;f.height=1080;f.fresh=f.newFrame=f.modelReady=true;
+            f.modelHash=hash;f.revision=settings.revision;f.capturedNs=f.decisionNs=stamp;f.zoneCandidate=candidate;
+            return target.step(f);
+        };
+        auto seed=[&](Engine& target) {
+            configure(target,base,hash);
+            for(int i=0;i<3;++i) {
+                const auto out=measure(target,base,1'000'000'000+i*100'000'000,aligned);
+                check(out.alignedZone.has_value()==(i==2),"zone requires three separated observations");
+            }
+        };
+        Engine editing;seed(editing);
+        auto edited=base;edited.enabled=false;edited.editBox=1;++edited.revision;
+        configure(editing,edited,hash);
+        auto out=measure(editing,edited,1'300'000'000);
+        check(out.alignedZone==aligned && out.feedback[5]==0 && out.feedback[30]==0,
+            "pitch-box entry retains confirmed zone but pauses swing and PCI");
+        edited.pitchBox={.3,.2,.1,.2};++edited.revision;configure(editing,edited,hash);
+        out=measure(editing,edited,1'400'000'000);
+        check(out.alignedZone==aligned && out.feedback[5]==0 && out.feedback[30]==0,
+            "pitch-box movement retains zone without output");
+        edited.editBox=0;++edited.revision;configure(editing,edited,hash);
+        out=measure(editing,edited,1'500'000'000);
+        check(out.alignedZone==aligned && out.feedback[5]==0 && out.feedback[30]==0,
+            "saving pitch box keeps confirmed geometry and remains disabled");
+        edited.enabled=true;++edited.revision;configure(editing,edited,hash);
+        out=measure(editing,edited,1'600'000'000);
+        check(out.alignedZone==aligned && !out.status.contains("rectangle") && out.feedback[5]==0,
+            "explicit re-enable needs neutral handshake but no visible HUD reacquisition");
+        bool scheduled=false;
+        for(int i=1;i<=21;++i) {
+            const double t=(i*16-450)/300.,depth=1-t,r=12/depth,x=900+20*t/depth,y=650+(-40*t+100*t*t)/depth;
+            Frame f;f.width=1920;f.height=1080;f.fresh=f.newFrame=f.modelReady=true;f.modelHash=hash;f.revision=edited.revision;
+            f.capturedNs=1'600'000'000+i*16'000'000;f.decisionNs=f.capturedNs+12'000'000;
+            f.detections.push_back({{x-r,y-r,x+r,y+r},.9});
+            out=editing.step(f);scheduled|=out.feedback.size()==36 && out.feedback[5]==3;
+            check(out.alignedZone==aligned,"next pitch uses the retained strike zone without another HUD rectangle");
+        }
+        check(scheduled,"next measured pitch can swing after explicit enable without zone reacquisition");
+        for(int reason=0;reason<6;++reason) {
+            Engine reset;seed(reset);auto changed=base;auto identity=hash;
+            if(reason==0)changed.editBox=2;
+            if(reason==1)changed.zoneBox={.3,.4,.2,.3};
+            if(reason==2)changed.autoZone=false;
+            if(reason==3)identity=QByteArray(32,'b');
+            if(reason==4)reset.stop();
+            configure(reset,changed,identity);
+            Frame f;f.width=reason==5?1280:1920;f.height=reason==5?720:1080;f.fresh=f.newFrame=f.modelReady=true;
+            f.modelHash=identity;f.revision=changed.revision;f.capturedNs=f.decisionNs=1'300'000'000;
+            check(!reset.step(f).alignedZone,"real zone/context changes still discard prior geometry");
+        }
+        Engine partial;configure(partial,base,hash);
+        measure(partial,base,1'000'000'000,aligned);measure(partial,base,1'100'000'000,aligned);
+        auto setting=base;setting.editBox=1;configure(partial,setting,hash);
+        setting.editBox=0;configure(partial,setting,hash);
+        check(!measure(partial,setting,1'200'000'000,aligned).alignedZone,
+            "unconfirmed observations cannot become a retained zone across pitch-box editing");
+    }
     std::cout<<"Native MLB configuration and protocol checks passed.\n";
 }

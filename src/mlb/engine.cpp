@@ -290,7 +290,15 @@ Engine::~Engine()=default;
 bool Engine::configure(const Settings& s,const Calibration& calibration,const QByteArray& modelHash,QString& error) {
     if(modelHash.size()!=32){error="Ball model identity is missing.";stop();return false;}
     auto& st=*state_;
-    if(st.configured && (s.autoZone!=st.settings.autoZone || s.zoneBox!=st.settings.zoneBox || s.editBox!=st.settings.editBox)){st.zone.reset();st.candidate.reset();st.zoneCount=0;st.zoneSince=st.zoneCheck=0;}
+    if(st.configured) {
+        const bool editChanged=s.editBox!=st.settings.editBox;
+        const bool zoneChanged=s.autoZone!=st.settings.autoZone || s.zoneBox!=st.settings.zoneBox ||
+            modelHash!=st.modelHash || (editChanged && (s.editBox==2 || st.settings.editBox==2));
+        // The pitching box only changes ball acquisition. Keep the confirmed
+        // strike zone, but never carry partial confirmation across an edit.
+        if(zoneChanged)st.zone.reset();
+        if(zoneChanged || editChanged){st.candidate.reset();st.zoneCount=0;st.zoneSince=st.zoneCheck=0;}
+    }
     st.disarm("Settings updated. Reacquiring pitch.");st.action=0;st.session=newSession();st.sequence=0;
     st.settings=s;st.calibration=calibration;st.modelHash=modelHash;st.configured=st.calibrated=true;error.clear();return true;
 }

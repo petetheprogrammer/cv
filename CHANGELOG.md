@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Preserve MLB strike-zone alignment during pitching-box edits - October 19, 2026
+
+- Keep the last confirmed automatic strike zone while entering, moving and
+  saving the pitching box. Show that same zone in the customer preview, so the
+  next pitch does not need another visible HUD rectangle after re-enabling.
+- Keep swing/PCI output paused during editing and require explicit re-enabling.
+  Discard incomplete confirmation across edits; actual strike-zone, model,
+  capture-resolution, auto-mode and session changes still invalidate alignment.
+- Local native regression checks, 144 Python tests and all 2,189 native/reference
+  frame comparisons passed. Customer installation/gameplay and release packaging
+  remain unverified; this native change requires a newly signed and registered
+  engine descriptor before customer installation. No push or GitHub CI.
+
 ### Eight local Python test workers - October 17, 2026
 
 - Raise standalone local Python verification to eight independent test processes,
@@ -9,7 +22,7 @@
   and dashboard fixtures, and the two-test native CTest limit. Hosted defaults,
   release checks and publishing approvals are unchanged.
 - Extend the concurrency regression to exercise two batches at both two and
-  eight workers, preserve failures, and reject worker counts outside 1–8.
+  eight workers, preserve failures, and reject worker counts outside 1â€“8.
   Validation: 16 targeted tests and four subtests passed. A full local Python
   timing check uses the existing progress dashboard.
 
@@ -466,7 +479,7 @@
 - Remove the model path/picker from these controls while restoring the existing
   saved model and calibration internally. Preserve model validation and the
   restriction on switching models during vision or box editing.
-- Allow 1–95% detection confidence in one-percent steps across the UI, customer
+- Allow 1â€“95% detection confidence in one-percent steps across the UI, customer
   detector, owner prototype and native engine, including saved low values.
 - Release build, five native/UI/parity suites, 142 Python tests, 23 compiled-module
   checks and staged desktop smoke passed. A matching signed native package is
@@ -583,7 +596,7 @@
   or production backend deployment is included; live remembered sign-in remains
   unverified until the backend is released.
 
-### First-launch device profile — local preview, October 11, 2026
+### First-launch device profile â€” local preview, October 11, 2026
 
 - Prepare the protected device identity and an allowlisted technical profile
   asynchronously on ordinary first launch. Keep the unlinked profile in memory
@@ -601,7 +614,7 @@
   preview with existing settings preserved. The Discord notice is prepared,
   not posted; no GitHub CI, push or host deployment was requested.
 
-### Automatic Titan slot 1 startup — local preview, October 11, 2026
+### Automatic Titan slot 1 startup â€” local preview, October 11, 2026
 
 - Starting a bundled script with Titan selected connects the device, checks
   slot 1, installs its matching receiver when needed, equips slot 1 and waits
@@ -617,7 +630,7 @@
   four targeted local suites passed. Physical slot-1
   programming remains unverified for this change; no push or CI was requested.
 
-### Connection setup and script readiness — local preview, October 11, 2026
+### Connection setup and script readiness â€” local preview, October 11, 2026
 
 - Give Titan Two and PS5 Remote Play distinct connection presentation. Hide
   Titan memory slots and setup actions in Remote Play, including after layout
@@ -635,7 +648,7 @@
   prior native pairing and full-swing gameplay results remain separate evidence.
   No DLL migration, push, GitHub CI or host deployment is part of this change.
 
-### Native PS5 Remote Play foundation — local work, October 10, 2026
+### Native PS5 Remote Play foundation â€” local work, October 10, 2026
 
 - Start the owner's requested original protocol implementation with a bounded
   LAN discovery probe and original Apollo receiver/USB DualSense tests.
@@ -676,7 +689,7 @@
   protocol observations and limits in `docs/apollo-native-remote-play.md`.
   Captures stay local; no push or CI run.
 
-### Host automation from PROX — local work, October 10, 2026
+### Host automation from PROX â€” local work, October 10, 2026
 
 - Add reviewed Control Room approvals with immediate/Eastern scheduled timing,
   single-use previews and automatic host reports. The host never builds code.
@@ -1070,7 +1083,7 @@
   elevation was cancelled; reboot/crash recovery remain unverified. This is not
   customer-release promotion.
 
-### Private update integration — October 5, 2026
+### Private update integration â€” October 5, 2026
 
 - Add explicit staging-only browser authentication for native HTTPS updates using
   the pinned official Cloudflare helper, protected throwaway credential profile,
@@ -1110,9 +1123,9 @@
   build option, without changing licensing. Preserve existing data, models and
   script settings, with regression tests for layout, startup and packaging.
 
-### Local application updater — October 3, 2026
+### Local application updater â€” October 3, 2026
 
-- Add **Apollo → Check for updates**, concise release notes, download progress,
+- Add **Apollo â†’ Check for updates**, concise release notes, download progress,
   cancellation and **Restart to update**. Save reviews and wait for active
   training, annotation, pitch recording and Titan programming before restarting.
 - Verify signed, expiring release metadata and package SHA-256 before handing a

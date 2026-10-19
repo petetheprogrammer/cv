@@ -1,5 +1,33 @@
 # Apollo MLB Auto Swing
 
+### Pitching-box edits retain automatic alignment - October 19, 2026
+
+Once automatic alignment confirms the game's strike zone, **Adjust pitching box**
+keeps that zone in memory and visible in cyan. Moving/resizing the pitching box
+or saving it no longer discards alignment. After finishing and explicitly
+re-enabling Auto Swing, the engine can use that zone even if the game has already
+hidden its rectangle for the pitch. The next stable between-pitch measurement
+can still replace it for a different hitter.
+
+This preserves geometry, not an output command. Editing still cancels queued
+swings/PCI, finishes with output off, and requires explicit enablement and the
+normal neutral handshake. A zone that was never confirmed remains unavailable.
+Partial observations are discarded on edit transitions. Changing the strike-zone
+guide, entering/leaving its editor, toggling automatic alignment, changing the
+model or capture resolution, or stopping/restarting vision requires a new match.
+The customer detector displays only the native engine's confirmed zone; its raw
+rectangle candidate cannot become a substitute. The owner reference follows the
+same pitch-box retention behavior.
+
+Local validation: 133 owner swing tests, 11 customer detector tests, native
+configuration/protocol/regression checks, and 61 native/reference scenarios
+(2,189 frame decisions) passed. The native regression exercises preview then
+calibrated reconfiguration, neutral editing, preserved geometry, explicit
+re-enabling and a subsequent measured swing without another HUD rectangle.
+Live gameplay and customer installation are not claimed. The implementation
+identity changes, so customer delivery needs the normal signed engine descriptor
+registration and application release. The running installation is unchanged.
+
 Customer builds use the [licensed native engine](commercial-package-boundary.md):
 sign in, open Auto Swing, and choose **Start MLB vision**. A server-authorized
 signed engine package and matching reviewed calibration are required before

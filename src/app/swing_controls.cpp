@@ -741,7 +741,7 @@ void SwingControls::beginEdit(int box) {
     done_->setEnabled(true);
     editHelp_->setText((box == 1 ? QString("Editing pitching box. ") : QString("Editing strike zone. ")) +
         "Left stick: move. Right stick: resize (right/down grows, left/up shrinks). " +
-        (box==1 ? "Press R2 / RT + D-pad Right again or Done to save." : "Done saves the boxes."));
+        (box==1 ? "The last aligned strike zone is kept. Press R2 / RT + D-pad Right again or Done to save." : "Done saves the boxes."));
     pendingBoxUpdate_ = false;
     boxUpdateTimer_.invalidate();
     updateAvailability();

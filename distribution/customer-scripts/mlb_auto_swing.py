@@ -119,7 +119,7 @@ def process(frame,context):
         preview=frame.copy()
         zone=_settings.zone_box;zone_color=(255,220,0);zone_label='Manual strike zone'
         if _settings.auto_zone:
-            if _settings.edit:
+            if _settings.edit==2:
                 zone_color=(170,170,170);zone_label='Adjusting strike-zone search guide'
             elif _settings.aligned_zone is None:
                 zone_color=(170,170,170);zone_label='Searching for game strike zone'

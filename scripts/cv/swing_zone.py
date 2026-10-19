@@ -128,11 +128,14 @@ class AutoStrikeZone:
     def clear(self):
         self.box=None
         self.shape=None
+        self.reset_confirmation()
+        self.status='Auto zone: waiting for game rectangle'
+
+    def reset_confirmation(self):
         self.last_check=None
         self.candidate=None
         self.since=None
         self.count=0
-        self.status='Auto zone: waiting for game rectangle'
 
     def update(self, frame, now_ns, hint, busy=False, fresh=True, editing=False):
         """Return true only when a stable new box is adopted between pitches."""
