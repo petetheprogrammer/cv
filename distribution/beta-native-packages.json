@@ -2,7 +2,7 @@
     "schema":  1,
     "packages":  [
                      {
-                         "container":  "QVBLRzEAAAAA5HsicGFja2FnZUlkIjoiYXV0by1zd2luZy5uYXRpdmUiLCJwYXlsb2FkQnl0ZXMiOjE5MCwicGF5bG9hZFNoYTI1NiI6ImVmMDdmNTEwNDBjZWVlMGZhZGUwNjIzZWI3Y2Y2MDRlMjhjN2E0MTI4MWY4ZmYyMDlmNGJiM2YzNGNmMmExOWEiLCJwcm9kdWN0IjoiYXV0by1zd2luZyIsInJ1bnRpbWUiOiJhcG9sbG8tbmF0aXZlLXYxIiwic2NoZW1hIjoxLCJ2ZXJzaW9uIjoibmF0aXZlLWJldGEtMC40LjcifajItmTjqbSLBsv6+1pC1LYtudMaaWHebUvYs4vLbyijw/wk0SBnkwXZVr2zML3roLVp4qdWPvLr2Rohi8Xhmih7ImVuZ2luZSI6ImFwb2xsby5tbGIuY2FsaWJyYXRlZC8xIiwiaW1wbGVtZW50YXRpb25TaGEyNTYiOiI4NjIyODY3ZjdmMTc0ODAyZDQ4OWMyYTUzNmJmZGZmMGEzYmNmMzU4NGI1OTEzNDg2MWFjM2QyN2M5Mzc0ZGVlIiwiaW5wdXQiOiJhcG9sbG8uYmFsbC1kZXRlY3Rpb25zLzEiLCJvdXRwdXQiOiJBUFNXLzMiLCJzY2hlbWEiOjF9",
+                         "container":  "QVBLRzEAAAAA5HsicGFja2FnZUlkIjoiYXV0by1zd2luZy5uYXRpdmUiLCJwYXlsb2FkQnl0ZXMiOjE5MCwicGF5bG9hZFNoYTI1NiI6IjYwYTVhNzE5NWFlMjBiYjM4Yjc0MzdiZDU5ZmViNTc1MTdhNGI1MGI1ZjdhYTQ2YThiMTdkN2ZmODY5MTM0ZDUiLCJwcm9kdWN0IjoiYXV0by1zd2luZyIsInJ1bnRpbWUiOiJhcG9sbG8tbmF0aXZlLXYxIiwic2NoZW1hIjoxLCJ2ZXJzaW9uIjoibmF0aXZlLWJldGEtMC40LjgifSCeNkssQ0tqdICS/ZibpsX9FQuLMXxVWcCENEM7zJJL7y+pYTr8Ketck2+3Q4qfB3DikfNZDjhuhfr/GVQct417ImVuZ2luZSI6ImFwb2xsby5tbGIuY2FsaWJyYXRlZC8xIiwiaW1wbGVtZW50YXRpb25TaGEyNTYiOiJhODdiMDRhNWQ5MjEwMmQ3ODdiOWNiODJiZDg0OWUwNGVlOTZkOWFkNzhmOGVjMzczNzJlNWFkZjRhZDYxYzhhIiwiaW5wdXQiOiJhcG9sbG8uYmFsbC1kZXRlY3Rpb25zLzEiLCJvdXRwdXQiOiJBUFNXLzMiLCJzY2hlbWEiOjF9",
                          "product":  "auto-swing"
                      },
                      {

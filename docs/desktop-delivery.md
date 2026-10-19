@@ -1,5 +1,26 @@
 # Apollo Beta delivery from PROX
 
+## Beta 0.4.8 candidate (not yet published)
+
+The owner approved publication on October 19, 2026. The isolated
+`release/beta-0.4.8` branch combines the completed embedded-script work with the
+MLB pitching-box/confirmed-zone fix. Experimental Xbox Remote Play and private
+Dataset Studio changes are not part of this customer candidate. Xbox through
+Titan Two and existing PS5 connections remain available.
+
+The matching `native-beta-0.4.8` Auto Swing descriptor must be registered before
+publication. Aim Engine, Auto Green and the encrypted Retro v4 model retain their
+existing identities. Run complete local release verification with the reviewed
+encrypted model, then package/sign only its retained archive. The release check
+does not publish automatically or claim a GitHub verification run. Continue the
+approved private-SSH publication process after its success; preserve rollback,
+database registration safeguards and independent public verification.
+
+The customer install remains untouched for real updater acceptance. Passing
+automated tests and publishing the feed do not establish physical gameplay.
+
+## Current public release
+
 The Beta feed is `https://updates-beta.sleetvision.com/manifest.json`. Public
 version **0.4.7**, sequence **8**, was verified from PROX October 16, 2026 at
 10:11 PM EDT. It contains the console/transport selectors and fixed PCI defaults.
