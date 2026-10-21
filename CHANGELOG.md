@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Beta 0.4.9 fixed Auto Swing confidence - October 21, 2026
+
+- Equip Auto Swing with a fixed 4% detection threshold and remove its confidence
+  slider and number field. Replace legacy saved thresholds on opening controls;
+  reopening, console changes and transport changes keep 4% without arming output.
+- Preserve model/calibration selection, timing and script licensing. The native
+  engine is unchanged, so this release reuses the registered 0.4.8 Auto Swing
+  descriptor and existing encrypted MLB model. Aim Engine confidence is unchanged.
+- Add customer-controls coverage for new profiles, upgrades and settings changes.
+  Full local release verification and exact-artifact publication are pending.
+
 ### Beta 0.4.8 publication - October 19, 2026
 
 - Publish the owner's approved customer release with retained MLB strike-zone

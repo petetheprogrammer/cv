@@ -1,5 +1,15 @@
 # Apollo Beta delivery from PROX
 
+## Candidate: Beta 0.4.9
+
+The owner requested publication on October 21, 2026. This candidate fixes Auto
+Swing confidence at 4% and removes its adjustment controls, overriding legacy
+saved thresholds. It is based on the published 0.4.8 source, with the same native
+script descriptors, encrypted model, calibration and licensing authorities.
+No backend or database change is required. Full local release verification,
+exact tested-artifact packaging and signed publication are still pending; 0.4.8
+remains public until those checks and the guarded host switch complete.
+
 ## Current public release: Beta 0.4.8
 
 The owner approved publication on October 19, 2026. The isolated

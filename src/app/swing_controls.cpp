@@ -28,6 +28,7 @@
 
 namespace apollo::app {
 namespace {
+constexpr int swingConfidencePercent = 4;
 QLabel* label(const QString& text, const char* role = nullptr) {
     auto* result = new QLabel(text);
     result->setTextFormat(Qt::PlainText);
@@ -49,6 +50,9 @@ QJsonArray jsonBox(const std::array<double, 4>& box) {
 
 SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& bundleRoot) : QWidget(parent), store_(store) {
     setObjectName("swingControls");
+    // Confidence is equipped, not customer tuning. Replace legacy saved values
+    // and always send the same threshold to detection and the licensed engine.
+    store_.setValue("swing/confidence", swingConfidencePercent);
     if(store_.value("swing/console").toString()=="xbox")console_="xbox";
     // Keep the old registries intact. Resolve legacy conflicts using the console
     // selected at upgrade, even if the user changes button labels later.
@@ -184,11 +188,6 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
         connect(spin, &QSpinBox::valueChanged, slider, &QSlider::setValue);
         return spin;
     };
-    auto* battingForm = form;
-    form = new QFormLayout;detection->addLayout(form);
-    confidence_ = range("Detection confidence", "swingConfidence", "swing/confidence", 1, 95, 35, 1, " %",
-        "Minimum confidence for a ball detection. Lower settings may see faint balls but can include false detections.");
-    form = battingForm;
     lead_ = range("Button-to-contact lead", "swingLead", "swing/leadMs", 0, 500, 120, 5, " ms",
         "Calibrated time from pressing the swing button until bat contact. This is a timing measurement, not the game's bat-speed rating.");
     timing_ = range("Timing adjustment", "swingTiming", "swing/timingMs", -300, 300, 0, 5, " ms",
@@ -287,7 +286,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     connect(editPitch_, &QPushButton::clicked, this, [this] { editBox_ == 1 ? finishEdit() : beginEdit(1); });
     connect(editZone_, &QPushButton::clicked, this, [this] { editBox_ == 2 ? finishEdit() : beginEdit(2); });
     connect(done_, &QPushButton::clicked, this, [this] { finishEdit(); });
-    for (auto* spin : {confidence_, lead_, timing_, pulse_, cooldown_, lateGrace_, pciLead_, pciSmoothing_, pciCaptureDelay_, pciXOffset_, pciYOffset_, contactTiming_})
+    for (auto* spin : {lead_, timing_, pulse_, cooldown_, lateGrace_, pciLead_, pciSmoothing_, pciCaptureDelay_, pciXOffset_, pciYOffset_, contactTiming_})
         connect(spin, &QSpinBox::valueChanged, this, [this] { changed(); });
     connect(button_, &QComboBox::currentIndexChanged, this, [this] {
         // contactKey_ still belongs to the previous selection. Save its fine
@@ -342,7 +341,7 @@ SwingControls::Box SwingControls::loadBox(const QString& key, const Box& fallbac
 }
 
 QJsonObject SwingControls::settings() const {
-    return {{"swing_console",console_},{"swing_model", modelPath_}, {"swing_confidence", confidence_->value() / 100.0},
+    return {{"swing_console",console_},{"swing_model", modelPath_}, {"swing_confidence", swingConfidencePercent / 100.0},
         {"swing_enabled", enabled()}, {"swing_revision", qint64(revision_)}, {"swing_button", button_->currentData().toInt()},
         {"swing_timing_ms", timing_->value()}, {"swing_lead_ms", lead_->value()}, {"swing_pulse_ms", pulse_->value()},
         {"swing_cooldown_ms", cooldown_->value()}, {"swing_strikes_only", strikesOnly_->isChecked()},
@@ -391,7 +390,7 @@ void SwingControls::disarm() { enable_->setChecked(false); }
 
 void SwingControls::persist() {
     store_.setValue("swing/model", modelPath_);
-    store_.setValue("swing/confidence", confidence_->value());
+    store_.setValue("swing/confidence", swingConfidencePercent);
     store_.setValue(calibrationRoot()+"/button", button_->currentData());
     store_.setValue("swing/timingMs", timing_->value());
     store_.setValue("swing/leadMs", lead_->value());

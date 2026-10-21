@@ -1,5 +1,20 @@
 # Apollo MLB Auto Swing
 
+### Fixed customer confidence in Beta 0.4.9 - October 21, 2026
+
+Auto Swing always sends **4% confidence** to the detector and licensed native
+engine. There is no confidence slider or number field. Opening controls replaces
+the old `swing/confidence` preference with 4, including upgraded profiles; settings
+changes and reopening cannot restore the previous threshold. This applies to both
+Titan Two and PS5 Remote Play. Model, calibration, timing and output-enable checks
+remain unchanged. Aim Engine retains its separate confidence control.
+
+The native engine and detector already accept 4%; their protocol remains intact
+for compatibility, and the registered `native-beta-0.4.8` package is reused.
+The historical adjustable-confidence description below predates this update.
+The owner selected 4% from gameplay testing. Automated checks do not establish
+accuracy on other cameras, games or capture setups.
+
 ### Pitching-box edits retain automatic alignment - October 19, 2026
 
 Once automatic alignment confirms the game's strike zone, **Adjust pitching box**

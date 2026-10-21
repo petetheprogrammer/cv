@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
     check(!controls.enabled() && !enabled->isEnabled() && !store.contains("swing/enabled"), "starts disarmed even if old state was enabled");
     controls.setOutputEnabled(true);
     check(!controls.enabled() && !controls.outputAvailable(), "Live-view enable uses the model and transport guards");
-    check(defaults["swing_model"].toString().isEmpty() && defaults["swing_confidence"].toDouble() == .35 &&
+    check(defaults["swing_model"].toString().isEmpty() && defaults["swing_confidence"].toDouble() == .04 &&
         defaults["swing_button"].toInt() == 1 && defaults["swing_timing_ms"].toInt() == 0 &&
         defaults["swing_lead_ms"].toInt() == 120 && defaults["swing_pulse_ms"].toInt() == 350 && defaults["swing_late_grace_ms"].toInt() == 75 &&
         defaults["swing_cooldown_ms"].toInt() == 2500 && defaults["swing_strikes_only"].toBool() &&
@@ -253,16 +253,28 @@ int main(int argc, char** argv) {
     check(!controls.findChild<QWidget*>("swingModel") && !controls.findChild<QPushButton*>("swingBrowseModel") &&
         !controls.findChild<QWidget*>("swingContactBrowse") && !controls.findChild<QWidget*>("swingContactSummary"),
         "equipped model and calibration have no path field, picker or import summary in script controls");
-    auto* confidence=controls.findChild<QSpinBox*>("swingConfidence");
-    for(int percent=1;percent<5;++percent){
-        confidence->setValue(percent);
-        check(controls.settings()["swing_confidence"].toDouble()==percent/100.0 &&
-            store.value("swing/confidence").toInt()==percent, "sub-five-percent confidence is applied and saved");
+    check(!controls.findChild<QWidget*>("swingConfidence") &&
+        !controls.findChild<QWidget*>("swingConfidenceSlider"),
+        "equipped confidence has no customer spin box or slider");
+    for(int percent : {1, 4, 35, 95}) {
+        store.setValue("swing/confidence",percent);
         apollo::app::SwingControls reopened(store);
-        check(reopened.settings()["swing_confidence"].toDouble()==percent/100.0 &&
-            reopened.settings()["swing_model"].toString()==model, "confidence and equipped model survive reopening without a picker");
+        check(reopened.settings()["swing_confidence"].toDouble()==.04 &&
+            store.value("swing/confidence").toInt()==4 &&
+            reopened.settings()["swing_model"].toString()==model,
+            "upgrade replaces saved confidence while preserving the equipped model");
+        reopened.setConsole(true);
+        reopened.setRemotePlay(true);
+        check(reopened.settings()["swing_confidence"].toDouble()==.04 && !reopened.enabled(),
+            "console and connection changes retain four percent without arming output");
+        store.setValue("swing/confidence",95);
+        check(reopened.settings()["swing_confidence"].toDouble()==.04,
+            "external legacy settings cannot change the active threshold");
     }
-    confidence->setValue(35);
+    controls.setRemotePlay(true);
+    controls.setRemotePlay(false);
+    check(store.value("swing/confidence").toInt()==4 && controls.settings()["swing_confidence"].toDouble()==.04,
+        "normal settings persistence keeps the equipped confidence");
     const auto invalid = temporary.path() + "/invalid.json";
     write(invalid, R"({"schema":"apollo.aim-model/1","model":"ball.onnx","classes":["enemy"]})");
     check(!controls.selectModel(invalid), "unrelated detector rejected");
