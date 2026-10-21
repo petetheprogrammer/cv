@@ -11,7 +11,11 @@
   engine is unchanged, so this release reuses the registered 0.4.8 Auto Swing
   descriptor and existing encrypted MLB model. Aim Engine confidence is unchanged.
 - Add customer-controls coverage for new profiles, upgrades and settings changes.
-  Full local release verification and exact-artifact publication are pending.
+  Full local release verification passed: 2039 Python tests
+  (5 optional skips), 89 CTests and 280 backend tests.
+  Published exact tested artifacts as signed sequence 10; host and independent
+  PROX HTTPS checks passed. No Actions run or backend/database change occurred.
+  Actual customer upgrade and gameplay remain separate acceptance checks.
 
 ### Beta 0.4.8 publication - October 19, 2026
 

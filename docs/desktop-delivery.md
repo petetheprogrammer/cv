@@ -1,16 +1,30 @@
 # Apollo Beta delivery from PROX
 
-## Candidate: Beta 0.4.9
+## Current public release: Beta 0.4.9
 
-The owner requested publication on October 21, 2026. This candidate fixes Auto
-Swing confidence at 4% and removes its adjustment controls, overriding legacy
-saved thresholds. It is based on the published 0.4.8 source, with the same native
-script descriptors, encrypted model, calibration and licensing authorities.
-No backend or database change is required. Full local release verification,
-exact tested-artifact packaging and signed publication are still pending; 0.4.8
-remains public until those checks and the guarded host switch complete.
+The owner approved publication on October 21, 2026. Auto Swing confidence is fixed
+at 4%, with its slider and number field removed and legacy preferences replaced.
+Exact source `d63aa3d9178f532b00c8ccd65225d4797c62f904` passed all 22 local release
+stages in run `261021215332-103cf2`. Counts: 2039 Python passes
+(5 optional skips), 89 CTests, 280 backend passes.
+The retained archive was packaged and compared file by file, without rebuilding.
 
-## Current public release: Beta 0.4.8
+Signed sequence **10** was published at `2026-10-21T22:15:58.1258796+00:00`. The host passed
+57 HTTP assertions and PROX independently verified the public signature,
+sizes and first/last download ranges. Full public downloads and a real customer
+upgrade/gameplay session are not claimed. The previous release remains available
+on the host for rollback. Only the Beta download service restarted.
+
+The unchanged registered `native-beta-0.4.8` Auto Swing descriptor and encrypted
+MLB model are reused. A read-only database check verified that descriptor remains
+active. No registration, schema, license, account or backend-service change was
+needed. No GitHub Actions run or main merge occurred; source is saved on
+`releases/local-confidence-0.4.9-d63aa3d`. The user's installed Apollo is unchanged.
+
+Manifest SHA-256: `4dc26e9d5f5b53bafacaadeae149f7665c59431200044a63c92fbe6116f8d011`.
+Release receipts: `%LOCALAPPDATA%/ApolloProject/HostAccess/Release049`.
+
+## Previous public release: Beta 0.4.8
 
 The owner approved publication on October 19, 2026. The isolated
 `release/beta-0.4.8` branch combines the completed embedded-script work with the
