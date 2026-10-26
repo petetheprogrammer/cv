@@ -79,6 +79,9 @@ Focused development validation: commit `41a7f01` passed 378 native synthetic
 trajectory/policy checks. Commit `ec4c894` passed the complete Swing controls
 test executable, including the new independent-profile coverage. Both were
 compiled locally with the previously verified Qt/MinGW toolchain; generated
-calibration/model resource bytes were unchanged. The selected integrated desktop
-build/regression run follows from a clean committed snapshot. These focused
-results do not replace that run or physical game acceptance.
+calibration/model resource bytes were unchanged. Integrated desktop run
+`261026060303-0dfe43` at clean commit `f6e2b6a` then passed its build and all 18
+selected CTests, with zero skipped: native difficulty/MLB, controls, Pinpoint,
+paid runtime/licensing, controller start/output, CV window, desktop smoke and
+layout restart coverage. These development checks do not replace full release
+verification or physical game acceptance.

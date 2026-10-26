@@ -13,6 +13,9 @@
 - Add exact seven-day boundary, migration, multi-day resume, product separation
   and shorter-license regression cases. Both app and backend rollout are needed;
   no migration, host change, CI, installation or publication has occurred.
+- Focused Windows backend verification at `c76a4a2` passed all 57 native-session,
+  account-security and security tests against disposable local PostgreSQL.
+  Native desktop verification follows from the committed snapshot.
 
 ### Auto Swing difficulty presets (local, unpublished) - October 26, 2026
 
@@ -26,6 +29,8 @@
   practice presets, not verified game timing windows or live-game accuracy.
   Focused local checks passed: 378 native trajectory/policy assertions and the
   complete Swing controls executable, including the new profile cases.
+  Integrated desktop run `261026060303-0dfe43` at `f6e2b6a` also passed its build
+  and all 18 selected CTests (zero skipped).
   See `docs/auto-swing-difficulty.md`. New native-package registration is needed;
   no CI, host change or publication has occurred for this feature.
 

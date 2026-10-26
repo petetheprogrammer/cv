@@ -159,6 +159,16 @@ collection limits are unchanged. The seven-day update is staged locally; no
 backend deployment or customer installation is claimed. Local verification is
 recorded in the changelog; live restart/sign-in acceptance remains outstanding.
 
+Focused verification at commit `c76a4a2`: all 57 `NativeSession`,
+`AccountSecurityTests` and `SecurityTests` cases passed on Windows with a fresh
+disposable PostgreSQL cluster. This covers day-three/day-six resume, the exact
+seven-day boundary, original one-day deadlines, changed IP/device/profile,
+refresh rotation/replay rejection, product separation, revocation and a script
+license expiring before its remembered login. Evidence is retained locally at
+`artifacts/verification/seven-day-signin/backend.trx`; no production database was
+used. Native desktop/cache verification and actual app/backend rollout are
+separate steps; this is not full release verification.
+
 After native sign-in/device registration and the existing sharing checks, Apollo
 links the in-memory startup snapshot to that server-registered device and uploads
 it through the existing signed endpoint. The observed IP is added by the server
