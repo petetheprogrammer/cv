@@ -16,6 +16,7 @@ CONTROLLERS = (
     ('green-meter', 'apollo_green_meter.gpc'),
     ('fishing', 'apollo_fishing.gpc'),
     ('auto-swing', 'apollo_auto_swing.gpc'),
+    ('pinpoint', 'apollo_pinpoint.gpc'),
 )
 
 

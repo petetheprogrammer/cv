@@ -35,7 +35,7 @@ int main(int argc,char** argv) {
         check(!result.contains("bytecode")&&!result.contains("bytecodePath"),"receipt cannot export bytecode");
         return result;
     };
-    check(builtinControllerIds().size()==4,"exact bundled allowlist");
+    check(builtinControllerIds().size()==5,"exact bundled allowlist");
     for(const auto& id:builtinControllerIds()) {
         const auto image=builtinController(id);check(image.has_value(),"valid embedded image");
         check(image->bytecode.size()>=13&&image->bytecode.size()<=8192,"bounded original image");

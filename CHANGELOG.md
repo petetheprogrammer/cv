@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### MLB 26 Pinpoint practice (local, unpublished) - October 26, 2026
+
+- Add an exclusive Titan Two practice mode for one manually triggered four-seam
+  gesture, with saved visual release-cue calibration and bounded timing.
+- Add the embedded Apollo Pinpoint receiver, native lease enforcement, manual
+  cancellation, stale-frame/timing stops and replay/TTL checks. Auto Swing keeps
+  its existing behavior when pitching is closed; other script licenses do not
+  unlock pitching. A new signed MLB descriptor is required for live testing.
+- Add engine/receiver, controls and protected-runtime regression coverage.
+  See `docs/pinpoint-practice.md`. Physical pitch accuracy, local build validation
+  and customer publication are not yet claimed.
+
 ### Beta 0.4.9 fixed Auto Swing confidence - October 21, 2026
 
 - Equip Auto Swing with a fixed 4% detection threshold and remove its confidence

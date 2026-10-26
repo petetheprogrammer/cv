@@ -81,9 +81,17 @@ QString ProtectedExecution::renew(const QByteArray& token,qint64 utc,qint64 mono
 }
 QString ProtectedExecution::configure(const QJsonObject& settings){
     configured_=previewConfigured_=false;
+    // Ordinary swing settings preserve the already-confirmed strike zone.
+    // Clear that engine only when crossing the exclusive pitching boundary.
+    if(pinpointMode_ || settings.contains("pinpoint_profile"))engine_.stop();
+    pinpointMode_=false;pinpoint_.stop();
     settings_.reset();calibration_.reset();modelHash_.clear();frameError_.clear();
     const auto utc=QDateTime::currentSecsSinceEpoch(),mono=static_cast<qint64>(cv::WorkerHost::monotonicMs());
     if(!running_ || !lease_.valid(hash_,utc,mono)){stop();return "paid_access_required_or_expired";}
+    if(settings.contains("pinpoint_profile")){
+        if(identity_.product!="auto-swing")return "Pinpoint requires the matching MLB license.";
+        QString error;pinpointMode_=configured_=pinpoint_.configure(settings,error);return error;
+    }
     if(identity_.product!="auto-swing"){
         const auto path=settings[identity_.product=="aim-engine"?"aim_model":"meter_model"].toString();
         QByteArray modelHash(32,0);
@@ -116,6 +124,7 @@ mlb::Output ProtectedExecution::processAt(const QByteArray& detections,int width
     // Mandatory check even when callers skip the GUI/account layer. No IO,
     // network, key-store access or signature verification in this frame path.
     if(!running_ || !lease_.valid(hash_,utc,mono)){stop();return {{},productName(identity_.product)+" license expired. Sign in and check your license.",{}, {}};}
+    if(pinpointMode_)return {{},"Close Pinpoint practice before starting Auto Swing.",{}, {}};
     if(identity_.product!="auto-swing")return configured_?paid_.process(detections,width,height,capturedNs,nowNs,controller):mlb::Output{{},"Configure the licensed detector before starting output.",{}, {}};
     if(!previewConfigured_ && frameError_.isEmpty())return {{},"Auto Swing needs a ball model.",{}, {}};
     QString error;const auto frame=mlb::Frame::decode(detections,width,height,capturedNs,nowNs,error);
@@ -136,5 +145,18 @@ mlb::Output ProtectedExecution::processAt(const QByteArray& detections,int width
         frameError_.clear();
     }
     return engine_.step(*frame);
+}
+void ProtectedExecution::observePinpoint(const QImage& image,std::uint64_t captured,std::uint64_t sequence){
+    if(!running_ || !lease_.valid(hash_,QDateTime::currentSecsSinceEpoch(),cv::WorkerHost::monotonicMs())){stop();return;}
+    if(identity_.product=="auto-swing" && pinpointMode_ && configured_)
+        pinpoint_.observe(image,captured,sequence,cv::WorkerHost::monotonicNs());
+}
+mlb::PinpointOutput ProtectedExecution::stepPinpoint(const mlb::PinpointInput& input){
+    if(!running_ || !lease_.valid(hash_,QDateTime::currentSecsSinceEpoch(),cv::WorkerHost::monotonicMs())){
+        stop();return {{},"MLB access ended. Pitching stopped."};
+    }
+    if(identity_.product!="auto-swing" || !pinpointMode_ || !configured_)return {{},"Save a valid Pinpoint practice calibration first."};
+    auto current=input;current.nowNs=cv::WorkerHost::monotonicNs();
+    return pinpoint_.step(current);
 }
 }

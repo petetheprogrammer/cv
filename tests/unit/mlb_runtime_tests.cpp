@@ -1,5 +1,6 @@
 #include "licensing/protected_package.h"
 #include "cv/worker_host.h"
+#include "pinpoint_fixture.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -115,6 +116,16 @@ int main(int argc,char** argv){
     check(!runtime.configured() && result.feedback.size()==36 && result.feedback[5]==0,"frame recovery cannot invent missing calibration");
     check(runtime.configure(settings).isEmpty(),"explicit reconfiguration after invalid packet");
     runtime.stop();check(runtime.process(packet,1920,1080,ns).feedback.isEmpty(),"direct process after stop is denied");
+    check(runtime.stepPinpoint({}).packet.isEmpty(),"Pinpoint direct entry denies output without a lease");
+    check(runtime.start(packagePath,grant,utc,mono).isEmpty(),"licensed Pinpoint session starts with same MLB identity");
+    check(runtime.configure(pinpointSettings()).isEmpty(),"cue-based pitching needs a practice profile, not a ball detector");
+    check(runtime.process(packet,1920,1080,ns).feedback.isEmpty(),"pitching and Auto Swing cannot execute together");
+    const auto pitchNow=apollo::cv::WorkerHost::monotonicNs();runtime.observePinpoint(pinpointFrame(),pitchNow,1);
+    auto pitching=runtime.stepPinpoint({pitchNow,true,true,false});check(pitching.packet.size()==28&&pitching.packet[5]==0,"licensed direct pitching starts neutral");
+    runtime.stop();check(runtime.stepPinpoint({pitchNow,true,true,true}).packet.isEmpty(),"revocation/stop denies direct pitching output");
+    check(runtime.start(packagePath,grant,utc,mono).isEmpty()&&runtime.configure(pinpointSettings()).isEmpty(),"explicit fresh authorization can configure pitching");
+    ProtectedExecutionTestAccess::process(runtime,packet,ns,utc+120,mono+120000);
+    check(runtime.stepPinpoint({pitchNow,true,true,true}).packet.isEmpty(),"expired lease cannot be resurrected through pitching entry");
     auto wrong=signedPackage(authority,"other implementation");write(packagePath,wrong);
     const auto wrongHash=QString::fromLatin1(QCryptographicHash::hash(wrong,QCryptographicHash::Sha256).toHex());
     check(runtime.start(packagePath,token(authority,device.id(),wrongHash,utc,utc+120),utc,mono)=="native_engine_package_mismatch","valid lease and signature for different implementation still rejected");

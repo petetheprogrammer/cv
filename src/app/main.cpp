@@ -3,6 +3,7 @@
 #include "aim_controls.h"
 #include "fishing_controls.h"
 #include "swing_controls.h"
+#include "pinpoint_controls.h"
 #ifdef APOLLO_INTERNAL_TOOLS
 #ifdef NDEBUG
 #error Internal tools must never be enabled in a release build
@@ -144,6 +145,8 @@ int main(int argc,char** argv) {
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
     apollo::app::AccountDialog accountDialog(account,&window);
+    apollo::app::PinpointControls pinpoint(dataDirectory,account,nativeBridge,&window);
+    QObject::connect(window.menuBar()->addAction("Pinpoint practice"),&QAction::triggered,&pinpoint,[&]{if(!noHardware)pinpoint.openPractice();});
     const auto scriptProduct=[](const QString& path){const auto name=QFileInfo(path).completeBaseName().toLower();return name=="mlb_auto_swing"?QString("auto-swing"):name=="aim_engine"?QString("aim-engine"):name=="green_meter"?QString("auto-green"):QString{};};
     cvWindow.swingMenuAccessValid=[&]{return account.currentProduct()=="auto-swing"&&account.swingMenuAllowed();};
     cvWindow.onSwingMenuRequested=[&]{
@@ -164,11 +167,12 @@ int main(int argc,char** argv) {
     cvWindow.onPaidSettings=[&](const QString& path,const QJsonObject& settings){const auto product=scriptProduct(path);if(!product.isEmpty()&&product==account.currentProduct()&&product!="auto-swing")account.configureSwing(settings);};
     const auto swingSettingsChanged=cvWindow.swingControls().onSettingsChanged;
     cvWindow.swingControls().onSettingsChanged=[&,swingSettingsChanged]{
-        if(account.currentProduct()=="auto-swing")account.configureSwing(cvWindow.swingControls().settings());
+        if(!pinpoint.ownsOutput() && account.currentProduct()=="auto-swing")account.configureSwing(cvWindow.swingControls().settings());
         if(swingSettingsChanged)swingSettingsChanged();
     };
     account.configureSwing(cvWindow.swingControls().settings());
     cvWindow.workerHost().authorizeScript=[&](const QString& path){
+        if(pinpoint.ownsOutput())return QString("Close Pinpoint practice before starting another script.");
         const auto product=scriptProduct(path);if(product.isEmpty())return QString{};
         account.selectProduct(product);
         account.requestSwingExecution();return account.swingExecutionError();
@@ -371,6 +375,7 @@ int main(int argc,char** argv) {
         window.appendEvent("titan.meter_output",enabled?"Vision-assisted Square / X release enabled.":"Vision-assisted Square / X release disabled.");
     };
     account.authorizationLost=[&]{
+        if(pinpoint.ownsOutput())pinpoint.disarm("MLB access ended. Pitching stopped.");
         if(cvWindow.paidProduct().isEmpty())return;
         if(cvWindow.paidProduct()!=account.currentProduct())return;
         if(!cvWindow.isSwingScript()){
@@ -398,6 +403,7 @@ int main(int argc,char** argv) {
     };
     slotsWindow.onActivateSlot=[&](int slot) {
         if(nativeBridge.remoteSelected() || deviceMaintenance || slotsWindow.busy()) return false;
+        pinpoint.disarm("Pitching stopped while switching Titan slots.");
         cvWindow.aimControls().disarm();
         cvWindow.fishingControls().disarm();
         cvWindow.swingControls().disarm();
@@ -423,6 +429,7 @@ int main(int argc,char** argv) {
     }
     const auto swingTraceStart=nativeBridge.monotonicNs();
     cvWindow.onFrame=[&](const apollo::cv::FrameResult& frame) {
+        if(pinpoint.ownsOutput()){pinpoint.offerFrame(frame);return;}
         QByteArray paidFeedback=frame.feedback;
         // In-memory signature-verified lease snapshot only; no networking or disk access here.
         if(account.protectedExecutionRunning() && !account.executionAllowed()){account.authorizationLost();return;}
@@ -624,6 +631,7 @@ int main(int argc,char** argv) {
         if(!discovery.valid()) discovery=std::async(std::launch::async,[]{return apollo::devices::discoverDevices();});
     };
     auto disconnect=[&]{
+        pinpoint.disarm("Pitching stopped. Controller disconnected.");
         startupConnection.cancel();
         remoteStartupPending=false;
         connectionTimeout.stop();
@@ -768,7 +776,21 @@ int main(int argc,char** argv) {
             slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());
             return slotsWindow.programStartupSource(path,title);
         }});
+    apollo::app::TitanScriptStart pitchingStart({{QCoreApplication::applicationFilePath(),"apollo-controller:pinpoint","Apollo Pinpoint",1,0}},{
+        [&]{return apollo::app::TitanScriptStart::Snapshot{nativeBridge.slotStatus(),nativeBridge.activeScript(),sourceStatus().receiverActive,deviceMaintenance||slotsWindow.busy(),slotsWindow.startupProgramResult(),slotsWindow.programmingDetail()};},
+        connect,[&]{slotsWindow.onReadSlots();},[&]{slotsWindow.cancelStartupProgram();},[&](int slot){return slotsWindow.onActivateSlot(slot);},
+        [&](const QString& path,const QString& title){slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());return slotsWindow.programStartupSource(path,title);}});
+    pinpoint.prepareTitan=[&]{return pitchingStart.prepare(QCoreApplication::applicationFilePath(),static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));};
+    pinpoint.cancelSetup=[&]{pitchingStart.cancel();};
+    pinpoint.takeOutput=[&]{
+        scriptStart.cancel();cvWindow.aimControls().disarm();cvWindow.fishingControls().disarm();cvWindow.swingControls().disarm();
+        cvWindow.setTitanFeedbackAvailable(false,"Pinpoint practice owns controller output.");
+        cvWindow.workerHost().setVision({});nativeBridge.clearFeedback();
+    };
+    pinpoint.returnOutput=[&]{account.configureSwing(cvWindow.swingControls().settings());nativeBridge.clearFeedback();};
+    QObject::connect(&app,&QCoreApplication::aboutToQuit,&pinpoint,[&]{pinpoint.reject();});
     cvWindow.prepareVisionStart=[&](const QString& path) {
+        if(pinpoint.ownsOutput())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Close Pinpoint practice before starting another script."};
 #ifndef APOLLO_DEVELOPMENT
         const auto product=scriptProduct(path);
         if(!product.isEmpty()){

@@ -18,7 +18,7 @@ class ControllerDistributionTests(unittest.TestCase):
     def test_embedded_images_are_exact_current_compiler_output(self):
         header = embed.render(ROOT)
         records = re.findall(r'\{"([a-z-]+)", "([0-9a-f]+)"\}', header)
-        self.assertEqual(len(records), 4)
+        self.assertEqual(len(records), 5)
         for (identity, hex_image), (expected_id, filename) in zip(records, embed.CONTROLLERS):
             self.assertEqual(identity, expected_id)
             self.assertEqual(bytes.fromhex(hex_image), compile_file(ROOT / 'gpc' / filename)[0])

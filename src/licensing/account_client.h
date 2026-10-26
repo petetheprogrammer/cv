@@ -61,6 +61,8 @@ public:
     bool swingOutputReady() const{return executionAllowed() && native_ && native_->configured();}
     bool executionPreparing() const{return signedIn() && nativeError_.isEmpty() && (renewing_ || nativeStarting_);}
     mlb::Output processSwing(const cv::FrameResult& frame,const cv::ControllerInput& controller={});
+    void observePinpoint(const QImage& image,std::uint64_t capturedNs,std::uint64_t sequence){if(native_)native_->observePinpoint(image,capturedNs,sequence);}
+    mlb::PinpointOutput stepPinpoint(const mlb::PinpointInput& input){return native_?native_->stepPinpoint(input):mlb::PinpointOutput{{},swingExecutionError()};}
     QJsonObject swingDiagnostic() const{return native_?native_->diagnostic():QJsonObject{};}
     std::function<void()> changed;
     std::function<void()> authorizationLost;
