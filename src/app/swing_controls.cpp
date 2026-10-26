@@ -199,7 +199,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
         "Allow a measured strike to swing immediately if detection misses your requested timing by this much. It may swing late. Zero skips every missed deadline; it never swings after estimated contact.");
     cooldown_ = range("Wait between swings", "swingCooldown", "swing/cooldownMs", 800, 8000, 2500, 100, " ms",
         "Minimum time between automatic swings. Use enough time to avoid multiple swings on one pitch.");
-    difficulty_=new QComboBox;difficulty_->setObjectName("swingDifficulty");
+    difficulty_=new ValueComboBox;difficulty_->setObjectName("swingDifficulty");
     for(const auto& p:mlb::difficultyPolicies)difficulty_->addItem(QLatin1String(p.name),QLatin1String(p.id));
     const auto savedDifficulty=store_.value("swing/difficulty","all-star").toString();
     difficultyId_=mlb::readDifficulty(savedDifficulty)?savedDifficulty:QString("all-star");
