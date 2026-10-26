@@ -54,9 +54,14 @@ int main(int argc,char** argv){
     check(sessionProfileDigest(profile)==fingerprint,"switching scripts, model and capture settings does not change PC identity");
     profile["gpuDriver"]="new driver";check(sessionProfileDigest(profile)!=fingerprint,"changed PC details require a new sign-in");
     profile["cpu"]="unknown";check(sessionProfileDigest(profile).isEmpty(),"unknown hardware cannot silently satisfy matching-details policy");
-    RememberedSession session{"https://test.invalid/",QString(64,'a'),fingerprint,"fixture-refresh-secret",now,now+86400,now};
-    check(validRememberedSession(session,session.issuer,session.deviceKey,fingerprint,now+86399),"valid for original 24-hour window");
-    check(!validRememberedSession(session,session.issuer,session.deviceKey,fingerprint,now+86400),"expires at the exact day boundary");
+    RememberedSession session{"https://test.invalid/",QString(64,'a'),fingerprint,"fixture-refresh-secret",now,now+604800,now};
+    check(validRememberedSession(session,session.issuer,session.deviceKey,fingerprint,now+3*86400),"saved session remains usable after the first day");
+    check(validRememberedSession(session,session.issuer,session.deviceKey,fingerprint,now+604799),"valid until the original seven-day deadline");
+    check(!validRememberedSession(session,session.issuer,session.deviceKey,fingerprint,now+604800),"expires at the exact week boundary");
+    auto legacy=session;legacy.expiresAt=now+86400;
+    check(validRememberedSession(legacy,legacy.issuer,legacy.deviceKey,fingerprint,now+86399)&&!validRememberedSession(legacy,legacy.issuer,legacy.deviceKey,fingerprint,now+86400),"older one-day caches keep their original deadline");
+    auto excessive=session;++excessive.expiresAt;
+    check(!validRememberedSession(excessive,excessive.issuer,excessive.deviceKey,fingerprint,now),"server metadata cannot exceed the seven-day cap");
     check(!validRememberedSession(session,session.issuer,QString(64,'c'),fingerprint,now),"different device key rejected");
     check(!validRememberedSession(session,session.issuer,session.deviceKey,QString(64,'c'),now),"different PC details rejected");
     check(!validRememberedSession(session,"https://other.invalid/",session.deviceKey,fingerprint,now),"different issuer rejected");
@@ -84,6 +89,7 @@ int main(int argc,char** argv){
         auto socket=sink.nextPendingConnection();QByteArray request;
         check(until([&]{request+=socket->readAll();return request.contains("fixture-refresh-secret")&&request.contains("apollo_profile=");}),"refresh includes saved credential and matching profile");
         check(request.contains("grant_type=refresh_token")&&request.contains("device_key="),"refresh proves intended device context rather than reusing an access token");
+        check(request.contains("apollo_session_days=7"),"updated desktop advertises bounded seven-day capability");
         const QByteArray body=R"({"error":"invalid_grant","error_description":"fixture session rejected"})";
         socket->write("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);socket->flush();
         check(until([&]{return !client.busy();}),"invalid grant exits restore state");

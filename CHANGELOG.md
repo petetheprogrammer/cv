@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Seven-day remembered sign-in (local, unpublished) - October 26, 2026
+
+- Extend new compatible desktop/backend sign-ins to a fixed seven days from
+  interactive authentication. Add explicit lifetime capability negotiation so
+  old desktops and existing one-day credentials retain their original deadlines.
+- Preserve device/profile/IP binding, encrypted token storage, rotation/replay
+  checks, sensitive-action reauthentication and independent script licensing.
+  A longer login never extends a shorter license or makes refresh slide expiry.
+- Add exact seven-day boundary, migration, multi-day resume, product separation
+  and shorter-license regression cases. Both app and backend rollout are needed;
+  no migration, host change, CI, installation or publication has occurred.
+
 ### Auto Swing difficulty presets (local, unpublished) - October 26, 2026
 
 - Add All-Star, Hall of Fame and Legend selection with separate calibrated fine

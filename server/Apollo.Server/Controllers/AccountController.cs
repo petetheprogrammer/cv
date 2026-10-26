@@ -197,7 +197,7 @@ public sealed partial class AccountController(UserManager<AuthUser> users, SignI
         var profile = (string?)request.GetParameter(NativeSessionPolicy.ProfileParameter);
         var device = (string?)request.GetParameter("device_key");
         if (request.IsAuthorizationCodeGrantType() && profile is not null &&
-            !NativeSessionPolicy.Bind(HttpContext, principal, profile, device ?? "", time.GetUtcNow()))
+            !NativeSessionPolicy.Bind(HttpContext, principal, profile, device ?? "", time.GetUtcNow(), (string?)request.GetParameter(NativeSessionPolicy.LifetimeParameter)))
             return SessionRejected();
         if (NativeSessionPolicy.Bound(principal))
         {

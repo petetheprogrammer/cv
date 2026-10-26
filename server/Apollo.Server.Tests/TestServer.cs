@@ -138,6 +138,7 @@ public sealed class Customer : IDisposable
     public string Token = "";
     public string RefreshToken = "";
     public string? SessionProfile;
+    public string? SessionDays;
     public Guid DeviceId;
     public Guid AccountId;
     private readonly TestServer server;
@@ -158,6 +159,7 @@ public sealed class Customer : IDisposable
         var exchange = new Dictionary<string, string>
         { ["client_id"] = "apollo-desktop", ["grant_type"] = "authorization_code", ["code"] = code, ["code_verifier"] = verifier, ["redirect_uri"] = "http://127.0.0.1:52891/callback" };
         if (SessionProfile is not null) { exchange[NativeSessionPolicy.ProfileParameter] = SessionProfile; exchange["device_key"] = DeviceProof.KeyId(Key.ExportSubjectPublicKeyInfo()); }
+        if (SessionDays is not null) exchange[NativeSessionPolicy.LifetimeParameter] = SessionDays;
         var tokens = await Api.PostAsync("/connect/token", new FormUrlEncodedContent(exchange));
         Assert.Equal(HttpStatusCode.OK, tokens.StatusCode);
         var tokenBody = await tokens.Content.ReadFromJsonAsync<JsonElement>();

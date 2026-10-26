@@ -23,13 +23,35 @@ public sealed class NativeSessionPolicyTests
         var now = DateTimeOffset.UtcNow;
         var http = new DefaultHttpContext(); http.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.7");
         var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_time", now.ToUnixTimeSeconds().ToString()), new Claim("dkey", new string('a',64))]));
-        Assert.True(NativeSessionPolicy.Bind(http, principal, new string('b',64), new string('a',64), now));
-        Assert.True(NativeSessionPolicy.Valid(http, principal, now.AddHours(23)));
-        Assert.False(NativeSessionPolicy.Valid(http, principal, now.AddHours(24)));
+        Assert.True(NativeSessionPolicy.Bind(http, principal, new string('b',64), new string('a',64), now,"7"));
+        Assert.True(NativeSessionPolicy.Valid(http, principal, now.AddDays(6)));
+        Assert.True(NativeSessionPolicy.Valid(http, principal, now.AddSeconds(604799)));
+        Assert.False(NativeSessionPolicy.Valid(http, principal, now.AddDays(7)));
         Assert.False(NativeSessionPolicy.Valid(http, principal, now.AddMinutes(-1)));
-        Assert.Equal(now.ToUnixTimeSeconds()+86400,NativeSessionPolicy.Expires(principal));
+        Assert.Equal(now.ToUnixTimeSeconds()+604800,NativeSessionPolicy.Expires(principal));
         http.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.8");http.Request.Headers["X-Forwarded-For"]="203.0.113.7";
         Assert.False(NativeSessionPolicy.Valid(http,principal,now));
+    }
+    [Theory]
+    [InlineData(null)][InlineData("1")]
+    public void Legacy_clients_and_signed_modes_keep_the_original_day(string? days)
+    {
+        var now=DateTimeOffset.UtcNow;var http=new DefaultHttpContext();http.Connection.RemoteIpAddress=IPAddress.Parse("203.0.113.7");
+        var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_time",now.ToUnixTimeSeconds().ToString()),new Claim("dkey",new string('a',64))]));
+        Assert.True(NativeSessionPolicy.Bind(http,principal,new string('b',64),new string('a',64),now,days));
+        Assert.Equal("1",principal.FindFirst(NativeSessionPolicy.ModeClaim)?.Value);
+        Assert.Equal(now.ToUnixTimeSeconds()+86400,NativeSessionPolicy.Expires(principal));
+        Assert.True(NativeSessionPolicy.Valid(http,principal,now.AddSeconds(86399)));
+        Assert.False(NativeSessionPolicy.Valid(http,principal,now.AddDays(1)));
+    }
+    [Theory]
+    [InlineData("0")][InlineData("8")][InlineData("14")][InlineData("forever")]
+    public void Unsupported_windows_are_not_bound(string days)
+    {
+        var now=DateTimeOffset.UtcNow;var http=new DefaultHttpContext();http.Connection.RemoteIpAddress=IPAddress.Parse("203.0.113.7");
+        var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_time",now.ToUnixTimeSeconds().ToString()),new Claim("dkey",new string('a',64))]));
+        Assert.False(NativeSessionPolicy.Bind(http,principal,new string('b',64),new string('a',64),now,days));
+        Assert.False(NativeSessionPolicy.Bound(principal));
     }
 }
 // Test transport peers are supplied in process; production never accepts this
@@ -56,32 +78,45 @@ public sealed class NativeSessionTests : IAsyncLifetime
     public Task DisposeAsync()=>((IAsyncLifetime)server).DisposeAsync();
     private async Task<Customer> New()
     {
-        var c=new Customer(server){SessionProfile=Profile};await c.Create();await c.Register();await c.Activate();return c;
+        var c=new Customer(server){SessionProfile=Profile,SessionDays="7"};await c.Create();await c.Register();await c.Activate();return c;
     }
-    private async Task<HttpResponseMessage> Refresh(Customer c,string? profile=Profile,string? device=null,string? token=null)
+    private async Task<HttpResponseMessage> Refresh(Customer c,string? profile=Profile,string? device=null,string? token=null,string? days="7")
     {
         var values=new Dictionary<string,string>{{"client_id","apollo-desktop"},{"grant_type","refresh_token"},{"refresh_token",token??c.RefreshToken},{"device_key",device??DeviceProof.KeyId(c.Key.ExportSubjectPublicKeyInfo())}};
         if(profile is not null)values[NativeSessionPolicy.ProfileParameter]=profile;
+        if(days is not null)values[NativeSessionPolicy.LifetimeParameter]=days;
         var response=await c.Api.PostAsync("/connect/token",new FormUrlEncodedContent(values));
         if(response.IsSuccessStatusCode){var body=await response.Content.ReadFromJsonAsync<JsonElement>();c.Token=body.GetProperty("access_token").GetString()!;c.RefreshToken=body.GetProperty("refresh_token").GetString()!;c.Api.DefaultRequestHeaders.Authorization=new("Bearer",c.Token);}
         return response;
     }
     private Task<HttpResponseMessage> Resume(Customer c)=>c.Send("resume","/api/devices/resume",new ResumeDevice(Profile));
     [Fact]
-    public async Task Restart_after_recent_login_window_resumes_without_registering_or_transferring_and_refresh_never_extends_day()
+    public async Task Restart_after_recent_login_window_resumes_without_registering_or_transferring_and_refresh_never_extends_week()
     {
         using var c=await New();var start=server.Clock.Now;
-        server.Clock.Now=start.AddHours(9);var old=c.RefreshToken;
+        server.Clock.Now=start.AddDays(3);var old=c.RefreshToken;
         Assert.Equal(HttpStatusCode.OK,(await Refresh(c)).StatusCode);Assert.NotEqual(old,c.RefreshToken);
         var response=await Resume(c);Assert.Equal(HttpStatusCode.OK,response.StatusCode);
         var body=await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(start.ToUnixTimeSeconds()+86400,body.GetProperty("session").GetProperty("expiresAt").GetInt64());
+        Assert.Equal(start.ToUnixTimeSeconds()+604800,body.GetProperty("session").GetProperty("expiresAt").GetInt64());
+        Assert.Equal(start.ToUnixTimeSeconds(),body.GetProperty("session").GetProperty("authenticatedAt").GetInt64());
         Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("transfer","/api/devices/transfer",new DeviceAction(c.DeviceId))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("register","/api/devices/register",new RegisterDevice(Convert.ToBase64String(c.Key.ExportSubjectPublicKeyInfo()),"PC","software"))).StatusCode);
         await server.WithDb(async db=>{Assert.Single(await db.DeviceRegistrations.ToListAsync());Assert.Single(await db.DeviceAssignments.ToListAsync());Assert.Empty(await db.RunLeases.ToListAsync());Assert.Empty(await db.Entitlements.ToListAsync());});
-        server.Clock.Now=start.AddHours(23);Assert.Equal(HttpStatusCode.OK,(await Refresh(c)).StatusCode);Assert.Equal(HttpStatusCode.OK,(await Resume(c)).StatusCode);
-        server.Clock.Now=start.AddHours(24);Assert.NotEqual(HttpStatusCode.OK,(await Refresh(c)).StatusCode);
+        server.Clock.Now=start.AddDays(6);Assert.Equal(HttpStatusCode.OK,(await Refresh(c)).StatusCode);Assert.Equal(HttpStatusCode.OK,(await Resume(c)).StatusCode);
+        server.Clock.Now=start.AddDays(7);Assert.NotEqual(HttpStatusCode.OK,(await Refresh(c)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,(await c.Api.GetAsync("/api/account")).StatusCode);
+    }
+    [Fact]
+    public async Task Refresh_cannot_upgrade_an_existing_one_day_session_to_a_week()
+    {
+        using var c=new Customer(server){SessionProfile=Profile};await c.Create();await c.Register();await c.Activate();var start=server.Clock.Now;
+        server.Clock.Now=start.AddHours(23);Assert.Equal(HttpStatusCode.OK,(await Refresh(c,days:"7")).StatusCode);
+        var resumed=await Resume(c);Assert.Equal(HttpStatusCode.OK,resumed.StatusCode);
+        var body=await resumed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(start.ToUnixTimeSeconds()+86400,body.GetProperty("session").GetProperty("expiresAt").GetInt64());
+        Assert.Equal(start.ToUnixTimeSeconds(),body.GetProperty("session").GetProperty("authenticatedAt").GetInt64());
+        server.Clock.Now=start.AddDays(1);Assert.NotEqual(HttpStatusCode.OK,(await Refresh(c,days:"7")).StatusCode);
     }
     [Theory]
     [InlineData("ip")][InlineData("profile")][InlineData("missing-profile")][InlineData("key")]
@@ -100,10 +135,10 @@ public sealed class NativeSessionTests : IAsyncLifetime
         await server.WithDb(async db=>{
             foreach(var product in await db.Products.ToListAsync()){
                 db.ResourceReleases.Add(new ResourceRelease{ProductId=product.Id,Version="session-test",Channel=ReleaseChannel.Beta,Sha256=hash,ObjectKey="test/"+product.Key,PublishedAt=server.Clock.Now});
-                if(product.Key==owned)db.Entitlements.Add(new Entitlement{AccountId=c.AccountId,ProductId=product.Id,StartsAt=server.Clock.Now,ExpiresAt=server.Clock.Now.AddDays(1),Source=EntitlementSource.OwnerGrant});
+                if(product.Key==owned)db.Entitlements.Add(new Entitlement{AccountId=c.AccountId,ProductId=product.Id,StartsAt=server.Clock.Now,ExpiresAt=server.Clock.Now.AddDays(7),Source=EntitlementSource.OwnerGrant});
             }await db.SaveChangesAsync();
         });
-        server.Clock.Now=server.Clock.Now.AddHours(1);Assert.Equal(HttpStatusCode.OK,(await Refresh(c)).StatusCode);Assert.Equal(HttpStatusCode.OK,(await Resume(c)).StatusCode);
+        server.Clock.Now=server.Clock.Now.AddDays(3);Assert.Equal(HttpStatusCode.OK,(await Refresh(c)).StatusCode);Assert.Equal(HttpStatusCode.OK,(await Resume(c)).StatusCode);
         foreach(var product in new[]{"auto-swing","aim-engine","auto-green"}){
             var expected=product==owned?HttpStatusCode.OK:HttpStatusCode.Forbidden;
             Assert.Equal(expected,(await c.Send("menu-access","/api/menus/authorize",new MenuAccessRequest(c.DeviceId,product,Guid.NewGuid()))).StatusCode);
@@ -113,6 +148,22 @@ public sealed class NativeSessionTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK,(await Resume(c)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("lease","/api/leases",new LeaseRequest(c.DeviceId,owned,hash))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("menu-access","/api/menus/authorize",new MenuAccessRequest(c.DeviceId,owned,Guid.NewGuid()))).StatusCode);
+    }
+    [Fact]
+    public async Task Week_long_login_does_not_extend_a_one_day_script_license()
+    {
+        using var c=await New();var hash=new string('a',64);
+        await server.WithDb(async db=>{
+            var product=await db.Products.SingleAsync(p=>p.Key=="auto-swing");
+            db.ResourceReleases.Add(new ResourceRelease{ProductId=product.Id,Version="short-license",Channel=ReleaseChannel.Beta,Sha256=hash,ObjectKey="test/short-license",PublishedAt=server.Clock.Now});
+            db.Entitlements.Add(new Entitlement{AccountId=c.AccountId,ProductId=product.Id,StartsAt=server.Clock.Now,ExpiresAt=server.Clock.Now.AddDays(1),Source=EntitlementSource.OwnerGrant});
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal(HttpStatusCode.OK,(await c.Send("lease","/api/leases",new LeaseRequest(c.DeviceId,"auto-swing",hash))).StatusCode);
+        server.Clock.Now=server.Clock.Now.AddHours(25);
+        Assert.Equal(HttpStatusCode.OK,(await Refresh(c)).StatusCode);Assert.Equal(HttpStatusCode.OK,(await Resume(c)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("lease","/api/leases",new LeaseRequest(c.DeviceId,"auto-swing",hash))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("menu-access","/api/menus/authorize",new MenuAccessRequest(c.DeviceId,"auto-swing",Guid.NewGuid()))).StatusCode);
     }
     [Fact]
     public async Task Remembered_refresh_tokens_still_rotate_and_reject_replay()

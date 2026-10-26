@@ -4,7 +4,7 @@
 #include <optional>
 
 namespace apollo::licensing {
-inline constexpr qint64 rememberedSessionSeconds=86400;
+inline constexpr qint64 rememberedSessionSeconds=7*24*60*60;
 struct RememberedSession {
     QString issuer,deviceKey,profileDigest,refreshToken;
     qint64 authenticatedAt{},expiresAt{},lastSeenAt{};

@@ -105,10 +105,10 @@ signed challenges. Device key material never enters the diagnostic profile.
 
 ## Refresh, consent and deletion
 
-### Remembered native sign-in (local implementation, October 11, 2026)
+### Remembered native sign-in (seven-day update staged October 26, 2026)
 
 After a fresh browser sign-in, compatible desktop/server builds can remember
-authentication for a fixed 24 hours from that original sign-in. Reopening checks
+authentication for a fixed seven days from that original sign-in. Reopening checks
 the same protected device public key, the public IP observed by the server through
 the existing trusted ingress, and a digest of Windows version/build/architecture,
 CPU, RAM, GPU and GPU driver. The PC-details digest is client-reported matching
@@ -130,22 +130,34 @@ register/assign a PC, transfer access, redeem a key, accept a policy or start a
 script. Auto Swing, Aim Engine and Auto Green still require their separate live
 entitlement, product/package checks and new signed menu/run authorizations.
 Revocation and the five-minute recent-login requirement for sensitive operations
-remain in force. Refresh never advances `auth_time` or the 24-hour deadline.
+remain in force. Refresh never advances `auth_time` or the original deadline.
 
 An expired session, changed IP/PC details, revoked device, security-stamp change
 or invalid credential requires a fresh interactive sign-in. A temporary network
 failure retains the protected credential within its original window and offers
 a retry from Account; it does not grant offline account access. Unknown required
 PC details disable remembered sign-in. Driver/Windows updates or VPN/network
-changes may therefore require sign-in earlier than once/day. Clock rollback
+changes may therefore require sign-in earlier than once/week. Clock rollback
 checks and a monotonic in-process deadline prevent extending the local window.
 
-This change requires both desktop and backend rollout; no database migration or
-new signing authority is needed. Older desktops keep their existing login policy.
-An updated desktop against an older server continues normal interactive sign-in
-and reports that this sign-in was not saved. The public backend has not been
-updated for this change. Local verification is described in the changelog;
-production restart/sign-in acceptance remains outstanding.
+The seven-day update requires both desktop and backend rollout; no database
+migration or new signing authority is needed. Updated desktops request
+`apollo_session_days=7` during token exchange. A fresh authorization-code exchange
+on an updated server binds signed session mode `2` (604800 seconds); old clients
+without that capability retain mode `1` (86400 seconds). Session description
+format version `1` and the DPAPI cache format remain compatible. Existing mode-1
+tokens and saved one-day caches keep their original expiry. A refresh cannot
+upgrade them, regardless of requested days; the longer duration starts at the
+next fresh interactive login. New desktops still accept the shorter window from
+older servers. The Account screen shows the actual server-issued expiry.
+
+Unsupported requested durations are rejected when binding a new remembered
+session. The desktop rejects any saved/server-described window longer than
+seven days. Product leases, menu authorizations, entitlement expiry, token
+rotation, replay rejection, web/owner cookies, transfer cooldown and daily profile
+collection limits are unchanged. The seven-day update is staged locally; no
+backend deployment or customer installation is claimed. Local verification is
+recorded in the changelog; live restart/sign-in acceptance remains outstanding.
 
 After native sign-in/device registration and the existing sharing checks, Apollo
 links the in-memory startup snapshot to that server-registered device and uploads

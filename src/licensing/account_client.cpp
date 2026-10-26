@@ -37,6 +37,9 @@ AccountClient::AccountClient(const QString& directory,QObject* parent):QObject(p
         if(stage==QAbstractOAuth::Stage::RequestingAuthorization){values->insert("device_key",keyId_);values->insert("prompt","login");}
         if((stage==QAbstractOAuth::Stage::RequestingAccessToken || stage==QAbstractOAuth::Stage::RefreshingAccessToken) && !hardwareDigest_.isEmpty()){
             values->insert("apollo_profile",hardwareDigest_);values->insert("device_key",keyId_);
+            // Capability negotiation preserves old clients and existing one-day
+            // tokens. Only a fresh code exchange may establish the longer TTL.
+            values->insert("apollo_session_days","7");
         }
     });
     network_.setTransferTimeout(15000);
@@ -109,7 +112,7 @@ QString AccountClient::rememberedSignInStatus() const{
         (sessionSaved_?". Each script still requires its own current license.":". Windows could not save this sign-in; reopening will require sign-in.");
     if(signedIn())return hardwareDigest_.isEmpty()?"This sign-in is not saved because matching PC details are unavailable.":
         "This sign-in is not saved. The licensing server must enable remembered sign-in before reopening can restore it.";
-    return "Sign-in can be remembered for up to 24 hours on the same PC and public IP. Sign out forgets it.";
+    return "Sign-in can be remembered for up to 7 days on the same PC and public IP. Sign out forgets it.";
 }
 QString AccountClient::connectionDiagnostics() const{
     if(signInReference_.isEmpty())return {};
@@ -490,7 +493,7 @@ mlb::Output AccountClient::processSwing(const cv::FrameResult& frame,const cv::C
 }
 void AccountClient::tick(){
     if(remembered_ && !restoringSession_ && (utc()>=remembered_->expiresAt || (sessionDeadline_ && mono()>=sessionDeadline_))){
-        signOut();setStatus("Your 24-hour sign-in has expired. Sign in again to continue.");return;
+        signOut();setStatus("Your saved sign-in has expired. Sign in again to continue.");return;
     }
     if(menuWasValid_ && !swingMenuAllowed()) {menuWasValid_=false;if(swingMenuAccessChanged)swingMenuAccessChanged(false);}
     if(menuWanted_ && signedIn() && mono()>=menuRenewAt_)requestSwingMenu(false);
