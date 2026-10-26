@@ -860,7 +860,7 @@ int main(int argc,char** argv) {
         paidReason=account.swingExecutionError();if(paidReason.isEmpty())paidReason=account.swingConfigurationError();
 #endif
         cvWindow.setTitanFeedbackAvailable(meterLicensed && !deviceMaintenance && s.hasControllerData && devicePresent && meterReceiverActive(),
-            !meterLicensed&&!paidReason.isEmpty()?paidReason:nativeBridge.remoteSelected()?QString("Connect PS5 Remote Play with a USB DualSense, then start Auto Green vision."):QString("Connect the Titan directly and select the installed Apollo Green Meter receiver."));
+            !meterLicensed&&!paidReason.isEmpty()?paidReason:nativeBridge.remoteSelected()?QString("Connect the USB DualSense and press Start vision to prepare Auto Green."):QString("Press Start vision to connect Titan and prepare Auto Green in slot 1."));
         const auto aimState=cvWindow.workerHost().status();
         const auto swingScript=swingReceiver();
 #ifndef APOLLO_DEVELOPMENT
@@ -871,7 +871,7 @@ int main(int argc,char** argv) {
         cvWindow.swingControls().setAvailability(cvWindow.isSwingScript() && (aimState.visionRunning || aimState.visionPending),
             !deviceMaintenance && s.hasControllerData && devicePresent && swingScript.has_value() &&
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            nativeBridge.remoteSelected()?"Connect PS5 Remote Play and a USB DualSense, then start MLB vision. Test timing in practice.":"Install and select Apollo Auto Swing v1.04 in an available Titan slot, then start vision with a ball model.");
+            nativeBridge.remoteSelected()?"Connect the USB DualSense and press Start MLB vision. Test timing in practice.":"Press Start MLB vision to start capture and prepare Auto Swing in Titan slot 1.");
         const auto swingNow=apollo::titan::NativeBridge::monotonicNs();
         const auto swingPhysicalInput=nativeBridge.controllerInput();
         const bool swingStopHeld=s.input.pressed(apollo::core::Button::East); // Physical Circle only.
@@ -913,7 +913,7 @@ int main(int argc,char** argv) {
             aimState.state==apollo::cv::WorkerState::Starting || aimState.state==apollo::cv::WorkerState::Stopping);
         cvWindow.aimControls().setAvailability(aimBusy,aimLicensed && !deviceMaintenance && s.hasControllerData &&
             devicePresent && aimReceiver().has_value() && aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            !aimLicensed&&!paidReason.isEmpty()?paidReason:nativeBridge.remoteSelected()?QString("Connect PS5 Remote Play with a USB DualSense, then start Aim Engine vision."):QString("Connect Titan and select Apollo Aim Engine v1.04 (update the receiver if needed)."));
+            !aimLicensed&&!paidReason.isEmpty()?paidReason:nativeBridge.remoteSelected()?QString("Connect the USB DualSense and press Start vision to prepare Aim Engine."):QString("Press Start vision to connect Titan and prepare Aim Engine in slot 1."));
         const bool autoRelease=cvWindow.titanFeedbackEnabled();
         const auto cvState=cvWindow.workerHost().state();
         const QString cvNotice=cvState==apollo::cv::WorkerState::Running?(aimState.visionRunning?" · Computer Vision active":" · Capture active"):

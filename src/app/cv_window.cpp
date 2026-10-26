@@ -404,7 +404,11 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         resumeVisionAfterCapture_=false;
         pendingScript_.clear(); pendingModel_.clear(); resumeVisionAfterScript_=false;
         aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false);
-        if(host_.status().visionPending)host_.stop();else host_.setVision({});
+        if(host_.status().visionPending) {
+            // An unload is already the requested end state. A pending load
+            // cannot accept another vision command, so stop its worker instead.
+            if(!host_.configuration().scriptPath.isEmpty())host_.stop();
+        } else host_.setVision({});
     });
     meterSettingsTimer_.setSingleShot(true); meterSettingsTimer_.setInterval(100);
     connect(&meterSettingsTimer_, &QTimer::timeout, this, &CvWindow::applyLiveMeterSettings);
@@ -1016,7 +1020,7 @@ void CvWindow::refreshStatus() {
     stopCapture_->setEnabled(changingMode || startAfterDiscovery_ || (active && status.state!=cv::WorkerState::Stopping));
     startCapture_->setText(status.state==cv::WorkerState::Starting?"Starting capture...":"Start capture");
     const bool startingVision=preparingVision_ || !requestedVisionScript_.isEmpty();
-    start_->setEnabled(!startingVision && !changingMode && !changingScript && !closing_ &&
+    start_->setEnabled(!startingVision && !changingMode && !changingScript &&
         status.state!=cv::WorkerState::Stopping &&
         !status.visionRunning && !status.visionPending && cv::pythonModuleFile(script_->text()));
     start_->setText(startingVision?"Preparing vision...":status.visionPending?"Loading vision...":"Start vision");
@@ -1189,7 +1193,7 @@ void CvWindow::stopForAuthorizationLoss() {
     aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();
     feedbackEnabled_->setChecked(false);meterSettingsTimer_.stop();aimSettingsTimer_.stop();
     // Stop the job even when its command pipe is full or a vision switch is pending.
-    host_.stop();localError_="Paid script access ended. Sign in or renew access, then restart capture.";
+    host_.stop();localError_="Paid script access ended. Sign in or renew access, then press Start vision.";
     refreshStatus();
 }
 void CvWindow::stopForClose() {

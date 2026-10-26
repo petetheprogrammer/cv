@@ -36,8 +36,9 @@ check may wait up to 30 seconds; denied/expired access still stops startup.
 Duplicate starts do not queue extra jobs. Changing scripts, stopping capture or
 vision, closing Apollo, or losing authorization cancels the intent, including
 before capture starts. Stopping during model loading stops that worker so a late
-load acknowledgement cannot revive vision. Ordinary Stop vision preserves an
-already-running capture feed.
+load acknowledgement cannot revive vision. Ordinary Stop vision and cancelling
+an already-pending script unload preserve the capture feed. A later explicit
+Start remains available after changing the controller connection.
 
 For paired PS5 Remote Play, Start vision connects once if needed and waits for
 controller data. It never programs Titan or creates pairing automatically.
@@ -106,7 +107,10 @@ cancel setup. Worker tests reproduce the GUI pause with both live and stalled
 workers. Resource tests compare catalog titles/versions with embedded receiver metadata.
 The October 26 regressions also exercise stopped-capture startup with a real
 isolated IPC worker, delayed authorization, fresh capture before slot setup,
-camera identity changes, repeated starts and reentrant authorization loss.
+camera identity changes, repeated starts and reentrant authorization loss. A
+dedicated MLB start also verifies product selection before authorization and
+recovers from the previous product's synchronous shutdown without losing the new
+startup request.
 Remote startup tests cover pairing, connection reuse/ownership, timeout and no
 retries. These checks use no camera, Titan, PS5 or live account. Validation of the
 new combined flow is recorded in the changelog; physical acceptance is separate.

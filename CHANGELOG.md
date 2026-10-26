@@ -12,9 +12,13 @@
   calibration and independent output-enable checks. Add visible progress and
   cancellation across access, camera setup and model loading; never substitute
   a different camera or revive a stopped request after a late response.
-- Add focused IPC/UI and connection regression coverage. Local verification is
-  pending; the currently open practice preview has not been replaced. No CI,
-  backend update, new native package or public publication is part of this change.
+- Focused development checks passed: 335 CV-window assertions and 85 Titan/Remote
+  startup assertions, plus compilation of the updated application entry point.
+  They reuse unchanged verified dependencies; a fresh selected desktop regression
+  run is still required. Cover product switching, transport-change restart and
+  cancellation during both loading and unloading. The currently open practice
+  preview has not been replaced. No CI, backend update, new native package or
+  public publication is part of this change.
 
 ### Seven-day remembered sign-in (local, unpublished) - October 26, 2026
 

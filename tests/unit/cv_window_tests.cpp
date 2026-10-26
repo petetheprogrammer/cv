@@ -247,7 +247,6 @@ int main(int argc,char** argv) {
         auto& host=window.workerHost();
         auto* start=window.findChild<QPushButton*>("cvStart");
         auto* stop=window.findChild<QPushButton*>("cvStop");
-        auto* captureStop=window.findChild<QPushButton*>("cvStopCapture");
         auto* sources=window.findChild<QComboBox*>("cvCaptureSource");
         auto* status=window.findChild<QLabel*>("cvStatus");
         check(waitFor([&]{return sources->count()&&sources->currentData().toInt()==0&&sources->isEnabled();}),"Cold startup discovers its capture source");
@@ -267,7 +266,10 @@ int main(int argc,char** argv) {
         receiver=apollo::app::VisionPreparation::Ready;
         check(waitFor([&]{return host.status().visionRunning&&!host.status().visionPending;}),"The same click loads vision after receiver confirmation");
         check(host.configuration().scriptPath==selected.fileName()&&!window.titanFeedbackEnabled(),"The intended script runs with automatic output off");
-        captureStop->click();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Cold-start fixture stops capture");
+        stop->click();check(waitFor([&]{return !host.status().visionPending&&host.status().fresh;}),"Stopping active vision retains live capture");
+        start->click();check(host.status().visionPending&&stop->isEnabled(),"Stop remains available during model loading");
+        stop->click();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Stopping a pending model load releases the worker");
+        check(!host.status().visionRunning&&!host.status().visionPending,"A late model acknowledgement cannot revive cancelled vision");
         access=apollo::app::VisionPreparation::Pending;start->click();stop->click();access=apollo::app::VisionPreparation::Ready;
         QElapsedTimer idle;idle.start();check(waitFor([&]{return idle.elapsed()>180;}),"Observe a full cancellation timer interval");
         check(captures==1&&host.state()==WorkerState::Stopped&&!stop->isEnabled(),"A late license response cannot revive a stopped startup");
@@ -281,6 +283,26 @@ int main(int argc,char** argv) {
         start->click();idle.restart();check(waitFor([&]{return idle.elapsed()>180;}),"Observe synchronous authorization cancellation");
         check(captures==1&&receiverCalls==calls&&host.state()==WorkerState::Stopped,"A reentrant access-loss callback wins over a ready result");
         window.stopForClose();
+        window.authorizeVisionStart=[](const QString&){return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Checking access..."};};
+        check(start->isEnabled(),"Start remains available after a transport-change shutdown");
+        start->click();check(stop->isEnabled(),"An explicit Start opens a new request after shutdown");stop->click();
+        bool productSelected=false;
+        window.selectVisionProduct=[&](const QString& path){
+            check(QFileInfo(path).fileName()=="mlb_auto_swing.py","MLB startup selects its own licensed product");
+            productSelected=true;window.stopForAuthorizationLoss();
+        };
+        window.authorizeVisionStart=[&](const QString& path){
+            check(productSelected&&QFileInfo(path).fileName()=="mlb_auto_swing.py","Product selection completes before MLB access is checked");
+            return apollo::app::VisionPreparation{};
+        };
+        window.prepareVisionStart=[&](const QString& path){
+            check(window.isSwingScript()&&path==window.selectedScriptPath()&&host.status().fresh,"MLB startup equips its script and capture before receiver preparation");
+            return apollo::app::VisionPreparation{};
+        };
+        window.swingMenuAccessValid=[]{return true;};window.startSwingVision();
+        check(waitFor([&]{return host.status().visionRunning&&!host.status().visionPending;}),"Dedicated MLB Start handles product-switch cancellation and loads the correct script");
+        check(window.isSwingScript()&&captures==2&&!window.swingControls().enabled(),"MLB handoff starts one capture and keeps Auto Swing off");
+        window.stopForClose();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"MLB startup fixture closes cleanly");
     }
     {
         QSettings saved(directory.filePath("cv.ini"),QSettings::IniFormat);
