@@ -71,9 +71,10 @@ std::optional<titan::ActiveScriptMetadata> PinpointControls::receiver()const{
     if(bridge_.remoteSelected())return {};const auto r=bridge_.activeScript();
     return r&&r->slot==1&&r->title=="Apollo Pinpoint"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==0?r:std::nullopt;
 }
-void PinpointControls::send(const mlb::PinpointOutput& out){
-    const auto r=receiver();if(!r||out.packet.isEmpty()){bridge_.clearFeedback();return;}
-    if(!bridge_.submitFeedback(std::span(reinterpret_cast<const std::uint8_t*>(out.packet.constData()),out.packet.size()),bridge_.monotonicNs()+20'000'000ULL,r))bridge_.clearFeedback();
+bool PinpointControls::send(const mlb::PinpointOutput& out){
+    const auto r=receiver();if(!r||out.packet.isEmpty()){bridge_.clearFeedback();return false;}
+    if(!bridge_.submitFeedback(std::span(reinterpret_cast<const std::uint8_t*>(out.packet.constData()),out.packet.size()),bridge_.monotonicNs()+20'000'000ULL,r)){bridge_.clearFeedback();return false;}
+    return true;
 }
 void PinpointControls::offerFrame(const cv::FrameResult& frame){
     if(!owns_||frame.previewJpeg.isEmpty()||frame.previewSequence<=previewSequence_)return;
@@ -113,7 +114,8 @@ void PinpointControls::tick(){
     const auto trigger=bridge_.aimHold(static_cast<unsigned>(core::Button::RightStick));
     const auto cancel=bridge_.aimHold(static_cast<unsigned>(core::Button::East));
     mlb::PinpointInput command{bridge_.monotonicNs(),input.connected&&r.has_value(),true,trigger.held||uiTrigger_,cancel.held,input.sticks[2],input.sticks[3]};uiTrigger_=false;
-    const auto out=account_.stepPinpoint(command);send(out);if(out.packet.isEmpty()||static_cast<unsigned char>(out.packet[5])==8)disarm(out.status);
+    const auto out=account_.stepPinpoint(command);const bool queued=send(out);if(out.packet.isEmpty()||static_cast<unsigned char>(out.packet[5])==8)disarm(out.status);
+    else if(!queued)disarm("Titan did not accept the command. Check the connection and prepare slot 1 again.");
     else if(status_->text()!=out.status)status_->setText(out.status);
 }
 }

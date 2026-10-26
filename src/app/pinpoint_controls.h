@@ -24,7 +24,7 @@ public:
 protected:
     void done(int)override;
 private:
-    void tick();void saveCue();void configure();void send(const mlb::PinpointOutput&);
+    void tick();void saveCue();void configure();bool send(const mlb::PinpointOutput&);
     licensing::AccountClient& account_;
     output::Bridge& bridge_;
     QSettings settings_;QTimer timer_;

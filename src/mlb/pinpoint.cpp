@@ -52,7 +52,7 @@ double PinpointEngine::cueDifference(const QImage& sample,const QImage& cue){
     return sum/(32*96*255.0);
 }
 void PinpointEngine::observe(const QImage& image,std::uint64_t captured,std::uint64_t sequence,std::uint64_t now){
-    if(!configured_||image.isNull()||!captured||captured>now||now-captured>=150*ms||sequence<=frameSequence_||captured<frameNs_)return;
+    if(!configured_||image.isNull()||!captured||captured>now||now-captured>=150*ms||sequence<=frameSequence_||captured<=frameNs_)return;
     if(image.size()!=profile_.frameSize){frameNs_=0;return;}
     const QRect rect(int(profile_.cueRect.x()*image.width()),int(profile_.cueRect.y()*image.height()),
         int(profile_.cueRect.width()*image.width()),int(profile_.cueRect.height()*image.height()));
