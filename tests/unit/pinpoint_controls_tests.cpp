@@ -7,10 +7,13 @@
 #include <QTemporaryDir>
 #include <QJsonDocument>
 #include <QBuffer>
+#include <QFontDatabase>
 #include <iostream>
 #include <cstdlib>
 int checks{};void check(bool value,const char* why){++checks;if(!value){std::cerr<<why<<'\n';std::exit(1);}}
-int main(int argc,char** argv){qputenv("QT_QPA_PLATFORM","offscreen");qputenv("APOLLO_TEST_NO_HARDWARE","1");QApplication app(argc,argv);QTemporaryDir dir;check(dir.isValid(),"isolated profile");
+int main(int argc,char** argv){qputenv("QT_QPA_PLATFORM","offscreen");qputenv("APOLLO_TEST_NO_HARDWARE","1");QApplication app(argc,argv);
+    if(argc==2){QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR")+"/Fonts/segoeui.ttf");app.setFont(QFont("Segoe UI",10));app.setStyle("Fusion");}
+    QTemporaryDir dir;check(dir.isValid(),"isolated profile");
     QSettings settings(dir.path()+"/pinpoint-practice.ini",QSettings::IniFormat);settings.setValue("profile",QJsonDocument(pinpointSettings()["pinpoint_profile"].toObject()).toJson(QJsonDocument::Compact));settings.sync();
     apollo::licensing::AccountClient account(dir.path());apollo::output::Bridge bridge;
     apollo::app::PinpointControls dialog(dir.path(),account,bridge);

@@ -11,8 +11,10 @@
   its existing behavior when pitching is closed; other script licenses do not
   unlock pitching. A new signed MLB descriptor is required for live testing.
 - Add engine/receiver, controls and protected-runtime regression coverage.
-  See `docs/pinpoint-practice.md`. Physical pitch accuracy, local build validation
-  and customer publication are not yet claimed.
+  The initial desktop build and 14 selected CTests passed, plus 10 controller
+  distribution checks. Final command-rejection refinements need their selected
+  run. See `docs/pinpoint-practice.md`; physical pitch accuracy and customer
+  publication remain unverified.
 
 ### Beta 0.4.9 fixed Auto Swing confidence - October 21, 2026
 

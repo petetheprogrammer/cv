@@ -73,5 +73,10 @@ pitching versus swing execution. Controller distribution tests compile the real
 receiver and keep source out of customer bundles. These are local software
 checks; physical Titan/console acceptance is a separate user-triggered step.
 
-No GitHub CI, host registration or customer publication has been performed for
-this feature. Validation results will be recorded after the selected local run.
+Initial commit `dcd5bee` compiled and passed all 14 selected local CTests in run
+`261026054749-981265`; the 10 controller distribution Python tests also passed.
+That includes the real native protected-runtime checks and the actual receiver
+header. Subsequent command-rejection and complete receiver-identity refinements
+are committed separately and require the final selected run before staging.
+No GitHub CI, host registration, app installation or customer publication has
+been performed for this feature. Physical practice accuracy remains unverified.
