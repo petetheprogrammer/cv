@@ -12,10 +12,12 @@
   A longer login never extends a shorter license or makes refresh slide expiry.
 - Add exact seven-day boundary, migration, multi-day resume, product separation
   and shorter-license regression cases. Both app and backend rollout are needed;
-  no migration, host change, CI, installation or publication has occurred.
+  no migration, backend rollout, CI or customer publication has occurred.
 - Focused Windows backend verification at `c76a4a2` passed all 57 native-session,
   account-security and security tests against disposable local PostgreSQL.
-  Native desktop verification follows from the committed snapshot.
+  Desktop run `261026175450-05bcc7` at `609a8c6` passed the build and all 19
+  selected CTests, including remembered sign-in. A separate local practice
+  preview now contains the client changes; the backend still uses one day.
 
 ### Auto Swing difficulty presets (local, unpublished) - October 26, 2026
 
@@ -31,8 +33,10 @@
   complete Swing controls executable, including the new profile cases.
   Integrated desktop run `261026060303-0dfe43` at `f6e2b6a` also passed its build
   and all 18 selected CTests (zero skipped).
-  See `docs/auto-swing-difficulty.md`. New native-package registration is needed;
-  no CI, host change or publication has occurred for this feature.
+  See `docs/auto-swing-difficulty.md`. On October 26 the exact signed practice
+  descriptor was registered after backup/restore and isolated rehearsal, and a
+  separate preview was opened with the existing settings backed up. Existing
+  licenses/services and the public release were preserved; gameplay is unverified.
 
 ### MLB 26 Pinpoint practice (local, unpublished) - October 26, 2026
 
@@ -41,7 +45,8 @@
 - Add the embedded Apollo Pinpoint receiver, native lease enforcement, manual
   cancellation, stale-frame/timing stops and replay/TTL checks. Auto Swing keeps
   its existing behavior when pitching is closed; other script licenses do not
-  unlock pitching. A new signed MLB descriptor is required for live testing.
+  unlock pitching. The new signed MLB descriptor was registered for the local
+  difficulty/Pinpoint preview on October 26; existing licenses remain required.
 - Add engine/receiver, controls and protected-runtime regression coverage.
   The final desktop build and 16 selected CTests passed, plus 10 controller
   distribution checks. See `docs/pinpoint-practice.md`; physical pitch accuracy and customer

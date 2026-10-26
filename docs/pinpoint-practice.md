@@ -79,5 +79,9 @@ passed. Coverage includes the real native protected-runtime checks, actual
 receiver header, controls, app smoke and layout restart. The initial commit also
 passed 14 selected tests in `261026054749-981265`. Additional Auto Swing difficulty
 changes are tracked separately in `auto-swing-difficulty.md`.
-No GitHub CI, host registration, app installation or customer publication has
-been performed for this feature. Physical practice accuracy remains unverified.
+The combined difficulty/Pinpoint preview at `609a8c6` subsequently passed 19
+selected CTests and its separately staged bundle smoke test. Its exact signed
+Auto Swing descriptor was registered for local practice on October 26, without
+changing licenses, backend services or the public release. See
+`auto-swing-difficulty.md` for the preview and registration evidence. No GitHub CI
+or customer publication was performed; physical pitch accuracy remains unverified.
