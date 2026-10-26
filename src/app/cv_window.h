@@ -30,7 +30,8 @@ class CvPreviewDecoder;
 class CvWindow final : public QWidget {
 public:
     explicit CvWindow(QString dataDirectory, QWidget* parent = nullptr,
-                      std::function<cv::CaptureDevices()> sourceDiscovery = cv::enumerateCaptureDevices);
+                      std::function<cv::CaptureDevices()> sourceDiscovery = cv::enumerateCaptureDevices,
+                      std::function<cv::WorkerConfig()> captureRuntime = {});
     ~CvWindow() override;
     cv::WorkerHost& workerHost() { return host_; }
     AimControls& aimControls() { return *aimControls_; }
@@ -64,6 +65,10 @@ public:
     void setNativeSwingZone(const QJsonArray& box);
     void lockSwingMenu();
     std::function<VisionPreparation(const QString&)> prepareVisionStart;
+    // May wait for a real lease; WorkerHost still checks execution permission
+    // independently before loading any paid script.
+    std::function<VisionPreparation(const QString&)> authorizeVisionStart;
+    std::function<void(const QString&)> selectVisionProduct;
     std::function<void()> onCancelVisionStart;
     // These remain child widgets for standalone use; the workspace docks them
     // separately without creating another worker or changing its lifecycle.
@@ -95,6 +100,9 @@ private:
     void refreshSources(bool startAfterDiscovery = false);
     void pollDiscovery();
     void startWorker();
+    void requestVisionStart(const QString& path);
+    void advanceVisionRequest();
+    void failVisionStart(const QString& detail);
     void startVision(bool prepared = false);
     void advanceVisionStart();
     QString visionStartError() const;
@@ -126,10 +134,14 @@ private:
     QTimer captureModeTimer_;
     QTimer visionStartTimer_;
     bool preparingVision_{};
+    QString requestedVisionScript_;
+    qint64 visionRequestedAt_{};
+    bool requestedCapture_{};
     QString visionPreparationDetail_;
     std::optional<cv::WorkerConfig> captureRestartConfig_;
     bool resumeVisionAfterCapture_{};
     std::function<cv::CaptureDevices()> sourceDiscovery_;
+    std::function<cv::WorkerConfig()> captureRuntime_;
     std::future<cv::CaptureDevices> discovery_;
     std::unique_ptr<QSettings> settings_;
     QComboBox* sources_{};

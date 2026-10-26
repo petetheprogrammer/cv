@@ -177,6 +177,16 @@ int main(int argc,char** argv) {
         account.selectProduct(product);
         account.requestSwingExecution();return account.swingExecutionError();
     };
+    cvWindow.selectVisionProduct=[&](const QString& path){const auto product=scriptProduct(path);if(!product.isEmpty())account.selectProduct(product);};
+    cvWindow.authorizeVisionStart=[&](const QString& path){
+        if(pinpoint.ownsOutput())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Close Pinpoint practice before starting another script."};
+        const auto product=scriptProduct(path);if(product.isEmpty())return apollo::app::VisionPreparation{};
+        if(account.currentProduct()!=product)return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"The selected license changed. Press Start vision again for this script."};
+        account.requestSwingExecution();
+        const auto error=account.swingExecutionError();
+        return apollo::app::VisionPreparation{error.isEmpty()?apollo::app::VisionPreparation::Ready:
+            account.executionPreparing()?apollo::app::VisionPreparation::Pending:apollo::app::VisionPreparation::Failed,error};
+    };
 #endif
     account.profileContext=[&]{
         const auto config=cvWindow.workerHost().configuration();const auto status=cvWindow.workerHost().status();
@@ -789,6 +799,7 @@ int main(int argc,char** argv) {
     };
     pinpoint.returnOutput=[&]{account.configureSwing(cvWindow.swingControls().settings());nativeBridge.clearFeedback();};
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&pinpoint,[&]{pinpoint.reject();});
+    apollo::app::RemoteVisionStart remoteVisionStart;
     cvWindow.prepareVisionStart=[&](const QString& path) {
         if(pinpoint.ownsOutput())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Close Pinpoint practice before starting another script."};
 #ifndef APOLLO_DEVELOPMENT
@@ -802,12 +813,13 @@ int main(int argc,char** argv) {
         if(nativeBridge.remoteSelected()){
             if(!nativeBridge.selectRemoteScript(path))return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"This script currently requires Titan Two."};
             const auto status=nativeBridge.status();
-            return apollo::app::VisionPreparation{status.hasControllerData?apollo::app::VisionPreparation::Ready:apollo::app::VisionPreparation::Failed,
-                status.hasControllerData?QString{}:QString("Connect PS5 Remote Play from Apollo's Connection menu first. ")+status.detail};
+            return remoteVisionStart.prepare(!nativeBridge.remoteConfiguration().pairingId.isNull(),status.hasControllerData,
+                status.receiverActive,connectionError.isEmpty()&&status.state==apollo::titan::State::Fault?status.detail:connectionError,
+                static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000),connect);
         }
         return scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
     };
-    cvWindow.onCancelVisionStart=[&]{scriptStart.cancel();};
+    cvWindow.onCancelVisionStart=[&]{scriptStart.cancel();if(remoteVisionStart.cancel())disconnect();};
     QObject::connect(&connectionTimeout,&QTimer::timeout,&window,[&]{
         const auto status=sourceStatus();
         if(status.hasControllerData) return;
@@ -1010,6 +1022,6 @@ int main(int argc,char** argv) {
         window.close(); app.exit(passed?0:1);
     });
     const int result=app.exec(); scriptStart.cancel();
-    cvWindow.prepareVisionStart={}; cvWindow.onCancelVisionStart={};
+    cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={};
     disconnect(); return result;
 }

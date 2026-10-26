@@ -112,8 +112,9 @@ bool scriptDrop(const QMimeData* mime, QString& path) {
 }
 }
 
-CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::CaptureDevices()> sourceDiscovery)
-    : QWidget(parent), host_(this), sourceDiscovery_(std::move(sourceDiscovery)) {
+CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::CaptureDevices()> sourceDiscovery,
+                   std::function<cv::WorkerConfig()> captureRuntime)
+    : QWidget(parent), host_(this), sourceDiscovery_(std::move(sourceDiscovery)), captureRuntime_(std::move(captureRuntime)) {
     setWindowTitle("Computer vision");
     setObjectName("cvWindow");
     setAttribute(Qt::WA_DeleteOnClose, false);
@@ -396,13 +397,14 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     });
     connect(start_, &QPushButton::clicked, this, [this] {
         showScriptSettings(true);
-        startVision();
+        requestVisionStart(script_->text());
     });
     connect(stop_, &QPushButton::clicked, this, [this] {
         cancelVisionStart();
         resumeVisionAfterCapture_=false;
         pendingScript_.clear(); pendingModel_.clear(); resumeVisionAfterScript_=false;
-        aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); host_.setVision({});
+        aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false);
+        if(host_.status().visionPending)host_.stop();else host_.setVision({});
     });
     meterSettingsTimer_.setSingleShot(true); meterSettingsTimer_.setInterval(100);
     connect(&meterSettingsTimer_, &QTimer::timeout, this, &CvWindow::applyLiveMeterSettings);
@@ -617,7 +619,7 @@ void CvWindow::pollDiscovery() {
     if (sources_->count() == 0) sources_->addItem(result.error.isEmpty() ? "No capture sources found" : result.error, -1);
     if (startAfterDiscovery_ && !closing_) {
         startAfterDiscovery_ = false;
-        if (selected < 0) { cancelCaptureRestart(); localError_ = "The selected source changed or was disconnected. Choose a source again."; return; }
+        if (selected < 0) { cancelCaptureRestart(); failVisionStart("The selected source changed or was disconnected. Choose a source again."); return; }
         startWorker();
     }
 }
@@ -632,6 +634,8 @@ void CvWindow::startWorker() {
     cv::WorkerConfig config;
     config.pythonExecutable = findPython(); config.workerPath = findResource("cv/worker.py", "tools/cv/worker.py");
     config.apiPath = findResource("python", "python");
+    if(captureRuntime_)config=captureRuntime_();
+    config.scriptPath.clear();config.settings={}; // Capture first, never preload a script outside authorization/setup.
     if(captureRestartConfig_) {
         // Retain the same runtime/API; reload vision only after fresh capture.
         config=std::move(*captureRestartConfig_); captureRestartConfig_.reset();
@@ -644,7 +648,7 @@ void CvWindow::startWorker() {
     settings_->setValue("deviceIndex", config.deviceIndex); settings_->setValue("devicePath", sources_->currentData(Qt::UserRole + 1));
     settings_->setValue("deviceName", sources_->currentData(Qt::UserRole + 2)); settings_->sync();
     previewImage_ = {}; previewCapturedMs_ = 0; preview_->clear(); preview_->setText("Opening the live capture source...");
-    if(!host_.start(config)) cancelCaptureRestart();
+    if(!host_.start(config)) {cancelCaptureRestart();failVisionStart("Could not start capture. "+host_.status().detail);}
     refreshStatus();
 }
 
@@ -717,15 +721,7 @@ void CvWindow::startSwingVision() {
     if(!swingMenuAccessValid || !swingMenuAccessValid()){requestSwingMenu();return;}
     const auto path=findResource("scripts/cv/mlb_auto_swing.py","scripts/cv/mlb_auto_swing.py");
     if(path.isEmpty()){swingControls_->setStatus("Auto Swing detection files are missing. Reinstall this build.");return;}
-    if(host_.authorizeScript){const auto reason=host_.authorizeScript(path);if(!reason.isEmpty()){swingControls_->setStatus(reason);return;}}
-    if(host_.status().visionPending || host_.state()==cv::WorkerState::Starting || host_.state()==cv::WorkerState::Stopping){swingControls_->setStatus("Wait for the current capture or script change to finish.");return;}
-    selectScript(path, true);
-    if(!pendingScript_.isEmpty()){resumeVisionAfterScript_=true;return;}
-    if(host_.state()==cv::WorkerState::Running){startVision();return;}
-    if(host_.state()==cv::WorkerState::Stopped && sources_->currentIndex()>=0 && sources_->currentData().isValid() && sources_->currentData().toInt()>=0 && !discovery_.valid()){
-        closing_=false;resumeVisionAfterCapture_=true;startWorker();return;
-    }
-    swingControls_->setStatus("Choose a capture source, then select Start MLB vision again.");
+    requestVisionStart(path);
 }
 void CvWindow::lockSwingMenu() {
     swingSettingsDialog_->hide();swingControls_->lockMenu();
@@ -747,8 +743,71 @@ void CvWindow::showScriptSettings(bool selectDefaultTab) {
 void CvWindow::cancelVisionStart() {
     visionStartTimer_.stop();
     const bool wasPreparing=preparingVision_;
+    requestedVisionScript_.clear();
+    if(requestedCapture_)startAfterDiscovery_=false;
+    requestedCapture_=false;
     preparingVision_=false; visionPreparationDetail_.clear();
     if(wasPreparing && onCancelVisionStart)onCancelVisionStart();
+}
+void CvWindow::failVisionStart(const QString& detail) {
+    cancelVisionStart();localError_=detail;
+    if(swingSettingsDialog_->isVisible())swingControls_->setStatus(detail);
+    refreshStatus();
+}
+void CvWindow::requestVisionStart(const QString& path) {
+    const auto target=QFileInfo(path).absoluteFilePath();
+    if((!requestedVisionScript_.isEmpty() && requestedVisionScript_==target) ||
+       (preparingVision_ && target==QFileInfo(script_->text()).absoluteFilePath()))return;
+    if(target==QFileInfo(script_->text()).absoluteFilePath() && host_.status().visionRunning)return;
+    if(!cv::pythonModuleFile(target)){failVisionStart("The selected script is missing. Choose a script or repair Apollo.");return;}
+    // Product switching may synchronously revoke/stop the previous execution.
+    // Finish that operation before creating the new explicit startup intent.
+    if(selectVisionProduct)selectVisionProduct(target);
+    cancelVisionStart();closing_=false;localError_.clear();
+    resumeVisionAfterCapture_=false;resumeVisionAfterScript_=false;
+    aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();feedbackEnabled_->setChecked(false);
+    requestedVisionScript_=target;visionRequestedAt_=cv::WorkerHost::monotonicMs();
+    visionStartTimer_.start();advanceVisionRequest();
+}
+void CvWindow::advanceVisionRequest() {
+    if(requestedVisionScript_.isEmpty())return;
+    if(closing_){cancelVisionStart();return;}
+    if(cv::WorkerHost::monotonicMs()-visionRequestedAt_>30000){
+        failVisionStart("Startup timed out while checking access or opening capture. Check the status, then retry Start vision.");return;
+    }
+    if(visionStartBlockReason){const auto error=visionStartBlockReason();if(!error.isEmpty()){failVisionStart(error);return;}}
+    VisionPreparation access;
+    const auto authorizedPath=requestedVisionScript_;
+    if(authorizeVisionStart)access=authorizeVisionStart(requestedVisionScript_);
+    else if(host_.authorizeScript){const auto error=host_.authorizeScript(requestedVisionScript_);if(!error.isEmpty())access={VisionPreparation::Failed,error};}
+    if(requestedVisionScript_!=authorizedPath)return; // Revocation or a reentrant Stop wins.
+    if(access.state==VisionPreparation::Failed){failVisionStart(access.detail);return;}
+    if(access.state==VisionPreparation::Pending){visionPreparationDetail_=access.detail;refreshStatus();return;}
+    // Authorize the requested product before replacing another selected script.
+    if(QFileInfo(script_->text()).absoluteFilePath()!=requestedVisionScript_ && pendingScript_.isEmpty()){
+        const auto target=std::exchange(requestedVisionScript_,{});
+        const auto started=visionRequestedAt_;
+        selectScript(target,true);
+        requestedVisionScript_=target;visionRequestedAt_=started;visionStartTimer_.start();
+    }
+    if(!pendingScript_.isEmpty() || host_.status().visionPending){visionPreparationDetail_="Equipping the selected script...";refreshStatus();return;}
+    const auto state=host_.state();
+    if(state==cv::WorkerState::Fault){
+        if(requestedCapture_){failVisionStart("Capture failed. "+host_.status().detail);return;}
+        visionPreparationDetail_="Releasing the previous capture session...";host_.stop();refreshStatus();return;
+    }
+    if(state==cv::WorkerState::Stopped){
+        if(discovery_.valid()){visionPreparationDetail_="Finding capture sources...";refreshStatus();return;}
+        if(requestedCapture_){failVisionStart("Capture stopped during startup. Check the source and retry Start vision.");return;}
+        if(sources_->currentIndex()<0 || sources_->currentData().toInt()<0){failVisionStart("Choose an available capture source, then press Start vision.");return;}
+        requestedCapture_=true;visionPreparationDetail_="Checking the selected capture source...";
+        refreshSources(true);return;
+    }
+    if(state!=cv::WorkerState::Running || !host_.status().fresh){
+        visionPreparationDetail_="Opening capture and waiting for a fresh frame...";refreshStatus();return;
+    }
+    requestedVisionScript_.clear();requestedCapture_=false;visionStartTimer_.stop();visionPreparationDetail_.clear();
+    startVision();
 }
 QString CvWindow::visionStartError() const {
     if(visionStartBlockReason) {
@@ -759,6 +818,7 @@ QString CvWindow::visionStartError() const {
     return {};
 }
 void CvWindow::advanceVisionStart() {
+    if(!requestedVisionScript_.isEmpty()){advanceVisionRequest();return;}
     if(!preparingVision_)return;
     if(closing_ || host_.state()!=cv::WorkerState::Running || !pendingScript_.isEmpty()) {cancelVisionStart();return;}
     const auto reason=visionStartError();
@@ -767,7 +827,7 @@ void CvWindow::advanceVisionStart() {
     visionPreparationDetail_=result.detail;
     if(result.state==VisionPreparation::Pending) {refreshStatus();return;}
     visionStartTimer_.stop(); preparingVision_=false; visionPreparationDetail_.clear();
-    if(result.state==VisionPreparation::Failed) {localError_=result.detail;refreshStatus();return;}
+    if(result.state==VisionPreparation::Failed) {if(onCancelVisionStart)onCancelVisionStart();failVisionStart(result.detail);return;}
     startVision(true);
 }
 void CvWindow::startVision(bool prepared) {
@@ -955,14 +1015,21 @@ void CvWindow::refreshStatus() {
     startCapture_->setEnabled(!changingMode && !active && !discovering && sources_->currentIndex()>=0 && sources_->currentData().toInt()>=0);
     stopCapture_->setEnabled(changingMode || startAfterDiscovery_ || (active && status.state!=cv::WorkerState::Stopping));
     startCapture_->setText(status.state==cv::WorkerState::Starting?"Starting capture...":"Start capture");
-    start_->setEnabled(!preparingVision_ && !changingMode && !changingScript && status.state==cv::WorkerState::Running && !status.visionRunning && !status.visionPending && cv::pythonModuleFile(script_->text()));
-    start_->setText(preparingVision_?"Preparing vision...":status.visionPending?"Updating vision...":"Start vision");
-    start_->setToolTip(!active?"Start capture first.":remotePlay_?"Starts the selected script using Apollo's Remote Play receiver. Enable output separately when ready.":"Built-in scripts automatically equip their Titan receiver in slot 1 before vision starts. Existing slot 1 contents are replaced when necessary.");
-    stop_->setEnabled(preparingVision_ || resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && status.visionRunning && !status.visionPending));
+    const bool startingVision=preparingVision_ || !requestedVisionScript_.isEmpty();
+    start_->setEnabled(!startingVision && !changingMode && !changingScript && !closing_ &&
+        status.state!=cv::WorkerState::Stopping &&
+        !status.visionRunning && !status.visionPending && cv::pythonModuleFile(script_->text()));
+    start_->setText(startingVision?"Preparing vision...":status.visionPending?"Loading vision...":"Start vision");
+    start_->setToolTip(remotePlay_?"Checks access, starts capture and prepares the selected Remote Play script. Enable output separately when ready.":"Checks access, starts capture, and equips the matching Titan receiver in slot 1. Existing slot 1 contents are replaced when necessary. Enable output separately when ready.");
+    stop_->setEnabled(startingVision || resumeVisionAfterScript_ || resumeVisionAfterCapture_ || (status.state==cv::WorkerState::Running && (status.visionRunning || status.visionPending)));
     settingsStart_->setEnabled(start_->isEnabled()); settingsStart_->setText(start_->text());
     settingsStop_->setEnabled(stop_->isEnabled());
-    status_->setText(preparingVision_?visionPreparationDetail_:changingScript?"Equipping script...": changingMode ? "Changing capture mode..." : discovering ? "Finding capture sources..." : !localError_.isEmpty() ? localError_ :
+    auto* swingStart=swingSettingsDialog_->findChild<QPushButton*>("swingStartVision");
+    swingStart->setEnabled(!startingVision && !status.visionPending && !(isSwingScript()&&status.visionRunning));
+    swingStart->setText(startingVision?"Preparing MLB vision...":isSwingScript()&&status.visionRunning?"MLB vision running":"Start MLB vision");
+    status_->setText(startingVision?visionPreparationDetail_:changingScript?"Equipping script...": changingMode ? "Changing capture mode..." : discovering ? "Finding capture sources..." : !localError_.isEmpty() ? localError_ :
         !status.visionError.isEmpty() ? "Capture continues. Vision: "+status.visionError : status.detail);
+    if(swingSettingsDialog_->isVisible() && (startingVision || !localError_.isEmpty()))swingControls_->setStatus(startingVision?visionPreparationDetail_:localError_);
     const auto frame = host_.latest();
     QString metricsText;
     if (captureRestartConfig_) metricsText="Applying capture mode...";

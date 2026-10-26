@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### One-click script startup (local, unpublished) - October 26, 2026
+
+- Make Start vision available before capture starts and share the same setup
+  flow with Start MLB vision: check the selected license, wait for pending access,
+  equip the script, open the selected camera, verify fresh frames, and prepare
+  the correct Titan receiver in slot 1 before loading vision.
+- Connect a paired PS5 Remote Play session once when selected. Preserve model,
+  calibration and independent output-enable checks. Add visible progress and
+  cancellation across access, camera setup and model loading; never substitute
+  a different camera or revive a stopped request after a late response.
+- Add focused IPC/UI and connection regression coverage. Local verification is
+  pending; the currently open practice preview has not been replaced. No CI,
+  backend update, new native package or public publication is part of this change.
+
 ### Seven-day remembered sign-in (local, unpublished) - October 26, 2026
 
 - Extend new compatible desktop/backend sign-ins to a fixed seven days from

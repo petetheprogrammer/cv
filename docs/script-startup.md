@@ -3,15 +3,19 @@
 Originally developed 2026-10-03; integrated with current licensing and embedded
 controllers on 2026-10-09. The local preview switches the automatic destination
 to slot 1 on 2026-10-11. This behavior applies when an authorized **Start vision**
-starts a bundled script. Start capture remains a separate action. The commercial
+starts a bundled script. The October 26 local update also starts capture when
+needed; **Start capture** remains available for a capture-only preview. The commercial
 native-engine gate still applies before any receiver preparation; this does not
 enable unfinished commercial execution or bypass the licensed MLB menu.
 
 ## User workflow
 
-1. Start capture and choose Aim Engine, Auto Green, Auto Fishing or Auto Swing.
-2. Press **Start vision**. Apollo connects Titan if needed and reads a fresh slot
-   directory. The button shows preparation progress while capture stays open.
+1. Choose a capture source and Aim Engine, Auto Green, Auto Fishing or Auto Swing.
+2. Press **Start vision** (or **Start MLB vision** in Auto Swing). Apollo checks
+   the selected product's access, waits for an in-flight lease/engine check,
+   equips that script and starts capture if needed. A fresh frame is required
+   before receiver preparation. Apollo then connects Titan and reads a fresh slot
+   directory. The button/status shows preparation progress while capture stays open.
 3. Apollo equips the matching receiver in **slot 1**. A different or outdated
    script there is replaced using Apollo's embedded receiver and native programmer.
 4. The authorized controls window opens when Start vision is pressed. Vision
@@ -23,6 +27,28 @@ Apollo shows this next to Start vision. Switching scripts through this workflow
 replaces its previous receiver; the embedded receivers remain available to install
 again. Slots 2 and 3 are not targeted. No Gtuner, USBPcap or administrator prompt
 is needed for normal startup.
+
+The main workspace, ordinary script-controls window and dedicated MLB menu use
+the same startup intent. Opening a different product's menu alone still does not
+replace a running script; pressing its Start button does. A changed/disconnected
+capture device is never replaced with another camera by index. A pending access
+check may wait up to 30 seconds; denied/expired access still stops startup.
+Duplicate starts do not queue extra jobs. Changing scripts, stopping capture or
+vision, closing Apollo, or losing authorization cancels the intent, including
+before capture starts. Stopping during model loading stops that worker so a late
+load acknowledgement cannot revive vision. Ordinary Stop vision preserves an
+already-running capture feed.
+
+For paired PS5 Remote Play, Start vision connects once if needed and waits for
+controller data. It never programs Titan or creates pairing automatically.
+Missing pairing opens no session and reports the setup requirement. Cancelling
+startup disconnects only a connection it initiated. A failed connection requires
+another explicit Start; no automatic retry loop is introduced.
+
+The selected script's existing model loader, encrypted-model authorization,
+saved calibration and output-readiness checks remain authoritative. Startup
+does not invent a missing model/calibration or enable aim/swing/release output.
+Use the specific status explanation if a model cannot load or output is not ready.
 
 | Script | Bundled receiver | Version |
 | --- | --- | --- |
@@ -78,6 +104,12 @@ during programming. GUI checks confirm that pending startup keeps capture alive,
 that Stop cannot be undone by a late completion, and that script/capture changes
 cancel setup. Worker tests reproduce the GUI pause with both live and stalled
 workers. Resource tests compare catalog titles/versions with embedded receiver metadata.
+The October 26 regressions also exercise stopped-capture startup with a real
+isolated IPC worker, delayed authorization, fresh capture before slot setup,
+camera identity changes, repeated starts and reentrant authorization loss.
+Remote startup tests cover pairing, connection reuse/ownership, timeout and no
+retries. These checks use no camera, Titan, PS5 or live account. Validation of the
+new combined flow is recorded in the changelog; physical acceptance is separate.
 
 ```powershell
 cmake --build --preset windows-local --parallel 2 --target Apollo titan_script_start_tests titan_slot_window_tests cv_host_tests cv_window_tests resource_library_tests

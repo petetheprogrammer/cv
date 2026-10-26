@@ -235,6 +235,54 @@ int main(int argc,char** argv) {
     QFile script(directory.filePath("green_meter.py")); check(script.open(QIODevice::WriteOnly),"UI test script placeholder can be created");
     script.write("# Test fixture; never imported.\n"); script.close();
     {
+        QTemporaryDir startupDirectory;
+        QFile selected(startupDirectory.filePath("frame_diagnostic.py"));
+        check(selected.open(QIODevice::WriteOnly),"Create one-click startup script");selected.write("# inert IPC fixture\n");selected.close();
+        QFile other(startupDirectory.filePath("other.py"));
+        check(other.open(QIODevice::WriteOnly),"Create alternative startup script");other.write("# inert IPC fixture\n");other.close();
+        std::atomic<bool> sameSource{true};
+        int captures=0,receiverCalls=0;
+        CvWindow window(startupDirectory.path(),nullptr,[&]{return CaptureDevices{{{0,"Test capture",sameSource?"camera-A":"camera-B"}}, {}};},[&]{++captures;return fixture(startupDirectory.path());});
+        window.selectScript(selected.fileName());
+        auto& host=window.workerHost();
+        auto* start=window.findChild<QPushButton*>("cvStart");
+        auto* stop=window.findChild<QPushButton*>("cvStop");
+        auto* captureStop=window.findChild<QPushButton*>("cvStopCapture");
+        auto* sources=window.findChild<QComboBox*>("cvCaptureSource");
+        auto* status=window.findChild<QLabel*>("cvStatus");
+        check(waitFor([&]{return sources->count()&&sources->currentData().toInt()==0&&sources->isEnabled();}),"Cold startup discovers its capture source");
+        check(start->isEnabled() && host.state()==WorkerState::Stopped,"Start vision is available before capture starts");
+        auto access=apollo::app::VisionPreparation::Pending;
+        auto receiver=apollo::app::VisionPreparation::Pending;
+        window.authorizeVisionStart=[&](const QString& path){check(path==selected.fileName(),"Authorize the selected startup script");return apollo::app::VisionPreparation{access,"Checking test license..."};};
+        window.prepareVisionStart=[&](const QString& path){
+            ++receiverCalls;check(path==selected.fileName()&&host.status().fresh,"Receiver preparation follows the correct script and fresh capture");
+            return apollo::app::VisionPreparation{receiver,"Preparing test slot 1..."};
+        };
+        start->click();
+        check(!start->isEnabled()&&stop->isEnabled()&&!captures&&!receiverCalls,"Pending authorization offers Stop without opening capture or touching Titan");
+        access=apollo::app::VisionPreparation::Ready;
+        check(waitFor([&]{return receiverCalls>0;}),"One click starts capture and reaches receiver preparation after the asynchronous lease");
+        check(captures==1&&!host.status().visionRunning&&!host.status().visionPending,"Vision waits for the receiver without opening capture twice");
+        receiver=apollo::app::VisionPreparation::Ready;
+        check(waitFor([&]{return host.status().visionRunning&&!host.status().visionPending;}),"The same click loads vision after receiver confirmation");
+        check(host.configuration().scriptPath==selected.fileName()&&!window.titanFeedbackEnabled(),"The intended script runs with automatic output off");
+        captureStop->click();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Cold-start fixture stops capture");
+        access=apollo::app::VisionPreparation::Pending;start->click();stop->click();access=apollo::app::VisionPreparation::Ready;
+        QElapsedTimer idle;idle.start();check(waitFor([&]{return idle.elapsed()>180;}),"Observe a full cancellation timer interval");
+        check(captures==1&&host.state()==WorkerState::Stopped&&!stop->isEnabled(),"A late license response cannot revive a stopped startup");
+        access=apollo::app::VisionPreparation::Pending;start->click();window.selectScript(other.fileName());access=apollo::app::VisionPreparation::Ready;
+        idle.restart();check(waitFor([&]{return idle.elapsed()>180;}),"Observe script-selection cancellation");
+        check(captures==1&&host.state()==WorkerState::Stopped&&window.selectedScriptPath()==other.fileName(),"Script selection cancels the previous startup intent");
+        window.selectScript(selected.fileName());sameSource=false;const auto calls=receiverCalls;start->click();
+        check(waitFor([&]{return status->text().contains("source changed");}),"A changed camera identity is reported instead of choosing another source");
+        check(captures==1&&receiverCalls==calls&&host.state()==WorkerState::Stopped,"Missing source cannot start capture or prepare a receiver");
+        window.authorizeVisionStart=[&](const QString&){window.stopForAuthorizationLoss();return apollo::app::VisionPreparation{};};
+        start->click();idle.restart();check(waitFor([&]{return idle.elapsed()>180;}),"Observe synchronous authorization cancellation");
+        check(captures==1&&receiverCalls==calls&&host.state()==WorkerState::Stopped,"A reentrant access-loss callback wins over a ready result");
+        window.stopForClose();
+    }
+    {
         QSettings saved(directory.filePath("cv.ini"),QSettings::IniFormat);
         saved.setValue("meterDelayMs",20);
         saved.setValue("scriptSettings",QString(R"({"roi":{"x":25},"marker":"preserved","delay_ms":999})"));

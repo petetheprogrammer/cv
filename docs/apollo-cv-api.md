@@ -45,7 +45,11 @@ monitoring remains independent of the CV worker.
 
 ## Setup and operation
 
-Clicking **Start vision** also opens the selected script's settings window.
+Clicking **Start vision** checks the selected script's access, starts the selected
+capture source if needed, prepares its controller connection/receiver, and opens
+the script's settings window. The dedicated **Start MLB vision** action follows
+the same flow. Automatic gameplay output remains off until separately enabled.
+See [startup and cancellation](script-startup.md).
 Aim Engine opens its aim controls, Green Meter opens meter controls, and scripts
 without a built-in control panel open the Advanced JSON settings/log tab. This
 uses one modeless window; repeated starts reuse it, and closing it leaves vision

@@ -41,6 +41,24 @@ struct Fixture {
 int main(int argc,char** argv) {
     QCoreApplication app(argc,argv);
     {
+        apollo::app::RemoteVisionStart remote;
+        int connects=0;const auto connect=[&]{++connects;};
+        check(remote.prepare(false,false,false,{},0,connect).state==VisionPreparation::Failed&&!connects,"Unpaired Remote Play never attempts a connection");
+        check(remote.prepare(true,true,true,{},0,connect).state==VisionPreparation::Ready&&!connects,"An existing Remote Play connection is reused");
+        check(remote.prepare(true,false,false,{},10,connect).state==VisionPreparation::Pending&&connects==1,"Start connects a paired PS5 once");
+        check(remote.prepare(true,false,true,{},20,connect).state==VisionPreparation::Pending&&connects==1,"Polling does not duplicate a Remote Play connection");
+        check(remote.cancel()&&!remote.cancel(),"Stop releases only the connection this startup requested");
+        remote.prepare(true,false,true,{},30,connect);
+        check(!remote.cancel()&&connects==1,"A pre-existing connection attempt is not owned by startup");
+        remote.prepare(true,false,false,{},40,connect);
+        check(remote.prepare(true,false,false,"PS5 unavailable",50,connect).state==VisionPreparation::Failed&&connects==2,"Remote failure does not automatically reconnect");
+        check(remote.cancel(),"A failed startup retains connection cleanup ownership");
+        remote.prepare(true,false,false,{},60,connect);
+        check(remote.prepare(true,false,true,{},30061,connect).state==VisionPreparation::Failed,"Remote startup has a bounded wait");remote.cancel();
+        remote.prepare(true,false,false,{},70,connect);
+        check(remote.prepare(true,true,true,{},80,connect).state==VisionPreparation::Ready&&!remote.cancel(),"Successful Remote Play remains connected after startup");
+    }
+    {
         Fixture f;
         // A previous Apollo release used slot 3. Its presence must not satisfy
         // the new startup request or make the installer target that old slot.
