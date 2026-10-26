@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Auto Swing difficulty presets (local, unpublished) - October 26, 2026
+
+- Add All-Star, Hall of Fame and Legend selection with separate calibrated fine
+  adjustments per model, swing button and connection. Switching disarms output;
+  existing settings retain the All-Star baseline and startup remains disarmed.
+- Apply the owner's provisional 100% / 83.5% / 67% tolerance scales to prediction
+  uncertainty, stability, queued drift and late acceptance. Continue measuring
+  actual pitch arrival; no fixed frame countdown or blanket early offset.
+- Add native speed/uncertainty and profile-migration regressions. These are
+  practice presets, not verified game timing windows or live-game accuracy.
+  See `docs/auto-swing-difficulty.md`. New native-package registration is needed;
+  no CI, host change or publication has occurred for this feature.
+
 ### MLB 26 Pinpoint practice (local, unpublished) - October 26, 2026
 
 - Add an exclusive Titan Two practice mode for one manually triggered four-seam
@@ -11,9 +24,8 @@
   its existing behavior when pitching is closed; other script licenses do not
   unlock pitching. A new signed MLB descriptor is required for live testing.
 - Add engine/receiver, controls and protected-runtime regression coverage.
-  The initial desktop build and 14 selected CTests passed, plus 10 controller
-  distribution checks. Final command-rejection refinements need their selected
-  run. See `docs/pinpoint-practice.md`; physical pitch accuracy and customer
+  The final desktop build and 16 selected CTests passed, plus 10 controller
+  distribution checks. See `docs/pinpoint-practice.md`; physical pitch accuracy and customer
   publication remain unverified.
 
 ### Beta 0.4.9 fixed Auto Swing confidence - October 21, 2026

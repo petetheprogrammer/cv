@@ -74,7 +74,8 @@ private:
     int pciXRange_{85}, pciYRange_{86};
     QSpinBox *pciLead_{}, *pciSmoothing_{}, *pciCaptureDelay_{};
     QSpinBox *pciXOffset_{}, *pciYOffset_{};
-    QComboBox *button_{}, *pciMode_{};
+    QComboBox *button_{}, *pciMode_{}, *difficulty_{};
+    QString difficultyId_{"all-star"};
     QString console_{"playstation"};
     bool remotePlay_{};
     QCheckBox *enable_{}, *strikesOnly_{}, *pitchWindow_{}, *focusDetection_{};

@@ -1,6 +1,7 @@
 #include "app/swing_controls.h"
 #include "cv/model_path.h"
 #include "app/value_controls.h"
+#include "mlb/difficulty.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -198,8 +199,15 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
         "Allow a measured strike to swing immediately if detection misses your requested timing by this much. It may swing late. Zero skips every missed deadline; it never swings after estimated contact.");
     cooldown_ = range("Wait between swings", "swingCooldown", "swing/cooldownMs", 800, 8000, 2500, 100, " ms",
         "Minimum time between automatic swings. Use enough time to avoid multiple swings on one pitch.");
+    difficulty_=new QComboBox;difficulty_->setObjectName("swingDifficulty");
+    for(const auto& p:mlb::difficultyPolicies)difficulty_->addItem(QLatin1String(p.name),QLatin1String(p.id));
+    const auto savedDifficulty=store_.value("swing/difficulty","all-star").toString();
+    difficultyId_=mlb::readDifficulty(savedDifficulty)?savedDifficulty:QString("all-star");
+    difficulty_->setCurrentIndex(difficulty_->findData(difficultyId_));
+    difficulty_->setToolTip("Match your in-game batting difficulty. Each level saves its own timing adjustment. These practice presets tighten Apollo's timing checks; they do not change the game's difficulty or guarantee Perfect timing.");
+    form->addRow("Batting difficulty",difficulty_);
     contactTiming_ = range("Calibrated timing adjustment", "swingContactTiming", "swing/contactTimingMs", -100, 100, 0, 1, " ms",
-        "Fine adjustment to the equipped calibration: negative swings earlier, positive later. Saved separately for each connection and swing button. The calibration already includes button and capture delay.");
+        "Fine adjustment to the equipped calibration: negative swings earlier, positive later. Saved separately for each difficulty, connection and swing button. The calibration already includes button and capture delay.");
     // Retain saved values, bounds and worker settings without exposing these
     // fixed/legacy timing fields or leaving their labels and spacing visible.
     for(auto* spin:{lead_,timing_,pulse_,lateGrace_,cooldown_})
@@ -297,6 +305,13 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
         changed(true);
         updateAvailability();
     });
+    connect(difficulty_, &QComboBox::currentIndexChanged, this, [this] {
+        // The combo already displays the new selection; difficultyId_ still
+        // identifies the previous timing profile until it has been saved.
+        persistContactCalibration();disarm();shortcutReleased_=pitchShortcutReleased_=false;
+        difficultyId_=difficulty_->currentData().toString();store_.setValue("swing/difficulty",difficultyId_);
+        restoreContactCalibration();changed(true);updateAvailability();
+    });
     connect(strikesOnly_, &QCheckBox::toggled, this, [this] { changed(true); });
     connect(pitchWindow_, &QCheckBox::toggled, this, [this] { changed(true); });
     connect(focusDetection_, &QCheckBox::toggled, this, [this] { changed(); });
@@ -341,7 +356,7 @@ SwingControls::Box SwingControls::loadBox(const QString& key, const Box& fallbac
 }
 
 QJsonObject SwingControls::settings() const {
-    return {{"swing_console",console_},{"swing_model", modelPath_}, {"swing_confidence", swingConfidencePercent / 100.0},
+    return {{"swing_console",console_},{"swing_difficulty",difficultyId_},{"swing_model", modelPath_}, {"swing_confidence", swingConfidencePercent / 100.0},
         {"swing_enabled", enabled()}, {"swing_revision", qint64(revision_)}, {"swing_button", button_->currentData().toInt()},
         {"swing_timing_ms", timing_->value()}, {"swing_lead_ms", lead_->value()}, {"swing_pulse_ms", pulse_->value()},
         {"swing_cooldown_ms", cooldown_->value()}, {"swing_strikes_only", strikesOnly_->isChecked()},
@@ -532,12 +547,16 @@ QString SwingControls::contactModelKey() const {
 void SwingControls::persistContactCalibration() {
     store_.remove(calibrationRoot()+"/contactEnabled"); // Calibration is required, not a saved on/off preference.
     store_.setValue(calibrationRoot()+"/contactProfile", contactProfile_);
-    store_.setValue(calibrationRoot()+"/contactTimingMs", contactTiming_->value());
+    if(difficultyId_=="all-star")store_.setValue(calibrationRoot()+"/contactTimingMs", contactTiming_->value());
     if (!contactKey_.isEmpty() && !contactProfile_.isEmpty()) {
         store_.setValue(contactKey_ + "/profile", contactProfile_);
         store_.setValue(contactKey_ + "/buttonBaseline", contactSourceButton_!=contactTargetButton_);
         store_.remove(contactKey_ + "/enabled");
-        store_.setValue(contactKey_ + "/timingMs", contactTiming_->value());
+        if(difficultyId_=="all-star")store_.setValue(contactKey_ + "/timingMs", contactTiming_->value());
+        else{
+            const auto key=contactKey_+"/difficulties/"+difficultyId_;
+            store_.setValue(key+"/timingMs",contactTiming_->value());store_.setValue(key+"/profile",contactProfile_);
+        }
     }
 }
 
@@ -603,6 +622,14 @@ void SwingControls::restoreContactCalibration() {
                 store_.setValue("swing/focusDetection",true);
             }
         }
+    }
+    if(!contactKey_.isEmpty() && !contactProfile_.isEmpty()){
+        // Capture the inherited baseline once before loading a level-specific
+        // adjustment, including migration from an older calibration registry.
+        if(!store_.contains(contactKey_+"/timingMs"))store_.setValue(contactKey_+"/timingMs",contactTiming_->value());
+        const auto key=contactKey_+"/difficulties/"+difficultyId_;
+        if(difficultyId_!="all-star" && store_.value(key+"/profile").toString()==contactProfile_)
+            contactTiming_->setValue(store_.value(key+"/timingMs",contactTiming_->value()).toInt());
     }
     // The blocked spin-box signal does not synchronize its slider.
     findChild<QSlider*>("swingContactTimingSlider")->setValue(contactTiming_->value());
@@ -674,7 +701,7 @@ bool SwingControls::loadContactCalibration(const QString& path, bool allowButton
         : contactSourceButton_==contactTargetButton_
         ? QString("Measured %1 calibration - restores automatically for this model and button.").arg(sourceName)
         : QString("%1 timing baseline from %2 - not measured for %1. Tune Calibrated timing adjustment with practice pitches. Changes here do not change %2 timing.").arg(button_->currentText(),sourceName);
-    contactTiming_->setToolTip(QString("Negative swings earlier; positive later. Saved separately for each connection and swing button.\n")+provenance+QString("\n%1 reviewed source pitches | %2 | %3 x %4\nReference radius %5 px; source button + capture interval %6 ms. Keep this camera and capture mode.")
+    contactTiming_->setToolTip(QString("Negative swings earlier; positive later. Saved separately for each difficulty, connection and swing button.\n")+provenance+QString("\n%1 reviewed source pitches | %2 | %3 x %4\nReference radius %5 px; source button + capture interval %6 ms. Keep this camera and capture mode.")
         .arg(samples.size()).arg(doc["camera"].toString()).arg(resolution[0].toInt()).arg(resolution[1].toInt())
         .arg(radius,0,'f',1).arg(delay,0,'f',0));
     return true;

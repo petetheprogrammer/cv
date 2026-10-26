@@ -1,5 +1,6 @@
 #pragma once
 #include "contact.h"
+#include "difficulty.h"
 #include <QByteArray>
 #include <memory>
 #include <vector>
@@ -7,6 +8,7 @@
 namespace apollo::mlb {
 using Box = std::array<double,4>; // normalized x, y, width, height
 struct Settings {
+    Difficulty difficulty{Difficulty::AllStar};
     double confidence{.35};
     quint32 revision{1};
     bool enabled{}, strikesOnly{true}, pitchWindow{true}, focus{}, baseline{}, autoZone{};

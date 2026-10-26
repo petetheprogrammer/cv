@@ -596,6 +596,31 @@ int main(int argc, char** argv) {
         !contactRestored.enabled(),"calibration restores automatically without an optional preference or arming output");
     check(!timing->isEnabled() && timing->value()==-300 && contactTiming->isEnabled(),"required calibration keeps legacy tuning inactive");
     {
+        QSettings levels(temporary.path()+"/difficulty.ini",QSettings::IniFormat);
+        levels.setValue("swing/model",model);levels.setValue("swing/button",2);
+        levels.setValue("swing/contactProfile",ownedContact);levels.setValue("swing/contactTimingMs",-8);
+        apollo::app::SwingControls profile(levels);
+        auto* difficulty=profile.findChild<QComboBox*>("swingDifficulty");auto* fine=profile.findChild<QSpinBox*>("swingContactTiming");
+        check(difficulty&&difficulty->count()==3&&difficulty->currentData()=="all-star"&&fine->value()==-8,"legacy calibration and baseline difficulty retained");
+        profile.setAvailability(true,true,{});profile.setOutputEnabled(true);const auto revision=profile.revision();
+        difficulty->setCurrentIndex(difficulty->findData("hall-of-fame"));
+        check(!profile.enabled()&&profile.revision()!=revision&&profile.settings()["swing_difficulty"]=="hall-of-fame"&&fine->value()==-8,"difficulty switch cancels output and inherits the equipped baseline initially");
+        fine->setValue(-14);difficulty->setCurrentIndex(difficulty->findData("legend"));
+        check(fine->value()==-8,"new Legend profile does not inherit HOF edits");fine->setValue(-22);
+        difficulty->setCurrentIndex(difficulty->findData("all-star"));check(fine->value()==-8,"harder-level edits preserve original timing");
+        difficulty->setCurrentIndex(difficulty->findData("hall-of-fame"));check(fine->value()==-14,"HOF timing restored independently");
+        difficulty->setCurrentIndex(difficulty->findData("legend"));check(fine->value()==-22,"Legend timing restored independently");
+        profile.setConsole(true);check(fine->value()==-22,"Xbox and PS5 retain their shared Titan profile at this difficulty");
+        profile.setRemotePlay(true);check(!profile.enabled()&&fine->value()!=-22,"Remote Play does not inherit Titan difficulty tuning");
+        profile.setRemotePlay(false);check(fine->value()==-22,"Titan difficulty tuning restored after transport switch");
+        auto* button=profile.findChild<QComboBox*>("swingButton");button->setCurrentIndex(button->findData(1));
+        check(fine->value()!=-22,"another swing button does not inherit Legend adjustment");button->setCurrentIndex(button->findData(2));check(fine->value()==-22,"original button's difficulty adjustment restored");
+        apollo::app::SwingControls restarted(levels);check(restarted.settings()["swing_difficulty"]=="legend"&&restarted.settings()["swing_contact_timing_ms"]==-22&&!restarted.enabled(),"restart restores level and adjustment without arming");
+        check(restarted.settings()["swing_confidence"]==.04&&restarted.settings()["swing_pulse_ms"]==350,"difficulty preserves fixed confidence and full-swing hold");
+        levels.setValue("swing/difficulty","invalid");apollo::app::SwingControls invalid(levels);
+        check(invalid.settings()["swing_difficulty"]=="all-star"&&!invalid.enabled(),"damaged saved level falls back to baseline while disarmed");
+    }
+    {
         QSettings consoles(temporary.path()+"/consoles.ini",QSettings::IniFormat);
         consoles.setValue("swing/model",model);consoles.setValue("swing/button",2);
         consoles.setValue("swing/contactProfile",ownedContact);consoles.setValue("swing/contactTimingMs",-8);

@@ -73,10 +73,11 @@ pitching versus swing execution. Controller distribution tests compile the real
 receiver and keep source out of customer bundles. These are local software
 checks; physical Titan/console acceptance is a separate user-triggered step.
 
-Initial commit `dcd5bee` compiled and passed all 14 selected local CTests in run
-`261026054749-981265`; the 10 controller distribution Python tests also passed.
-That includes the real native protected-runtime checks and the actual receiver
-header. Subsequent command-rejection and complete receiver-identity refinements
-are committed separately and require the final selected run before staging.
+Final Pinpoint commit `25d01e9` compiled and passed all 16 selected local CTests
+in run `261026055431-a8a23c`; the 10 controller distribution Python tests also
+passed. Coverage includes the real native protected-runtime checks, actual
+receiver header, controls, app smoke and layout restart. The initial commit also
+passed 14 selected tests in `261026054749-981265`. Additional Auto Swing difficulty
+changes are tracked separately in `auto-swing-difficulty.md`.
 No GitHub CI, host registration, app installation or customer publication has
 been performed for this feature. Physical practice accuracy remains unverified.

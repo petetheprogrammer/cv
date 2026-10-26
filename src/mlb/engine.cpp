@@ -25,6 +25,10 @@ struct Prediction { ContactFit fit; Projection contact; bool strike{}; };
 }
 std::optional<Settings> Settings::read(const QJsonObject& value,QString& error) {
     Settings s;bool valid=true;
+    const auto difficultyValue=value.value("swing_difficulty");
+    const auto difficulty=readDifficulty(difficultyValue.isUndefined()?QString("all-star"):difficultyValue.toString());
+    if(!difficulty){error="Choose All-Star, Hall of Fame or Legend for Auto Swing.";return {};}
+    s.difficulty=*difficulty;
     const auto number=[&](const char* key,double fallback,double low,double high,bool integral=false){
         const auto v=value.value(QLatin1String(key));const double n=v.isUndefined()?fallback:v.toDouble(std::numeric_limits<double>::quiet_NaN());
         if((!v.isUndefined() && !v.isDouble()) || !std::isfinite(n) || n<low || n>high || (integral && std::floor(n)!=n)){valid=false;error=QString("Invalid Auto Swing setting: %1").arg(key);return fallback;}return n;
@@ -142,7 +146,7 @@ struct Engine::State {
     }
     std::optional<Prediction> predict(const Frame& f,const Settings& s) {
         if(!confirmed)return {};
-        const auto fit=fitContact(samples,calibration,f.height);if(!fit)return {};
+        const auto fit=fitContact(samples,calibration,f.height);if(!fit || fit->timeErrorMs>difficultyPolicy(s.difficulty).fitErrorMs())return {};
         const auto contactTime=fit->contactNs+s.timingMs*ms;const auto point=fit->project(contactTime);
         const double bound=std::min(s.zoneBox[2]*f.width,s.zoneBox[3]*f.height)*.22;
         if(!point || point->uncertainty>bound)return {};
@@ -155,12 +159,12 @@ struct Engine::State {
         const double dy=std::max({b[1]*f.height-placement->point[1],0.,placement->point[1]-(b[1]+b[3])*f.height});
         return Prediction{*fit,*point,std::hypot(dx,dy)<=*radius+1e-6};
     }
-    bool stable() {
+    bool stable(const Settings& s) {
         if(!prediction){evidence.clear();return false;}
         const auto stamp=samples.back().ns;if(!evidence.empty() && stamp-evidence.back().first>50*ms)evidence.clear();
         evidence.emplace_back(stamp,prediction->fit.contactNs);while(evidence.size()>3)evidence.pop_front();
         if(evidence.size()!=3 || evidence.back().first-evidence.front().first<30*ms)return false;
-        qint64 lo=evidence.front().second,hi=lo;for(const auto& p:evidence){lo=std::min(lo,p.second);hi=std::max(hi,p.second);}return hi-lo<=25*ms;
+        qint64 lo=evidence.front().second,hi=lo;for(const auto& p:evidence){lo=std::min(lo,p.second);hi=std::max(hi,p.second);}return hi-lo<=std::llround(difficultyPolicy(s.difficulty).stabilitySpreadMs()*ms);
     }
     int wait(qint64 due,qint64 now)const{return std::clamp(roundInt((due-now)/1e6),0,750);}
     Command advance(const Frame& f,const Settings& s) {
@@ -200,14 +204,14 @@ struct Engine::State {
         observe(*chosen,f);measured=true;
         if(!confirmed){prediction.reset();status="Confirming ball movement.";return {};}
         if(!calibrated){prediction.reset();status="Tracking ball. Import a reviewed timing calibration to enable Auto Swing.";return {};}
-        prediction=predict(f,s);const bool ready=stable();
+        prediction=predict(f,s);const bool ready=stable(s);
         if(!s.enabled){status=prediction?"Contact estimate available. Auto Swing off.":"Tracking ball. Auto Swing off.";return {};}
         if(spent && !pending){status=decision<pciResume?"Swing cancelled. Cancelling queued output.":"Swing already handled. Tracking PCI.";return {};}
         if(pending) {
             if(decision<pending->first) {
                 if(!prediction){if(!pendingPrediction || decision-pendingPrediction>maximumAge)return cancel("Swing cancelled. Trajectory estimate lost.");status="Swing queued. Brief trajectory gap.";return {3,action,wait(pending->first,f.capturedNs)};}
                 if(s.strikesOnly && !prediction->strike)return cancel("Swing cancelled. Projected pitch outside zone.");
-                if(std::abs(prediction->fit.contactNs-pending->second)>65*ms)return cancel("Swing cancelled. Contact estimate shifted.");
+                if(std::abs(prediction->fit.contactNs-pending->second)>std::llround(difficultyPolicy(s.difficulty).contactShiftMs()*ms))return cancel("Swing cancelled. Contact estimate shifted.");
                 pendingPrediction=f.capturedNs;
             }
             status=decision<pending->first?"Swing queued.":"Swing pulse sent. Waiting for pitch to clear.";return {3,action,wait(pending->first,f.capturedNs)};
@@ -216,7 +220,7 @@ struct Engine::State {
         if(s.strikesOnly && !prediction->strike){status="Outside calibrated strike zone. Holding swing.";return {};}
         if(!ready){status="Tracking break. Waiting for a stable contact estimate.";return {};}
         auto due=prediction->fit.contactNs+std::llround((s.timingMs-calibration.commandMs)*1e6);const double delay=(due-decision)/1e6;
-        if(delay<-std::min(17,s.lateGraceMs) || prediction->fit.contactNs<=decision){status="Pitch acquired after requested swing timing. No swing.";return {};}
+        if(delay<-difficultyPolicy(s.difficulty).lateAllowanceMs(s.lateGraceMs) || prediction->fit.contactNs<=decision){status="Pitch acquired after requested swing timing. No swing.";return {};}
         if((due-f.capturedNs)/1e6>75){status=QString("Tracking pitch. Swing in %1 ms.").arg(roundInt(delay));return {};}
         if(action>=65535){disarm("Command limit reached. Restart vision.");return {};}
         ++action;spent=true;due=std::max(decision,due);lockout=due+s.cooldownMs*ms;pending=std::make_pair(due,prediction->fit.contactNs);pendingPrediction=f.capturedNs;
@@ -321,6 +325,6 @@ QJsonObject Engine::diagnostic() const {
     const auto& st=*state_;QJsonArray samples,sizes;
     for(const auto& row:st.samples){samples.append(QJsonArray{row.ns,row.center[0],row.center[1]});sizes.append(QJsonArray{row.size[0],row.size[1]});}
     return {{"measured",st.measured},{"confirmed",st.confirmed},{"samples",samples},{"sizes",sizes},
-        {"settings",QJsonObject{{"focus_detection",st.settings.focus},{"button",st.settings.button}}},{"message",st.status}};
+        {"settings",QJsonObject{{"focus_detection",st.settings.focus},{"button",st.settings.button},{"difficulty",difficultyPolicy(st.settings.difficulty).id},{"timing_tolerance_scale",difficultyPolicy(st.settings.difficulty).scale}}},{"message",st.status}};
 }
 }
