@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Beta 0.4.10 release candidate - October 26, 2026
+
+- Prepare the approved desktop update with one-click script/capture/controller
+  startup, batting difficulty presets and the optional four-seam Pinpoint
+  practice controls. Script output still needs explicit enabling.
+- Include the exact `native-practice-20261026.1` Auto Swing descriptor already
+  registered on the licensing host. Preserve the encrypted Retro v4 model,
+  calibration, Aim Engine/Auto Green descriptors and update signing authority.
+- Source `7945c49` passed all 20 selected desktop regressions. The versioned
+  customer candidate still needs full local release verification, exact-artifact
+  packaging and public verification before it is considered published.
+- Seven-day sign-in negotiation is present in the client, but the unchanged
+  live backend continues its one-day policy. This desktop publication does not
+  deploy that separate backend change. Physical Pinpoint accuracy and the new
+  difficulty timing still require practice testing.
+
 ### One-click script startup (local, unpublished) - October 26, 2026
 
 - Make Start vision available before capture starts and share the same setup
@@ -14,8 +30,9 @@
   a different camera or revive a stopped request after a late response.
 - Focused development checks passed: 335 CV-window assertions and 85 Titan/Remote
   startup assertions, plus compilation of the updated application entry point.
-  They reuse unchanged verified dependencies; a fresh selected desktop regression
-  run is still required. Cover product switching, transport-change restart and
+  They reuse unchanged verified dependencies. Fresh desktop run
+  `261026212340-c796a0` at `7945c49` passed the build and all 20 selected CTests.
+  Cover product switching, transport-change restart and
   cancellation during both loading and unloading. The currently open practice
   preview has not been replaced. No CI, backend update, new native package or
   public publication is part of this change.

@@ -1,5 +1,24 @@
 # Apollo Beta delivery from PROX
 
+## Candidate: Beta 0.4.10
+
+The owner approved the update on October 26, 2026. It combines the completed
+one-click script startup, batting difficulty controls and optional Pinpoint
+practice preview. The new Start flow passed all 20 selected desktop regressions;
+full release checks and publication remain pending for this versioned candidate.
+
+Use the existing registered `native-practice-20261026.1` descriptor (SHA-256
+`23e403b2ebdfbe55ef283399327e06dd3f23d338a06efb048b3ed09b065dc8fa`)
+and unchanged encrypted MLB model. Only desktop publication is authorized by
+this release workflow; do not change the licensing backend, database, accounts,
+keys or grants. The client supports seven-day sign-in negotiation while the
+current backend still chooses the legacy one-day policy. Customer upgrade and
+physical gameplay remain separate acceptance checks.
+
+Release operation evidence and the automatic progress page are retained under
+`%LOCALAPPDATA%/ApolloProject/HostAccess/Release0410`. The approved workflow stops
+on failed checks or uncertain publication instead of retrying a live switch.
+
 ## Current public release: Beta 0.4.9
 
 The owner approved publication on October 21, 2026. Auto Swing confidence is fixed
