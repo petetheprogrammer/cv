@@ -12,6 +12,8 @@
   actual pitch arrival; no fixed frame countdown or blanket early offset.
 - Add native speed/uncertainty and profile-migration regressions. These are
   practice presets, not verified game timing windows or live-game accuracy.
+  Focused local checks passed: 378 native trajectory/policy assertions and the
+  complete Swing controls executable, including the new profile cases.
   See `docs/auto-swing-difficulty.md`. New native-package registration is needed;
   no CI, host change or publication has occurred for this feature.
 

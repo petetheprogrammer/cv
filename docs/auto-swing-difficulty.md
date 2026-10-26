@@ -74,3 +74,11 @@ Auto Swing descriptor and its exact host registration are required for licensed
 live testing, alongside the staged Pinpoint changes. No GitHub Actions, host
 change, installation, customer publication or live difficulty acceptance has
 been performed for this feature. Local validation is recorded with its run.
+
+Focused development validation: commit `41a7f01` passed 378 native synthetic
+trajectory/policy checks. Commit `ec4c894` passed the complete Swing controls
+test executable, including the new independent-profile coverage. Both were
+compiled locally with the previously verified Qt/MinGW toolchain; generated
+calibration/model resource bytes were unchanged. The selected integrated desktop
+build/regression run follows from a clean committed snapshot. These focused
+results do not replace that run or physical game acceptance.
