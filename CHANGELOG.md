@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Beta 0.4.10 release candidate - October 26, 2026
+### Beta 0.4.10 publication - October 27, 2026
 
 - Prepare the approved desktop update with one-click script/capture/controller
   startup, batting difficulty presets and the optional four-seam Pinpoint
@@ -11,8 +11,10 @@
   registered on the licensing host. Preserve the encrypted Retro v4 model,
   calibration, Aim Engine/Auto Green descriptors and update signing authority.
 - Source `7945c49` passed all 20 selected desktop regressions. The versioned
-  customer candidate still needs full local release verification, exact-artifact
-  packaging and public verification before it is considered published.
+  candidate passed 2039 Python tests (5 optional skips),
+  92 CTests and 288 backend tests. Published exact
+  tested artifacts as signed sequence 11; host and independent PROX public
+  verification passed. No Actions run or backend/database change occurred.
 - Seven-day sign-in negotiation is present in the client, but the unchanged
   live backend continues its one-day policy. This desktop publication does not
   deploy that separate backend change. Physical Pinpoint accuracy and the new

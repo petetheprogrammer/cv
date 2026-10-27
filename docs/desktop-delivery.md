@@ -1,25 +1,38 @@
 # Apollo Beta delivery from PROX
 
-## Candidate: Beta 0.4.10
+## Current public release: Beta 0.4.10
 
-The owner approved the update on October 26, 2026. It combines the completed
-one-click script startup, batting difficulty controls and optional Pinpoint
-practice preview. The new Start flow passed all 20 selected desktop regressions;
-full release checks and publication remain pending for this versioned candidate.
+The owner-approved one-click vision startup, batting difficulty presets and
+optional Pinpoint practice controls were published at `2026-10-27T17:48:17.5607507+00:00`.
+Exact source `8508e8a0c53aaf2808fdc16802003ea0bf8eebe1` passed all 22 local release stages in
+run `261026232429-5e9cc3`: 2039 Python passes (5 optional skips),
+92 CTests and 288 backend passes. The customer package
+was compared file by file with the retained tested archive; no app rebuild.
 
-Use the existing registered `native-practice-20261026.1` descriptor (SHA-256
-`23e403b2ebdfbe55ef283399327e06dd3f23d338a06efb048b3ed09b065dc8fa`)
-and unchanged encrypted MLB model. Only desktop publication is authorized by
-this release workflow; do not change the licensing backend, database, accounts,
-keys or grants. The client supports seven-day sign-in negotiation while the
-current backend still chooses the legacy one-day policy. Customer upgrade and
-physical gameplay remain separate acceptance checks.
+Signed sequence **11**, manifest SHA-256 `0b51208f797828e28e47c7b0db0b169c2b8ff0584e5ff3ae39410671ffd8cbdb`.
+The host passed 57 HTTP checks, and PROX independently verified the
+public signature, download lengths and first/last ranges. Full public downloads
+and actual customer installation are not claimed. The previous release remains
+available for rollback. Only the Beta download service restarted.
+The old agent failure is retained in the pre-operation backup; its paused queue
+policy is preserved and successful publication cleared its failure status.
 
-Release operation evidence and the automatic progress page are retained under
-`%LOCALAPPDATA%/ApolloProject/HostAccess/Release0410`. The approved workflow stops
-on failed checks or uncertain publication instead of retrying a live switch.
+Uses the registered `native-practice-20261026.1` descriptor and unchanged
+encrypted MLB model. No backend, database, accounts, keys or grants changed.
+The client supports seven-day negotiation; the unchanged backend still chooses
+one day. Actual customer upgrade, difficulty timing and Pinpoint gameplay remain
+separate acceptance checks. The installed Apollo and practice preview were not
+replaced locally. No GitHub Actions run or main merge occurred; source is saved
+on `releases/local-startup-0.4.10-8508e8a`. Evidence and progress:
+`%LOCALAPPDATA%/ApolloProject/HostAccess/Release0410`.
 
-## Current public release: Beta 0.4.9
+The initial packaging attempt stopped before candidate creation because its
+release note exceeded 200 characters. A shorter note packaged the same tested
+archive in a fresh staging directory. After successful publication, a Windows
+default-encoding error interrupted documentation only; explicit UTF-8 reads
+completed that record without republishing. Both failure records are retained.
+
+## Previous public release: Beta 0.4.9
 
 The owner approved publication on October 21, 2026. Auto Swing confidence is fixed
 at 4%, with its slider and number field removed and legacy preferences replaced.
