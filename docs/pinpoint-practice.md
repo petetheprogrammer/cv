@@ -1,5 +1,9 @@
 # Pinpoint practice (local implementation, not a published release)
 
+The main Apollo menu entry is hidden at the owner's request as of October 27,
+2026. The engine and saved settings remain intact. The instructions below
+describe the earlier preview; this menu-only change does not publish an update.
+
 The first implementation targets **MLB The Show 26, Pinpoint, four-seam
 fastball, Titan Two**. The player chooses the pitch and aims it. R3 or **Pitch
 once** performs one upward right-stick gesture, holds for the calibrated visual

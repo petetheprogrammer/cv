@@ -1,5 +1,8 @@
 # Changelog
 
+- Hide Pinpoint practice from Apollo's main menu while its pitching workflow is
+  redesigned. Retain the implementation and saved settings; no automatic output.
+
 ## Unreleased
 
 ### Beta 0.4.10 release candidate - October 26, 2026
