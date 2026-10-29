@@ -1,5 +1,6 @@
 import importlib.util
 import math
+import json
 from pathlib import Path
 import unittest
 import cv2
@@ -32,6 +33,7 @@ class PreviewReaderTests(unittest.TestCase):
         guide=reader.Guide();guide.circle=(150,150,81);guide.size=(300,300)
         image=self.frame();cv2.circle(image,(150,150),9,(0,220,220),-1)
         self.assertTrue(guide.visible(image))
+        self.assertEqual(json.loads(json.dumps({'valid':guide.visible(image)})),{'valid':True})
         self.assertFalse(guide.visible(np.zeros_like(image)))
         self.assertFalse(guide.visible(cv2.resize(image,(600,600))))
     @staticmethod

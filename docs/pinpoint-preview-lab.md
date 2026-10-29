@@ -24,6 +24,10 @@ marker, which can change appearance during input. The first live attempt exposed
 that distinction: its output stopped after about 235 ms when demonstration
 tracking invalidated the profile. The game reported Very Late. That failed
 attempt is retained, not counted as successful gameplay.
+The second attempt exposed a NumPy boolean at the Python/JSON boundary, stopping
+capture and cancelling output after approximately 75 ms. Explicit JSON boolean
+serialization is now covered by the reader fixture; worker error text is retained
+locally for diagnosis.
 
 The separate `apollo_pinpoint_preview` executable interpolates the learned path
 in C++ every 5 ms. It requires an explicit enable and one fresh R3 press/button

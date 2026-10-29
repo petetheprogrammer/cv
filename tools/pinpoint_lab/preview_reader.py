@@ -102,7 +102,7 @@ class Guide:
         hsv=cv2.cvtColor(roi,cv2.COLOR_BGR2HSV)
         cyan=cv2.inRange(hsv,(70,90,100),(100,255,255))>0
         target=(xx+x0-cx)**2+(yy+y0-cy-.86*r)**2 < (.28*r)**2
-        return np.count_nonzero(cyan&target)>=max(8,r*r*.006)
+        return bool(np.count_nonzero(cyan&target)>=max(8,r*r*.006))
 
 
 class Learner:

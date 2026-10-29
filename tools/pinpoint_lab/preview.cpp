@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFile>
 #include <QJsonDocument>
 #include <QImage>
 #include <QLabel>
@@ -82,7 +83,10 @@ int main(int argc,char** argv){
             const auto encoded=o["jpeg"].toString();if(!encoded.isEmpty()&&encoded.size()<400000){lastImage=QImage::fromData(QByteArray::fromBase64(encoded.toLatin1()));if(!lastImage.isNull())image->setPixmap(QPixmap::fromImage(lastImage).scaled(image->size(),Qt::KeepAspectRatio,Qt::SmoothTransformation));}
         }
     });
-    QObject::connect(&reader,&QProcess::readyReadStandardError,&window,[&]{const auto e=reader.readAllStandardError();if(!e.isEmpty())captureStatus->setText(QString::fromUtf8(e.right(1500)));});
+    QObject::connect(&reader,&QProcess::readyReadStandardError,&window,[&]{const auto e=reader.readAllStandardError();if(!e.isEmpty()){
+        captureStatus->setText(QString::fromUtf8(e.right(1500)));
+        if(!args.value("reports").isEmpty()){QFile file(args.value("reports")+"/reader-error.txt");if(file.open(QIODevice::Append)&&file.size()<65536)file.write(e.left(65536-file.size()));}
+    }});
     QObject::connect(&reader,&QProcess::finished,&window,[&](int,QProcess::ExitStatus){disarm("Capture stopped. Read the preview again to resume.");});
     QObject::connect(&reader,&QProcess::errorOccurred,&window,[&](QProcess::ProcessError){disarm("Capture process could not start or stopped unexpectedly.");});
     QObject::connect(connect,&QPushButton::clicked,&window,[&]{if(smoke)return;disarm("Connecting Titan; output off.");bridge.connect();selectSlot=true;selectingAt=bridge.monotonicNs();});
