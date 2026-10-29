@@ -38,7 +38,7 @@ int main(int argc,char** argv){
     auto* status=new QLabel("Output is off. Circle / B or manual right stick stops a pitch.");status->setWordWrap(true);layout->addWidget(status);
     titan::NativeBridge bridge;practice::PreviewPitch engine;QProcess reader;
     QByteArray buffer;QJsonObject currentProfile;bool trigger=false,selectSlot=false;quint64 selectingAt{};QImage lastImage;
-    bool testStarted=false,testFinished=false,testSawActive=false;quint64 testEnabledAt{};QJsonArray outputTrace;
+    bool testStarted=false,testFinished=false,testSawActive=false,replaySignalled=false;quint64 testEnabledAt{};QJsonArray outputTrace;
     const auto expected=[&]()->std::optional<titan::ActiveScriptMetadata>{auto r=bridge.activeScript();return r&&r->slot==1&&r->title=="Apollo Pinpoint"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==0?r:std::nullopt;};
     const auto send=[&](const practice::PitchStep& step){
         const auto r=expected();if(!r||step.packet.isEmpty()){bridge.clearFeedback();return false;}
@@ -52,6 +52,7 @@ int main(int argc,char** argv){
         QTimer::singleShot(5000,&app,&QCoreApplication::quit);
     };
     const auto disarm=[&](const QString& why){enable->setChecked(false);trigger=false;bridge.clearFeedback();send(engine.stop(why));status->setText(why);
+        if(replaySignalled){reader.write("reset\n");replaySignalled=false;}
         if(testStarted&&!testFinished)finishTest(false,why);
         if(!args.value("reports").isEmpty()){QSaveFile f(args.value("reports")+"/output-status.json");if(f.open(QIODevice::WriteOnly)){f.write(QJsonDocument(QJsonObject{{"active",false},{"status",why},{"atNs",qint64(bridge.monotonicNs())}}).toJson());f.commit();}}};
     QObject::connect(read,&QPushButton::clicked,&window,[&]{
@@ -106,6 +107,7 @@ int main(int argc,char** argv){
         if(!enable->isChecked())return;
         const bool manual=physical.input.pressed(core::Button::East)||!std::isfinite(physical.input.sticks[2])||!std::isfinite(physical.input.sticks[3])||std::abs(physical.input.sticks[2])>.25||std::abs(physical.input.sticks[3])>.25;
         const auto out=engine.step(now,input.connected&&expected().has_value(),true,trigger||physical.input.pressed(core::Button::RightStick),manual);trigger=false;
+        if(out.active&&!replaySignalled){reader.write("replay\n");replaySignalled=true;}
         if(once&&testStarted&&!testFinished&&outputTrace.size()<1200){
             outputTrace.append(QJsonObject{{"atNs",qint64(now)},{"active",out.active},{"wantedX",out.x},{"wantedY",out.y},
                 {"actualX",physical.output.sticks[2]},{"actualY",physical.output.sticks[3]},{"outputSequence",qint64(physical.output.sequence)}});

@@ -18,6 +18,13 @@ timestamps or capture gaps clear the learned candidate. Camera-specific guide
 placement and the lower teal target are current assumptions, not universal MLB
 interface support.
 
+During a triggered pitch the learned path is frozen. Live frames validate the
+dark guide and lower teal target independently of the demonstration's white
+marker, which can change appearance during input. The first live attempt exposed
+that distinction: its output stopped after about 235 ms when demonstration
+tracking invalidated the profile. The game reported Very Late. That failed
+attempt is retained, not counted as successful gameplay.
+
 The separate `apollo_pinpoint_preview` executable interpolates the learned path
 in C++ every 5 ms. It requires an explicit enable and one fresh R3 press/button
 click while the demonstration dot is centred. Holding R3 does not repeat.

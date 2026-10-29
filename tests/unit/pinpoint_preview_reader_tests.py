@@ -28,6 +28,12 @@ class PreviewReaderTests(unittest.TestCase):
     def test_ambiguous_markers_are_invalid(self):
         image=self.frame();cv2.circle(image,(180,120),7,(255,255,255),-1)
         self.assertIsNone(reader.Guide.marker(image,(150,150,81)))
+    def test_live_hud_validates_without_relearning_its_changed_marker(self):
+        guide=reader.Guide();guide.circle=(150,150,81);guide.size=(300,300)
+        image=self.frame();cv2.circle(image,(150,150),9,(0,220,220),-1)
+        self.assertTrue(guide.visible(image))
+        self.assertFalse(guide.visible(np.zeros_like(image)))
+        self.assertFalse(guide.visible(cv2.resize(image,(600,600))))
     @staticmethod
     def animate(learner,start=0,scale=1):
         # Neutral, draw out, return up, hold, release, endpoint dwell, reset.

@@ -88,6 +88,22 @@ class Guide:
             return None
         return self.marker(frame, self.circle)
 
+    def visible(self, frame):
+        """Live pitching changes dot/line colours; validate the HUD, not its demo."""
+        if self.circle is None or self.size != frame.shape[:2]:
+            return False
+        cx,cy,r=self.circle
+        x0,y0,x1,y1=map(int,(cx-r,cy-r,cx+r+1,cy+r+1))
+        if x0<0 or y0<0 or x1>frame.shape[1] or y1>frame.shape[0]:return False
+        roi=frame[y0:y1,x0:x1]
+        yy,xx=np.ogrid[:roi.shape[0],:roi.shape[1]]
+        inner=(xx+x0-cx)**2+(yy+y0-cy)**2 < (.7*r)**2
+        if np.median(cv2.cvtColor(roi,cv2.COLOR_BGR2GRAY)[inner])>75:return False
+        hsv=cv2.cvtColor(roi,cv2.COLOR_BGR2HSV)
+        cyan=cv2.inRange(hsv,(70,90,100),(100,255,255))>0
+        target=(xx+x0-cx)**2+(yy+y0-cy-.86*r)**2 < (.28*r)**2
+        return np.count_nonzero(cyan&target)>=max(8,r*r*.006)
+
 
 class Learner:
     def __init__(self):
@@ -198,6 +214,7 @@ def main():
     if not cap.isOpened():
         raise RuntimeError('Capture is busy. Stop capture in the main Apollo window first.')
     guide, learner = Guide(), Learner()
+    replay = False
     commands = queue.Queue()
     def read_commands():
         for line in sys.stdin:
@@ -216,7 +233,9 @@ def main():
                     quit_requested = True
                 elif command == 'reset':
                     guide, learner = Guide(), Learner()
-                    saved = None
+                    saved = None; replay = False
+                elif command == 'replay' and learner.profile is not None:
+                    replay = True
             if quit_requested:
                 break
             ok, frame = cap.read(); captured = time.perf_counter_ns()
@@ -233,14 +252,16 @@ def main():
             if guide.circle is None and at-located_at >= 1:
                 guide.locate(frame); located_at = at
             point = guide.observe(frame)
-            learner.offer(at, point)
-            if point is None:
+            if not replay:
+                learner.offer(at, point)
+            valid = guide.visible(frame) if replay else point is not None
+            if point is None and not replay:
                 guide.circle = None
             if learner.profile and saved != learner.profile:
                 saved = learner.profile
                 (args.report_dir/'learned-preview.json').write_text(json.dumps(saved, indent=2))
-            message = {'schema': 1, 'sequence': sequence, 'capturedNs': captured, 'valid': point is not None,
-                       'point': point, 'status': learner.status, 'profile': learner.profile,
+            message = {'schema': 1, 'sequence': sequence, 'capturedNs': captured, 'valid': valid,
+                       'point': point, 'status': 'Tracking the live pitching guide; learning frozen.' if replay else learner.status, 'profile': learner.profile,
                        'circle': guide.circle}
             if at-presented_at >= .25:
                 presented_at = at
