@@ -1,5 +1,13 @@
 # Changelog
 
+- Extend the private pitch-preview lab to follow the movable cyan release ring,
+  read curved pitch paths and retain left-stick aim through pitching. Add local
+  pitch records and separate drawing-duration/release tuning. Five Ohtani pitch
+  types completed at varied locations; individual grades and failed attempts
+  are documented in `docs/pinpoint-preview-lab.md`. Move status writes off the
+  output loop and pause image painting during gestures. Keep the lab outside
+  customer Apollo. Sixteen focused Python tests and three CTests passed locally.
+
 - Add a private Pinpoint preview laboratory that reads two matching animated
   demonstrations and replays one bounded observed stick path through the
   separate Pitch Lab Titan receiver. Two corrected Ohtani four-seam practice

@@ -9,6 +9,7 @@ import argparse
 import base64
 import json
 import math
+import hashlib
 from pathlib import Path
 import sys
 import threading
@@ -25,21 +26,52 @@ class Guide:
         self.size = None
 
     @staticmethod
+    def target(frame, circle):
+        """Find the movable cyan release ring, independently of the white dot."""
+        cx, cy, radius = circle
+        x0, y0 = int(cx-radius*1.3), int(cy-radius*1.3)
+        x1, y1 = int(cx+radius*1.3+1), int(cy+radius*1.3+1)
+        if x0 < 0 or y0 < 0 or x1 > frame.shape[1] or y1 > frame.shape[0]:
+            return None
+        hsv = cv2.cvtColor(frame[y0:y1,x0:x1], cv2.COLOR_BGR2HSV)
+        mask = cv2.inRange(hsv, (70,90,100), (100,255,255))
+        # The animation's cyan trace touches this ring. A connected-component
+        # centroid would include the entire line and move or lose the target.
+        rings=cv2.HoughCircles(mask,cv2.HOUGH_GRADIENT,1,radius*.35,
+                              param1=80,param2=9,minRadius=max(3,int(radius*.05)),
+                              maxRadius=max(5,int(radius*.21)))
+        matches = []
+        for x,y,r in [] if rings is None else rings[0]:
+            yy,xx=np.nonzero(mask)
+            band=np.abs(np.hypot(xx-x,yy-y)-r)<max(2.5,r*.35)
+            xx,yy=xx[band].astype(float),yy[band].astype(float)
+            if len(xx)>=12:
+                fit=np.linalg.lstsq(np.column_stack([2*xx,2*yy,np.ones(len(xx))]),xx*xx+yy*yy,rcond=None)[0]
+                if math.hypot(fit[0]-x,fit[1]-y)<radius*.05:x,y=fit[:2]
+            # A bent cyan trail can fool Hough into proposing a small circle.
+            # A real target has coloured evidence around most of its rim.
+            sectors=np.floor((np.arctan2(yy-y,xx-x)+math.pi)*8/(2*math.pi)).astype(int)%8
+            if len(set(sectors.tolist()))<7:continue
+            sx,sy = (x+x0-cx)/(.86*radius),(y+y0-cy)/(.86*radius)
+            if (sy > .25 and .65 < math.hypot(sx,sy) < 1.25 and
+                .045*radius <= r <= .25*radius):
+                matches.append([float(sx),float(sy)])
+        if len(matches) != 1:
+            return None
+        return matches[0]
+
+    @staticmethod
     def marker(frame, circle):
         cx, cy, radius = circle
-        x0, y0 = int(cx-radius-2), int(cy-radius-2)
-        x1, y1 = int(cx+radius+3), int(cy+radius+3)
+        x0, y0 = int(cx-radius*1.2), int(cy-radius*1.2)
+        x1, y1 = int(cx+radius*1.2+1), int(cy+radius*1.2+1)
         if x0 < 0 or y0 < 0 or x1 > frame.shape[1] or y1 > frame.shape[0]:
             return None
         roi = frame[y0:y1, x0:x1]
         hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
         yy, xx = np.ogrid[:roi.shape[0], :roi.shape[1]]
-        inside = (xx+x0-cx)**2+(yy+y0-cy)**2 < (radius*.95)**2
-        cyan = cv2.inRange(hsv, (70, 90, 100), (100, 255, 255))
-        # The lower teal target must still be present. Menus/scene cuts invalidate
-        # observations instead of keeping a stale learned guide alive.
-        target = ((xx+x0-cx)**2+(yy+y0-(cy+.86*radius))**2 < (.2*radius)**2)
-        if np.count_nonzero((cyan > 0) & target) < max(8, radius*radius*.008):
+        inside = (xx+x0-cx)**2+(yy+y0-cy)**2 < (radius*1.04)**2
+        if Guide.target(frame, circle) is None:
             return None
         mask = cv2.inRange(hsv, (0, 0, 215), (179, 65, 255))
         mask[~inside] = 0
@@ -54,8 +86,10 @@ class Guide:
             return None
         px, py = point[0]+x0, point[1]+y0
         sx, sy = (px-cx)/(.86*radius), (py-cy)/(.86*radius)
-        if math.hypot(sx, sy) > 1.13:
+        norm=math.hypot(sx,sy)
+        if norm > 1.2:
             return None
+        if norm>1:sx,sy=sx/norm,sy/norm
         return [float(np.clip(sx, -1, 1)), float(np.clip(sy, -1, 1))]
 
     def locate(self, frame):
@@ -75,7 +109,7 @@ class Guide:
             inner = (xx-cx)**2+(yy-cy)**2 < (radius*.75)**2
             if np.median(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)[inner]) > 75:
                 continue
-            if self.marker(frame, circle) is not None:
+            if self.target(frame, circle) is not None:
                 matches.append(circle)
         if len(matches) == 1:
             self.circle, self.size = matches[0], frame.shape[:2]
@@ -88,7 +122,7 @@ class Guide:
             return None
         return self.marker(frame, self.circle)
 
-    def visible(self, frame):
+    def visible(self, frame, target=None):
         """Live pitching changes dot/line colours; validate the HUD, not its demo."""
         if self.circle is None or self.size != frame.shape[:2]:
             return False
@@ -99,10 +133,37 @@ class Guide:
         yy,xx=np.ogrid[:roi.shape[0],:roi.shape[1]]
         inner=(xx+x0-cx)**2+(yy+y0-cy)**2 < (.7*r)**2
         if np.median(cv2.cvtColor(roi,cv2.COLOR_BGR2GRAY)[inner])>75:return False
+        if target is None:return self.target(frame,self.circle) is not None
+        # During a pitch the game adds large pulsing arcs around the target.
+        # Freeze the selected location and validate coloured evidence there;
+        # controller movement cancels the replay in the native host.
         hsv=cv2.cvtColor(roi,cv2.COLOR_BGR2HSV)
         cyan=cv2.inRange(hsv,(70,90,100),(100,255,255))>0
-        target=(xx+x0-cx)**2+(yy+y0-cy-.86*r)**2 < (.28*r)**2
-        return bool(np.count_nonzero(cyan&target)>=max(8,r*r*.006))
+        near=(xx+x0-cx-target[0]*.86*r)**2+(yy+y0-cy-target[1]*.86*r)**2 < (.3*r)**2
+        return bool(np.count_nonzero(cyan&near)>=max(8,r*r*.006))
+
+
+def describe_path(points, target):
+    """Identify the observed drawing and its final hold/release without a pitch table."""
+    a=np.asarray(points,dtype=float)
+    # Work backwards from the endpoint to find the final stationary hold. Other
+    # pauses/corners in a breaking-ball drawing must not be mistaken for release.
+    for end in range(len(a)-2,1,-1):
+        if np.linalg.norm(a[end,1:]) < .65 or np.linalg.norm(a[end,1:]-target) < .5:
+            continue
+        first=end
+        while first>0 and np.linalg.norm(a[first-1,1:]-a[end,1:]) < .065:
+            first-=1
+        if a[end,0]-a[first,0] < 300 or a[-1,0]-a[end,0] > 650:
+            continue
+        # The two-dimensional observed drawing supplies an anonymous motion ID.
+        # It is deliberately not a guessed pitch name or a universal timing key.
+        sample=np.linspace(0,a[first,0],48)
+        xy=np.column_stack([np.interp(sample,a[:,0],a[:,k]) for k in (1,2)])
+        digest=hashlib.sha256(np.round(xy,1).astype('<f4').tobytes()).hexdigest()[:12]
+        return {'holdStartMs':int(a[first,0]),'releaseStartMs':int(a[end,0]),
+                'motionId':digest,'observedTarget':[round(float(v),4) for v in target]}
+    return None
 
 
 class Learner:
@@ -113,6 +174,8 @@ class Learner:
         self.path = []
         self.candidates = []
         self.profile = None
+        self.target = None
+        self.missing_since = None
         self.status = 'Waiting for two complete preview loops.'
 
     def invalidate(self, reason):
@@ -122,6 +185,8 @@ class Learner:
         self.path = []
         self.candidates = []
         self.profile = None
+        self.target = None
+        self.missing_since = None
         self.status = reason
 
     @staticmethod
@@ -134,7 +199,25 @@ class Learner:
                                  np.interp(sample, b[:, 0], b[:, k]) for k in (1, 2)])
         return float(np.sqrt(np.mean(error**2))) < .12
 
-    def offer(self, at, point):
+    def frame(self, at, point, target, hud_visible):
+        # The animated dot can briefly blend at its reset. Keep its timestamps
+        # and bridge at most 50 ms, never invent a point or permit stale output.
+        if point is None and target is not None and hud_visible:
+            if self.missing_since is None:self.missing_since=at
+            if at-self.missing_since<.05:
+                self.status='Preview dot transitioning; waiting for a clear frame.'
+                return
+        self.missing_since=None
+        self.offer(at,point,target)
+
+    def offer(self, at, point, target=None):
+        if target is not None:
+            if len(target)!=2 or not all(math.isfinite(v) for v in target) or not .65<math.hypot(*target)<1.25:
+                self.invalidate('Release target missing or ambiguous.');return
+            if self.target is not None and math.dist(target,self.target)>.08:
+                self.invalidate('Pitch location changed. Read two fresh loops before pitching.')
+            if self.target is None:
+                self.target=list(target)
         if not math.isfinite(at) or point is None or len(point) != 2 or not all(math.isfinite(v) and abs(v) <= 1 for v in point):
             self.invalidate('Guide lost or ambiguous. Learn the preview again.')
             return
@@ -162,9 +245,13 @@ class Learner:
                         limit = min(path[-1][0], path[end][0]+.10)
                         path = [p for p in path if p[0] <= limit]
                         if self.candidates and self.similar(self.candidates[-1], path):
-                            self.profile = {'schema': 1, 'points': [[round(t*1000), round(x, 4), round(y, 4)] for t,x,y in path],
-                                            'loops': 2, 'source': 'observed-preview'}
-                            self.status = 'Two matching loops learned. Ready for one practice pitch.'
+                            rows=[[round(t*1000),round(x,4),round(y,4)] for t,x,y in path]
+                            metadata=describe_path(rows,self.target or rows[-1][1:])
+                            if metadata:
+                                self.profile={'schema':1,'points':rows,'loops':2,'source':'observed-preview',**metadata}
+                                self.status='Two matching loops learned; release follows the cyan target.'
+                            else:
+                                self.profile=None;self.status='Cannot separate drawing from release. Output stays off.'
                         else:
                             self.profile = None
                             self.status = 'One complete loop read. Checking the next demonstration.'
@@ -193,7 +280,7 @@ def main():
     p.add_argument('--device', default='Elgato 4K S')
     p.add_argument('--seconds', type=int, default=120)
     p.add_argument('--report-dir', type=Path, required=True)
-    p.add_argument('--record-test', action='store_true', help='Save at most 30 seconds of the local test feed')
+    p.add_argument('--record-test', action='store_true', help='Save at most 45 seconds of the local test feed')
     args = p.parse_args()
     if not 5 <= args.seconds <= 600:
         p.error('Recording duration must be 5..600 seconds')
@@ -224,6 +311,7 @@ def main():
     start = time.perf_counter(); located_at = -1.; presented_at = -1.; sequence = 0; saved = None
     recording = None
     recording_times = []
+    observation_trace = []
     try:
         while time.perf_counter()-start < args.seconds:
             quit_requested = False
@@ -243,7 +331,7 @@ def main():
                 break
             at = clock[sequence] if clock else sequence/60. if args.video else captured/1e9
             sequence += 1
-            if args.record_test and len(recording_times) < 1800:
+            if args.record_test and len(recording_times) < 2700:
                 if recording is None:
                     recording=cv2.VideoWriter(str(args.report_dir/'practice.avi'),cv2.VideoWriter_fourcc(*'MJPG'),60,(960,540))
                     if not recording.isOpened():raise RuntimeError('Could not record the local practice test')
@@ -251,24 +339,29 @@ def main():
                 recording_times.append(captured)
             if guide.circle is None and at-located_at >= 1:
                 guide.locate(frame); located_at = at
-            point = guide.observe(frame)
+            point = None if replay else guide.observe(frame)
+            target = learner.target if replay else guide.target(frame,guide.circle) if guide.circle else None
             if not replay:
-                learner.offer(at, point)
-            valid = guide.visible(frame) if replay else point is not None
-            if point is None and not replay:
+                learner.frame(at,point,target,guide.visible(frame,target))
+            valid = guide.visible(frame,target) if replay else point is not None
+            if point is None and not replay and learner.previous is None:
                 guide.circle = None
             if learner.profile and saved != learner.profile:
                 saved = learner.profile
                 (args.report_dir/'learned-preview.json').write_text(json.dumps(saved, indent=2))
             message = {'schema': 1, 'sequence': sequence, 'capturedNs': captured, 'valid': valid,
                        'point': point, 'status': 'Tracking the live pitching guide; learning frozen.' if replay else learner.status, 'profile': learner.profile,
-                       'circle': guide.circle}
+                       'circle': guide.circle, 'target': target}
+            if args.record_test and len(observation_trace)<2700:
+                observation_trace.append({k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status')})
             if at-presented_at >= .25:
                 presented_at = at
+                (args.report_dir/'reader-status.json').write_text(json.dumps({k:message[k] for k in ('sequence','valid','status','point','target')}))
                 if guide.circle:
                     cx,cy,r=guide.circle
                     cv2.circle(frame,(round(cx),round(cy)),round(r),(0,220,220),2)
                     if point:cv2.circle(frame,(round(cx+point[0]*r*.86),round(cy+point[1]*r*.86)),9,(0,0,255),2)
+                    if target:cv2.circle(frame,(round(cx+target[0]*r*.86),round(cy+target[1]*r*.86)),12,(0,255,100),2)
                 image=cv2.resize(frame,(960,540))
                 _, jpeg=cv2.imencode('.jpg',image,[cv2.IMWRITE_JPEG_QUALITY,80])
                 message['jpeg']=base64.b64encode(jpeg).decode('ascii')
@@ -280,6 +373,7 @@ def main():
         if recording is not None:
             recording.release()
             (args.report_dir/'practice-times.json').write_text(json.dumps(recording_times))
+            (args.report_dir/'reader-trace.json').write_text(json.dumps(observation_trace))
 
 
 if __name__ == '__main__':

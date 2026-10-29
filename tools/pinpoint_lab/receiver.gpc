@@ -1,10 +1,17 @@
-#pragma METAINFO("Apollo Pitch Lab", 1, 0, "Apollo")
+#pragma METAINFO("Apollo Pitch Lab", 1, 2, "Apollo")
 #include <ps4.gph>
 #include "receiver.gph"
 main {
     if(appt_tick(get_actual(PS4_CIRCLE)>5.0,(int16)get_actual(PS4_RX),(int16)get_actual(PS4_RY),elapsed_time())) {
-        if(appt_mode==1) { set_val(PS4_RX,appt_x);set_val(PS4_RY,appt_y); }
-        if(appt_mode==2) { set_val(PS4_CROSS,100.0); }
+        if(appt_mode==1 || appt_mode==5) { set_val(PS4_RX,appt_x);set_val(PS4_RY,appt_y); }
+        if(appt_mode==2) {
+            if(appt_button==1) { set_val(PS4_CROSS,100.0); }
+            if(appt_button==2) { set_val(PS4_CIRCLE,100.0); }
+            if(appt_button==3) { set_val(PS4_TRIANGLE,100.0); }
+            if(appt_button==4) { set_val(PS4_SQUARE,100.0); }
+            if(appt_button==5) { set_val(PS4_R1,100.0); }
+        }
+        if(appt_mode==4 || appt_mode==5) { set_val(PS4_LX,appt_lx);set_val(PS4_LY,appt_ly); }
     }
     if(appt_armed && appt_ttl) { set_val(PS4_R3,0.0); }
 }
