@@ -22,7 +22,8 @@ int main(int argc,char** argv){
     QApplication app(argc,argv);QCommandLineParser args;args.addHelpOption();
     args.addOptions({{"python","Private Python interpreter","path"},{"reader","Preview reader","path"},
                      {"reports","Local evidence directory","path"},{"smoke-test","Disconnected UI verification"},
-                     {"practice-once","Explicitly perform one live practice pitch after reading two loops"}});args.process(app);
+                     {"practice-once","Explicitly perform one live practice pitch after reading two loops"},
+                     {"select-four-seam","Send one bounded Cross/A press before the explicit practice test"}});args.process(app);
     const bool smoke=args.isSet("smoke-test");
     const bool once=args.isSet("practice-once")&&!smoke;
     QWidget window;window.setWindowTitle("Apollo - Pitch preview laboratory (private)");window.resize(1000,760);
@@ -31,7 +32,7 @@ int main(int argc,char** argv){
     auto* image=new QLabel("Read preview to open the game capture. Stop capture in the main Apollo window first.");image->setAlignment(Qt::AlignCenter);image->setMinimumSize(640,360);layout->addWidget(image,1);
     auto* captureStatus=new QLabel("Capture is off.");captureStatus->setWordWrap(true);layout->addWidget(captureStatus);
     auto* read=new QPushButton("Read pitch preview");layout->addWidget(read);
-    auto* connect=new QPushButton("Connect Titan / select installed Pinpoint slot 1");layout->addWidget(connect);
+    auto* connect=new QPushButton("Connect Titan / select installed Pitch Lab slot 1");layout->addWidget(connect);
     auto* enable=new QCheckBox("Enable private pitching test");layout->addWidget(enable);
     auto* pitch=new QPushButton("Pitch once (R3)");pitch->setEnabled(false);layout->addWidget(pitch);
     auto* stop=new QPushButton("STOP pitching");layout->addWidget(stop);
@@ -39,7 +40,8 @@ int main(int argc,char** argv){
     titan::NativeBridge bridge;practice::PreviewPitch engine;QProcess reader;
     QByteArray buffer;QJsonObject currentProfile;bool trigger=false,selectSlot=false;quint64 selectingAt{};QImage lastImage;
     bool testStarted=false,testFinished=false,testSawActive=false,replaySignalled=false;quint64 testEnabledAt{};QJsonArray outputTrace;
-    const auto expected=[&]()->std::optional<titan::ActiveScriptMetadata>{auto r=bridge.activeScript();return r&&r->slot==1&&r->title=="Apollo Pinpoint"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==0?r:std::nullopt;};
+    bool selectPitch=once&&args.isSet("select-four-seam");quint64 menuStart{},lastCapture{};
+    const auto expected=[&]()->std::optional<titan::ActiveScriptMetadata>{auto r=bridge.activeScript();return r&&r->slot==1&&r->title=="Apollo Pitch Lab"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==0?r:std::nullopt;};
     const auto send=[&](const practice::PitchStep& step){
         const auto r=expected();if(!r||step.packet.isEmpty()){bridge.clearFeedback();return false;}
         return bridge.submitFeedback(std::span(reinterpret_cast<const std::uint8_t*>(step.packet.constData()),step.packet.size()),bridge.monotonicNs()+20'000'000,r);
@@ -69,6 +71,7 @@ int main(int argc,char** argv){
             int end=buffer.indexOf('\n');const auto line=buffer.left(end);buffer.remove(0,end+1);
             QJsonParseError error;const auto doc=QJsonDocument::fromJson(line,&error);const auto o=doc.object();
             if(error.error!=QJsonParseError::NoError||o["schema"]!=1||!o["valid"].isBool()){disarm("Invalid preview message.");continue;}
+            lastCapture=o["capturedNs"].toInteger();
             auto p=o["profile"].toObject();
             // Never change a trajectory during a pitch. A changed/removed
             // profile requires deliberate enabling again.
@@ -91,15 +94,23 @@ int main(int argc,char** argv){
         const auto physical=bridge.status();const auto input=bridge.controllerInput();const auto now=bridge.monotonicNs();
         if(selectSlot){
             const auto directory=bridge.slotStatus();
-            if(now-selectingAt>10'000'000'000){selectSlot=false;status->setText("Titan setup timed out. Prepare Apollo Pinpoint v1.00 in slot 1.");}
+            if(now-selectingAt>10'000'000'000){selectSlot=false;status->setText("Titan setup timed out. Prepare Apollo Pitch Lab v1.00 in slot 1.");}
             else if(directory.connected&&!directory.pending&&!directory.directory)(void)bridge.requestSlots();
             else if(directory.directory){const auto& s=(*directory.directory)[0];selectSlot=false;
-                if(s.hasScript&&s.title=="Apollo Pinpoint"&&s.author=="Apollo"&&s.majorVersion==1&&s.minorVersion==0)(void)bridge.activateSlot(1);
-                else status->setText("Slot 1 needs the Apollo Pinpoint v1.00 receiver. No slot was overwritten.");}
+                if(s.hasScript&&s.title=="Apollo Pitch Lab"&&s.author=="Apollo"&&s.majorVersion==1&&s.minorVersion==0)(void)bridge.activateSlot(1);
+                else status->setText("Slot 1 needs the Apollo Pitch Lab v1.00 receiver. No slot was overwritten.");}
         }
         bool handsOff=physical.input.buttons==0;
         for(auto value:physical.input.sticks)handsOff=handsOff&&std::isfinite(value)&&std::abs(value)<.15;
         for(auto value:physical.input.triggers)handsOff=handsOff&&std::isfinite(value)&&value<.15;
+        if(selectPitch&&!testFinished&&expected()&&input.connected&&lastCapture&&lastCapture<=now&&now-lastCapture<100'000'000&&handsOff){
+            if(!menuStart)menuStart=now;
+            const auto elapsed=now-menuStart;
+            if(!send(engine.menuPacket(elapsed>=90'000'000&&elapsed<190'000'000))){selectPitch=false;finishTest(false,"Pitch selection output rejected.");disarm("Pitch selection stopped.");return;}
+            if(elapsed>=190'000'000){selectPitch=false;reader.write("reset\n");}
+            return;
+        }
+        if(selectPitch)return;
         if(once&&!testStarted&&!testFinished&&engine.configured()&&expected()&&input.connected&&handsOff){
             if(!enable->isChecked()){enable->setChecked(true);testEnabledAt=now;}
             if(now-testEnabledAt>100'000'000&&engine.neutralFresh(now)){trigger=true;testStarted=true;}

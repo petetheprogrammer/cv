@@ -2,6 +2,16 @@
 #include <QCoreApplication>
 #include <iostream>
 #include <cstdlib>
+#include <array>
+namespace receiver_fixture {
+using uint8=std::uint8_t;using uint16=std::uint16_t;using uint32=std::uint32_t;using int16=std::int16_t;
+constexpr bool TRUE=true,FALSE=false;std::array<uint8,255> bytes{};bool ready{};
+bool gcv_ready(){const auto value=ready;ready=false;return value;}
+uint8 gcv_read(uint8 offset){return bytes.at(offset);}
+template<class T>void gcv_read(uint8 offset,T* value){*value=0;for(std::size_t i=0;i<sizeof(T);++i)*value=static_cast<T>((*value<<8)|bytes.at(offset+i));}
+#include "../../tools/pinpoint_lab/receiver.gph"
+bool receive(const QByteArray& p,uint32 elapsed=0,bool cancel=false){bytes.fill(0);std::copy(p.begin(),p.end(),bytes.begin());ready=true;return appt_tick(cancel,0,0,elapsed);}
+}
 using apollo::practice::PreviewPitch;
 int checks{};void check(bool pass,const char* why){++checks;if(!pass){std::cerr<<why<<'\n';std::exit(1);}}
 QJsonObject profile(){QJsonArray points;for(int i=0;i<=100;++i)points.append(QJsonArray{i*20, i<50?i/50.:1.,0.});return {{"schema",1},{"loops",2},{"source","observed-preview"},{"points",points}};}
@@ -26,5 +36,14 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;Pre
     Fixture offline;offline.warm();offline.tick(true);check(!offline.pitch.step(offline.now+1,false,true,true,false).active,"disconnect cancels");
     Fixture geometry;geometry.warm();geometry.pitch.observe(geometry.now+1,++geometry.seq,geometry.now+1,true,false);check(!geometry.pitch.step(geometry.now+2,true,true,true,false).active,"trigger only starts from the preview reset");
     Fixture duplicate;duplicate.warm();duplicate.tick(true);for(int i=0;i<12;++i){duplicate.now+=10'000'000;duplicate.pitch.observe(duplicate.now,duplicate.seq,duplicate.now,true,true);duplicate.pitch.step(duplicate.now,true,true,true,false);}check(!duplicate.pitch.active(),"duplicate sequence cannot keep motion alive");
+    PreviewPitch menu;
+    check(!receiver_fixture::receive(menu.menuPacket(false).packet),"menu selection requires neutral handshake");
+    check(receiver_fixture::receive(menu.menuPacket(true).packet)&&receiver_fixture::appt_mode==2,"explicit menu request sets only the private button mode");
+    for(int i=0;i<4;++i)check(receiver_fixture::receive(menu.menuPacket(true).packet,30),"bounded selection pulse remains active");
+    check(!receiver_fixture::receive(menu.menuPacket(true).packet,30),"receiver independently ends a menu press at 150ms");
+    check(!receiver_fixture::receive(menu.menuPacket(true).packet),"expired selection cannot replay");
+    receiver_fixture::receive(menu.menuPacket(false).packet);
+    check(receiver_fixture::receive(menu.menuPacket(true).packet),"new explicit action after neutral allowed");
+    check(!receiver_fixture::receive(menu.menuPacket(true).packet,0,true),"Circle cancels selection");
     std::cout<<checks<<" preview replay checks passed; no controller opened.\n";
 }

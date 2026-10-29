@@ -16,14 +16,14 @@ class PreviewPitch {
     std::vector<PitchPoint> points_;
     quint32 session_{QRandomGenerator::system()->generate()|1u},sequence_{},action_{};
     quint64 captured_{},frame_{},previous_{},started_{};
-    bool active_{},released_{},neutral_{};
+    bool active_{},released_{},neutral_{},menuPressed_{};
     int warm_{};
     PitchStep packet(int flags,double x,double y,const QString& why) {
         if(sequence_==UINT32_MAX)return {{},"Reopen the preview to reset its session."};
         QByteArray b(28,0);
         auto put=[&](int at,int n,quint32 value){while(n--){b[at+n]=char(value);value>>=8;}};
-        put(0,4,0x41505054);b[4]=1;b[5]=char(flags);put(6,2,28);
-        put(8,4,session_);put(12,4,++sequence_);put(16,4,flags==1?action_:0);put(20,2,80);
+        put(0,4,0x4150504c);b[4]=1;b[5]=char(flags);put(6,2,28);
+        put(8,4,session_);put(12,4,++sequence_);put(16,4,flags==1||flags==2?action_:0);put(20,2,80);
         if(flags==1){b[22]=char(std::lround(100+100*x));b[23]=char(std::lround(100+100*y));}
         quint32 sum{};for(int i=0;i<26;++i)sum+=quint8(b[i]);put(26,2,sum);
         return {b,why,flags==1,x,y};
@@ -32,6 +32,11 @@ public:
     bool active()const{return active_;}
     bool configured()const{return !points_.empty();}
     bool neutralFresh(quint64 now)const{return neutral_&&captured_&&captured_<=now&&now-captured_<100'000'000;}
+    PitchStep menuPacket(bool pressed){
+        if(active_)return stop("Cannot select a pitch during a gesture.");
+        if(pressed&&!menuPressed_){if(action_==UINT32_MAX)return stop("Reopen the preview to reset actions.");++action_;}
+        menuPressed_=pressed;return packet(pressed?2:0,0,0,"Selecting the four-seam for this explicit test.");
+    }
     PitchStep stop(const QString& why){active_=released_=false;warm_=0;previous_=0;return packet(8,0,0,why);}
     bool configure(const QJsonObject& p,QString& error) {
         stop("Profile changed.");points_.clear();captured_=frame_=previous_=0;

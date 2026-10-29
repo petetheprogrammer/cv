@@ -29,8 +29,8 @@ The separate `apollo_pinpoint_preview` executable interpolates the learned path
 in C++ every 5 ms. It requires an explicit enable and one fresh R3 press/button
 click while the demonstration dot is centred. Holding R3 does not repeat.
 Circle/B, manual right-stick movement, receiver/connection loss, a 75 ms scheduler
-gap or 100 ms-old video cancels output. Its APPT/1 packets use the existing
-Apollo Pinpoint v1.00 receiver, whose independent TTL is 80 ms. No automatic
+gap or 100 ms-old video cancels output. Its private APPL/1 packets use the
+Apollo Pitch Lab v1.00 receiver, whose independent TTL is 80 ms. No automatic
 pitch selection or aiming is performed. Guide loss during the real pitch also
 stops output; actual-game marker behavior needs testing.
 
@@ -45,7 +45,7 @@ Launch the laboratory with `--python <private-interpreter> --reader
 <preview_reader.py> --reports <local-folder>`. Stop the normal Apollo capture so
 the Elgato can be opened. **Read pitch preview** records two demonstrations,
 with controller output off. Prepare the existing Pinpoint receiver in Titan
-slot 1, then **Connect Titan / select installed Pinpoint slot 1**. Explicitly
+slot 1, then **Connect Titan / select installed Pitch Lab slot 1**. Explicitly
 enable and press **Pitch once** or R3 when the dot resets to centre. Relearn
 after changing pitch or pitcher. Stop immediately if the game's motion differs.
 
@@ -61,6 +61,12 @@ retries a failed attempt. The readiness deadline is 90 seconds. It records at
 most 30 seconds of local video plus desired/observed Titan stick samples, then
 stops and closes five seconds after completion/cancellation. This command is for
 an owner-authorized live test only and is not a default startup behavior.
+`--select-four-seam` additionally makes one 100 ms Cross/A press after a fresh
+capture and neutral handshake, with physical input at rest. Use only after
+visually verifying the game's four-seam selection screen. The private receiver
+independently limits this button action to 150 ms and rejects analog values in
+that mode. The normal customer receiver/protocol is unchanged. Existing slot 1
+is reviewed before an explicit lab installation; other slots are preserved.
 
 ## Verification and limits
 
