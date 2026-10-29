@@ -15,14 +15,58 @@ press (or the preview's **Lock aim and pitch** button).
 1. Choose a pitch in the game. R1/RB keeps its normal action in the pitch menu.
 2. When the animated pitching preview is visible, use the left stick to aim.
 3. Press R1/RB to lock the current physical stick position, including centre.
-4. Let go of the left stick. Apollo holds the same output while reading two
-   fresh matching demonstrations, then performs one pitch at the preview reset.
+4. Let go of the left stick. Apollo holds the same output, validates the live
+   target and performs one pitch. It learns the demonstrations while you aim,
+   so an already prepared pitch does not reread two loops after R1.
 
 A held button at startup or used to select the pitch cannot start the cycle.
 The button must first be released under the visible preview, then pressed
 again. After pitching, the old HUD must disappear and a new pitch context must
 appear before another deliberate press is accepted. The reader receives a
-unique reset epoch on each lock; pre-lock profiles cannot start a gesture.
+unique lock epoch on each press; only new frames can acknowledge it. A prepared
+profile alone cannot start a gesture without post-lock validation.
+
+### Faster R1 response
+
+The initial implementation reset all observations on R1 and also waited for the
+demonstration dot to return to centre. The updated reader retains complete or
+partial observations from before the press. Once two matching demonstrations
+have established the current pitch, moving the cyan aim ring updates its release
+target while retaining the verified drawing and timing. Partial paths are
+discarded when aim changes; a subsequent complete loop must still match the
+prepared drawing and release deadline. HUD loss, invalid frames and capture gaps
+invalidate preparation. Nothing is reused across a disappeared pitch HUD.
+
+Each R1 press starts a new epoch and requires at least 120 ms of continuous,
+clear frames with a stable target matching the prepared profile. The native
+host still checks fresh capture/controller data and the matching receiver.
+Assisted pitching can then start independently of the demonstration animation's
+phase; the actual stick gesture starts the real pitch clock. The older manual
+R3 flow still waits for the demo's neutral reset. If the new pitch has not yet
+been learned, its first two matching loops are still required. **Pitch ready**
+shows that background learning is complete; this is not an instant-start
+guarantee for a newly selected pitch or ambiguous capture.
+
+Twenty-four Python tests and three CTests cover preparation across aiming,
+HUD/capture loss, changed drawings, post-lock validation and non-neutral assisted
+starts. The explicit `--assist-prepared` test option (only valid with
+`--practice-once --assist-practice`) waits for preparation, then injects one
+synthetic R1 edge during a non-neutral demo phase. It is absent from the desktop
+shortcut. `assist-last-event.json` and `practice-result.json` retain the measured
+`lockToMotionMs`, distinguishing actual post-press latency from initial learning.
+
+Live prepared attempt 3 started its gesture **159.12 ms after the synthetic R1
+edge**, during an active demonstration phase. The Skubal practice pitch received
+**Perfect release, 70% gesture accuracy, 0.01 s Early and 0-degree direction**.
+This demonstrates reduced start delay, not improved drawing accuracy or a timing
+guarantee for every pitch. The first two attempts did not throw: the test's
+simulated aim initially returned to neutral before its lock, and a short ring
+occlusion invalidated preparation. The test now holds its synthetic aim until
+the lock. The reader retains preparation for at most the existing 50 ms grace
+when coloured evidence remains at the prior ring position, while lock validation
+still refuses missing or ambiguous targets. Extended loss clears preparation.
+All attempts are retained under ignored `artifacts/fast-assist-practice-*`.
+This update is staged locally; no customer release or GitHub CI was run.
 
 Press R1/RB again or Circle/B to cancel. Manual right-stick input, a changed
 left-stick direction, or new left-stick movement after releasing it also cancels.
@@ -40,7 +84,7 @@ frames immediately stop suppression. The receiver was installed in slot 1;
 slots 2 and 3 were preserved. Customer receivers were not changed.
 
 The updated viewer lives at
-`%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-assisted`. The shortcut uses the
+`%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-fast-assist`. The shortcut uses the
 existing private Python environment, 1.2 drawing duration and -50 ms release
 correction from prior practice. Those are setup-specific tuning, not universal
 pitcher defaults. Clear **Manual assisted mode** to use the older explicit
@@ -49,15 +93,15 @@ pitch. The separate `--practice-once --assist-practice` flags explicitly exercis
 the same state machine with a synthetic R1 edge and remain absent from the
 desktop shortcut.
 
-Seventeen Python reader tests and three focused CTests passed. Native fixtures
+For the original assisted update, seventeen Python reader tests and three focused CTests passed. Native fixtures
 cover startup/held buttons, pitch-menu passthrough, full-range/centre locks,
 stick release, fresh-profile requirements, cancellation, timeouts, stale input,
 and receiver suppression/TTL. A live assisted Sweeper cycle in MLB 26 held
 left-stick output at (-0.35, +0.30) after the simulated input returned to neutral,
 read fresh loops and completed with **Perfect, 97% accuracy, 0.02 s Early and
 0-degree direction**. The maximum sampled output-tick gap was 6.11 ms. This was
-a synthetic R1 edge through the assisted state machine, not a verified physical
-R1 press. The game's result was inspected from local video, not automatically
+a synthetic R1 edge through the assisted state machine. The owner subsequently
+reported the physical R1 workflow working well. The game's result was inspected from local video, not automatically
 graded by Apollo. Local evidence is in `artifacts/assist-practice-01`; the viewer
 also writes a bounded `assist-last-event.json` for the most recent lock or finish.
 This is a local development check, not full release or Xbox acceptance.

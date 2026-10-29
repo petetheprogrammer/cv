@@ -76,8 +76,10 @@ public:
         if(moved)return cancel("Manual aim override; locked pitch cancelled.");
         if(phase_==Phase::Reading){
             if(in.now-lockedAt_>=29'000'000'000)return cancel("Could not read two matching loops within 29 seconds; aim released.");
-            if(!in.freshProfile||!engine_.configured()||!engine_.neutralFresh(in.now))return {engine_.holdLockedAim()};
-            engine_.preparedAim();auto out=engine_.step(in.now,true,true,true,false);
+            if(!in.freshProfile||!engine_.configured())return {engine_.holdLockedAim()};
+            // The demonstration is a preview, not the actual pitch clock.
+            // Fresh post-lock validation lets the real gesture start now.
+            engine_.preparedAim();auto out=engine_.step(in.now,true,true,true,false,false);
             if(!out.active)return cancel(out.status);
             phase_=Phase::Pitching;return {out,false,true,false,false,false};
         }

@@ -199,7 +199,27 @@ class Learner:
                                  np.interp(sample, b[:, 0], b[:, k]) for k in (1, 2)])
         return float(np.sqrt(np.mean(error**2))) < .12
 
+    @staticmethod
+    def same_drawing(a, b):
+        # A changed aim may redirect only the final downswing. The preceding
+        # drawing and release deadline must still agree with the learned pitch.
+        if abs(a['releaseStartMs']-b['releaseStartMs'])>120:
+            return False
+        if abs(a['points'][-1][0]-b['points'][-1][0])>120:
+            return False
+        end=min(a['releaseStartMs'],b['releaseStartMs'])/1000.
+        paths=[]
+        for p in (a,b):
+            path=np.asarray(p['points'],dtype=float)
+            path[:,0]/=1000.
+            samples=np.linspace(0,end,100)
+            paths.append(np.column_stack([np.interp(samples,path[:,0],path[:,k]) for k in (1,2)]))
+        return float(np.sqrt(np.mean((paths[0]-paths[1])**2)))<.12
+
     def frame(self, at, point, target, hud_visible):
+        if not hud_visible:
+            self.invalidate('Pitching HUD disappeared. Read the selected pitch again.')
+            return
         # The animated dot can briefly blend at its reset. Keep its timestamps
         # and bridge at most 50 ms, never invent a point or permit stale output.
         if point is None and target is not None and hud_visible:
@@ -215,7 +235,14 @@ class Learner:
             if len(target)!=2 or not all(math.isfinite(v) for v in target) or not .65<math.hypot(*target)<1.25:
                 self.invalidate('Release target missing or ambiguous.');return
             if self.target is not None and math.dist(target,self.target)>.08:
-                self.invalidate('Pitch location changed. Read two fresh loops before pitching.')
+                # Aiming moves only the final release ring. Keep a verified
+                # drawing within this uninterrupted selected-pitch context;
+                # discard partial paths so moving endpoints are never mixed.
+                prepared = self.profile
+                self.invalidate('Aim changed. Reading the current preview.')
+                if prepared is not None:
+                    self.profile = {**prepared, 'observedTarget':[round(float(v),4) for v in target]}
+                    self.status = 'Pitch motion ready; tracking the new aim.'
             if self.target is None:
                 self.target=list(target)
         if not math.isfinite(at) or point is None or len(point) != 2 or not all(math.isfinite(v) and abs(v) <= 1 for v in point):
@@ -244,11 +271,15 @@ class Learner:
                             end -= 1
                         limit = min(path[-1][0], path[end][0]+.10)
                         path = [p for p in path if p[0] <= limit]
-                        if self.candidates and self.similar(self.candidates[-1], path):
-                            rows=[[round(t*1000),round(x,4),round(y,4)] for t,x,y in path]
-                            metadata=describe_path(rows,self.target or rows[-1][1:])
+                        rows=[[round(t*1000),round(x,4),round(y,4)] for t,x,y in path]
+                        metadata=describe_path(rows,self.target or rows[-1][1:])
+                        current={'schema':1,'points':rows,'loops':2,'source':'observed-preview',**(metadata or {})}
+                        matching = self.candidates and self.similar(self.candidates[-1], path)
+                        if self.profile and metadata:
+                            matching = matching or self.same_drawing(self.profile,current)
+                        if matching:
                             if metadata:
-                                self.profile={'schema':1,'points':rows,'loops':2,'source':'observed-preview',**metadata}
+                                self.profile=current
                                 self.status='Two matching loops learned; release follows the cyan target.'
                             else:
                                 self.profile=None;self.status='Cannot separate drawing from release. Output stays off.'
@@ -281,6 +312,51 @@ def reset_epoch(command):
     return None
 
 
+def lock_epoch(command):
+    if command.startswith('lock:'):
+        return reset_epoch('reset:'+command[5:])
+    return None
+
+
+class LockValidation:
+    """Recheck live HUD/target after a lock; never authorize a cached GUI frame."""
+    def __init__(self):
+        self.anchor = None
+        self.since = None
+        self.previous = None
+
+    def frame(self, at, point, target, visible, profile):
+        if (not math.isfinite(at) or not visible or point is None or target is None
+                or profile is None or len(target)!=2
+                or len(point)!=2 or not all(math.isfinite(v) and abs(v)<=1 for v in point)
+                or not all(math.isfinite(v) for v in target)
+                or math.dist(target,profile['observedTarget'])>.08):
+            self.anchor = self.since = self.previous = None
+            return False
+        if (self.previous is None or at<=self.previous or at-self.previous>.10
+                or self.anchor is None or math.dist(target,self.anchor)>.04):
+            self.anchor = list(target)
+            self.since = at
+        self.previous = at
+        return at-self.since >= .12
+
+
+def observe_preview(guide, learner, frame, at, replay=False):
+    point = None if replay else guide.observe(frame)
+    target = learner.target if replay else guide.target(frame,guide.circle) if guide.circle else None
+    # The moving white marker can cover the cyan ring for one frame. Use
+    # coloured evidence at its prior location only for the existing 50 ms
+    # observation grace. A lock still requires an actually detected target.
+    visible = guide.visible(frame,target if target is not None else learner.target)
+    if not replay:
+        grace_target = target if target is not None else learner.target if visible else None
+        learner.frame(at,point,grace_target,visible)
+    valid = guide.visible(frame,target) if replay else point is not None
+    if point is None and not replay and learner.previous is None:
+        guide.circle = None
+    return point,target,valid,visible and guide.circle is not None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--video', type=Path)
@@ -311,6 +387,7 @@ def main():
     guide, learner = Guide(), Learner()
     replay = False
     epoch = ''
+    lock_check = None
     commands = queue.Queue()
     def read_commands():
         for line in sys.stdin:
@@ -331,6 +408,13 @@ def main():
                 elif reset_epoch(command) is not None:
                     guide, learner = Guide(), Learner()
                     saved = None; replay = False;epoch=reset_epoch(command);located_at=-1.
+                    lock_check = None
+                elif lock_epoch(command) is not None:
+                    # Keep observations made while the user selected/aimed.
+                    # Only new frames can acknowledge this lock epoch.
+                    epoch = lock_epoch(command)
+                    lock_check = LockValidation()
+                    replay = False
                 elif command == 'replay' and learner.profile is not None:
                     replay = True
             if quit_requested:
@@ -348,25 +432,20 @@ def main():
                 recording_times.append(captured)
             if guide.circle is None and at-located_at >= 1:
                 guide.locate(frame); located_at = at
-            point = None if replay else guide.observe(frame)
-            target = learner.target if replay else guide.target(frame,guide.circle) if guide.circle else None
-            if not replay:
-                learner.frame(at,point,target,guide.visible(frame,target))
-            valid = guide.visible(frame,target) if replay else point is not None
-            if point is None and not replay and learner.previous is None:
-                guide.circle = None
+            point,target,valid,visible = observe_preview(guide,learner,frame,at,replay)
             if learner.profile and saved != learner.profile:
                 saved = learner.profile
                 (args.report_dir/'learned-preview.json').write_text(json.dumps(saved, indent=2))
+            lock_ready = lock_check is not None and lock_check.frame(at,point,target,visible,learner.profile)
             message = {'schema': 1, 'sequence': sequence, 'capturedNs': captured, 'valid': valid,
                        'point': point, 'status': 'Tracking the live pitching guide; learning frozen.' if replay else learner.status, 'profile': learner.profile,
                        'circle': guide.circle, 'target': target, 'epoch':epoch,
-                       'guideVisible':guide.visible(frame,target)}
+                       'guideVisible':visible, 'lockReady':lock_ready}
             if args.record_test and len(observation_trace)<2700:
-                observation_trace.append({k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status')})
+                observation_trace.append({**{k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status','guideVisible','epoch','lockReady')},'profileReady':learner.profile is not None})
             if at-presented_at >= .25:
                 presented_at = at
-                (args.report_dir/'reader-status.json').write_text(json.dumps({k:message[k] for k in ('sequence','valid','status','point','target')}))
+                (args.report_dir/'reader-status.json').write_text(json.dumps({**{k:message[k] for k in ('sequence','valid','status','point','target','epoch','lockReady')},'profileReady':learner.profile is not None}))
                 if guide.circle:
                     cx,cy,r=guide.circle
                     cv2.circle(frame,(round(cx),round(cy)),round(r),(0,220,220),2)

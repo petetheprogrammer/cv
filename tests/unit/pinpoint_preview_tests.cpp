@@ -135,6 +135,10 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;Pre
     user.tick(false);check(user.tick(true).finished&&!user.assist.running(),"R1 again cancels locked cycle");
     AssistFixture centre;centre.lx=centre.ly=0;centre.warm();centre.tick(true);centre.read();auto centrePitch=centre.tick();
     check(centrePitch.output.active&&quint8(centrePitch.output.packet[5])==5&&quint8(centrePitch.output.packet[24])==100&&quint8(centrePitch.output.packet[25])==100,"centre lock still overrides physical left-stick output during the gesture");
+    AssistFixture prepared;prepared.warm();prepared.tick(true);prepared.lx=prepared.ly=0;prepared.read();prepared.now+=10'000'000;
+    prepared.engine.observe(prepared.now,++prepared.sequence,prepared.now,true,false);
+    auto immediate=prepared.assist.tick({prepared.now,prepared.now,prepared.now,prepared.now,true,false,false,true,0,0,0,0,true});
+    check(immediate.output.active,"validated assisted pitch need not wait for the demonstration animation to reset");
     for(int stale=0;stale<2;++stale){AssistFixture f;f.warm();f.tick(true);f.now+=10'000'000;
         auto out=f.assist.tick({f.now,stale==0?f.now-75'000'000:f.now,stale==1?f.now-100'000'000:f.now,f.now,true,false,false,false,0,0,0,0,true});
         check(out.finished&&!f.assist.running(),"stale controller or video cancels aim lock before pitching");}

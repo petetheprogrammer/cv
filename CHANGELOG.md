@@ -1,5 +1,15 @@
 # Changelog
 
+- Shorten the private assisted-pitch wait by learning while the user aims,
+  retaining verified motion when the cyan target moves, and validating fresh
+  post-lock frames instead of discarding preparation. A prepared pitch needs
+  a stable 120 ms target check and no demonstration-reset wait; unlearned pitches
+  still require two matching loops. Keep menu/capture-loss invalidation and
+  manual cancellation. Twenty-four Python tests and three CTests passed locally.
+  A live prepared cycle started in 159 ms and received Perfect release (70%
+  gesture accuracy). Add measured R1-to-motion latency to local diagnostics.
+  No customer publication.
+
 - Add manual assisted pitching to the private Pitch Preview: aim with the left
   stick, press R1/RB, then release the stick while Apollo holds that position,
   reads two fresh demonstrations and throws once. Preserve R1's pitch-menu

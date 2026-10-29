@@ -3,6 +3,7 @@ import math
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 import cv2
 import numpy as np
 
@@ -15,6 +16,9 @@ class PreviewReaderTests(unittest.TestCase):
         self.assertEqual(reader.reset_epoch('reset:123'),'123')
         for command in ('reset:','reset:abc','reset:123\n456','reset:'+('1'*21),'replay'):
             self.assertIsNone(reader.reset_epoch(command))
+        self.assertEqual(reader.lock_epoch('lock:123'),'123')
+        for command in ('lock:','lock:abc','lock:'+('1'*21),'reset:123'):
+            self.assertIsNone(reader.lock_epoch(command))
     def frame(self, point=(0,0),target=(0,1)):
         image=np.zeros((300,300,3),np.uint8)
         cv2.circle(image,(150,150),81,(110,110,110),2)
@@ -59,10 +63,32 @@ class PreviewReaderTests(unittest.TestCase):
         target=reader.Guide.target(image,(150,150,81))
         self.assertIsNotNone(target)
         self.assertLess(math.dist(target,(0,1)),.045)
-    def test_slow_location_change_invalidates_the_old_profile(self):
+    def test_slow_location_change_retargets_verified_drawing(self):
         learner=reader.Learner();self.animate(learner);self.animate(learner,4.5)
         self.assertIsNotNone(learner.profile)
+        points=learner.profile['points']
         for i in range(12):learner.offer(9+i/100.,[0,0],[i/100.,1])
+        self.assertIsNotNone(learner.profile)
+        self.assertIs(learner.profile['points'],points)
+        self.assertGreater(learner.profile['observedTarget'][0],.08)
+        # A menu/new-pitch context destroys the retained preparation, even if
+        # a plausible white point happened to be found in the same frame.
+        learner.frame(9.12,[0,0],[.11,1],False)
+        self.assertIsNone(learner.profile)
+    def test_unverified_location_change_discards_partial_loop(self):
+        learner=reader.Learner();self.animate(learner,target=[0,1])
+        self.assertIsNone(learner.profile)
+        self.assertTrue(learner.candidates)
+        learner.offer(4.5,[0,0],[.4,.92])
+        self.assertEqual(learner.candidates,[])
+    def test_retargeted_profile_still_matches_following_live_loop(self):
+        learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])
+        self.animate(learner,9,target=[.6,.8])
+        self.assertIsNotNone(learner.profile)
+        self.assertEqual(learner.profile['observedTarget'],[.6,.8])
+    def test_changed_drawing_clears_prepared_profile(self):
+        learner=reader.Learner();self.animate(learner);self.animate(learner,4.5)
+        self.animate(learner,9,scale=.5)
         self.assertIsNone(learner.profile)
     def test_curved_drawings_have_separate_motion_ids(self):
         ids=[]
@@ -91,7 +117,7 @@ class PreviewReaderTests(unittest.TestCase):
         self.assertFalse(guide.visible(np.zeros_like(image)))
         self.assertFalse(guide.visible(cv2.resize(image,(600,600))))
     @staticmethod
-    def animate(learner,start=0,scale=1):
+    def animate(learner,start=0,scale=1,target=None):
         # Neutral, draw out, return up, hold, release, endpoint dwell, reset.
         for i in range(450):
             t=i/100.
@@ -101,7 +127,11 @@ class PreviewReaderTests(unittest.TestCase):
             elif t<3.2:y=-1
             elif t<3.24:y=-1+2*(t-3.2)/.04
             else:y=1
-            learner.offer(start+t,[0,float(np.clip(y*scale,-1,1))])
+            point=[0,float(np.clip(y*scale,-1,1))]
+            if target is not None and 3.2<=t<4.1:
+                f=min(1,(t-3.2)/.04)
+                point=[target[0]*f,-1+(target[1]+1)*f]
+            learner.offer(start+t,point,target)
     def test_two_matching_loops_required(self):
         learner=reader.Learner();self.animate(learner);self.assertIsNone(learner.profile)
         self.animate(learner,4.5);self.assertIsNotNone(learner.profile)
@@ -135,5 +165,44 @@ class PreviewReaderTests(unittest.TestCase):
         learner=reader.Learner();self.animate(learner);self.animate(learner,4.5)
         learner.frame(9,None,[0,1],False)
         self.assertIsNone(learner.profile)
+    def test_lock_revalidates_prepared_profile_without_more_demo_loops(self):
+        learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])
+        check=reader.LockValidation()
+        self.assertFalse(check.frame(9,[0,-1],[0,1],True,learner.profile))
+        for i in range(1,6):
+            self.assertFalse(check.frame(9+i*.02,[0,-1],[0,1],True,learner.profile))
+        self.assertTrue(check.frame(9.14,[0,-1],[0,1],True,learner.profile))
+        # A new R1 epoch cannot inherit the prior lock's acknowledgement.
+        self.assertFalse(reader.LockValidation().frame(9.16,[0,-1],[0,1],True,learner.profile))
+    def test_lock_refuses_stale_missing_changed_or_unlearned_preview(self):
+        learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])
+        for cause in ('gap','reverse','target','hud','point','profile','nan'):
+            check=reader.LockValidation()
+            check.frame(9,[0,0],[0,1],True,learner.profile)
+            at=9.3 if cause=='gap' else 8.9 if cause=='reverse' else 9.14
+            # Establish continuous intermediate samples for non-clock cases.
+            if cause not in ('gap','reverse'):
+                check.frame(9.07,[0,0],[0,1],True,learner.profile)
+            self.assertFalse(check.frame(at,None if cause=='point' else [float('nan'),0] if cause=='nan' else [0,0],
+                [.5,.86] if cause=='target' else [0,1],cause!='hud',None if cause=='profile' else learner.profile),cause)
+    def test_prelock_partial_loop_is_not_discarded(self):
+        learner=reader.Learner();self.animate(learner,target=[0,1])
+        check=reader.LockValidation()
+        self.assertFalse(check.frame(4.5,[0,0],[0,1],True,learner.profile))
+        self.animate(learner,4.5,target=[0,1])
+        self.assertIsNotNone(learner.profile)
+    def test_short_ring_occlusion_preserves_preparation_but_never_authorizes_lock(self):
+        learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])
+        guide=reader.Guide();guide.circle=(150,150,81);guide.size=(300,300)
+        check=reader.LockValidation()
+        # Coloured rim evidence remains, but the detector cannot resolve a ring.
+        with mock.patch.object(reader.Guide,'target',return_value=None):
+            point,target,valid,visible=reader.observe_preview(guide,learner,self.frame(),9)
+            self.assertTrue(visible);self.assertFalse(valid);self.assertIsNone(target)
+            self.assertIsNotNone(learner.profile)
+            self.assertFalse(check.frame(9,point,target,visible,learner.profile))
+            reader.observe_preview(guide,learner,self.frame(),9.06)
+            self.assertIsNone(learner.profile)
+            self.assertIsNone(guide.circle)
 
 if __name__=='__main__':unittest.main()

@@ -60,7 +60,7 @@ public:
         ++action_;aimX_=x;aimY_=y;lockedAim_=true;menuPressed_=false;
         return holdLockedAim();
     }
-    PitchStep holdLockedAim(){return packet(4,0,0,"Aim locked. You can let go. Reading two fresh preview loops...");}
+    PitchStep holdLockedAim(){return packet(4,0,0,"Aim locked. You can let go. Checking the learned motion and live target...");}
     void clearLockedAim(){aimX_=aimY_=0;lockedAim_=false;menuPressed_=false;}
     void preparedAim(){warm_=3;released_=true;previous_=0;menuPressed_=false;}
     PitchStep stop(const QString& why){active_=released_=false;warm_=0;previous_=0;return packet(8,0,0,why);}
@@ -134,7 +134,7 @@ public:
         if(!captured||captured>now||now-captured>=100'000'000||seq<=frame_||captured<=captured_)return;
         captured_=captured;frame_=seq;neutral_=neutral;
     }
-    PitchStep step(quint64 now,bool connected,bool enabled,bool trigger,bool manual){
+    PitchStep step(quint64 now,bool connected,bool enabled,bool trigger,bool manual,bool requireNeutral=true){
         const bool delayed=previous_&&(now<=previous_||now-previous_>75'000'000);previous_=now;
         if(!enabled)return stop("Output off. Read the preview, prepare Titan, then enable a practice pitch.");
         if(points_.empty())return stop("Read two complete preview loops first.");
@@ -146,7 +146,7 @@ public:
             if(warm_<3){++warm_;return packet(0,0,0,"Preparing the neutral receiver handshake...");}
             if(!(trigger&&released_))return packet(0,0,0,"Ready. Press Pitch once or R3 while the preview dot is centred.");
             released_=false;
-            if(!neutral_)return packet(0,0,0,"Wait for the preview dot to reset to centre, then press again.");
+            if(requireNeutral&&!neutral_)return packet(0,0,0,"Wait for the preview dot to reset to centre, then press again.");
             if(action_==UINT32_MAX)return stop("Reopen the preview to reset its action counter.");
             ++action_;active_=true;started_=now;
         }
