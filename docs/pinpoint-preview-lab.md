@@ -1,0 +1,63 @@
+# Reading the animated Pinpoint demonstration
+
+Private local experiment, October 29, 2026. Nothing is published, and the main
+Apollo Pinpoint menu remains hidden. Normal customer licensing, script packages,
+models and execution hashes are unchanged.
+
+The live Elgato feed from MLB The Show 26 showed the four-seam demonstration
+moving down from centre, up to the top, holding, and snapping down to release.
+The old fixed upward-only gesture does not reproduce that demonstration.
+
+`tools/pinpoint_lab/preview_reader.py` detects the dark circular guide and lower
+teal target in the upper middle of the frame. It reads the thick white marker,
+rejects ambiguous markers, records normalized positions with capture timestamps,
+and requires two complete matching loops. Presentation dwell after the release
+is shortened to 100 ms of the observed endpoint. No model training or preset
+pitch trajectory is involved. Missing guides, changed dimensions, reversed
+timestamps or capture gaps clear the learned candidate. Camera-specific guide
+placement and the lower teal target are current assumptions, not universal MLB
+interface support.
+
+The separate `apollo_pinpoint_preview` executable interpolates the learned path
+in C++ every 5 ms. It requires an explicit enable and one fresh R3 press/button
+click while the demonstration dot is centred. Holding R3 does not repeat.
+Circle/B, manual right-stick movement, receiver/connection loss, a 75 ms scheduler
+gap or 100 ms-old video cancels output. Its APPT/1 packets use the existing
+Apollo Pinpoint v1.00 receiver, whose independent TTL is 80 ms. No automatic
+pitch selection or aiming is performed. Guide loss during the real pitch also
+stops output; actual-game marker behavior needs testing.
+
+The target is disabled by default. CMake rejects enabling it without both Debug
+and APOLLO_INTERNAL_TOOLS. It is a separate owner experiment with no account
+client and is never linked into Apollo or included in its customer packaging.
+This does not relax customer licenses or register a new commercial descriptor.
+
+## Local use
+
+Launch the laboratory with `--python <private-interpreter> --reader
+<preview_reader.py> --reports <local-folder>`. Stop the normal Apollo capture so
+the Elgato can be opened. **Read pitch preview** records two demonstrations,
+with controller output off. Prepare the existing Pinpoint receiver in Titan
+slot 1, then **Connect Titan / select installed Pinpoint slot 1**. Explicitly
+enable and press **Pitch once** or R3 when the dot resets to centre. Relearn
+after changing pitch or pitcher. Stop immediately if the game's motion differs.
+
+The viewer retains one local preview JPEG, the latest learned trajectory and
+bounded status files. It has no upload endpoint. Local captured evidence and
+account/device data do not belong in Git. The original recording used for
+development remains in ignored artifacts only.
+
+## Verification and limits
+
+The real 716-frame, approximately 12-second recording produced two matching
+demonstrations and a 191-point, 3169 ms trajectory. Reading that video caused no
+controller output. Python fixtures exercise marker-versus-line separation,
+ambiguity, missing targets, static scenes, repeated/changed demonstrations and
+clock gaps. Native fixtures cover profile validation, horizontal encoding,
+single-press execution, stale video, disconnects, duplicate sequences, scheduler
+stalls and manual cancellation. The disconnected Qt smoke test opens no hardware.
+
+These checks do not prove gesture accuracy, pitcher-windup timing, perfect
+release grades, other pitches, or physical Titan gameplay. The guide's tutorial
+timing may differ from the real windup. A live one-pitch check is required before
+any claim that automatic pitching works reliably; no such claim is made here.

@@ -1,0 +1,79 @@
+#pragma once
+// Private laboratory replay. Never linked into the customer application.
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QRandomGenerator>
+#include <QString>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace apollo::practice {
+struct PitchPoint { double ms{},x{},y{}; };
+struct PitchStep { QByteArray packet; QString status; bool active{}; double x{},y{}; };
+class PreviewPitch {
+    std::vector<PitchPoint> points_;
+    quint32 session_{QRandomGenerator::system()->generate()|1u},sequence_{},action_{};
+    quint64 captured_{},frame_{},previous_{},started_{};
+    bool active_{},released_{},neutral_{};
+    int warm_{};
+    PitchStep packet(int flags,double x,double y,const QString& why) {
+        if(sequence_==UINT32_MAX)return {{},"Reopen the preview to reset its session."};
+        QByteArray b(28,0);
+        auto put=[&](int at,int n,quint32 value){while(n--){b[at+n]=char(value);value>>=8;}};
+        put(0,4,0x41505054);b[4]=1;b[5]=char(flags);put(6,2,28);
+        put(8,4,session_);put(12,4,++sequence_);put(16,4,flags==1?action_:0);put(20,2,80);
+        if(flags==1){b[22]=char(std::lround(100+100*x));b[23]=char(std::lround(100+100*y));}
+        quint32 sum{};for(int i=0;i<26;++i)sum+=quint8(b[i]);put(26,2,sum);
+        return {b,why,flags==1,x,y};
+    }
+public:
+    bool active()const{return active_;}
+    bool configured()const{return !points_.empty();}
+    PitchStep stop(const QString& why){active_=released_=false;warm_=0;previous_=0;return packet(8,0,0,why);}
+    bool configure(const QJsonObject& p,QString& error) {
+        stop("Profile changed.");points_.clear();captured_=frame_=previous_=0;
+        const auto fail=[&]{points_.clear();error="A complete bounded two-loop preview is required.";return false;};
+        const auto rows=p["points"].toArray();
+        if(p["schema"]!=1||p["loops"]!=2||p["source"]!="observed-preview"||rows.size()<30||rows.size()>600)return fail();
+        for(const auto& row:rows){
+            const auto a=row.toArray();if(a.size()!=3)return fail();
+            for(const auto& v:a)if(!v.isDouble()||!std::isfinite(v.toDouble()))return fail();
+            PitchPoint point{a[0].toDouble(),a[1].toDouble(),a[2].toDouble()};
+            if(point.ms<0||point.ms>5000||std::abs(point.x)>1||std::abs(point.y)>1)return fail();
+            if(!points_.empty()&&(point.ms<=points_.back().ms||point.ms-points_.back().ms>100))return fail();
+            points_.push_back(point);
+        }
+        if(points_.front().ms!=0||std::hypot(points_.front().x,points_.front().y)>.05||
+           points_.back().ms<500||std::hypot(points_.back().x,points_.back().y)<.8)return fail();
+        error.clear();return true;
+    }
+    void observe(quint64 captured,quint64 seq,quint64 now,bool valid,bool neutral){
+        if(!valid){captured_=0;neutral_=false;return;}
+        if(!captured||captured>now||now-captured>=100'000'000||seq<=frame_||captured<=captured_)return;
+        captured_=captured;frame_=seq;neutral_=neutral;
+    }
+    PitchStep step(quint64 now,bool connected,bool enabled,bool trigger,bool manual){
+        const bool delayed=previous_&&(now<=previous_||now-previous_>75'000'000);previous_=now;
+        if(!enabled)return stop("Output off. Read the preview, prepare Titan, then enable a practice pitch.");
+        if(points_.empty())return stop("Read two complete preview loops first.");
+        if(!connected||manual)return stop("Stopped by manual input, receiver change or connection loss.");
+        if(delayed||!captured_||captured_>now||now-captured_>=100'000'000)return stop("Stopped: capture or output timing is stale.");
+        if(!active_){
+            if(!trigger)released_=true;
+            if(warm_<3){++warm_;return packet(0,0,0,"Preparing the neutral receiver handshake...");}
+            if(!(trigger&&released_))return packet(0,0,0,"Ready. Press Pitch once or R3 while the preview dot is centred.");
+            released_=false;
+            if(!neutral_)return packet(0,0,0,"Wait for the preview dot to reset to centre, then press again.");
+            if(action_==UINT32_MAX)return stop("Reopen the preview to reset its action counter.");
+            ++action_;active_=true;started_=now;
+        }
+        const double elapsed=(now-started_)/1e6;
+        if(elapsed>=points_.back().ms){active_=false;return packet(0,0,0,"Pitch motion complete. Check the game's accuracy and release result.");}
+        const auto hi=std::upper_bound(points_.begin(),points_.end(),elapsed,[](double ms,const PitchPoint& p){return ms<p.ms;});
+        const auto& a=*(hi-1);const auto& b=*hi;const double f=(elapsed-a.ms)/(b.ms-a.ms);
+        return packet(1,std::lerp(a.x,b.x,f),std::lerp(a.y,b.y,f),"Replaying the observed pitching motion...");
+    }
+};
+}

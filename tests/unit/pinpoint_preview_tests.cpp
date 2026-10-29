@@ -1,0 +1,29 @@
+#include "../../tools/pinpoint_lab/replay.h"
+#include <QCoreApplication>
+#include <iostream>
+#include <cstdlib>
+using apollo::practice::PreviewPitch;
+int checks{};void check(bool pass,const char* why){++checks;if(!pass){std::cerr<<why<<'\n';std::exit(1);}}
+QJsonObject profile(){QJsonArray points;for(int i=0;i<=100;++i)points.append(QJsonArray{i*20, i<50?i/50.:1.,0.});return {{"schema",1},{"loops",2},{"source","observed-preview"},{"points",points}};}
+struct Fixture {
+    PreviewPitch pitch;quint64 now=1'000'000'000,seq{};
+    Fixture(){QString e;check(pitch.configure(profile(),e),"valid observed profile");}
+    auto tick(bool trigger=false,bool valid=true,bool manual=false,int delta=10){now+=delta*1'000'000;pitch.observe(now,++seq,now,valid,true);return pitch.step(now,true,true,trigger,manual);}
+    void warm(){for(int i=0;i<4;++i)tick();}
+};
+int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;PreviewPitch pitch;
+    check(!pitch.configure({},error),"empty profile refused");
+    for(const auto field:{"schema","loops","source"}){auto p=profile();p[field]="bad";check(!pitch.configure(p,error),"provenance fields validated");}
+    for(int mode=0;mode<6;++mode){auto p=profile();auto a=p["points"].toArray();if(mode==0)a[5]=QJsonArray{0,0,0};if(mode==1)a[5]=QJsonArray{100,2,0};if(mode==2)a[5]=QJsonArray{100,0};if(mode==3)a[0]=QJsonArray{1,0,0};if(mode==4)a[100]=QJsonArray{6000,1,0};if(mode==5)a[100]=QJsonArray{2000,0,0};p["points"]=a;check(!pitch.configure(p,error),"invalid path rejected");}
+    Fixture held;for(int i=0;i<10;++i)check(!held.tick(true).active,"held trigger at startup cannot start");held.tick();check(held.tick(true).active,"fresh intent after neutral starts");
+    Fixture f;f.warm();check(f.tick(true).active,"intent starts pitch");bool xMotion=false;for(int i=0;i<205;++i){auto out=f.tick(true);if(out.active&&out.x>.3){xMotion=true;check(quint8(out.packet[22])>130,"horizontal motion is encoded");}}
+    check(xMotion&&!f.pitch.active(),"full observed path completes");for(int i=0;i<5;++i)check(!f.tick(true).active,"held trigger cannot repeat");f.tick();check(f.tick(true).active,"fresh trigger can repeat");
+    check(!f.tick(true,true,true).active,"manual input cancels");check(!f.tick(true).active,"held trigger after cancellation cannot resume");
+    Fixture missing;missing.warm();missing.tick(true);check(!missing.tick(true,false).active,"missing guide cancels");
+    Fixture stale;stale.warm();stale.tick(true);stale.now+=100'000'000;check(!stale.pitch.step(stale.now,true,true,true,false).active,"stale frames cancel");
+    Fixture delayed;delayed.warm();delayed.tick(true);check(!delayed.tick(true,true,false,80).active,"timing stall cancels even with fresh image");
+    Fixture offline;offline.warm();offline.tick(true);check(!offline.pitch.step(offline.now+1,false,true,true,false).active,"disconnect cancels");
+    Fixture geometry;geometry.warm();geometry.pitch.observe(geometry.now+1,++geometry.seq,geometry.now+1,true,false);check(!geometry.pitch.step(geometry.now+2,true,true,true,false).active,"trigger only starts from the preview reset");
+    Fixture duplicate;duplicate.warm();duplicate.tick(true);for(int i=0;i<12;++i){duplicate.now+=10'000'000;duplicate.pitch.observe(duplicate.now,duplicate.seq,duplicate.now,true,true);duplicate.pitch.step(duplicate.now,true,true,true,false);}check(!duplicate.pitch.active(),"duplicate sequence cannot keep motion alive");
+    std::cout<<checks<<" preview replay checks passed; no controller opened.\n";
+}

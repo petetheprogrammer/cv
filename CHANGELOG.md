@@ -1,5 +1,10 @@
 # Changelog
 
+- Add a private Pinpoint preview laboratory that reads two matching animated
+  demonstrations and replays one bounded observed stick path through the
+  existing Titan receiver. Keep it outside customer Apollo; real pitch accuracy
+  remains unverified. See `docs/pinpoint-preview-lab.md`.
+
 - Hide Pinpoint practice from Apollo's main menu while its pitching workflow is
   redesigned. Retain the implementation and saved settings; no automatic output.
 
