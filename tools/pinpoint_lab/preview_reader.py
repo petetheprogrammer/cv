@@ -177,6 +177,7 @@ def main():
     p.add_argument('--device', default='Elgato 4K S')
     p.add_argument('--seconds', type=int, default=120)
     p.add_argument('--report-dir', type=Path, required=True)
+    p.add_argument('--record-test', action='store_true', help='Save at most 30 seconds of the local test feed')
     args = p.parse_args()
     if not 5 <= args.seconds <= 600:
         p.error('Recording duration must be 5..600 seconds')
@@ -204,6 +205,8 @@ def main():
     if not args.video:
         threading.Thread(target=read_commands, daemon=True).start()
     start = time.perf_counter(); located_at = -1.; presented_at = -1.; sequence = 0; saved = None
+    recording = None
+    recording_times = []
     try:
         while time.perf_counter()-start < args.seconds:
             quit_requested = False
@@ -221,6 +224,12 @@ def main():
                 break
             at = clock[sequence] if clock else sequence/60. if args.video else captured/1e9
             sequence += 1
+            if args.record_test and len(recording_times) < 1800:
+                if recording is None:
+                    recording=cv2.VideoWriter(str(args.report_dir/'practice.avi'),cv2.VideoWriter_fourcc(*'MJPG'),60,(960,540))
+                    if not recording.isOpened():raise RuntimeError('Could not record the local practice test')
+                recording.write(cv2.resize(frame,(960,540)))
+                recording_times.append(captured)
             if guide.circle is None and at-located_at >= 1:
                 guide.locate(frame); located_at = at
             point = guide.observe(frame)
@@ -247,6 +256,9 @@ def main():
         (args.report_dir/'result.json').write_text(json.dumps({'frames':sequence,'status':learner.status,'ready':learner.profile is not None,'controllerOutput':False}))
     finally:
         cap.release()
+        if recording is not None:
+            recording.release()
+            (args.report_dir/'practice-times.json').write_text(json.dumps(recording_times))
 
 
 if __name__ == '__main__':

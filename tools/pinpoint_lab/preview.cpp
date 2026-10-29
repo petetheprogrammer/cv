@@ -21,8 +21,10 @@ using namespace apollo;
 int main(int argc,char** argv){
     QApplication app(argc,argv);QCommandLineParser args;args.addHelpOption();
     args.addOptions({{"python","Private Python interpreter","path"},{"reader","Preview reader","path"},
-                     {"reports","Local evidence directory","path"},{"smoke-test","Disconnected UI verification"}});args.process(app);
+                     {"reports","Local evidence directory","path"},{"smoke-test","Disconnected UI verification"},
+                     {"practice-once","Explicitly perform one live practice pitch after reading two loops"}});args.process(app);
     const bool smoke=args.isSet("smoke-test");
+    const bool once=args.isSet("practice-once")&&!smoke;
     QWidget window;window.setWindowTitle("Apollo - Pitch preview laboratory (private)");window.resize(1000,760);
     auto* layout=new QVBoxLayout(&window);
     auto* intro=new QLabel("Read the game's animated Pinpoint demonstration, then test one pitch through Titan Two.\nChoose and aim the pitch yourself. Relearn after changing pitch or pitcher. This is an unverified private experiment.");intro->setWordWrap(true);layout->addWidget(intro);
@@ -36,18 +38,29 @@ int main(int argc,char** argv){
     auto* status=new QLabel("Output is off. Circle / B or manual right stick stops a pitch.");status->setWordWrap(true);layout->addWidget(status);
     titan::NativeBridge bridge;practice::PreviewPitch engine;QProcess reader;
     QByteArray buffer;QJsonObject currentProfile;bool trigger=false,selectSlot=false;quint64 selectingAt{};QImage lastImage;
+    bool testStarted=false,testFinished=false,testSawActive=false;quint64 testEnabledAt{};QJsonArray outputTrace;
     const auto expected=[&]()->std::optional<titan::ActiveScriptMetadata>{auto r=bridge.activeScript();return r&&r->slot==1&&r->title=="Apollo Pinpoint"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==0?r:std::nullopt;};
     const auto send=[&](const practice::PitchStep& step){
         const auto r=expected();if(!r||step.packet.isEmpty()){bridge.clearFeedback();return false;}
         return bridge.submitFeedback(std::span(reinterpret_cast<const std::uint8_t*>(step.packet.constData()),step.packet.size()),bridge.monotonicNs()+20'000'000,r);
     };
+    const auto finishTest=[&](bool complete,const QString& why){
+        if(!once||testFinished)return;testFinished=true;
+        QSaveFile f(args.value("reports")+"/practice-result.json");if(f.open(QIODevice::WriteOnly)){
+            f.write(QJsonDocument(QJsonObject{{"motionCompleted",complete},{"status",why},{"attemptStarted",testStarted},
+                {"gameplayGradeVerified",false},{"samples",outputTrace},{"profile",currentProfile}}).toJson());f.commit();}
+        QTimer::singleShot(5000,&app,&QCoreApplication::quit);
+    };
     const auto disarm=[&](const QString& why){enable->setChecked(false);trigger=false;bridge.clearFeedback();send(engine.stop(why));status->setText(why);
+        if(testStarted&&!testFinished)finishTest(false,why);
         if(!args.value("reports").isEmpty()){QSaveFile f(args.value("reports")+"/output-status.json");if(f.open(QIODevice::WriteOnly)){f.write(QJsonDocument(QJsonObject{{"active",false},{"status",why},{"atNs",qint64(bridge.monotonicNs())}}).toJson());f.commit();}}};
     QObject::connect(read,&QPushButton::clicked,&window,[&]{
         if(smoke)return;disarm("Reading preview; controller output off.");
         if(reader.state()!=QProcess::NotRunning){reader.write("reset\n");currentProfile={};QString e;engine.configure({},e);return;}
         currentProfile={};QString e;engine.configure({},e);buffer.clear();
-        reader.start(args.value("python"),{"-u",args.value("reader"),"--report-dir",args.value("reports"),"--seconds","600"});
+        QStringList command{"-u",args.value("reader"),"--report-dir",args.value("reports"),"--seconds","600"};
+        if(once)command<<"--record-test";
+        reader.start(args.value("python"),command);
     });
     QObject::connect(&reader,&QProcess::readyReadStandardOutput,&window,[&]{
         buffer+=reader.readAllStandardOutput();if(buffer.size()>2*1024*1024){disarm("Preview buffer overflow.");reader.write("quit\n");buffer.clear();return;}
@@ -83,17 +96,37 @@ int main(int argc,char** argv){
                 if(s.hasScript&&s.title=="Apollo Pinpoint"&&s.author=="Apollo"&&s.majorVersion==1&&s.minorVersion==0)(void)bridge.activateSlot(1);
                 else status->setText("Slot 1 needs the Apollo Pinpoint v1.00 receiver. No slot was overwritten.");}
         }
+        bool handsOff=physical.input.buttons==0;
+        for(auto value:physical.input.sticks)handsOff=handsOff&&std::isfinite(value)&&std::abs(value)<.15;
+        for(auto value:physical.input.triggers)handsOff=handsOff&&std::isfinite(value)&&value<.15;
+        if(once&&!testStarted&&!testFinished&&engine.configured()&&expected()&&input.connected&&handsOff){
+            if(!enable->isChecked()){enable->setChecked(true);testEnabledAt=now;}
+            if(now-testEnabledAt>100'000'000&&engine.neutralFresh(now)){trigger=true;testStarted=true;}
+        }
         if(!enable->isChecked())return;
         const bool manual=physical.input.pressed(core::Button::East)||!std::isfinite(physical.input.sticks[2])||!std::isfinite(physical.input.sticks[3])||std::abs(physical.input.sticks[2])>.25||std::abs(physical.input.sticks[3])>.25;
         const auto out=engine.step(now,input.connected&&expected().has_value(),true,trigger||physical.input.pressed(core::Button::RightStick),manual);trigger=false;
+        if(once&&testStarted&&!testFinished&&outputTrace.size()<1200){
+            outputTrace.append(QJsonObject{{"atNs",qint64(now)},{"active",out.active},{"wantedX",out.x},{"wantedY",out.y},
+                {"actualX",physical.output.sticks[2]},{"actualY",physical.output.sticks[3]},{"outputSequence",qint64(physical.output.sequence)}});
+        }
         if(out.packet.isEmpty()||out.packet[5]==8){disarm(out.status);return;}
         if(!send(out)){disarm("Titan rejected output. Reconnect and verify slot 1.");return;}
         status->setText(out.status);
+        if(once&&testStarted&&!testFinished){
+            testSawActive=testSawActive||out.active;
+            if(!out.active){finishTest(testSawActive,out.status);disarm("Practice attempt finished; output off while recording the result.");}
+        }
         if(!args.value("reports").isEmpty()){
             static quint64 last{};if(now-last>100'000'000){last=now;QSaveFile f(args.value("reports")+"/output-status.json");if(f.open(QIODevice::WriteOnly)){f.write(QJsonDocument(QJsonObject{{"active",out.active},{"status",out.status},{"x",out.x},{"y",out.y},{"atNs",qint64(now)}}).toJson());f.commit();}}
         }
     });timer.start();
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&window,[&]{disarm("Closed; output off.");bridge.disconnect();if(reader.state()!=QProcess::NotRunning){reader.write("quit\n");if(!reader.waitForFinished(1500)){reader.kill();reader.waitForFinished(1000);}}});
     window.show();if(smoke)QTimer::singleShot(200,&app,&QCoreApplication::quit);
+    if(once){
+        QDir().mkpath(args.value("reports"));
+        QTimer::singleShot(400,&window,[&]{read->click();connect->click();});
+        QTimer::singleShot(90000,&window,[&]{finishTest(false,"Practice readiness timed out.");disarm("Practice readiness timed out; output off.");});
+    }
     return app.exec();
 }

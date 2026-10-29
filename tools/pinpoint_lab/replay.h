@@ -31,6 +31,7 @@ class PreviewPitch {
 public:
     bool active()const{return active_;}
     bool configured()const{return !points_.empty();}
+    bool neutralFresh(quint64 now)const{return neutral_&&captured_&&captured_<=now&&now-captured_<100'000'000;}
     PitchStep stop(const QString& why){active_=released_=false;warm_=0;previous_=0;return packet(8,0,0,why);}
     bool configure(const QJsonObject& p,QString& error) {
         stop("Profile changed.");points_.clear();captured_=frame_=previous_=0;

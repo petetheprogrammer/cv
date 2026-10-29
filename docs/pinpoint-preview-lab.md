@@ -47,6 +47,14 @@ bounded status files. It has no upload endpoint. Local captured evidence and
 account/device data do not belong in Git. The original recording used for
 development remains in ignored artifacts only.
 
+The explicit `--practice-once` laboratory command starts capture, connects to an
+already-installed matching receiver, waits for two loops and hands-off physical
+input, and sends one pitch at the neutral reset. It never programs a slot or
+retries a failed attempt. The readiness deadline is 90 seconds. It records at
+most 30 seconds of local video plus desired/observed Titan stick samples, then
+stops and closes five seconds after completion/cancellation. This command is for
+an owner-authorized live test only and is not a default startup behavior.
+
 ## Verification and limits
 
 The real 716-frame, approximately 12-second recording produced two matching
