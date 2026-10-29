@@ -1,4 +1,5 @@
 #include "replay.h"
+#include "assisted.h"
 #include "titan/native_bridge.h"
 #include <QApplication>
 #include <QCheckBox>
@@ -29,6 +30,8 @@ int main(int argc,char** argv){
     args.addOptions({{"python","Private Python interpreter","path"},{"reader","Preview reader","path"},
                      {"reports","Local evidence directory","path"},{"smoke-test","Disconnected UI verification"},
                      {"practice-once","Explicitly perform one live practice pitch after reading two loops"},
+                     {"assisted","Prepare capture and Titan for user-triggered R1 / RB assisted pitching"},
+                     {"assist-practice","Exercise the assisted cycle with a synthetic button edge; requires practice-once"},
                      {"observe-only","Record two loops; never send right-stick pitching output"},
                      {"select-pitch","Explicit practice selection: cross, circle, triangle, square, r1","button"},
                      {"aim-x","Bounded explicit practice left-stick pulse (-0.6..0.6)","value","0"},
@@ -46,6 +49,9 @@ int main(int argc,char** argv){
     const bool observeOnly=args.isSet("observe-only")&&!smoke;
     if(once&&observeOnly)return 2;
     const bool automated=once||observeOnly;
+    const bool assistedLaunch=args.isSet("assisted")&&!smoke;
+    const bool assistPractice=args.isSet("assist-practice")&&once;
+    if(args.isSet("assist-practice")&&!once)return 2;
     const QStringList buttons{"cross","circle","triangle","square","r1"};
     int selectedButton=args.isSet("select-four-seam")?1:0;
     if(args.isSet("select-pitch")){selectedButton=buttons.indexOf(args.value("select-pitch"))+1;if(!selectedButton)return 2;}
@@ -53,7 +59,7 @@ int main(int argc,char** argv){
     if(!xOk||!yOk||!std::isfinite(aimX)||!std::isfinite(aimY)||std::abs(aimX)>.6||std::abs(aimY)>.6||(!automated&&(selectedButton||aimX||aimY)))return 2;
     QWidget window;window.setWindowTitle("Apollo - Pitch preview laboratory (private)");window.resize(1000,760);
     auto* layout=new QVBoxLayout(&window);
-    auto* intro=new QLabel("Read the game's animated Pinpoint demonstration, then pitch through Titan Two.\nChoose the pitch in the game and hold your aim. Relearn after changing pitch, pitcher or location. Private practice preview.");intro->setWordWrap(true);layout->addWidget(intro);
+    auto* intro=new QLabel("Assisted mode: choose your pitch, aim with the left stick, then press R1 / RB.\nApollo locks that aim, reads two fresh demonstrations and throws once. You can release the left stick after locking. Private practice preview.");intro->setWordWrap(true);layout->addWidget(intro);
     auto* image=new QLabel("Read preview to open the game capture. Stop capture in the main Apollo window first.");image->setAlignment(Qt::AlignCenter);image->setMinimumSize(640,360);layout->addWidget(image,1);
     auto* captureStatus=new QLabel("Capture is off.");captureStatus->setWordWrap(true);layout->addWidget(captureStatus);
     auto* label=new QLineEdit(args.value("pitch-name"));label->setMaxLength(80);label->setPlaceholderText("Pitch / pitcher label for this local recording");layout->addWidget(label);
@@ -61,14 +67,15 @@ int main(int argc,char** argv){
     auto* drawing=new QDoubleSpinBox;drawing->setRange(.7,1.4);drawing->setSingleStep(.05);drawing->setDecimals(2);drawing->setValue(drawingScale);drawing->setSuffix(" x");drawing->setToolTip("Higher values draw more slowly. The final release time stays unchanged.");drawing->setEnabled(!automated);
     auto* release=new QSpinBox;release->setRange(-200,200);release->setSingleStep(10);release->setValue(releaseOffset);release->setSuffix(" ms");release->setToolTip("Negative releases earlier; positive releases later. Tune separately for the current pitch and pitcher.");release->setEnabled(!automated);
     tuning->addRow("Drawing duration",drawing);tuning->addRow("Release correction",release);layout->addLayout(tuning);
-    auto* geometryStatus=new QLabel("Release target: waiting. Hold your aim while two demonstrations are read, then pitch.");geometryStatus->setWordWrap(true);layout->addWidget(geometryStatus);
+    auto* geometryStatus=new QLabel("Release target: waiting. In assisted mode, aim and press R1 / RB to lock, then let go while Apollo reads.");geometryStatus->setWordWrap(true);layout->addWidget(geometryStatus);
     auto* read=new QPushButton("Read pitch preview");layout->addWidget(read);
     auto* connect=new QPushButton("Connect Titan / select installed Pitch Lab slot 1");layout->addWidget(connect);
-    auto* enable=new QCheckBox("Enable private pitching test");layout->addWidget(enable);
-    auto* pitch=new QPushButton("Pitch once (R3)");pitch->setEnabled(false);layout->addWidget(pitch);
+    auto* assistedMode=new QCheckBox("Manual assisted mode - lock aim with R1 / RB");assistedMode->setChecked(!automated||assistPractice);assistedMode->setEnabled(!automated);layout->addWidget(assistedMode);
+    auto* enable=new QCheckBox("Enable pitching");layout->addWidget(enable);
+    auto* pitch=new QPushButton(assistedMode->isChecked()?"Lock aim and pitch (R1 / RB)":"Pitch once (R3)");pitch->setEnabled(false);layout->addWidget(pitch);
     auto* stop=new QPushButton("STOP pitching");layout->addWidget(stop);
     auto* status=new QLabel("Output is off. Circle / B or manual right stick stops a pitch.");status->setWordWrap(true);layout->addWidget(status);
-    titan::NativeBridge bridge;practice::PreviewPitch engine;QProcess reader;
+    titan::NativeBridge bridge;practice::PreviewPitch engine;practice::AssistedPitch assist(engine);QProcess reader;
     QThread diskThread;QObject diskWorker;diskWorker.moveToThread(&diskThread);diskThread.start();
     const auto writeOutput=[&](const QJsonObject& value){
         const auto path=args.value("reports")+"/output-status.json";
@@ -78,10 +85,11 @@ int main(int argc,char** argv){
     };
     QByteArray buffer;QJsonObject currentProfile;bool trigger=false,selectSlot=false;quint64 selectingAt{};QImage lastImage;
     bool testStarted=false,testFinished=false,testSawActive=false,replaySignalled=false;quint64 testEnabledAt{};QJsonArray outputTrace,setupTrace;
-    bool selectPitch=automated&&selectedButton;quint64 menuStart{},lastCapture{},selectedAt{},aimStart{};
+    bool selectPitch=automated&&selectedButton;quint64 menuStart{},lastCapture{},lastGuide{},selectedAt{},aimStart{},assistCounter{},assistTestAt{};
+    QString expectedEpoch;bool profileEpochMatches=false,prepareAssist=false,guideVisible=false;
     bool aimPending=automated&&(aimX||aimY);
     double initialLeftX{},initialLeftY{};
-    const auto expected=[&]()->std::optional<titan::ActiveScriptMetadata>{auto r=bridge.activeScript();return r&&r->slot==1&&r->title=="Apollo Pitch Lab"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==2?r:std::nullopt;};
+    const auto expected=[&]()->std::optional<titan::ActiveScriptMetadata>{auto r=bridge.activeScript();return r&&r->slot==1&&r->title=="Apollo Pitch Lab"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==3?r:std::nullopt;};
     const auto send=[&](const practice::PitchStep& step){
         const auto r=expected();if(!r||step.packet.isEmpty()){bridge.clearFeedback();return false;}
         return bridge.submitFeedback(std::span(reinterpret_cast<const std::uint8_t*>(step.packet.constData()),step.packet.size()),bridge.monotonicNs()+20'000'000,r);
@@ -90,17 +98,19 @@ int main(int argc,char** argv){
         if(!automated||testFinished)return;testFinished=true;
         QSaveFile f(args.value("reports")+"/practice-result.json");if(f.open(QIODevice::WriteOnly)){
             f.write(QJsonDocument(QJsonObject{{"motionCompleted",once&&complete},{"observationCompleted",observeOnly&&complete},{"pitchLabel",label->text()},{"aimX",aimX},{"aimY",aimY},{"status",why},{"attemptStarted",testStarted},
+                {"triggerSource",assistPractice?"synthetic R1 edge / same assisted state machine":"practice command"},{"physicalR1Verified",false},
                 {"gameplayGradeVerified",false},{"samples",outputTrace},{"setupSamples",setupTrace},{"profile",currentProfile}}).toJson());f.commit();}
         QTimer::singleShot(5000,&app,&QCoreApplication::quit);
     };
-    const auto disarm=[&](const QString& why){enable->setChecked(false);trigger=false;bridge.clearFeedback();send(engine.stop(why));status->setText(why);
-        if(replaySignalled){reader.write("reset\n");replaySignalled=false;}
+    const auto disarm=[&](const QString& why){const bool wasAssisted=assist.running();prepareAssist=false;enable->setChecked(false);assist.enable(false);trigger=false;expectedEpoch.clear();profileEpochMatches=false;bridge.clearFeedback();send(engine.stop(why));status->setText(why);
+        if(replaySignalled||wasAssisted){reader.write("reset\n");replaySignalled=false;}
         if(testStarted&&!testFinished)finishTest(false,why);
         writeOutput({{"active",false},{"status",why},{"atNs",qint64(bridge.monotonicNs())}});};
     const auto retune=[&]{disarm("Tuning changed; output off. Enable deliberately when the preview is ready.");currentProfile={};QString why;engine.configure({},why);};
     QObject::connect(drawing,&QDoubleSpinBox::valueChanged,&window,[&](double){retune();});
     QObject::connect(release,&QSpinBox::valueChanged,&window,[&](int){retune();});
     QObject::connect(label,&QLineEdit::editingFinished,&window,[&]{retune();reader.write("reset\n");});
+    QObject::connect(assistedMode,&QCheckBox::toggled,&window,[&](bool on){retune();pitch->setText(on?"Lock aim and pitch (R1 / RB)":"Pitch once (R3)");});
     QObject::connect(read,&QPushButton::clicked,&window,[&]{
         if(smoke)return;disarm("Reading preview; controller output off.");
         if(reader.state()!=QProcess::NotRunning){reader.write("reset\n");currentProfile={};QString e;engine.configure({},e);return;}
@@ -116,12 +126,16 @@ int main(int argc,char** argv){
             QJsonParseError error;const auto doc=QJsonDocument::fromJson(line,&error);const auto o=doc.object();
             if(error.error!=QJsonParseError::NoError||o["schema"]!=1||!o["valid"].isBool()){disarm("Invalid preview message.");continue;}
             lastCapture=o["capturedNs"].toInteger();
+            guideVisible=o["guideVisible"].toBool();if(guideVisible)lastGuide=lastCapture;
+            profileEpochMatches=expectedEpoch.isEmpty()||o["epoch"].toString()==expectedEpoch;
             auto p=o["profile"].toObject();
+            if(!profileEpochMatches)p={};
             if(!p.isEmpty()){p["releaseOffsetMs"]=release->value();p["drawingScale"]=drawing->value();}
             // Never change a trajectory during a pitch. A changed/removed
             // profile requires deliberate enabling again.
             const bool profileChanged=p!=currentProfile;
-            if(profileChanged){if(!aimPending)disarm("Preview profile updated; output off.");currentProfile=p;QString why;engine.configure(p,why);}
+            const bool keepAssist=assistedMode->isChecked()&&enable->isChecked()&&assist.phase()!=practice::AssistedPitch::Phase::Pitching;
+            if(profileChanged){if(!aimPending&&!keepAssist)disarm("Preview profile updated; output off.");currentProfile=p;QString why;engine.configure(p,why);}
             engine.observeTarget(o["target"].toArray());
             const auto target=o["target"].toArray();
             geometryStatus->setText(target.size()==2?QString("Release target: X %1, Y %2 | Motion %3 | %4").arg(target[0].toDouble(),0,'f',2).arg(target[1].toDouble(),0,'f',2).arg(p["motionId"].toString("learning")).arg(label->text()):"Release target missing or ambiguous; pitching stays off.");
@@ -146,7 +160,7 @@ int main(int argc,char** argv){
     QObject::connect(&reader,&QProcess::finished,&window,[&](int,QProcess::ExitStatus){disarm("Capture stopped. Read the preview again to resume.");});
     QObject::connect(&reader,&QProcess::errorOccurred,&window,[&](QProcess::ProcessError){disarm("Capture process could not start or stopped unexpectedly.");});
     QObject::connect(connect,&QPushButton::clicked,&window,[&]{if(smoke)return;disarm("Connecting Titan; output off.");bridge.connect();selectSlot=true;selectingAt=bridge.monotonicNs();});
-    QObject::connect(enable,&QCheckBox::toggled,&window,[&](bool on){pitch->setEnabled(on);if(!on){trigger=false;bridge.clearFeedback();send(engine.stop("Pitching disabled."));}});
+    QObject::connect(enable,&QCheckBox::toggled,&window,[&](bool on){pitch->setEnabled(on);assist.enable(on&&assistedMode->isChecked());if(!on){trigger=false;bridge.clearFeedback();send(engine.stop("Pitching disabled."));}});
     QObject::connect(pitch,&QPushButton::clicked,&window,[&]{if(enable->isChecked())trigger=true;});
     QObject::connect(stop,&QPushButton::clicked,&window,[&]{disarm("Stopped. Enable deliberately for another test.");});
     QTimer timer;timer.setInterval(5);timer.setTimerType(Qt::PreciseTimer);
@@ -154,12 +168,13 @@ int main(int argc,char** argv){
         const auto physical=bridge.status();const auto input=bridge.controllerInput();const auto now=bridge.monotonicNs();
         if(selectSlot){
             const auto directory=bridge.slotStatus();
-            if(now-selectingAt>10'000'000'000){selectSlot=false;status->setText("Titan setup timed out. Prepare Apollo Pitch Lab v1.02 in slot 1.");}
+            if(now-selectingAt>10'000'000'000){selectSlot=false;status->setText("Titan setup timed out. Prepare Apollo Pitch Lab v1.03 in slot 1.");}
             else if(directory.connected&&!directory.pending&&!directory.directory)(void)bridge.requestSlots();
             else if(directory.directory){const auto& s=(*directory.directory)[0];selectSlot=false;
-                if(s.hasScript&&s.title=="Apollo Pitch Lab"&&s.author=="Apollo"&&s.majorVersion==1&&s.minorVersion==2)(void)bridge.activateSlot(1);
-                else status->setText("Slot 1 needs the Apollo Pitch Lab v1.02 receiver. No slot was overwritten.");}
+                if(s.hasScript&&s.title=="Apollo Pitch Lab"&&s.author=="Apollo"&&s.majorVersion==1&&s.minorVersion==3)(void)bridge.activateSlot(1);
+                else status->setText("Slot 1 needs the Apollo Pitch Lab v1.03 receiver. No slot was overwritten.");}
         }
+        if(prepareAssist&&expected()&&input.connected&&lastCapture&&lastCapture<=now&&now-lastCapture<100'000'000){prepareAssist=false;enable->setChecked(true);}
         bool handsOff=physical.input.buttons==0;
         for(auto value:physical.input.sticks)handsOff=handsOff&&std::isfinite(value)&&std::abs(value)<.15;
         for(auto value:physical.input.triggers)handsOff=handsOff&&std::isfinite(value)&&value<.15;
@@ -179,7 +194,8 @@ int main(int argc,char** argv){
             const auto elapsed=now-aimStart;
             if(elapsed>29'000'000'000){finishTest(false,"Aim observation timed out after 29 seconds.");disarm("Aim timeout; output off.");return;}
             if(!send(engine.aimPacket(elapsed>=90'000'000,aimX,aimY))){finishTest(false,"Aim output rejected.");disarm("Aim stopped.");return;}
-            if(elapsed>300'000'000&&engine.configured()&&engine.neutralFresh(now)){
+            if(assistPractice&&elapsed>500'000'000&&lastGuide&&lastGuide<=now&&now-lastGuide<100'000'000){aimPending=false;enable->setChecked(true);assistTestAt=now;}
+            else if(elapsed>300'000'000&&engine.configured()&&engine.neutralFresh(now)){
                 aimPending=false;
                 if(once){engine.preparedAim();enable->setChecked(true);trigger=true;testStarted=true;}
                 else {finishTest(true,"Observed the selected pitch and held location; no pitching output sent.");disarm("Observation complete; output off.");return;}
@@ -188,7 +204,37 @@ int main(int argc,char** argv){
         if(observeOnly&&!testFinished&&engine.configured()){
             finishTest(true,"Two complete preview loops recorded; no pitching output sent.");disarm("Observation complete; output off.");return;
         }
-        if(once&&!testStarted&&!testFinished&&engine.configured()&&expected()&&input.connected&&handsOff){
+        if(assistPractice&&!assistTestAt&&!aimPending&&expected()&&input.connected&&lastGuide&&lastGuide<=now&&now-lastGuide<100'000'000){enable->setChecked(true);assistTestAt=now;}
+        if(assistedMode->isChecked()&&enable->isChecked()){
+            const bool uiIntent=trigger;
+            practice::AssistInput request{now,input.receivedNs,lastCapture,lastGuide,input.connected&&expected().has_value(),
+                physical.input.pressed(core::Button::RightBumper)||trigger,physical.input.pressed(core::Button::East),profileEpochMatches,
+                physical.input.sticks[0],physical.input.sticks[1],physical.input.sticks[2],physical.input.sticks[3],guideVisible};trigger=false;
+            if(assistPractice&&assistTestAt){const auto elapsed=now-assistTestAt;request.r1=elapsed>=150'000'000&&elapsed<200'000'000;
+                request.lx=elapsed<210'000'000?aimX:0;request.ly=elapsed<210'000'000?aimY:0;request.cancel=request.cancel||!handsOff;}
+            auto result=assist.tick(request);
+            if((result.locked||result.finished)&&!args.value("reports").isEmpty()){
+                const auto path=args.value("reports")+"/assist-last-event.json";
+                const auto bytes=QJsonDocument(QJsonObject{{"atNs",qint64(now)},{"locked",result.locked},{"finished",result.finished},{"completed",result.completed},
+                    {"trigger",assistPractice?"synthetic practice input":uiIntent?"preview button":"physical controller / assisted cycle"},
+                    {"lockedX",assist.lockedX()},{"lockedY",assist.lockedY()},{"status",result.output.status}}).toJson();
+                QMetaObject::invokeMethod(&diskWorker,[path,bytes]{QSaveFile f(path);if(f.open(QIODevice::WriteOnly)){f.write(bytes);f.commit();}},Qt::QueuedConnection);
+            }
+            if(result.locked){expectedEpoch=QString::number(++assistCounter);profileEpochMatches=false;currentProfile={};reader.write(("reset:"+expectedEpoch+"\n").toUtf8());}
+            else if(result.resetReader){expectedEpoch.clear();profileEpochMatches=false;reader.write("reset\n");replaySignalled=false;}
+            if(result.freezeReader){reader.write("replay\n");replaySignalled=true;}
+            if(!result.output.packet.isEmpty()&&!send(result.output)){disarm("Titan rejected the assisted output; aim released.");finishTest(false,"Assisted output rejected.");return;}
+            if(!result.output.status.isEmpty())status->setText(result.output.status);
+            if(assistPractice&&!testFinished){
+                if(result.output.active)testStarted=true;
+                if(testStarted&&outputTrace.size()<1200)outputTrace.append(QJsonObject{{"atNs",qint64(now)},{"active",result.output.active},{"wantedX",result.output.x},{"wantedY",result.output.y},
+                    {"actualX",physical.output.sticks[2]},{"actualY",physical.output.sticks[3]},{"actualLeftX",physical.output.sticks[0]},{"actualLeftY",physical.output.sticks[1]},{"outputSequence",qint64(physical.output.sequence)}});
+                if(result.finished){finishTest(result.completed,result.output.status);enable->setChecked(false);}
+            }
+            static quint64 written{};if(now-written>100'000'000||result.finished||result.locked){written=now;writeOutput({{"active",result.output.active},{"aimLocked",assist.running()},{"status",status->text()},{"lockedX",assist.lockedX()},{"lockedY",assist.lockedY()},{"atNs",qint64(now)}});}
+            return;
+        }
+        if(once&&!assistPractice&&!testStarted&&!testFinished&&engine.configured()&&expected()&&input.connected&&handsOff){
             if(!enable->isChecked()){enable->setChecked(true);testEnabledAt=now;}
             if(now-testEnabledAt>100'000'000&&engine.neutralFresh(now)){trigger=true;testStarted=true;}
         }
@@ -217,10 +263,10 @@ int main(int argc,char** argv){
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&window,[&]{disarm("Closed; output off.");bridge.disconnect();if(reader.state()!=QProcess::NotRunning){reader.write("quit\n");if(!reader.waitForFinished(1500)){reader.kill();reader.waitForFinished(1000);}}
         QMetaObject::invokeMethod(&diskWorker,[]{},Qt::BlockingQueuedConnection);diskThread.quit();diskThread.wait();});
     window.show();if(smoke)QTimer::singleShot(200,&app,&QCoreApplication::quit);
-    if(automated){
+    if(automated||assistedLaunch){
         QDir().mkpath(args.value("reports"));
-        QTimer::singleShot(400,&window,[&]{read->click();connect->click();});
-        QTimer::singleShot(90000,&window,[&]{finishTest(false,"Practice readiness timed out.");disarm("Practice readiness timed out; output off.");});
+        QTimer::singleShot(400,&window,[&]{read->click();connect->click();prepareAssist=assistedLaunch;});
+        if(automated)QTimer::singleShot(90000,&window,[&]{finishTest(false,"Practice readiness timed out.");disarm("Practice readiness timed out; output off.");});
     }
     return app.exec();
 }

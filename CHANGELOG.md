@@ -1,5 +1,13 @@
 # Changelog
 
+- Add manual assisted pitching to the private Pitch Preview: aim with the left
+  stick, press R1/RB, then release the stick while Apollo holds that position,
+  reads two fresh demonstrations and throws once. Preserve R1's pitch-menu
+  action and require a new press for each pitch. Add cancellation, stale-input
+  checks and the APPL/4 v1.03 receiver. Seventeen Python tests and three CTests
+  passed locally. A live synthetic-R1 cycle held aim and achieved Perfect / 97%
+  accuracy; a physical R1 press remains unverified. Nothing was published.
+
 - Extend the private pitch-preview lab to follow the movable cyan release ring,
   read curved pitch paths and retain left-stick aim through pitching. Add local
   pitch records and separate drawing-duration/release tuning. Five Ohtani pitch

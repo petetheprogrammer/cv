@@ -4,6 +4,64 @@ Private local experiment, October 29, 2026. Nothing is published, and the main
 Apollo Pinpoint menu remains hidden. Normal customer licensing, script packages,
 models and execution hashes are unchanged.
 
+## Manual assisted mode
+
+The **Apollo Pitch Preview** desktop shortcut opens the separate private viewer
+with `--assisted`. It starts capture, connects to Titan, selects the existing
+matching Pitch Lab receiver in slot 1 and enables assisted readiness. It does
+not select a pitch, move either stick or throw without the user's new R1/RB
+press (or the preview's **Lock aim and pitch** button).
+
+1. Choose a pitch in the game. R1/RB keeps its normal action in the pitch menu.
+2. When the animated pitching preview is visible, use the left stick to aim.
+3. Press R1/RB to lock the current physical stick position, including centre.
+4. Let go of the left stick. Apollo holds the same output while reading two
+   fresh matching demonstrations, then performs one pitch at the preview reset.
+
+A held button at startup or used to select the pitch cannot start the cycle.
+The button must first be released under the visible preview, then pressed
+again. After pitching, the old HUD must disappear and a new pitch context must
+appear before another deliberate press is accepted. The reader receives a
+unique reset epoch on each lock; pre-lock profiles cannot start a gesture.
+
+Press R1/RB again or Circle/B to cancel. Manual right-stick input, a changed
+left-stick direction, or new left-stick movement after releasing it also cancels.
+Returning the stick toward centre after locking is allowed. Capture over 100 ms
+old, controller input over 75 ms old, a 75 ms output-timer stall, receiver loss
+or disconnect cancels. Reading has a 29-second limit. The receiver independently
+expires output after 80 ms and bounds held aim to 30 seconds and a gesture to
+5.5 seconds. Stop and changing tuning disable pitching entirely.
+
+This uses private **APPL/4**, **Apollo Pitch Lab v1.03**. Full physical left-stick
+range (-1 to +1 per axis) is supported for manual locks; automatic test aiming
+remains limited to +/-0.6. Ready/locked packets suppress R1 only while the
+selected-pitch HUD owns that button and the packet lease remains fresh. Menu
+frames immediately stop suppression. The receiver was installed in slot 1;
+slots 2 and 3 were preserved. Customer receivers were not changed.
+
+The updated viewer lives at
+`%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-assisted`. The shortcut uses the
+existing private Python environment, 1.2 drawing duration and -50 ms release
+correction from prior practice. Those are setup-specific tuning, not universal
+pitcher defaults. Clear **Manual assisted mode** to use the older explicit
+R3/button replay flow. `--assisted` never programs a slot or runs an automated
+pitch. The separate `--practice-once --assist-practice` flags explicitly exercise
+the same state machine with a synthetic R1 edge and remain absent from the
+desktop shortcut.
+
+Seventeen Python reader tests and three focused CTests passed. Native fixtures
+cover startup/held buttons, pitch-menu passthrough, full-range/centre locks,
+stick release, fresh-profile requirements, cancellation, timeouts, stale input,
+and receiver suppression/TTL. A live assisted Sweeper cycle in MLB 26 held
+left-stick output at (-0.35, +0.30) after the simulated input returned to neutral,
+read fresh loops and completed with **Perfect, 97% accuracy, 0.02 s Early and
+0-degree direction**. The maximum sampled output-tick gap was 6.11 ms. This was
+a synthetic R1 edge through the assisted state machine, not a verified physical
+R1 press. The game's result was inspected from local video, not automatically
+graded by Apollo. Local evidence is in `artifacts/assist-practice-01`; the viewer
+also writes a bounded `assist-last-event.json` for the most recent lock or finish.
+This is a local development check, not full release or Xbox acceptance.
+
 ## Location-aware update
 
 The reader finds the actual cyan release ring, including moved aim locations.
@@ -21,7 +79,7 @@ aim is supported; changing it during the gesture cancels output.
 
 The game resets location when the left stick is released. Explicit practice
 commands therefore hold the selected aim during observation and pitching.
-The private APPL/3 receiver v1.02 supports separate button, held-aim, gesture and
+The earlier private APPL/3 receiver v1.02 added separate button, held-aim, gesture and
 combined-aim/gesture modes. The TTL remains 80 ms. Selection has a 150 ms ceiling,
 aim preparation has a 29-second host / 30-second receiver ceiling, and the
 gesture has a separate 5.5-second receiver ceiling. Other Titan slots are kept.
@@ -103,11 +161,13 @@ serialization is now covered by the reader fixture; worker error text is retaine
 locally for diagnosis.
 
 The separate `apollo_pinpoint_preview` executable interpolates the learned path
-in C++ every 5 ms. It requires an explicit enable and one fresh R3 press/button
-click while the demonstration dot is centred. Holding R3 does not repeat.
+in C++ every 5 ms. In its original unassisted mode it requires an explicit enable
+and one fresh R3 press/button click while the demonstration dot is centred.
+Holding R3 does not repeat. Assisted mode is described above.
 Circle/B, manual right-stick movement, receiver/connection loss, a 75 ms scheduler
-gap or 100 ms-old video cancels output. Its current private APPL/3 packets use the
-Apollo Pitch Lab v1.02 receiver, whose independent TTL is 80 ms. No automatic
+gap or 100 ms-old video cancels output. The original APPL/3 packets used the
+Apollo Pitch Lab v1.02 receiver; the current APPL/4 receiver is v1.03. The
+independent TTL remains 80 ms. No automatic
 pitch selection or aiming is performed in the ordinary viewer. Guide loss
 during the real pitch also stops output.
 
@@ -118,7 +178,9 @@ This does not relax customer licenses or register a new commercial descriptor.
 
 ## Local use
 
-Launch the laboratory with `--python <private-interpreter> --reader
+For assisted mode, use the desktop shortcut and the steps above. To use the
+original manual replay flow, clear **Manual assisted mode**. Launch the
+laboratory with `--python <private-interpreter> --reader
 <preview_reader.py> --reports <local-folder>`. Stop the normal Apollo capture so
 the Elgato can be opened. **Read pitch preview** records two demonstrations,
 with controller output off. Prepare the private Apollo Pitch Lab receiver in Titan
@@ -182,7 +244,7 @@ single-press execution, stale video, disconnects, duplicate sequences, scheduler
 stalls and manual cancellation. The disconnected Qt smoke test opens no hardware.
 
 The original eight Python tests and three CTests passed; the current reader suite
-has sixteen tests. A separate customer Release
+has seventeen tests. A separate customer Release
 configuration correctly refused the private preview target. The staged EXE's
 SHA-256 matches the tested build, and its disconnected launch passed with the
 build-tool directories removed from PATH. No customer rebuild, CI run, push,

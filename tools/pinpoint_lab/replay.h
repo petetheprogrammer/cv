@@ -22,12 +22,13 @@ class PreviewPitch {
     bool targetValid_{};
     int menuButton_{1};
     double aimX_{},aimY_{};
+    bool lockedAim_{};
     PitchStep packet(int flags,double x,double y,const QString& why,int button=0) {
         if(sequence_==UINT32_MAX)return {{},"Reopen the preview to reset its session."};
         QByteArray b(32,0);
         auto put=[&](int at,int n,quint32 value){while(n--){b[at+n]=char(value);value>>=8;}};
-        if(flags==1&&(aimX_||aimY_))flags=5;
-        put(0,4,0x4150504c);b[4]=3;b[5]=char(flags);put(6,2,32);
+        if(flags==1&&(lockedAim_||aimX_||aimY_))flags=5;
+        put(0,4,0x4150504c);b[4]=4;b[5]=char(flags);put(6,2,32);
         put(8,4,session_);put(12,4,++sequence_);put(16,4,flags==1||flags==2||flags==4||flags==5?action_:0);put(20,2,80);
         if(flags==1||flags==5){b[22]=char(std::lround(100+100*x));b[23]=char(std::lround(100+100*y));}
         if(flags==4||flags==5){b[24]=char(std::lround(100+100*aimX_));b[25]=char(std::lround(100+100*aimY_));}
@@ -53,6 +54,14 @@ public:
         menuPressed_=pressed;return packet(pressed?4:0,0,0,"Holding the practice aim; right stick is neutral.");
     }
     bool testAim(double x,double y){if(!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>.6||std::abs(y)>.6)return false;aimX_=x;aimY_=y;return true;}
+    PitchStep assistReady(bool handshake){return packet(handshake?0:16,0,0,"Aim with the left stick, then press R1 / RB to lock and pitch.");}
+    PitchStep beginLockedAim(double x,double y){
+        if(active_||!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>1||std::abs(y)>1||action_==UINT32_MAX)return stop("Invalid aim lock.");
+        ++action_;aimX_=x;aimY_=y;lockedAim_=true;menuPressed_=false;
+        return holdLockedAim();
+    }
+    PitchStep holdLockedAim(){return packet(4,0,0,"Aim locked. You can let go. Reading two fresh preview loops...");}
+    void clearLockedAim(){aimX_=aimY_=0;lockedAim_=false;menuPressed_=false;}
     void preparedAim(){warm_=3;released_=true;previous_=0;menuPressed_=false;}
     PitchStep stop(const QString& why){active_=released_=false;warm_=0;previous_=0;return packet(8,0,0,why);}
     bool configure(const QJsonObject& p,QString& error) {

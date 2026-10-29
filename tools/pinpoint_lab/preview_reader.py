@@ -273,6 +273,14 @@ class Learner:
                     self.invalidate('Preview did not reset within five seconds.')
 
 
+def reset_epoch(command):
+    if command=='reset':return ''
+    if command.startswith('reset:'):
+        token=command[6:]
+        if token.isascii() and token.isdigit() and 1<=len(token)<=20:return token
+    return None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--video', type=Path)
@@ -302,6 +310,7 @@ def main():
         raise RuntimeError('Capture is busy. Stop capture in the main Apollo window first.')
     guide, learner = Guide(), Learner()
     replay = False
+    epoch = ''
     commands = queue.Queue()
     def read_commands():
         for line in sys.stdin:
@@ -319,9 +328,9 @@ def main():
                 command = commands.get_nowait()
                 if command == 'quit':
                     quit_requested = True
-                elif command == 'reset':
+                elif reset_epoch(command) is not None:
                     guide, learner = Guide(), Learner()
-                    saved = None; replay = False
+                    saved = None; replay = False;epoch=reset_epoch(command);located_at=-1.
                 elif command == 'replay' and learner.profile is not None:
                     replay = True
             if quit_requested:
@@ -351,7 +360,8 @@ def main():
                 (args.report_dir/'learned-preview.json').write_text(json.dumps(saved, indent=2))
             message = {'schema': 1, 'sequence': sequence, 'capturedNs': captured, 'valid': valid,
                        'point': point, 'status': 'Tracking the live pitching guide; learning frozen.' if replay else learner.status, 'profile': learner.profile,
-                       'circle': guide.circle, 'target': target}
+                       'circle': guide.circle, 'target': target, 'epoch':epoch,
+                       'guideVisible':guide.visible(frame,target)}
             if args.record_test and len(observation_trace)<2700:
                 observation_trace.append({k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status')})
             if at-presented_at >= .25:

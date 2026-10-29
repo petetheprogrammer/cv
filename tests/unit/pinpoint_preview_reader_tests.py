@@ -10,6 +10,11 @@ spec=importlib.util.spec_from_file_location('preview_reader',Path(__file__).pare
 reader=importlib.util.module_from_spec(spec);spec.loader.exec_module(reader)
 
 class PreviewReaderTests(unittest.TestCase):
+    def test_reset_epoch_is_bounded_and_explicit(self):
+        self.assertEqual(reader.reset_epoch('reset'),'')
+        self.assertEqual(reader.reset_epoch('reset:123'),'123')
+        for command in ('reset:','reset:abc','reset:123\n456','reset:'+('1'*21),'replay'):
+            self.assertIsNone(reader.reset_epoch(command))
     def frame(self, point=(0,0),target=(0,1)):
         image=np.zeros((300,300,3),np.uint8)
         cv2.circle(image,(150,150),81,(110,110,110),2)
