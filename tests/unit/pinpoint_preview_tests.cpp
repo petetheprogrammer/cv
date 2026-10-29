@@ -22,6 +22,7 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;Pre
     Fixture missing;missing.warm();missing.tick(true);check(!missing.tick(true,false).active,"missing guide cancels");
     Fixture stale;stale.warm();stale.tick(true);stale.now+=100'000'000;check(!stale.pitch.step(stale.now,true,true,true,false).active,"stale frames cancel");
     Fixture delayed;delayed.warm();delayed.tick(true);check(!delayed.tick(true,true,false,80).active,"timing stall cancels even with fresh image");
+    delayed.now+=5'000'000'000;delayed.warm();check(delayed.tick(true).active,"deliberate restart after a pause establishes fresh timing");
     Fixture offline;offline.warm();offline.tick(true);check(!offline.pitch.step(offline.now+1,false,true,true,false).active,"disconnect cancels");
     Fixture geometry;geometry.warm();geometry.pitch.observe(geometry.now+1,++geometry.seq,geometry.now+1,true,false);check(!geometry.pitch.step(geometry.now+2,true,true,true,false).active,"trigger only starts from the preview reset");
     Fixture duplicate;duplicate.warm();duplicate.tick(true);for(int i=0;i<12;++i){duplicate.now+=10'000'000;duplicate.pitch.observe(duplicate.now,duplicate.seq,duplicate.now,true,true);duplicate.pitch.step(duplicate.now,true,true,true,false);}check(!duplicate.pitch.active(),"duplicate sequence cannot keep motion alive");

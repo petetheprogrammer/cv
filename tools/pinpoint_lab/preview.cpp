@@ -76,10 +76,10 @@ int main(int argc,char** argv){
     QObject::connect(&timer,&QTimer::timeout,&window,[&]{
         const auto physical=bridge.status();const auto input=bridge.controllerInput();const auto now=bridge.monotonicNs();
         if(selectSlot){
-            const auto slots=bridge.slotStatus();
+            const auto directory=bridge.slotStatus();
             if(now-selectingAt>10'000'000'000){selectSlot=false;status->setText("Titan setup timed out. Prepare Apollo Pinpoint v1.00 in slot 1.");}
-            else if(slots.connected&&!slots.pending&&!slots.directory)(void)bridge.requestSlots();
-            else if(slots.directory){const auto& s=(*slots.directory)[0];selectSlot=false;
+            else if(directory.connected&&!directory.pending&&!directory.directory)(void)bridge.requestSlots();
+            else if(directory.directory){const auto& s=(*directory.directory)[0];selectSlot=false;
                 if(s.hasScript&&s.title=="Apollo Pinpoint"&&s.author=="Apollo"&&s.majorVersion==1&&s.minorVersion==0)(void)bridge.activateSlot(1);
                 else status->setText("Slot 1 needs the Apollo Pinpoint v1.00 receiver. No slot was overwritten.");}
         }
