@@ -45,5 +45,13 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;Pre
     receiver_fixture::receive(menu.menuPacket(false).packet);
     check(receiver_fixture::receive(menu.menuPacket(true).packet),"new explicit action after neutral allowed");
     check(!receiver_fixture::receive(menu.menuPacket(true).packet,0,true),"Circle cancels selection");
+    auto corrected=profile();QJsonArray correctionPoints;
+    for(int i=0;i<=100;++i){double x=i<25?i/25.:i<80?1.:i<85?(85-i)/5.:0.;double y=i<80?0.:i<85?(i-80)/5.:1.;correctionPoints.append(QJsonArray{i*20,x,y});}
+    corrected["points"]=correctionPoints;corrected["releaseOffsetMs"]=-50;
+    check(pitch.configure(corrected,error),"bounded release correction with observed hold accepted");
+    quint64 at=2'000'000'000,frame=0;for(int i=0;i<4;++i){at+=10'000'000;pitch.observe(at,++frame,at,true,true);pitch.step(at,true,true,false,false);}
+    at+=10'000'000;pitch.observe(at,++frame,at,true,true);pitch.step(at,true,true,true,false);const auto begin=at;
+    bool shortened=false;for(int i=0;i<200;++i){at+=10'000'000;pitch.observe(at,++frame,at,true,true);auto out=pitch.step(at,true,true,true,false);if(at-begin==400'000'000)check(std::abs(out.x-.8)<.01&&out.y==0,"release correction preserves drawing phase");if(at-begin==1'950'000'000)shortened=!out.active;}
+    check(shortened,"50ms advance shortens hold only");corrected["releaseOffsetMs"]=-201;check(!pitch.configure(corrected,error),"unbounded correction rejected");
     std::cout<<checks<<" preview replay checks passed; no controller opened.\n";
 }

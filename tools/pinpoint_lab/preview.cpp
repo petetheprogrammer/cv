@@ -24,7 +24,10 @@ int main(int argc,char** argv){
     args.addOptions({{"python","Private Python interpreter","path"},{"reader","Preview reader","path"},
                      {"reports","Local evidence directory","path"},{"smoke-test","Disconnected UI verification"},
                      {"practice-once","Explicitly perform one live practice pitch after reading two loops"},
-                     {"select-four-seam","Send one bounded Cross/A press before the explicit practice test"}});args.process(app);
+                     {"select-four-seam","Send one bounded Cross/A press before the explicit practice test"},
+                     {"release-offset-ms","Local release correction; negative is earlier (-200..200)","milliseconds","0"}});args.process(app);
+    bool offsetValid=false;const int releaseOffset=args.value("release-offset-ms").toInt(&offsetValid);
+    if(!offsetValid||releaseOffset < -200||releaseOffset > 200)return 2;
     const bool smoke=args.isSet("smoke-test");
     const bool once=args.isSet("practice-once")&&!smoke;
     QWidget window;window.setWindowTitle("Apollo - Pitch preview laboratory (private)");window.resize(1000,760);
@@ -74,6 +77,7 @@ int main(int argc,char** argv){
             if(error.error!=QJsonParseError::NoError||o["schema"]!=1||!o["valid"].isBool()){disarm("Invalid preview message.");continue;}
             lastCapture=o["capturedNs"].toInteger();
             auto p=o["profile"].toObject();
+            if(!p.isEmpty())p["releaseOffsetMs"]=releaseOffset;
             // Never change a trajectory during a pitch. A changed/removed
             // profile requires deliberate enabling again.
             if(p!=currentProfile){disarm("Preview profile updated; output off.");currentProfile=p;QString why;engine.configure(p,why);}

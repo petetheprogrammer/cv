@@ -53,6 +53,23 @@ public:
         }
         if(points_.front().ms!=0||std::hypot(points_.front().x,points_.front().y)>.05||
            points_.back().ms<500||std::hypot(points_.back().x,points_.back().y)<.8)return fail();
+        const auto offset=p.value("releaseOffsetMs").toDouble(0);
+        if((p.contains("releaseOffsetMs")&&!p["releaseOffsetMs"].isDouble())||!std::isfinite(offset)||offset!=std::floor(offset)||std::abs(offset)>200)return fail();
+        if(offset!=0){
+            std::size_t first=0,last=0;double longest=0;
+            for(std::size_t i=1;i+1<points_.size();++i){
+                if(std::hypot(points_[i].x,points_[i].y)<.8)continue;
+                std::size_t j=i;while(j+1<points_.size()&&std::hypot(points_[j+1].x-points_[i].x,points_[j+1].y-points_[i].y)<.06)++j;
+                if(j+1<points_.size()&&points_[j].ms-points_[i].ms>longest){first=i;last=j;longest=points_[j].ms-points_[i].ms;}
+            }
+            if(longest<300||longest+offset<100||points_.back().ms+offset>5000)return fail();
+            const auto end=points_[last];const double cut=end.ms+offset;
+            std::vector<PitchPoint> adjusted;
+            for(std::size_t i=0;i<=last;++i)if(points_[i].ms<cut)adjusted.push_back(points_[i]);
+            adjusted.push_back({cut,end.x,end.y});
+            for(std::size_t i=last+1;i<points_.size();++i){auto point=points_[i];point.ms+=offset;adjusted.push_back(point);}
+            points_=std::move(adjusted);
+        }
         error.clear();return true;
     }
     void observe(quint64 captured,quint64 seq,quint64 now,bool valid,bool neutral){

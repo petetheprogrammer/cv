@@ -72,6 +72,16 @@ independently limits this button action to 150 ms and rejects analog values in
 that mode. The normal customer receiver/protocol is unchanged. Existing slot 1
 is reviewed before an explicit lab installation; other slots are preserved.
 
+`--release-offset-ms` provides an explicit local correction, limited to +/-200
+ms. Negative values release earlier. It changes only the longest observed
+stationary hold before the final release, preserving the drawing trajectory.
+It refuses profiles without such a hold. The default remains zero; a correction
+measured for one pitcher/setup is not a universal default.
+
+Live attempt 3 completed the full motion. Its video showed 80% accuracy, 0-degree
+direction and **0.05 s Late / Just Late**. A -50 ms release correction is therefore
+being evaluated on that same four-seam setup; the uncorrected result is retained.
+
 ## Verification and limits
 
 The real 716-frame, approximately 12-second recording produced two matching
