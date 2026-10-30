@@ -800,7 +800,7 @@ int main(int argc,char** argv) {
     pinpoint.takeOutput=[&]{
         scriptStart.cancel();cvWindow.aimControls().disarm();cvWindow.fishingControls().disarm();cvWindow.swingControls().disarm();
         cvWindow.setTitanFeedbackAvailable(false,"Assisted Pitching owns controller output.");
-        cvWindow.stopForClose();nativeBridge.clearFeedback();
+        cvWindow.stopForPitching();nativeBridge.clearFeedback();
     };
     pinpoint.returnOutput=[&]{account.configureSwing(cvWindow.swingControls().settings());nativeBridge.clearFeedback();};
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&pinpoint,[&]{pinpoint.leavePractice();});

@@ -83,6 +83,7 @@ public:
     // Closing the dock or the app stops vision; changing tabs or hiding a
     // covered panel leaves its capture worker running.
     void stopForClose();
+    void stopForPitching();
     void stopForAuthorizationLoss();
     bool titanFeedbackEnabled() const;
     void setTitanFeedbackAvailable(bool available, const QString& reason = {});
@@ -118,6 +119,7 @@ private:
     void changeCaptureMode();
     void advanceCaptureRestart();
     void cancelCaptureRestart();
+    void stopCaptureAndVision(bool closeMenus);
     void refreshStatus();
     void updatePreview();
     void advanceScriptSwitch();

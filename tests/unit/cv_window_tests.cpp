@@ -181,6 +181,20 @@ int main(int argc,char** argv) {
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication application(argc,argv);
     {
+        QTemporaryDir directory;bool owns=false;int entries=0;
+        CvWindow window(directory.path(),nullptr,[]{return CaptureDevices{};});
+        window.swingMenuAccessValid=[]{return true;};
+        window.setPitchingControls(new QWidget,[&](bool active){owns=active;if(active){++entries;window.stopForPitching();}});
+        window.showPitchingControls();QApplication::processEvents();
+        auto* menu=window.findChild<QDialog*>("cvSwingSettingsWindow");auto* modes=window.findChild<QTabWidget*>("swingModeTabs");
+        check(menu->isVisible()&&modes->currentIndex()==1&&owns,"real capture handoff preserves pitching tab and ownership");
+        check(entries<=2&&!window.titanFeedbackEnabled()&&!window.swingControls().enabled(),"mode entry never recursively closes menu or arms batting");
+        modes->setCurrentIndex(0);check(!owns&&menu->isVisible(),"batting return preserves the same menu");
+        window.stopForClose();check(!menu->isVisible()&&!owns,"actual app close still hides menu and disarms");
+        window.setPitchingControls(nullptr,{});
+    }
+
+    {
         QTemporaryDir embedded;
         QDir(embedded.path()).mkpath("python-runtime");
         QFile executable(embedded.filePath("python-runtime/apollo_python.exe"));

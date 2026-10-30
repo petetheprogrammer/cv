@@ -1224,8 +1224,10 @@ void CvWindow::stopForAuthorizationLoss() {
     host_.stop();localError_="Paid script access ended. Sign in or renew access, then press Start vision.";
     refreshStatus();
 }
-void CvWindow::stopForClose() {
-    swingMenuRequested_=false;lockSwingMenu();
+void CvWindow::stopForClose(){stopCaptureAndVision(true);}
+void CvWindow::stopForPitching(){stopCaptureAndVision(false);}
+void CvWindow::stopCaptureAndVision(bool closeMenus) {
+    swingMenuRequested_=false;if(closeMenus)lockSwingMenu();
     cancelVisionStart();
     pendingScript_.clear();
     pendingModel_.clear();resumeVisionAfterScript_=false;
@@ -1238,7 +1240,7 @@ void CvWindow::stopForClose() {
     settings_->setValue("scriptSettingsGeometry",settingsDialog_->saveGeometry());
     settings_->setValue("scriptControlsLayoutVersion",1);
     settingsDialog_->hide();
-    closing_ = true; startAfterDiscovery_ = false; feedbackEnabled_->setChecked(false); feedbackStatus_.clear(); host_.stop();
+    closing_ = closeMenus; startAfterDiscovery_ = false; feedbackEnabled_->setChecked(false); feedbackStatus_.clear(); host_.stop();
 }
 void CvWindow::closeEvent(QCloseEvent* event) { stopForClose(); QWidget::closeEvent(event); }
 void CvWindow::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); updatePreview(); }
