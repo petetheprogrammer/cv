@@ -1,6 +1,10 @@
 #ifndef APOLLO_METER_RECEIVER_GPH_
 #define APOLLO_METER_RECEIVER_GPH_
 
+#ifndef APOLLO_RECEIVER_READY
+#define APOLLO_RECEIVER_READY gcv_ready
+#endif
+
 /*
  * Original Apollo APMG v1 receiver. See docs/apollo-green-meter.md.
  * This header never writes a controller value. apmg_tick() returns TRUE only
@@ -174,7 +178,7 @@ bool apmg_tick(bool physical_held, uint32 elapsed_ms) {
 
     // Process cancellation or rescheduling before applying a due release.
     // Fresh packet delays start now, never at the previous main iteration.
-    if(gcv_ready()) {
+    if(APOLLO_RECEIVER_READY()) {
         apmg_receive(physical_held);
     }
     if(physical_held && apmg_pending && apmg_lease_ms && !apmg_remaining_ms) {

@@ -328,7 +328,7 @@ int main(int argc,char** argv){
     // Embedded controllers follow the same reviewed slot state machine, but
     // carry only IDs and receipts. Never launch the native programmer here.
     for(const auto* scenario:{"success","wrong_id","wrong_hash","wrong_version","tool_changed","stale_slot","cancel","receipt_path"}) {
-        const auto controller=apollo::titan::builtinController("auto-swing");check(controller.has_value(),"embedded fixture available");
+        const auto controller=apollo::titan::builtinController("universal");check(controller.has_value(),"embedded fixture available");
         TitanSlotsWindow window(directory.path());QStringList operations;Access::captureOperations(window,operations);
         window.setNativeSlotStatus(nativeSlots());window.resize(500,700);window.show();QApplication::processEvents();
         auto* table=window.findChild<QTableWidget*>("titanSlotsTable");
@@ -377,9 +377,9 @@ int main(int argc,char** argv){
         TitanSlotsWindow window(directory.filePath("real-embedded"));
         auto& process=Access::process(window);QStringList stages;QStringList programs;
         QObject::connect(&process,&QProcess::started,[&]{stages.append(process.arguments().join('|'));programs.append(process.program());});
-        window.importSource("apollo-controller:aim",1);
+        window.importSource("apollo-controller:universal",1);
         check(waitFor([&]{return stages.size()>=3&&!window.busy();},15000),"real embedded preparation reaches hardware-disabled inspection and completes");
-        check(stages[0].contains("--describe-builtin|aim|--prepare-action|Prepare")&&stages[1].contains("--prepare-action|Compile")&&stages[2].contains("--inspect"),"actual native command arguments use ID-only workflow");
+        check(stages[0].contains("--describe-builtin|universal|--prepare-action|Prepare")&&stages[1].contains("--prepare-action|Compile")&&stages[2].contains("--inspect"),"actual native command arguments use ID-only workflow");
         for(const auto& program:programs)check(QFileInfo(program).fileName()=="apollo_titan_program.exe","embedded workflow needs no Python process");
         check(Access::slotsEmpty(window),"hardware-disabled inspection cannot authorize programming");
         QDirIterator files(directory.filePath("real-embedded"),QDir::Files,QDirIterator::Subdirectories);

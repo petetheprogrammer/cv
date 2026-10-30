@@ -1,6 +1,10 @@
 #ifndef APOLLO_AIM_RECEIVER_GPH_
 #define APOLLO_AIM_RECEIVER_GPH_
 
+#ifndef APOLLO_RECEIVER_READY
+#define APOLLO_RECEIVER_READY gcv_ready
+#endif
+
 const uint8 apai_buttons[] = {PS4_CROSS, PS4_CIRCLE, PS4_SQUARE, PS4_TRIANGLE,
     PS4_L1, PS4_R1, PS4_SHARE, PS4_OPTIONS, PS4_L3, PS4_R3, PS4_UP, PS4_DOWN,
     PS4_LEFT, PS4_RIGHT, PS4_PS, PS4_TOUCH, PS4_L2, PS4_R2};
@@ -112,7 +116,7 @@ void apai_tick(uint32 elapsed_ms) {
     else apai_lease -= elapsed_ms;
     if(!apai_held(apai_button)) { apai_active = FALSE; apai_x = 0; apai_y = 0; }
     if(!apai_held(17)) { apai_recoil_active = FALSE; apai_recoil_x = 0; apai_recoil_y = 0; }
-    if(gcv_ready()) apai_receive();
+    if(APOLLO_RECEIVER_READY()) apai_receive();
 }
 
 void apai_apply() {

@@ -33,7 +33,6 @@ public:
     std::function<void()> onUpdatesRequested;
     std::function<void()> onComputerVisionRequested;
     std::function<void()> onTitanSlotsRequested;
-    std::function<void()> onAssistedPitchingRequested;
     std::function<void(const QString&)> onPythonScriptSelected;
     std::function<bool()> canClose;
     void setSessionActive(bool active);

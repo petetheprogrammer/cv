@@ -172,14 +172,14 @@ int main(int argc,char** argv) {
     };
     account.configureSwing(cvWindow.swingControls().settings());
     cvWindow.workerHost().authorizeScript=[&](const QString& path){
-        if(pinpoint.ownsOutput())return QString("Close Assisted Pitching before starting another script.");
+        if(pinpoint.ownsOutput())return QString("Switch to Batting before starting another script.");
         const auto product=scriptProduct(path);if(product.isEmpty())return QString{};
         account.selectProduct(product);
         account.requestSwingExecution();return account.swingExecutionError();
     };
     cvWindow.selectVisionProduct=[&](const QString& path){const auto product=scriptProduct(path);if(!product.isEmpty())account.selectProduct(product);};
     cvWindow.authorizeVisionStart=[&](const QString& path){
-        if(pinpoint.ownsOutput())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Close Assisted Pitching before starting another script."};
+        if(pinpoint.ownsOutput())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Switch to Batting before starting another script."};
         const auto product=scriptProduct(path);if(product.isEmpty())return apollo::app::VisionPreparation{};
         if(account.currentProduct()!=product)return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"The selected license changed. Press Start vision again for this script."};
         account.requestSwingExecution();
@@ -787,13 +787,13 @@ int main(int argc,char** argv) {
             slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());
             return slotsWindow.programStartupSource(path,title);
         }});
-    apollo::app::TitanScriptStart pitchingStart({{QCoreApplication::applicationFilePath(),"apollo-controller:assisted-pitch","Apollo Assisted Pitch",1,5}},{
+    apollo::app::TitanScriptStart pitchingStart({{QCoreApplication::applicationFilePath(),"apollo-controller:universal","Apollo Universal",1,0}},{
         [&]{return apollo::app::TitanScriptStart::Snapshot{nativeBridge.slotStatus(),nativeBridge.activeScript(),sourceStatus().receiverActive,deviceMaintenance||slotsWindow.busy(),slotsWindow.startupProgramResult(),slotsWindow.programmingDetail()};},
         connect,[&]{slotsWindow.onReadSlots();},[&]{slotsWindow.cancelStartupProgram();},[&](int slot){nativeBridge.clearFeedback();return nativeBridge.activateSlot(slot);},
         [&](const QString& path,const QString& title){slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());return slotsWindow.programStartupSource(path,title);}});
-    cvWindow.captureStartBlockReason=[&]{return pinpoint.ownsOutput()?QString("Close Assisted Pitching before starting normal capture."):QString{};};
-    window.onAssistedPitchingRequested=[&]{pinpoint.openPractice();};
-    cvWindow.onAssistedPitchingRequested=window.onAssistedPitchingRequested;
+    cvWindow.captureStartBlockReason=[&]{return pinpoint.ownsCapture()?QString("Pitching capture is closing. Switch to Batting and start vision when it finishes."):QString{};};
+    cvWindow.setPitchingControls(&pinpoint,[&](bool active){if(active)pinpoint.openPractice();else pinpoint.leavePractice();});
+    pinpoint.captureAvailable=[&]{const auto state=cvWindow.workerHost().state();return state==apollo::cv::WorkerState::Stopped||state==apollo::cv::WorkerState::Fault;};
     pinpoint.captureSetup=[&]{const auto c=cvWindow.pitchingCaptureRuntime();return apollo::app::PitchCapture{c.pythonExecutable,c.workerPath,cvWindow.pitchingCaptureName(),c.width,c.height,c.fps,c.deviceIndex};};
     pinpoint.prepareTitan=[&]{pitchingSetupConnection=true;const auto result=pitchingStart.prepare(QCoreApplication::applicationFilePath(),static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));pitchingSetupConnection=false;return result;};
     pinpoint.cancelSetup=[&]{pitchingStart.cancel();};
@@ -803,10 +803,11 @@ int main(int argc,char** argv) {
         cvWindow.stopForClose();nativeBridge.clearFeedback();
     };
     pinpoint.returnOutput=[&]{account.configureSwing(cvWindow.swingControls().settings());nativeBridge.clearFeedback();};
-    QObject::connect(&app,&QCoreApplication::aboutToQuit,&pinpoint,[&]{pinpoint.reject();});
+    QObject::connect(&app,&QCoreApplication::aboutToQuit,&pinpoint,[&]{pinpoint.leavePractice();});
     apollo::app::RemoteVisionStart remoteVisionStart;
     cvWindow.prepareVisionStart=[&](const QString& path) {
-        if(pinpoint.ownsOutput())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Close Assisted Pitching before starting another script."};
+        if(!pinpoint.ownsOutput()&&pinpoint.ownsCapture())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Waiting for pitching capture to close..."};
+        if(pinpoint.ownsOutput())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Switch to Batting before starting another script."};
 #ifndef APOLLO_DEVELOPMENT
         const auto product=scriptProduct(path);
         if(!product.isEmpty()){
@@ -910,7 +911,7 @@ int main(int argc,char** argv) {
         cvWindow.fishingControls().setAvailability(cvWindow.isFishingScript() && (aimState.visionRunning || aimState.visionPending),
             !deviceMaintenance && s.hasControllerData && devicePresent && fishingScript &&
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            "Connect Titan and select the installed Apollo Fishing receiver.");
+            "Start vision to prepare Apollo Universal in Titan slot 1.");
         if(cvWindow.fishingControls().enabled() && nativeBridge.aimHold(16).held) {
             cvWindow.fishingControls().disarm("Stopped by manual L2 / LT input. Enable Auto-fishing to resume.");
         }
@@ -978,7 +979,7 @@ int main(int argc,char** argv) {
     QObject::connect(&enumeration,&QTimer::timeout,&window,refreshDevices);
     enumeration.start(); refreshDevices(); window.show();
     if(parser.isSet("show-cv")) window.onComputerVisionRequested();
-    if(parser.isSet("show-pitching")&&!noHardware)window.onAssistedPitchingRequested();
+    if(parser.isSet("show-pitching")&&!noHardware)cvWindow.showPitchingControls();
     if(parser.isSet("show-slots")) window.onTitanSlotsRequested();
 #ifdef APOLLO_INTERNAL_TOOLS
     if(parser.isSet("show-datasets")){auto* dock=window.panel("datasetStudioDock");dock->show();dock->raise();}
@@ -1029,5 +1030,6 @@ int main(int argc,char** argv) {
     });
     const int result=app.exec(); scriptStart.cancel();
     cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={};
+    cvWindow.setPitchingControls(nullptr,{});pinpoint.leavePractice();pinpoint.cancelSetup={};pinpoint.prepareTitan={};pinpoint.returnOutput={};
     disconnect(); return result;
 }

@@ -1,5 +1,7 @@
 # Changelog
 
+- Embed Assisted Pitching as a tab in Auto Swing and share one Apollo Universal Titan receiver across batting, pitching, Aim Engine, Auto Green and Auto Fishing. Mode changes cancel previous output while preserving per-script licenses and replay protections. Local verification pending; no customer publication.
+
 - Added local Assisted Pitching in Apollo: one-pass preview reading, R1/RB aim lock, licensed native playback and automatic Titan slot 1 preparation. No customer publication is implied.
 
 - Restore R1/RB confirmation in the private Pitch Preview per the owner's

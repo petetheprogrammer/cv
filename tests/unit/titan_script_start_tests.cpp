@@ -21,7 +21,7 @@ struct Fixture {
     bool acceptProgram{true},acceptActivation{true};
     QString observedTitle;
     TitanScriptStart coordinator;
-    Fixture(QString receiver=apollo::titan::builtinController("auto-swing").value().reference()) : gpc(std::move(receiver)), coordinator({{python,gpc,"Apollo Auto Swing",1,4}}, {
+    Fixture(QString receiver=apollo::titan::builtinController("universal").value().reference()) : gpc(std::move(receiver)), coordinator({{python,gpc,"Apollo Universal",1,0}}, {
         [this]{return state;},[this]{++connections;state.connecting=true;},[this]{++reads;},[this]{++cancels;},
         [this](int slot){check(slot==1,"only slot 1 activates");++activations;return acceptActivation;},
         [this](const QString& path,const QString& title){check(path==gpc,"only mapped GPC is programmed");observedTitle=title;++programs;
@@ -30,10 +30,10 @@ struct Fixture {
         state.nativeSlots.directory=apollo::titan::SlotDirectory{};
         for(int i=0;i<9;++i)(*state.nativeSlots.directory)[i].number=i+1;
     }
-    void installed(const std::string& title="Apollo Auto Swing",int minor=4) {
+    void installed(const std::string& title="Apollo Universal",int minor=0) {
         auto& slot=(*state.nativeSlots.directory)[0];slot.hasScript=true;slot.title=title;slot.majorVersion=1;slot.minorVersion=minor;slot.author="Apollo";
     }
-    void running(int slot=1,const std::string& title="Apollo Auto Swing",int minor=4) {state.active=apollo::titan::ActiveScriptMetadata{std::uint8_t(slot),title,1,std::uint8_t(minor),"Apollo"};}
+    void running(int slot=1,const std::string& title="Apollo Universal",int minor=0) {state.active=apollo::titan::ActiveScriptMetadata{std::uint8_t(slot),title,1,std::uint8_t(minor),"Apollo"};}
     VisionPreparation start() {return coordinator.prepare(python,0);}
     VisionPreparation fresh(qint64 time=1) {++state.nativeSlots.receivedNs;return coordinator.prepare(python,time);}
 };
@@ -80,6 +80,11 @@ int main(int argc,char** argv) {
         check(f.start().state==VisionPreparation::Pending && f.reads==1,"startup requests fresh slot data");
         check(f.coordinator.prepare(f.python,1).state==VisionPreparation::Pending,"old directory cannot satisfy a new start");
         check(f.fresh(2).state==VisionPreparation::Ready && f.programs==0 && f.activations==0,"matching active receiver skips programming and reload");
+    }
+    {
+        Fixture f;f.installed();f.running();
+        for(int i=0;i<10;++i){f.start();check(f.fresh(i+1).state==VisionPreparation::Ready,"repeated mode starts reuse universal");}
+        check(f.programs==0&&f.activations==0,"switching modes never rewrites or reloads an already active universal slot");
     }
     {
         Fixture f;f.installed();f.running(2);f.start();

@@ -222,7 +222,6 @@ MainWindow::MainWindow(QString directory) {
             "4. In Auto Swing > General > Button labels, choose Xbox. Titan uses the same equipped calibration and saved timing for PlayStation and Xbox. Confirm timing with practice pitches, then adjust it if needed. A/X/B select the swing button; RT + D-pad Left toggles output; B stops it.\n\n"
             "Xbox hardware, console authentication and gameplay have not been verified on this build. This guide does not change Titan configuration. Xbox Remote Play is not implemented.");
     })->setObjectName("xboxTitanSetup");
-    tools->addAction("Assisted Pitching",this,[this]{if(onAssistedPitchingRequested)onAssistedPitchingRequested();})->setObjectName("openAssistedPitching");
     tools->setObjectName("workspaceTools");
     auto* navigation = addToolBar("Workspace"); navigation->setObjectName("workspaceNavigation");
     navigation->setMovable(false); navigation->setFloatable(false);

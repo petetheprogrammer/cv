@@ -27,7 +27,7 @@ int main(int argc,char** argv){qputenv("QT_QPA_PLATFORM","offscreen");qputenv("A
     check(prepare==0&&start->isEnabled()&&!status->text().isEmpty(),"unsigned account denied before hardware setup and capture launch");
     dialog.disarm("Test cancelled");check(start->isEnabled()&&status->text()=="Test cancelled","stop leaves deliberate restart");
     if(argc==2)dialog.grab().save(QString::fromLocal8Bit(argv[1]));
-    dialog.reject();check(!dialog.ownsOutput()&&restore==1&&cancel>0,"close releases ownership and cancels setup");
-    bridge.configureRemote(true,{});dialog.openPractice();check(!dialog.ownsOutput()&&status->text().contains("Titan Two"),"unsupported Remote Play denied");start->click();check(prepare==0&&!dialog.ownsOutput(),"unsupported start never programs hardware");dialog.reject();
+    dialog.leavePractice();check(!dialog.ownsOutput()&&restore==1&&cancel>0,"close releases ownership and cancels setup");
+    bridge.configureRemote(true,{});dialog.openPractice();check(!dialog.ownsOutput()&&status->text().contains("Titan Two"),"unsupported Remote Play denied");start->click();check(prepare==0&&!dialog.ownsOutput(),"unsupported start never programs hardware");dialog.leavePractice();
     std::cout<<"Assisted Pitching controls: "<<checks<<" checks passed.\n";
 }

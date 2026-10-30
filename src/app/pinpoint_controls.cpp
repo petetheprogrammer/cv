@@ -12,12 +12,12 @@
 #include <QVBoxLayout>
 namespace apollo::app {
 PinpointControls::PinpointControls(const QString& directory,licensing::AccountClient& account,output::Bridge& bridge,QWidget* parent)
- :QDialog(parent),account_(account),bridge_(bridge),settings_(directory+"/assisted-pitching.ini",QSettings::IniFormat),reports_(directory+"/assisted-pitching"){
-    setWindowTitle("Apollo | Assisted Pitching");setObjectName("assistedPitching");resize(940,730);
+ :QWidget(parent),account_(account),bridge_(bridge),settings_(directory+"/assisted-pitching.ini",QSettings::IniFormat),reports_(directory+"/assisted-pitching"){
+    setObjectName("assistedPitching");
     auto* layout=new QVBoxLayout(this);
     auto* intro=new QLabel("Choose a pitch and aim with the left stick. Press R1 / RB to lock the location and throw. You can let go after locking. R1 again, Circle / B or moving the right stick cancels.",this);intro->setWordWrap(true);layout->addWidget(intro);
     auto* scope=new QLabel("MLB The Show 26 / Titan Two / Uses your Auto Swing license",this);layout->addWidget(scope);
-    image_=new QLabel("Start Assisted Pitching to read the live preview.",this);image_->setAlignment(Qt::AlignCenter);image_->setMinimumSize(560,315);image_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);image_->setStyleSheet("background:#10151d;border-radius:8px;");layout->addWidget(image_,1);
+    image_=new QLabel("Start Assisted Pitching to read the live preview.",this);image_->setAlignment(Qt::AlignCenter);image_->setMinimumSize(480,240);image_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);image_->setStyleSheet("background:#10151d;border-radius:8px;");layout->addWidget(image_,1);
     captureStatus_=new QLabel("Capture is off.",this);captureStatus_->setWordWrap(true);layout->addWidget(captureStatus_);
     auto* tuning=new QFormLayout;
     drawing_=new QDoubleSpinBox(this);drawing_->setObjectName("pitchDrawingScale");drawing_->setRange(.7,1.4);drawing_->setSingleStep(.05);drawing_->setDecimals(2);drawing_->setSuffix(" x");drawing_->setValue(settings_.value("drawingScale",1.2).toDouble());
@@ -25,11 +25,11 @@ PinpointControls::PinpointControls(const QString& directory,licensing::AccountCl
     drawing_->setToolTip("Higher draws more slowly without changing the final release time.");release_->setToolTip("Negative releases earlier; positive releases later. Adjust for your pitcher and capture setup.");
     tuning->addRow("Drawing duration",drawing_);tuning->addRow("Release correction",release_);layout->addLayout(tuning);
     auto* actions=new QHBoxLayout;start_=new QPushButton("Start Assisted Pitching",this);start_->setObjectName("pinpointSetup");start_->setAutoDefault(false);
-    auto* stop=new QPushButton("Stop",this);stop->setObjectName("pinpointStop");stop->setAutoDefault(false);auto* close=new QPushButton("Close",this);close->setAutoDefault(false);
-    actions->addWidget(start_);actions->addWidget(stop);actions->addStretch();actions->addWidget(close);layout->addLayout(actions);
+    auto* stop=new QPushButton("Stop",this);stop->setObjectName("pinpointStop");stop->setAutoDefault(false);
+    actions->addWidget(start_);actions->addWidget(stop);actions->addStretch();layout->addLayout(actions);
     status_=new QLabel("Pitching is off.",this);status_->setObjectName("pinpointStatus");status_->setWordWrap(true);status_->setTextFormat(Qt::PlainText);layout->addWidget(status_);
     lastAttempt_=new QLabel("Last attempt: none this session.",this);lastAttempt_->setObjectName("pitchLastAttempt");lastAttempt_->setWordWrap(true);lastAttempt_->setTextFormat(Qt::PlainText);layout->addWidget(lastAttempt_);
-    connect(start_,&QPushButton::clicked,this,[this]{start();});connect(stop,&QPushButton::clicked,this,[this]{disarm("Stopped. Start Assisted Pitching when ready.");});connect(close,&QPushButton::clicked,this,&QDialog::reject);
+    connect(start_,&QPushButton::clicked,this,[this]{start();});connect(stop,&QPushButton::clicked,this,[this]{disarm("Stopped. Start Assisted Pitching when ready.");});
     const auto retune=[this]{disarm("Tuning saved. Start Assisted Pitching to use it.");settings_.setValue("drawingScale",drawing_->value());settings_.setValue("releaseOffsetMs",release_->value());settings_.sync();};
     connect(drawing_,&QDoubleSpinBox::valueChanged,this,[retune](double){retune();});connect(release_,&QSpinBox::valueChanged,this,[retune](int){retune();});
     connect(&reader_,&QProcess::readyReadStandardOutput,this,[this]{read();});
@@ -40,13 +40,13 @@ PinpointControls::PinpointControls(const QString& directory,licensing::AccountCl
 }
 PinpointControls::~PinpointControls(){disarm("Pitching off.");if(reader_.state()!=QProcess::NotRunning&&!reader_.waitForFinished(1500)){reader_.kill();reader_.waitForFinished(1000);}}
 void PinpointControls::openPractice(){
-    if(owns_){show();raise();activateWindow();return;}
-    if(bridge_.remoteSelected()){status_->setText("Assisted Pitching currently needs Titan Two. Select Titan Two in Connection first.");show();return;}
-    owns_=true;if(takeOutput)takeOutput();show();raise();activateWindow();
+    if(owns_)return;
+    if(bridge_.remoteSelected()){status_->setText("Assisted Pitching currently needs Titan Two. Select Titan Two in Connection first.");return;}
+    owns_=true;if(takeOutput)takeOutput();
 }
-void PinpointControls::done(int result){
+void PinpointControls::leavePractice(){
     disarm("Pitching off.");const bool restore=owns_;owns_=false;
-    if(restore&&returnOutput)returnOutput();QDialog::done(result);
+    if(restore&&returnOutput)returnOutput();
 }
 void PinpointControls::disarm(const QString& reason){
     const bool attempted=running_;running_=preparing_=haveFrame_=false;timer_.stop();
@@ -56,7 +56,7 @@ void PinpointControls::disarm(const QString& reason){
     if(attempted)lastAttempt_->setText("Last session stopped: "+reason);
 }
 void PinpointControls::start(){
-    if(!owns_||bridge_.remoteSelected()){status_->setText("Select Titan Two and reopen Assisted Pitching first.");return;}
+    if(!owns_||bridge_.remoteSelected()){status_->setText("Select Titan Two and switch to the Assisted Pitching tab first.");return;}
     if(reader_.state()!=QProcess::NotRunning){status_->setText("The previous capture is closing. Try Start again in a moment.");return;}
     capture_=captureSetup?captureSetup():PitchCapture{};
     if(capture_.deviceIndex<0||capture_.device.isEmpty()||!cv::pythonModuleFile(capture_.reader)||!QFileInfo::exists(cv::pythonExecutableForModule(capture_.reader,capture_.python))){status_->setText("Select your capture card in Apollo. The pitching capture runtime must be installed.");return;}
@@ -67,7 +67,7 @@ void PinpointControls::start(){
 }
 std::optional<titan::ActiveScriptMetadata> PinpointControls::receiver()const{
     if(bridge_.remoteSelected())return {};const auto r=bridge_.activeScript();
-    return r&&r->slot==1&&r->title=="Apollo Assisted Pitch"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==5?r:std::nullopt;
+    return r&&r->slot==1&&r->title=="Apollo Universal"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==0?r:std::nullopt;
 }
 bool PinpointControls::send(const practice::PitchStep& out){
     const auto r=receiver();if(!r||out.packet.isEmpty())return false;
@@ -103,6 +103,7 @@ void PinpointControls::tick(){
         const auto error=account_.swingExecutionError();
         if(!error.isEmpty()){status_->setText(error);if(!account_.executionPreparing())disarm(error);return;}
         if(!account_.swingOutputReady()){disarm(account_.swingConfigurationError());return;}
+        if(captureAvailable&&!captureAvailable()){status_->setText("Waiting for batting capture to close...");return;}
         const auto p=prepareTitan?prepareTitan():VisionPreparation{VisionPreparation::Failed,"Titan setup is unavailable."};
         status_->setText(p.detail);if(p.state==VisionPreparation::Failed){disarm(p.detail);return;}
         if(p.state==VisionPreparation::Ready){preparing_=false;startReader();}return;

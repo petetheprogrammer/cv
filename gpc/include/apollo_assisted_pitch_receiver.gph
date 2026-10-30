@@ -1,5 +1,9 @@
 #ifndef APOLLO_PINPOINT_RECEIVER_GPH_
 #define APOLLO_PINPOINT_RECEIVER_GPH_
+
+#ifndef APOLLO_RECEIVER_READY
+#define APOLLO_RECEIVER_READY gcv_ready
+#endif
 uint32 appt_session,appt_sequence,appt_action,appt_age;
 uint32 appt_rx_session,appt_rx_sequence,appt_rx_action,appt_magic;
 uint16 appt_length,appt_rx_ttl,appt_ttl,appt_sum,appt_checksum,appt_reserved;
@@ -43,7 +47,7 @@ bool appt_tick(bool stop,int16 x,int16 y,uint32 elapsed){
     if(appt_age>=5500 && appt_mode!=4 && appt_active){appt_cancel();}
     if(appt_mode==2 && appt_age>=150 && appt_active){appt_cancel();}
     if(appt_mode==4 && appt_age>=30000 && appt_active){appt_cancel();}
-    if(gcv_ready()){appt_receive(stop || x>25 || x<-25 || y>25 || y<-25);}
+    if(APOLLO_RECEIVER_READY()){appt_receive(stop || x>25 || x<-25 || y>25 || y<-25);}
     return appt_armed && appt_active && appt_ttl;
 }
 bool appt_suppress_r1(){return appt_armed && appt_ttl && (appt_mode==16 || appt_mode==4 || appt_mode==5);}

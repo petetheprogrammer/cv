@@ -1,5 +1,9 @@
 #ifndef APOLLO_SWING_RECEIVER_GPH_
 #define APOLLO_SWING_RECEIVER_GPH_
+
+#ifndef APOLLO_RECEIVER_READY
+#define APOLLO_RECEIVER_READY gcv_ready
+#endif
 // APSW v3. No controller writes here. Actions are consumed once per session,
 // including actions received while disarmed. A new neutral session resets IDs.
 uint32 apsw_session;
@@ -199,7 +203,7 @@ bool apsw_tick(bool physical_held, uint32 elapsed_ms) {
             } else { apsw_wait -= elapsed_ms; }
         }
     }
-    if(gcv_ready()) { apsw_receive(physical_held); }
+    if(APOLLO_RECEIVER_READY()) { apsw_receive(physical_held); }
     return !physical_held && apsw_remaining;
 }
 #endif

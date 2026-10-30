@@ -250,17 +250,20 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     auto* swingTitle=new QLabel("Auto Swing");swingTitle->setProperty("role","heading");swingLayout->addWidget(swingTitle);
     auto* accessNote=new QLabel("Start MLB vision, check the live detection and your saved timing, then enable Auto Swing when ready.");
     accessNote->setObjectName("swingMenuAccessStatus");accessNote->setWordWrap(true);accessNote->setProperty("role","hint");
-    swingLayout->addWidget(accessNote);swingLayout->addWidget(swingControls_,1);
+    swingModeTabs_=new QTabWidget(swingSettingsDialog_);swingModeTabs_->setObjectName("swingModeTabs");
+    auto* batting=new QWidget;auto* battingLayout=new QVBoxLayout(batting);battingLayout->setContentsMargins(0,8,0,0);
+    battingLayout->addWidget(accessNote);battingLayout->addWidget(swingControls_,1);
+    swingModeTabs_->addTab(batting,"Batting");swingLayout->addWidget(swingModeTabs_,1);
+    connect(swingModeTabs_,&QTabWidget::currentChanged,this,[this](int index){if(onPitchingMode_)onPitchingMode_(index==1 && swingSettingsDialog_->isVisible());});
     auto* swingDone=new QPushButton("Done");swingDone->setObjectName("swingMenuDone");
     swingDone->setAutoDefault(false);auto* swingFooter=new QHBoxLayout;
     auto* startMlb=new QPushButton("Start MLB vision");startMlb->setObjectName("swingStartVision");startMlb->setAutoDefault(false);
     connect(startMlb,&QPushButton::clicked,this,&CvWindow::startSwingVision);
-    swingFooter->addWidget(startMlb);swingFooter->addStretch();swingFooter->addWidget(swingDone);swingLayout->addLayout(swingFooter);
-    auto* assistedPitch=new QPushButton("Assisted Pitching",swingSettingsDialog_);assistedPitch->setObjectName("openAssistedPitching");assistedPitch->setAutoDefault(false);swingLayout->addWidget(assistedPitch);
-    connect(assistedPitch,&QPushButton::clicked,this,[this]{swingSettingsDialog_->hide();if(onAssistedPitchingRequested)onAssistedPitchingRequested();});
+    swingFooter->addWidget(startMlb);swingFooter->addStretch();battingLayout->addLayout(swingFooter);swingLayout->addWidget(swingDone,0,Qt::AlignRight);
     connect(swingDone,&QPushButton::clicked,swingSettingsDialog_,&QDialog::close);
     connect(swingSettingsDialog_,&QDialog::finished,this,[this]{
         settings_->setValue("swingMenuGeometry",swingSettingsDialog_->saveGeometry());
+        swingModeTabs_->setCurrentIndex(0);if(onPitchingMode_)onPitchingMode_(false);
     });
     swingSettingsDialog_->restoreGeometry(settings_->value("swingMenuGeometry").toByteArray());
     swingControls_->onSettingsChanged=[this]{applyLiveSwingSettings(); updatePreview();};
@@ -535,7 +538,7 @@ void CvWindow::selectScript(const QString& path, bool keepSwingMenuOpen) {
     const QFileInfo info(path);
     if (!cv::pythonModuleFile(path)) return;
     swingMenuRequested_=false;
-    if(!keepSwingMenuOpen)swingSettingsDialog_->hide();
+    if(!keepSwingMenuOpen){swingModeTabs_->setCurrentIndex(0);if(onPitchingMode_)onPitchingMode_(false);swingSettingsDialog_->hide();}
     if(pendingScript_.isEmpty() && info.absoluteFilePath()==QFileInfo(script_->text()).absoluteFilePath()) return;
     cancelVisionStart();
     closing_=false;
@@ -726,6 +729,10 @@ void CvWindow::advanceCaptureRestart() {
     else if(state==cv::WorkerState::Fault) cancelCaptureRestart();
 }
 
+void CvWindow::setPitchingControls(QWidget* controls,std::function<void(bool)> mode){
+    onPitchingMode_=std::move(mode);if(controls)swingModeTabs_->addTab(controls,"Assisted Pitching");
+}
+void CvWindow::showPitchingControls(){requestPitchingTab_=true;requestSwingMenu();}
 void CvWindow::requestSwingMenu() {
     swingMenuRequested_=true;
     if(swingMenuAccessValid && swingMenuAccessValid()){completeSwingMenuRequest();return;}
@@ -735,16 +742,20 @@ void CvWindow::requestSwingMenu() {
 void CvWindow::completeSwingMenuRequest() {
     if(!swingMenuRequested_ || !swingMenuAccessValid || !swingMenuAccessValid())return;
     swingMenuRequested_=false;localError_.clear();settingsDialog_->hide();
-    swingControls_->show();swingSettingsDialog_->showNormal();
+    swingSettingsDialog_->showNormal();
+    if(requestPitchingTab_){swingModeTabs_->setCurrentIndex(1);requestPitchingTab_=false;}
+    if(onPitchingMode_)onPitchingMode_(swingModeTabs_->currentIndex()==1);
     swingSettingsDialog_->raise();swingSettingsDialog_->activateWindow();
 }
 void CvWindow::startSwingVision() {
+    swingModeTabs_->setCurrentIndex(0);
     if(!swingMenuAccessValid || !swingMenuAccessValid()){requestSwingMenu();return;}
     const auto path=findResource("scripts/cv/mlb_auto_swing.py","scripts/cv/mlb_auto_swing.py");
     if(path.isEmpty()){swingControls_->setStatus("Auto Swing detection files are missing. Reinstall this build.");return;}
     requestVisionStart(path);
 }
 void CvWindow::lockSwingMenu() {
+    swingModeTabs_->setCurrentIndex(0);if(onPitchingMode_)onPitchingMode_(false);
     swingSettingsDialog_->hide();swingControls_->lockMenu();
 }
 void CvWindow::showScriptSettings(bool selectDefaultTab) {

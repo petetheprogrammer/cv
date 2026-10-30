@@ -21,6 +21,7 @@ class QScrollArea;
 class QSettings;
 class QSpinBox;
 class QDialog;
+class QTabWidget;
 
 namespace apollo::app {
 class AimControls;
@@ -56,7 +57,8 @@ public:
     QString supportPython() const{return findPython();}
     cv::WorkerConfig pitchingCaptureRuntime() const;
     QString pitchingCaptureName() const;
-    std::function<void()> onAssistedPitchingRequested;
+    void setPitchingControls(QWidget*,std::function<void(bool)>);
+    void showPitchingControls();
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
     std::function<QString()> visionStartBlockReason;
@@ -161,6 +163,9 @@ private:
     QPushButton *settingsStart_{}, *settingsStop_{};
     QDialog* settingsDialog_{};
     QDialog* swingSettingsDialog_{};
+    QTabWidget* swingModeTabs_{};
+    std::function<void(bool)> onPitchingMode_;
+    bool requestPitchingTab_{};
     bool swingMenuRequested_{};
     QLabel* genericSettingsNote_{};
     QLabel *status_{}, *metrics_{}, *feedback_{}, *runtime_{};
