@@ -26,9 +26,9 @@ struct AssistFixture {
     PreviewPitch engine;apollo::practice::AssistedPitch assist{engine};quint64 now=20'000'000'000,sequence{};
     bool freshProfile=false,guide=true,connected=true,cancel=false;double lx=.8,ly=-.4,rx=0;
     AssistFixture(){assist.enable(true);}
-    auto tick(bool r1=false,int delta=10){
+    auto tick(bool r2=false,int delta=10){
         now+=delta*1'000'000;engine.observe(now,++sequence,now,true,true);
-        return assist.tick({now,connected?now:0,now,guide?now:0,connected,r1,cancel,freshProfile,lx,ly,rx,0,guide});
+        return assist.tick({now,connected?now:0,now,guide?now:0,connected,r2,cancel,freshProfile,lx,ly,rx,0,guide});
     }
     void warm(){for(int i=0;i<15;++i)tick();}
     void read(){QString e;check(engine.configure(profile(),e),"assisted fresh profile configured");freshProfile=true;}
@@ -37,6 +37,40 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;Pre
     check(!pitch.configure({},error),"empty profile refused");
     for(const auto field:{"schema","loops","source"}){auto p=profile();p[field]="bad";check(!pitch.configure(p,error),"provenance fields validated");}
     for(int mode=0;mode<6;++mode){auto p=profile();auto a=p["points"].toArray();if(mode==0)a[5]=QJsonArray{0,0,0};if(mode==1)a[5]=QJsonArray{100,2,0};if(mode==2)a[5]=QJsonArray{100,0};if(mode==3)a[0]=QJsonArray{1,0,0};if(mode==4)a[100]=QJsonArray{6000,1,0};if(mode==5)a[100]=QJsonArray{2000,0,0};p["points"]=a;check(!pitch.configure(p,error),"invalid path rejected");}
+
+    apollo::practice::ConfirmationTrigger rt;
+    check(!rt.update(0)&&!rt.update(.54),"light trigger pressure cannot confirm");
+    check(rt.update(.55)&&rt.update(.3)&&rt.update(.21),"R2 hysteresis keeps one press through analog noise");
+    check(!rt.update(.2)&&!rt.update(.54)&&rt.update(1),"R2 must release before a new press");
+    for(double value:{-1.,1.1,std::numeric_limits<double>::quiet_NaN()}){
+        check(!rt.valid(value)&&!rt.update(value),"invalid analog trigger cancels instead of confirming");
+    }
+    QJsonArray singlePoints;
+    for(int i=0;i<=60;++i)singlePoints.append(QJsonArray{i*20,0.,i<10?i/10.:i<25?1.-2.*(i-10)/15.:-1.});
+    for(int offset:{5,10,20,120})singlePoints.append(QJsonArray{1200+offset,0.,-1.+2.*std::min(1.,offset/20.)});
+    QJsonObject single{{"schema",1},{"loops",1},{"source","observed-preview"},{"preparation","single-pass-route"},
+        {"holdStartMs",500},{"releaseStartMs",1200},{"observedTarget",QJsonArray{0.,1.}},{"flickDurationMs",20},{"points",singlePoints}};
+    check(pitch.configure(single,error),"one observed timed route plus independent flick accepted");
+    auto shifted=single;QJsonArray shiftedPoints;
+    for(const auto& row:singlePoints){auto a=row.toArray();if(a[0].toInt()<=1200)shiftedPoints.append(a);}
+    for(int at=1220;at<=1320;at+=20)shiftedPoints.append(QJsonArray{at,0.,-.82});
+    for(int offset:{5,10,20,120})shiftedPoints.append(QJsonArray{1320+offset,0.,-.82+1.82*std::min(1.,offset/20.)});
+    shifted["points"]=shiftedPoints;shifted["releaseStartMs"]=1320;shifted["releaseOffsetMs"]=-50;shifted["drawingScale"]=1.2;
+    check(pitch.configure(shifted,error),"release correction preserves slight marker drift at end of observed hold");
+    for(const auto field:{"preparation","holdStartMs","releaseStartMs","flickDurationMs"}){
+        auto broken=single;broken.remove(field);check(!pitch.configure(broken,error),"single pass requires complete provenance and release timing");
+    }
+    auto distorted=single;auto distortedPoints=singlePoints;distortedPoints[62]=QJsonArray{1210,.7,.3};distorted["points"]=distortedPoints;
+    check(!pitch.configure(distorted,error),"generated flick must remain bounded and straight");
+    single["observedTarget"]=QJsonArray{.6,.8};
+    check(pitch.configure(single,error),"live cyan may rebind without rewriting recorded route");
+    quint64 oneNow=40'000'000'000,oneFrame=0;
+    pitch.preparedAim();pitch.observeTarget(QJsonArray{.6,.8});
+    pitch.observe(oneNow,++oneFrame,oneNow,true,true);pitch.step(oneNow,true,true,true,false,false);
+    for(int i=1;i<=130;++i){oneNow+=10'000'000;pitch.observe(oneNow,++oneFrame,oneNow,true,false);auto out=pitch.step(oneNow,true,true,false,false,false);
+        if(i==20)check(std::abs(out.x)<.001&&std::abs(out.y-1)<.001,"cyan retargeting preserves initial drawing");
+        if(i==126)check(std::abs(out.x-.6)<.001&&std::abs(out.y-.8)<.001,"one-pass final flick reaches confirmed independent cyan target");}
+
     Fixture held;for(int i=0;i<10;++i)check(!held.tick(true).active,"held trigger at startup cannot start");held.tick();check(held.tick(true).active,"fresh intent after neutral starts");
     Fixture f;f.warm();check(f.tick(true).active,"intent starts pitch");bool xMotion=false;for(int i=0;i<205;++i){auto out=f.tick(true);if(out.active&&out.x>.3){xMotion=true;check(quint8(out.packet[22])>130,"horizontal motion is encoded");}}
     check(xMotion&&!f.pitch.active(),"full observed path completes");for(int i=0;i<5;++i)check(!f.tick(true).active,"held trigger cannot repeat");f.tick();check(f.tick(true).active,"fresh trigger can repeat");
@@ -106,33 +140,33 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;Pre
     corrected["drawingScale"]=2;check(!pitch.configure(corrected,error),"unbounded drawing adjustment rejected");
     PreviewPitch armed;
     receiver_fixture::receive(armed.assistReady(true).packet);
-    check(!receiver_fixture::appt_suppress_r1(),"R1 passes through outside assisted-ready context");
+    check(!receiver_fixture::appt_suppress_r2(),"R2 passes through outside assisted-ready context");
     receiver_fixture::receive(armed.assistReady(false).packet);
-    check(receiver_fixture::appt_suppress_r1(),"R1 is consumed only while assisted mode owns the pitch guide");
+    check(receiver_fixture::appt_suppress_r2(),"R2 is consumed only while assisted mode owns the pitch guide");
     receiver_fixture::appt_tick(false,0,0,80);
-    check(!receiver_fixture::appt_suppress_r1(),"stale readiness expires independently on Titan");
+    check(!receiver_fixture::appt_suppress_r2(),"stale readiness expires independently on Titan");
     receiver_fixture::receive(armed.assistReady(true).packet);
     check(receiver_fixture::receive(armed.beginLockedAim(1,-1).packet)&&receiver_fixture::appt_lx==100&&receiver_fixture::appt_ly==-100,"full-range user aim is locked without clipping");
-    check(receiver_fixture::appt_suppress_r1(),"R1 remains consumed while aim is locked");
+    check(receiver_fixture::appt_suppress_r2(),"R2 remains consumed while aim is locked");
     receiver_fixture::receive(armed.stop("cancel").packet);
-    check(!receiver_fixture::appt_suppress_r1(),"stop releases R1 ownership and both sticks");
+    check(!receiver_fixture::appt_suppress_r2(),"stop releases R2 ownership and both sticks");
     AssistFixture user;
-    for(int i=0;i<20;++i)check(!user.tick(true).locked,"held R1 at enabling cannot lock");
+    for(int i=0;i<20;++i)check(!user.tick(true).locked,"held R2 at enabling cannot lock");
     user.tick(false);auto lock=user.tick(true);
-    check(lock.locked&&lock.resetReader&&!lock.output.active,"fresh R1 snapshots aim and requests fresh observations");
+    check(lock.locked&&lock.resetReader&&!lock.output.active,"fresh R2 snapshots aim and requests fresh observations");
     check(quint8(lock.output.packet[24])==180&&quint8(lock.output.packet[25])==60,"locked axes match physical input");
     user.lx=.4;user.ly=-.2;check(!user.tick().finished,"returning stick gradually toward centre keeps lock");
     user.lx=user.ly=0;user.read();user.freshProfile=false;
     for(int i=0;i<10;++i)check(!user.tick().output.active,"pre-lock profile cannot start assisted pitch");
     user.freshProfile=true;auto start=user.tick();
-    check(start.freezeReader&&start.output.active,"two fresh loops start exactly one gesture automatically");
+    check(start.freezeReader&&start.output.active,"fresh post-lock route starts exactly one gesture automatically");
     check(quint8(start.output.packet[5])==5&&quint8(start.output.packet[24])==180,"locked aim stays applied after thumb release");
     bool completed=false;for(int i=0;i<205;++i){auto out=user.tick();completed=completed||out.completed;}
     check(completed,"assisted cycle completes and unlocks");
     for(int i=0;i<30;++i)check(!user.tick(true).locked,"no repeated pitch while completion guide remains visible");
-    user.guide=false;user.tick();user.guide=true;user.tick(true);for(int i=0;i<20;++i)check(!user.tick(true).locked,"R1 used to select next pitch cannot also lock it");
-    user.tick(false);check(user.tick(true).locked,"next deliberate R1 starts a new cycle");
-    user.tick(false);check(user.tick(true).finished&&!user.assist.running(),"R1 again cancels locked cycle");
+    user.guide=false;user.tick();user.guide=true;user.tick(true);for(int i=0;i<20;++i)check(!user.tick(true).locked,"R2 used to select next pitch cannot also lock it");
+    user.tick(false);check(user.tick(true).locked,"next deliberate R2 starts a new cycle");
+    user.tick(false);check(user.tick(true).finished&&!user.assist.running(),"R2 again cancels locked cycle");
     AssistFixture centre;centre.lx=centre.ly=0;centre.warm();centre.tick(true);centre.read();auto centrePitch=centre.tick();
     check(centrePitch.output.active&&quint8(centrePitch.output.packet[5])==5&&quint8(centrePitch.output.packet[24])==100&&quint8(centrePitch.output.packet[25])==100,"centre lock still overrides physical left-stick output during the gesture");
     AssistFixture prepared;prepared.warm();prepared.tick(true);prepared.lx=prepared.ly=0;prepared.read();prepared.now+=10'000'000;
@@ -151,6 +185,6 @@ int main(int argc,char** argv){QCoreApplication app(argc,argv);QString error;Pre
     check(expired&&!deadline.assist.running(),"unreadable preview releases aim at the bounded deadline");
     AssistFixture menuReturn;menuReturn.warm();menuReturn.now+=10'000'000;
     auto oldHud=menuReturn.assist.tick({menuReturn.now,menuReturn.now,menuReturn.now,menuReturn.now-20'000'000,true,true,false,false,.8,-.4,0,0,false});
-    check(!oldHud.locked&&oldHud.output.packet[5]==8,"current menu frame releases R1 even if prior HUD is recent");
+    check(!oldHud.locked&&oldHud.output.packet[5]==8,"current menu frame releases R2 even if prior HUD is recent");
     std::cout<<checks<<" preview replay checks passed; no controller opened.\n";
 }

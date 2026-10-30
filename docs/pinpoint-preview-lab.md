@@ -4,6 +4,94 @@ Private local experiment, October 29, 2026. Nothing is published, and the main
 Apollo Pinpoint menu remains hidden. Normal customer licensing, script packages,
 models and execution hashes are unchanged.
 
+## Current workflow: one pass, R2 / RT confirmation
+
+The **Apollo Pitch Preview** shortcut uses the private viewer with `--assisted`.
+It starts capture and connects to the matching **Apollo Pitch Lab v1.04** in
+slot 1. Choose the pitch, aim with the left stick, then press **R2 / RT** to
+confirm the cyan target and lock the current stick position. Let go of the
+stick; Apollo performs one pitch. R1/RB remains a normal pitch-selection button.
+
+Learning starts as soon as a clear neutral start and moving preview are visible.
+Only **one observed timed route** is required. Its initial drawing and hold are
+retained, then a separate 20 ms straight flick points at the confirmed cyan
+position, with a 100 ms endpoint hold. Small top-marker shifts while its colour
+changes remain part of the hold. The reader finishes on the first substantial
+departure toward the cyan ring; it does not wait for the full flick, endpoint
+dwell, animation reset, second loop or a previously memorized template.
+
+Moving the cyan ring while reading does not discard the partial route. R2 can
+be pressed before learning finishes: it locks the aim and completes that same
+pass. Each press still requires fresh post-lock frames with a stable cyan ring
+for 120 ms before replay starts. If the route is ready, this is a short target
+confirmation, not another learning pass. The drawing and its release time stay
+unchanged when rebinding the target. The earlier session-memory implementation
+and Relearn button are removed; no saved motion file supplies execution authority.
+
+One pass includes the first demonstration's hold to measure release timing; it
+does not invent a new pitcher's timing after seeing only the initial drawing.
+Starting capture halfway through a route, losing frames/HUD, or an ambiguous
+target can require a fresh start. Switching pitches clears preparation when
+the HUD disappears. **Read pitch preview** resets observations explicitly.
+
+R2 is the physical right analog trigger (index 1): confirmation presses at 55%
+and releases at 20%, avoiding repeated edges from trigger noise. A held trigger
+at startup cannot pitch. R2 again, Circle/B, right-stick movement or a new aim
+direction cancels. Returning the left stick toward centre after locking is
+allowed. Invalid analog values cancel. The UI button uses the same state machine.
+
+Private **APPL/5** packets pair only with v1.04. The receiver consumes R2 only
+while the selected-pitch HUD owns assisted readiness or a locked gesture; menus
+pass through normally. Existing 80 ms receiver expiry, 30-second aim bound,
+5.5-second gesture bound, native stale-frame/input checks and stop behavior
+remain. Native validation requires the single-pass provenance, complete timed
+route and bounded generated flick; old two-loop fixture profiles remain readable.
+Rejected profiles now show their error and release output rather than waiting
+silently for a readiness state that cannot arrive.
+
+Installed viewer: `%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-one-pass-r2`.
+The shortcut retains the existing 1.2 drawing scale and -50 ms release correction;
+these are this practice setup's tuning, not universal pitcher defaults. It has
+no automated practice or pitch-selection arguments. The separate explicit
+`--practice-once --assist-practice` test uses one synthetic R2 edge; adding
+`--assist-prepared` waits until background learning completes first. Ordinary
+capture remains bounded to six hours and test recording to 45 seconds.
+
+### Current verification
+
+Twenty-six reader tests and three focused CTests cover first-pass readiness,
+independent/moving targets, retention through an early lock, top-marker drift,
+partial/static observations, invalid targets, capture loss, lock epochs, analog
+trigger hysteresis, native route validation, cancellation and receiver deadlines.
+Receiver installation checks slot metadata and preserved slots 2/3; it does not
+claim bytecode readback.
+
+Final live Skubal four-seam attempt 4 learned one pass from an empty reader,
+aimed at (+0.40, -0.20), then started the real gesture **160.46 ms after synthetic
+R2 confirmation**. The game showed **Perfect, 97% accuracy, 0.01 s Early and
+0-degree direction**. The trace and profile identify `single-pass-route` and
+`loops: 1`; no saved motion was read. This verifies the prepared confirmation
+path on this setup, not a guarantee that an unobserved pitch starts in 160 ms.
+Physical R2 remains unverified; the earlier owner-reported R1 result does not
+count as a physical R2 test.
+
+Attempts 1-3 remain in local evidence. Attempt 1 completed but was 0.09 s Early
+because the small top-marker shift was mistaken for the final departure.
+Attempt 2 held aim without throwing: the old release-correction validator
+rejected the newly preserved marker-drift interval. It was closed normally;
+validation now accepts that interval and reports errors immediately. Attempt 3
+completed with 94% accuracy / 0.04 s Late / 0 degrees at (-0.35, +0.20), exposing
+the provisional 60 ms generated flick as too slow. The final independent flick
+is 20 ms, as validated by attempt 4. Evidence remains under ignored
+`artifacts/one-pass-practice-*`; no captures or device details are committed.
+
+## Historical implementations and retained evidence (superseded)
+
+The remaining sections record earlier two-loop/R1 and session-memory experiments.
+Their controls, learning requirements and staged paths are historical. Use the
+current workflow above; their individual gameplay results are not evidence for
+the new single-pass/R2 implementation.
+
 ## Manual assisted mode
 
 The **Apollo Pitch Preview** desktop shortcut opens the separate private viewer

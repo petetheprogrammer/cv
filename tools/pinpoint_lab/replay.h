@@ -28,7 +28,7 @@ class PreviewPitch {
         QByteArray b(32,0);
         auto put=[&](int at,int n,quint32 value){while(n--){b[at+n]=char(value);value>>=8;}};
         if(flags==1&&(lockedAim_||aimX_||aimY_))flags=5;
-        put(0,4,0x4150504c);b[4]=4;b[5]=char(flags);put(6,2,32);
+        put(0,4,0x4150504c);b[4]=5;b[5]=char(flags);put(6,2,32);
         put(8,4,session_);put(12,4,++sequence_);put(16,4,flags==1||flags==2||flags==4||flags==5?action_:0);put(20,2,80);
         if(flags==1||flags==5){b[22]=char(std::lround(100+100*x));b[23]=char(std::lround(100+100*y));}
         if(flags==4||flags==5){b[24]=char(std::lround(100+100*aimX_));b[25]=char(std::lround(100+100*aimY_));}
@@ -54,7 +54,7 @@ public:
         menuPressed_=pressed;return packet(pressed?4:0,0,0,"Holding the practice aim; right stick is neutral.");
     }
     bool testAim(double x,double y){if(!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>.6||std::abs(y)>.6)return false;aimX_=x;aimY_=y;return true;}
-    PitchStep assistReady(bool handshake){return packet(handshake?0:16,0,0,"Aim with the left stick, then press R1 / RB to lock and pitch.");}
+    PitchStep assistReady(bool handshake){return packet(handshake?0:16,0,0,"Aim with the left stick, then press R2 / RT to lock and pitch.");}
     PitchStep beginLockedAim(double x,double y){
         if(active_||!std::isfinite(x)||!std::isfinite(y)||std::abs(x)>1||std::abs(y)>1||action_==UINT32_MAX)return stop("Invalid aim lock.");
         ++action_;aimX_=x;aimY_=y;lockedAim_=true;menuPressed_=false;
@@ -66,9 +66,9 @@ public:
     PitchStep stop(const QString& why){active_=released_=false;warm_=0;previous_=0;return packet(8,0,0,why);}
     bool configure(const QJsonObject& p,QString& error) {
         stop("Profile changed.");points_.clear();captured_=frame_=previous_=0;releaseMs_=-1;targetValid_=false;
-        const auto fail=[&]{points_.clear();error="A complete bounded two-loop preview is required.";return false;};
+        const auto fail=[&]{points_.clear();error="A complete bounded observed route is required.";return false;};
         const auto rows=p["points"].toArray();
-        if(p["schema"]!=1||p["loops"]!=2||p["source"]!="observed-preview"||rows.size()<30||rows.size()>600)return fail();
+        if(p["schema"]!=1||(p["loops"]!=1&&p["loops"]!=2)||p["source"]!="observed-preview"||rows.size()<30||rows.size()>600)return fail();
         for(const auto& row:rows){
             const auto a=row.toArray();if(a.size()!=3)return fail();
             for(const auto& v:a)if(!v.isDouble()||!std::isfinite(v.toDouble()))return fail();
@@ -85,6 +85,21 @@ public:
             for(const auto& v:target)if(!v.isDouble()||!std::isfinite(v.toDouble()))return fail();
             observedX_=target[0].toDouble();observedY_=target[1].toDouble();
             const auto r=std::hypot(observedX_,observedY_);if(r<.65||r>1.25||observedY_<.25)return fail();
+        }
+        if(p["loops"]==1){
+            const auto hold=p["holdStartMs"].toDouble(-1);
+            if(p["preparation"]!="single-pass-route"||p["flickDurationMs"]!=20||releaseMs_<500||
+               !p["holdStartMs"].isDouble()||hold<200||releaseMs_-hold<300||
+               points_.back().ms!=releaseMs_+120)return fail();
+            const auto anchor=std::lower_bound(points_.begin(),points_.end(),releaseMs_,[](const PitchPoint& a,double ms){return a.ms<ms;});
+            if(anchor==points_.end()||anchor->ms!=releaseMs_||anchor->y>-.25||points_.end()-anchor!=5)return fail();
+            // The route ends at its observed release anchor; only the final
+            // straight flick is generated. Retargeting cannot rewrite the route.
+            const int offsets[]{5,10,20,120};
+            const auto endpoint=points_.back();
+            if(std::abs(std::hypot(endpoint.x,endpoint.y)-1)>.001)return fail();
+            for(int i=0;i<4;++i){const auto& q=*(anchor+i+1);const double f=std::min(1.,offsets[i]/20.);
+                if(q.ms!=releaseMs_+offsets[i]||std::hypot(q.x-std::lerp(anchor->x,endpoint.x,f),q.y-std::lerp(anchor->y,endpoint.y,f))>.001)return fail();}
         }
         const double scale=p.value("drawingScale").toDouble(1);
         if((p.contains("drawingScale")&&!p["drawingScale"].isDouble())||!std::isfinite(scale)||scale<.7||scale>1.4)return fail();
@@ -105,7 +120,12 @@ public:
         if((p.contains("releaseOffsetMs")&&!p["releaseOffsetMs"].isDouble())||!std::isfinite(offset)||offset!=std::floor(offset)||std::abs(offset)>200)return fail();
         if(offset!=0){
             std::size_t first=0,last=0;double longest=0;
-            for(std::size_t i=1;i+1<points_.size();++i){
+            if(p["loops"]==1){
+                const auto anchor=std::lower_bound(points_.begin(),points_.end(),releaseMs_,[](const PitchPoint& a,double ms){return a.ms<ms;});
+                if(anchor==points_.end()||anchor->ms!=releaseMs_)return fail();
+                last=std::size_t(anchor-points_.begin());
+                longest=releaseMs_-p["holdStartMs"].toDouble()*scale;
+            }else for(std::size_t i=1;i+1<points_.size();++i){
                 if(releaseMs_>=0&&points_[i].ms>releaseMs_)break;
                 if(std::hypot(points_[i].x,points_[i].y)<.8)continue;
                 std::size_t j=i;while(j+1<points_.size()&&std::hypot(points_[j+1].x-points_[i].x,points_[j+1].y-points_[i].y)<.06)++j;
@@ -137,9 +157,9 @@ public:
     PitchStep step(quint64 now,bool connected,bool enabled,bool trigger,bool manual,bool requireNeutral=true){
         const bool delayed=previous_&&(now<=previous_||now-previous_>75'000'000);previous_=now;
         if(!enabled)return stop("Output off. Read the preview, prepare Titan, then enable a practice pitch.");
-        if(points_.empty())return stop("Read two complete preview loops first.");
+        if(points_.empty())return stop("Read one complete timed route first.");
         if(!connected||manual)return stop("Stopped by manual input, receiver change or connection loss.");
-        if(releaseMs_>=0&&!targetValid_)return stop("Pitch location changed or release target lost. Read two fresh preview loops.");
+        if(releaseMs_>=0&&!targetValid_)return stop("Pitch location changed or release target lost. Read a fresh route and confirm its cyan target.");
         if(delayed||!captured_||captured_>now||now-captured_>=100'000'000)return stop("Stopped: capture or output timing is stale.");
         if(!active_){
             if(!trigger)released_=true;

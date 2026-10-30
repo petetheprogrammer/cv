@@ -1,7 +1,6 @@
 import importlib.util
 import math
 import json
-import copy
 from pathlib import Path
 import unittest
 from unittest import mock
@@ -76,21 +75,11 @@ class PreviewReaderTests(unittest.TestCase):
         # a plausible white point happened to be found in the same frame.
         learner.frame(9.12,[0,0],[.11,1],False)
         self.assertIsNone(learner.profile)
-    def test_unverified_location_change_discards_partial_loop(self):
-        learner=reader.Learner();self.animate(learner,target=[0,1])
-        self.assertIsNone(learner.profile)
-        self.assertTrue(learner.candidates)
-        learner.offer(4.5,[0,0],[.4,.92])
-        self.assertEqual(learner.candidates,[])
     def test_retargeted_profile_still_matches_following_live_loop(self):
         learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])
         self.animate(learner,9,target=[.6,.8])
         self.assertIsNotNone(learner.profile)
         self.assertEqual(learner.profile['observedTarget'],[.6,.8])
-    def test_changed_drawing_clears_prepared_profile(self):
-        learner=reader.Learner();self.animate(learner);self.animate(learner,4.5)
-        self.animate(learner,9,scale=.5)
-        self.assertIsNone(learner.profile)
     def test_curved_drawings_have_separate_motion_ids(self):
         ids=[]
         for variant in (1,-1):
@@ -118,7 +107,7 @@ class PreviewReaderTests(unittest.TestCase):
         self.assertFalse(guide.visible(np.zeros_like(image)))
         self.assertFalse(guide.visible(cv2.resize(image,(600,600))))
     @staticmethod
-    def animate(learner,start=0,scale=1,target=None):
+    def animate(learner,start=0,scale=1,target=(0,1)):
         # Neutral, draw out, return up, hold, release, endpoint dwell, reset.
         for i in range(450):
             t=i/100.
@@ -133,24 +122,15 @@ class PreviewReaderTests(unittest.TestCase):
                 f=min(1,(t-3.2)/.04)
                 point=[target[0]*f,-1+(target[1]+1)*f]
             learner.offer(start+t,point,target)
-    def test_two_matching_loops_required(self):
-        learner=reader.Learner();self.animate(learner);self.assertIsNone(learner.profile)
-        self.animate(learner,4.5);self.assertIsNotNone(learner.profile)
-        points=learner.profile['points'];self.assertEqual(points[0],[0,0,0]);self.assertGreater(points[-1][0],2700)
-        self.assertLess(points[-1][0],3100) # endpoint presentation pause removed
-        self.assertGreater(max(p[2] for p in points),.9);self.assertLess(min(p[2] for p in points),-.9)
-    def test_changed_motion_needs_fresh_agreement(self):
-        learner=reader.Learner();self.animate(learner);self.animate(learner,4.5,.5)
-        self.assertIsNone(learner.profile)
     def test_loss_and_time_reversal_clear_learned_motion(self):
         for reason in ('missing','backwards','gap'):
             learner=reader.Learner();self.animate(learner);self.animate(learner,4.5)
             self.assertIsNotNone(learner.profile)
-            learner.offer(8.99 if reason=='backwards' else 10,[0,0] if reason!='missing' else None)
+            learner.offer(8.99 if reason=='backwards' else 10,[0,0] if reason!='missing' else None,[0,1])
             self.assertIsNone(learner.profile)
     def test_static_scene_never_learns(self):
         learner=reader.Learner()
-        for i in range(2000):learner.offer(i/100.,[0,0])
+        for i in range(2000):learner.offer(i/100.,[0,0],[0,1])
         self.assertIsNone(learner.profile)
     def test_short_dot_transition_retains_path_but_long_loss_clears_it(self):
         learner=reader.Learner();self.animate(learner);self.animate(learner,4.5)
@@ -173,7 +153,7 @@ class PreviewReaderTests(unittest.TestCase):
         for i in range(1,6):
             self.assertFalse(check.frame(9+i*.02,[0,-1],[0,1],True,learner.profile))
         self.assertTrue(check.frame(9.14,[0,-1],[0,1],True,learner.profile))
-        # A new R1 epoch cannot inherit the prior lock's acknowledgement.
+        # A new R2 epoch cannot inherit the prior lock's acknowledgement.
         self.assertFalse(reader.LockValidation().frame(9.16,[0,-1],[0,1],True,learner.profile))
     def test_lock_refuses_stale_missing_changed_or_unlearned_preview(self):
         learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])
@@ -186,12 +166,6 @@ class PreviewReaderTests(unittest.TestCase):
                 check.frame(9.07,[0,0],[0,1],True,learner.profile)
             self.assertFalse(check.frame(at,None if cause=='point' else [float('nan'),0] if cause=='nan' else [0,0],
                 [.5,.86] if cause=='target' else [0,1],cause!='hud',None if cause=='profile' else learner.profile),cause)
-    def test_prelock_partial_loop_is_not_discarded(self):
-        learner=reader.Learner();self.animate(learner,target=[0,1])
-        check=reader.LockValidation()
-        self.assertFalse(check.frame(4.5,[0,0],[0,1],True,learner.profile))
-        self.animate(learner,4.5,target=[0,1])
-        self.assertIsNotNone(learner.profile)
     def test_short_ring_occlusion_preserves_preparation_but_never_authorizes_lock(self):
         learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])
         guide=reader.Guide();guide.circle=(150,150,81);guide.size=(300,300)
@@ -207,109 +181,86 @@ class PreviewReaderTests(unittest.TestCase):
             # A visible HUD is rechecked next frame, not hidden behind a
             # one-second full-circle reacquisition delay.
             self.assertIsNotNone(guide.circle)
-    def memory(self):
-        memory=reader.MotionMemory();learner=reader.Learner(memory)
-        self.animate(learner,target=[0,1]);self.assertEqual(len(memory.profiles),0)
-        self.animate(learner,4.5,target=[0,1]);self.assertEqual(len(memory.profiles),1)
-        return memory
-    @staticmethod
-    def drawing(profile,seconds=None):
-        end=seconds if seconds is not None else profile['holdStartMs']/1000.+.22
-        return [[t/1000.,x,y] for t,x,y in profile['points'] if t/1000.<=end]
-    def test_remembers_only_verified_pairs_not_recalled_observations(self):
-        memory=self.memory()
-        recalled=memory.recognize(self.drawing(memory.profiles[0]),[.6,.8])
-        self.assertIsNotNone(recalled)
-        self.assertEqual(recalled['preparation'],'remembered-drawing')
-        self.assertEqual(recalled['observedTarget'],[.6,.8])
-        self.assertEqual(memory.profiles[0]['observedTarget'],[0,1])
-        memory.clear();memory.remember(recalled)
-        self.assertEqual(memory.profiles,[])
-    def test_new_context_recognizes_drawing_before_first_full_loop_finishes(self):
-        memory=self.memory()
-        class RecordingLearner(reader.Learner):
+
+
+    def test_first_pass_ready_before_flick_finishes_without_reset_or_second_loop(self):
+        class Timed(reader.Learner):
             ready_at=None
             def offer(self,at,point,target=None):
                 super().offer(at,point,target)
-                if self.profile is not None and self.ready_at is None:self.ready_at=at
-        fresh=RecordingLearner(memory)
-        self.animate(fresh,target=[-.6,.8])
-        self.assertIsNotNone(fresh.ready_at)
-        self.assertLess(fresh.ready_at,1.3)
-        self.assertEqual(fresh.profile['preparation'],'remembered-drawing')
-    def test_changed_drawing_or_speed_does_not_recall(self):
-        memory=self.memory();path=self.drawing(memory.profiles[0])
-        changed=[[t,min(1,x+.35) if t>.2 else x,y] for t,x,y in path]
-        faster=[[t*.75,x,y] for t,x,y in path]
-        self.assertIsNone(memory.recognize(changed,[0,1]))
-        self.assertIsNone(memory.recognize(faster,[0,1]))
-    def test_common_prefix_and_different_release_timings_are_ambiguous(self):
-        memory=self.memory();first=memory.profiles[0];path=self.drawing(first)
-        slower=copy.deepcopy(first);slower['releaseStartMs']+=400
-        for row in slower['points']:
-            if row[0]>=first['releaseStartMs']:row[0]+=400
-        memory.remember(slower)
-        self.assertEqual(len(memory.profiles),2)
-        self.assertIsNone(memory.recognize(path,[0,1]))
-        # A second compatible drawing that has not reached its hold also vetoes.
-        memory=self.memory();longer=copy.deepcopy(memory.profiles[0]);longer['holdStartMs']+=400;longer['releaseStartMs']+=400
-        memory.remember(longer)
-        self.assertIsNone(memory.recognize(path,[0,1]))
-    def test_static_partial_stale_or_missing_target_never_recalls(self):
-        memory=self.memory();path=self.drawing(memory.profiles[0])
-        self.assertIsNone(memory.recognize([[i/100.,0,-1] for i in range(80)],[0,1]))
-        self.assertIsNone(memory.recognize(path[:15],[0,1]))
-        broken=copy.deepcopy(path);broken[len(broken)//2][0]+=.5
-        self.assertIsNone(memory.recognize(broken,[0,1]))
-        for target in (None,[0,0],[0,-1],[float('nan'),1]):
-            self.assertIsNone(memory.recognize(path,target))
-    def test_hud_loss_keeps_memory_but_clears_current_authorization(self):
-        memory=self.memory();learner=reader.Learner(memory)
-        self.animate(learner,target=[0,1]);self.assertIsNotNone(learner.profile)
-        learner.frame(4.5,None,None,False)
-        self.assertIsNone(learner.profile);self.assertEqual(len(memory.profiles),1)
-        # Looking only at a stationary hold cannot identify the next pitch.
-        for i in range(50):learner.offer(4.6+i/100.,[0,-1],[0,1])
-        self.assertIsNone(learner.profile)
-    def test_forget_and_capture_resolution_change_clear_memory(self):
-        memory=self.memory();memory.clear();self.assertEqual(memory.profiles,[])
-        memory=self.memory();learner=reader.Learner(memory)
-        guide=reader.Guide();guide.circle=(150,150,81);guide.size=(300,300)
-        reader.observe_preview(guide,learner,cv2.resize(self.frame(),(600,600)),10)
-        self.assertEqual(memory.profiles,[])
-    def test_new_contradictory_motion_revokes_recall_before_throw(self):
-        memory=self.memory();learner=reader.Learner(memory)
-        for i in range(40):learner.offer(i/100.,[0,0],[0,1])
-        for ms,x,y in memory.profiles[0]['points']:
-            at=.4+ms/1000.;learner.offer(at,[x,y],[0,1])
-            if learner.profile is not None:break
+                if self.profile and self.ready_at is None:self.ready_at=at
+        learner=Timed();self.animate(learner)
+        self.assertGreater(learner.ready_at,3.2)
+        self.assertLess(learner.ready_at,3.24)
+        p=learner.profile
+        self.assertEqual(p['loops'],1)
+        self.assertEqual(p['preparation'],'single-pass-route')
+        self.assertEqual(p['flickDurationMs'],20)
+        self.assertGreater(p['releaseStartMs']-p['holdStartMs'],2000)
+        points=p['points'];release=p['releaseStartMs']
+        self.assertEqual(points[0],[0,0,0])
+        self.assertEqual([row[0]-release for row in points if row[0]>release],[5,10,20,120])
+        self.assertEqual(points[-1][1:],[0,1])
+        self.assertGreater(max(row[2] for row in points if row[0]<p['holdStartMs']),.9)
+        self.assertLess(min(row[2] for row in points),-.9)
+
+    def test_aim_and_lock_during_first_drawing_do_not_discard_it(self):
+        class Aiming(reader.Learner):
+            def offer(self,at,point,target=None):
+                # Slow aim changes throughout drawing and hold, with lock
+                # validation started in the middle of that very first pass.
+                x=min(.6,at*.2);target=[x,math.sqrt(1-x*x)]
+                super().offer(at,point,target)
+                if at>=.7:check.frame(at,point,target,True,self.profile)
+        check=reader.LockValidation();learner=Aiming();self.animate(learner)
         self.assertIsNotNone(learner.profile)
-        learner.offer(at+.01,[.8,.6],[0,1])
+        self.assertEqual(learner.profile['observedTarget'],[.6,.8])
+        self.assertEqual(learner.profile['points'][-1][1:],[.6,.8])
+        self.assertTrue(check.frame(4.5,[0,0],[.6,.8],True,learner.profile))
+
+    def test_small_top_marker_shift_is_part_of_hold_not_the_final_flick(self):
+        class Shifting(reader.Learner):
+            ready_at=None
+            def offer(self,at,point,target=None):
+                if 3.2<=at<3.3:point=[0,-.82]
+                elif 3.3<=at<4.1:point=[0,1]
+                super().offer(at,point,target)
+                if self.profile and self.ready_at is None:self.ready_at=at
+        learner=Shifting();self.animate(learner)
+        self.assertGreaterEqual(learner.ready_at,3.3)
+        p=learner.profile
+        anchor=next(row for row in p['points'] if row[0]==p['releaseStartMs'])
+        self.assertEqual(anchor[1:],[0,-.82])
+        self.assertGreater(p['releaseStartMs'],2850)
+
+    def test_initial_downstroke_and_mid_motion_capture_cannot_teach_a_route(self):
+        for kind in ('initial','mid-hold','partial'):
+            learner=reader.Learner()
+            for i in range(300):
+                t=i/100.
+                point=[0,0] if t<.2 else [0,min(1,(t-.2)*5)] if kind=='initial' else [0,-1] if kind=='mid-hold' else [math.sin(t),math.cos(t)]
+                learner.offer(t,point,[0,1])
+            self.assertIsNone(learner.profile,kind)
+
+    def test_invalid_target_never_prepares_a_route(self):
+        for target in (None,[0,0],[0,-1],[float('nan'),1],[2,1]):
+            learner=reader.Learner();self.animate(learner,target=target)
+            self.assertIsNone(learner.profile)
+
+    def test_capture_size_change_requires_a_new_route(self):
+        learner=reader.Learner();self.animate(learner)
+        guide=reader.Guide();guide.circle=(150,150,81);guide.size=(300,300)
+        reader.observe_preview(guide,learner,cv2.resize(self.frame(),(600,600)),4.5)
         self.assertIsNone(learner.profile)
-        self.assertEqual(len(memory.profiles),1)
-    def test_menu_keeps_geometry_but_never_the_current_pitch_authorization(self):
-        memory=self.memory();learner=reader.Learner(memory);self.animate(learner,target=[0,1])
+
+    def test_menu_keeps_geometry_but_clears_route_and_authorization(self):
+        learner=reader.Learner();self.animate(learner)
         guide=reader.Guide();guide.circle=(150,150,81);guide.size=(300,300)
         _,_,valid,visible=reader.observe_preview(guide,learner,np.zeros((300,300,3),np.uint8),5)
         self.assertFalse(valid);self.assertFalse(visible);self.assertIsNone(learner.profile)
         self.assertEqual(guide.circle,(150,150,81))
-        point,target,valid,visible=reader.observe_preview(guide,learner,self.frame(),5.02)
+        _,_,valid,visible=reader.observe_preview(guide,learner,self.frame(),5.02)
         self.assertTrue(valid and visible)
         self.assertIsNone(learner.profile)
-    def test_short_neutral_anchor_recalls_but_cannot_teach_a_new_pattern(self):
-        memory=self.memory();known=copy.deepcopy(memory.profiles[0])
-        for changed in (False,True):
-            learner=reader.Learner(memory)
-            for i in range(16):learner.offer(i/100.,[0,0],[0,1])
-            recalled=False
-            for ms,x,y in known['points']:
-                if ms==0:continue
-                learner.offer(.15+ms/1000.,[min(1,x+.35) if changed else x,y],[0,1])
-                recalled=recalled or learner.profile is not None
-            self.assertEqual(recalled,not changed)
-            end=.15+known['points'][-1][0]/1000.
-            for i in range(1,31):learner.offer(end+i/100.,[0,0],[0,1])
-            self.assertEqual(learner.candidates,[])
-            self.assertEqual(len(memory.profiles),1)
 
 if __name__=='__main__':unittest.main()

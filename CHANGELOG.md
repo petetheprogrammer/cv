@@ -1,5 +1,15 @@
 # Changelog
 
+- Change private assisted pitching to one observed timed route plus an independent
+  cyan-target flick. Preserve partial reading while aiming; R2/RT locks and
+  confirms the target without restarting learning. Replace two-loop/memory
+  prerequisites, use analog-trigger hysteresis and APPL/5 receiver v1.04, retain
+  stale-input and cancellation checks, and surface rejected-profile errors.
+  Twenty-six reader tests and three focused CTests passed locally. A live
+  one-pass prepared cycle started 160 ms after synthetic R2 confirmation and
+  received Perfect / 97% accuracy. Physical R2 still needs user acceptance.
+  Customer publication remains unchanged.
+
 - Remember up to sixteen verified pitch drawings during a private preview
   session. Recognize a fresh complete drawing and short hold before reusing its
   timing, then direct the final movement at the live cyan ring. Refuse ambiguous

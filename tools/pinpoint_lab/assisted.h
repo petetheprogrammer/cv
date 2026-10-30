@@ -2,9 +2,21 @@
 #include "replay.h"
 
 namespace apollo::practice {
+// R2 / RT is an analog trigger. Hysteresis prevents chatter near its threshold.
+class ConfirmationTrigger {
+    bool pressed_{};
+public:
+    static bool valid(double value){return std::isfinite(value)&&value>=0&&value<=1;}
+    bool update(double value){
+        if(!valid(value)){pressed_=false;return false;}
+        if(value>=.55)pressed_=true;
+        else if(value<=.20)pressed_=false;
+        return pressed_;
+    }
+};
 struct AssistInput {
     quint64 now{}, inputNs{}, capturedNs{}, guideNs{};
-    bool connected{}, r1{}, cancel{}, freshProfile{};
+    bool connected{}, confirm{}, cancel{}, freshProfile{};
     double lx{},ly{},rx{},ry{};
     bool guideVisible{};
 };
@@ -36,7 +48,7 @@ public:
     }
     AssistStep tick(const AssistInput& in){
         if(phase_==Phase::Off)return {};
-        const bool edge=in.r1&&!previousButton_;previousButton_=in.r1;
+        const bool edge=in.confirm&&!previousButton_;previousButton_=in.confirm;
         const bool stalled=previousTick_&&(in.now<=previousTick_||in.now-previousTick_>75'000'000);
         previousTick_=in.now;
         const auto fresh=[&](quint64 at,quint64 age){return at&&at<=in.now&&in.now-at<age;};
@@ -53,8 +65,8 @@ public:
             return {{},false,false,false,false,false};
         }
         if(phase_==Phase::Ready){
-            if(!guideFresh||!in.guideVisible){released_=false;warm_=0;return {engine_.stop("Select a pitch in the game; R1 / RB keeps its normal menu action.")};}
-            if(!in.r1)released_=true;
+            if(!guideFresh||!in.guideVisible){released_=false;warm_=0;return {engine_.stop("Select a pitch in the game; R2 / RT keeps its normal menu action.")};}
+            if(!in.confirm)released_=true;
             if(warm_<12){++warm_;return {engine_.assistReady(warm_<=3)};}
             if(!(edge&&released_))return {engine_.assistReady(false)};
             released_=false;x_=in.lx;y_=in.ly;lockedAt_=in.now;leftReleased_=std::hypot(x_,y_)<.15;
@@ -62,7 +74,7 @@ public:
             return {engine_.beginLockedAim(x_,y_),true,false,true,false,false};
         }
         if(!guideFresh)return cancel("Pitch preview disappeared; aim released.");
-        if(edge)return cancel("Cancelled with R1 / RB; aim released.");
+        if(edge)return cancel("Cancelled with R2 / RT; aim released.");
         if(std::hypot(in.lx,in.ly)<.15)leftReleased_=true;
         bool moved=false;
         if(leftReleased_)moved=std::hypot(in.lx,in.ly)>.25;
@@ -76,7 +88,7 @@ public:
         }
         if(moved)return cancel("Manual aim override; locked pitch cancelled.");
         if(phase_==Phase::Reading){
-            if(in.now-lockedAt_>=29'000'000'000)return cancel("Could not read two matching loops within 29 seconds; aim released.");
+            if(in.now-lockedAt_>=29'000'000'000)return cancel("Could not read one clear route within 29 seconds; aim released.");
             if(!in.freshProfile||!engine_.configured())return {engine_.holdLockedAim()};
             // The demonstration is a preview, not the actual pitch clock.
             // Fresh post-lock validation lets the real gesture start now.
@@ -88,7 +100,7 @@ public:
         if(out.packet.isEmpty()||out.packet[5]==8)return cancel(out.status);
         if(!out.active){
             engine_.clearLockedAim();phase_=Phase::WaitForNextPitch;guideGone_=false;released_=false;
-            out.status="Pitch complete. Choose the next pitch, aim, then press R1 / RB again.";
+            out.status="Pitch complete. Choose the next pitch, aim, then press R2 / RT again.";
             return {out,true,false,false,true,true};
         }
         return {out};

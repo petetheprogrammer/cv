@@ -1,7 +1,7 @@
 """Read the animated MLB Pinpoint guide. This module never opens a controller.
 
 Coordinates come from the guide's white dot, not a table of pitch gestures.
-Two repeatable complete demonstrations are required before emitting a profile.
+One observed drawing and timed hold supply the route; the cyan target supplies the final flick.
 """
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import base64
 import json
 import math
 import hashlib
-import copy
 from pathlib import Path
 import sys
 import threading
@@ -168,230 +167,102 @@ def describe_path(points, target):
     return None
 
 
-class MotionMemory:
-    """Session-only verified drawings. A fresh drawing must identify a unique one."""
-    def __init__(self):
-        self.profiles = []
-
-    def clear(self):
-        self.profiles.clear()
-
-    def remember(self, profile):
-        if profile.get('preparation') != 'two-live-loops':
-            return
-        # Different release timings sharing a drawing must remain separate:
-        # recognition will refuse that ambiguity instead of choosing the latest.
-        self.profiles = [p for p in self.profiles if not Learner.same_drawing(p,profile)]
-        self.profiles.append(copy.deepcopy(profile))
-        self.profiles = self.profiles[-16:]
-
-    def recognize(self, path, target):
-        if len(path)<20 or target is None or len(target)!=2:
-            return None
-        a=np.asarray(path,dtype=float)
-        if (a.shape[1]!=3 or not np.isfinite(a).all() or a[0,0]!=0
-                or np.any(np.diff(a[:,0])<=0) or np.any(np.diff(a[:,0])>.10)
-                or np.max(np.abs(a[:,1:]))>1
-                or not all(math.isfinite(v) for v in target)
-                or not .65<math.hypot(*target)<1.25 or target[1]<=.25):
-            return None
-        elapsed=a[-1,0]
-        if elapsed<.35 or np.max(np.linalg.norm(a[:,1:],axis=1))<.8:
-            return None
-        possible=[]
-        for profile in self.profiles:
-            hold=profile['holdStartMs']/1000.
-            release=profile['releaseStartMs']/1000.
-            if elapsed>release-.10:
-                continue
-            b=np.asarray(profile['points'],dtype=float);b[:,0]/=1000.
-            sample=np.linspace(0,elapsed,100)
-            error=np.column_stack([np.interp(sample,a[:,0],a[:,k])-
-                                   np.interp(sample,b[:,0],b[:,k]) for k in (1,2)])
-            if np.sqrt(np.mean(error**2))>.075 or np.max(np.linalg.norm(error,axis=1))>.20:
-                continue
-            # All compatible motions count, even if a longer drawing has not
-            # reached its hold yet. A common prefix cannot choose a short pitch.
-            complete=elapsed>=hold+.18
-            tail=a[a[:,0]>=elapsed-.15,1:]
-            complete=complete and len(tail)>=5 and np.max(np.linalg.norm(tail-tail[-1],axis=1))<.08
-            possible.append((profile,complete))
-        if len(possible)!=1 or not possible[0][1]:
-            return None
-        profile=copy.deepcopy(possible[0][0])
-        profile['observedTarget']=[round(float(v),4) for v in target]
-        profile['preparation']='remembered-drawing'
-        profile['recognizedAfterMs']=round(elapsed*1000)
-        return profile
-
-
 class Learner:
-    def __init__(self, memory=None):
-        self.memory = memory
-        self.previous = None
-        self.neutral_since = None
-        self.ready_to_start = False
-        self.early_start = False
-        self.path_for_recall_only = False
-        self.path = []
-        self.candidates = []
-        self.profile = None
-        self.target = None
-        self.missing_since = None
-        self.recalled_path_start = None
-        self.status = 'Waiting for two complete preview loops.'
+    """Read one route through its timed hold, then synthesize a separate flick."""
+    def __init__(self):
+        self.invalidate('Reading one preview pass: drawing and release timing.')
 
     def invalidate(self, reason):
-        self.previous = None
-        self.neutral_since = None
-        self.ready_to_start = False
-        self.early_start = False
-        self.path_for_recall_only = False
-        self.path = []
-        self.candidates = []
-        self.profile = None
-        self.target = None
-        self.missing_since = None
-        self.recalled_path_start = None
-        self.status = reason
-
-    @staticmethod
-    def similar(a, b):
-        if abs(a[-1][0]-b[-1][0]) > .12:
-            return False
-        sample = np.linspace(0, min(a[-1][0], b[-1][0]), 100)
-        a, b = np.asarray(a), np.asarray(b)
-        error = np.column_stack([np.interp(sample, a[:, 0], a[:, k])-
-                                 np.interp(sample, b[:, 0], b[:, k]) for k in (1, 2)])
-        return float(np.sqrt(np.mean(error**2))) < .12
-
-    @staticmethod
-    def same_drawing(a, b):
-        # A changed aim may redirect only the final downswing. The preceding
-        # drawing and release deadline must still agree with the learned pitch.
-        if abs(a['releaseStartMs']-b['releaseStartMs'])>120:
-            return False
-        if abs(a['points'][-1][0]-b['points'][-1][0])>120:
-            return False
-        end=min(a['releaseStartMs'],b['releaseStartMs'])/1000.
-        paths=[]
-        for p in (a,b):
-            path=np.asarray(p['points'],dtype=float)
-            path[:,0]/=1000.
-            samples=np.linspace(0,end,100)
-            paths.append(np.column_stack([np.interp(samples,path[:,0],path[:,k]) for k in (1,2)]))
-        return float(np.sqrt(np.mean((paths[0]-paths[1])**2)))<.12
+        self.previous=None
+        self.neutral_since=None
+        self.ready_to_start=False
+        self.path=[]
+        self.profile=None
+        self.target=None
+        self.missing_since=None
+        self.status=reason
 
     def frame(self, at, point, target, hud_visible):
         if not hud_visible:
-            self.invalidate('Pitching HUD disappeared. Read the selected pitch again.')
+            self.invalidate('Select a pitch to read its first preview pass.')
             return
-        # The animated dot can briefly blend at its reset. Keep its timestamps
-        # and bridge at most 50 ms, never invent a point or permit stale output.
-        if point is None and target is not None and hud_visible:
+        if point is None and target is not None:
             if self.missing_since is None:self.missing_since=at
-            if at-self.missing_since<.05:
+            if 0<=at-self.missing_since<.05:
                 self.status='Preview dot transitioning; waiting for a clear frame.'
                 return
         self.missing_since=None
         self.offer(at,point,target)
 
     def offer(self, at, point, target=None):
-        if target is not None:
-            if len(target)!=2 or not all(math.isfinite(v) for v in target) or not .65<math.hypot(*target)<1.25:
-                self.invalidate('Release target missing or ambiguous.');return
-            if self.target is not None and math.dist(target,self.target)>.08:
-                # Aiming moves only the final release ring. Keep a verified
-                # drawing within this uninterrupted selected-pitch context;
-                # discard partial paths so moving endpoints are never mixed.
-                prepared = self.profile
-                self.invalidate('Aim changed. Reading the current preview.')
-                if prepared is not None:
-                    self.profile = {**prepared, 'observedTarget':[round(float(v),4) for v in target]}
-                    self.status = 'Pitch motion ready; tracking the new aim.'
-            if self.target is None:
-                self.target=list(target)
-        if not math.isfinite(at) or point is None or len(point) != 2 or not all(math.isfinite(v) and abs(v) <= 1 for v in point):
-            self.invalidate('Guide lost or ambiguous. Learn the preview again.')
+        if (not math.isfinite(at) or point is None or len(point)!=2
+                or not all(math.isfinite(v) and abs(v)<=1 for v in point)
+                or target is None or len(target)!=2
+                or not all(math.isfinite(v) for v in target)
+                or not .65<math.hypot(*target)<1.25 or target[1]<=.25):
+            self.invalidate('Preview or cyan target missing. Waiting for a clear pass.')
             return
-        previous = self.previous
-        if previous and (at <= previous[0] or at-previous[0] > .10):
-            self.invalidate('Capture gap. Waiting for fresh complete loops.')
-            previous = None
-        self.previous = at, point
-        neutral = math.hypot(*point) < .12
+        previous=self.previous
+        if previous and (at<=previous[0] or at-previous[0]>.10):
+            self.invalidate('Capture gap. Waiting for a fresh preview start.')
+            previous=None
+        self.previous=(at,list(point))
+        # Aim is independent of the drawing, including before the route is ready.
+        self.target=list(target)
+        if self.profile is not None:
+            if math.dist(target,self.profile['observedTarget'])>.04:
+                self.profile={**self.profile,'observedTarget':[round(float(v),4) for v in target]}
+            self.status='Route ready from one pass. Aim, then confirm the cyan target with R2 / RT.'
+            return
+        neutral=math.hypot(*point)<.12
         if neutral:
-            if self.neutral_since is None:
-                self.neutral_since = at
+            if self.neutral_since is None:self.neutral_since=at
             if self.path:
-                # A brief crossing through centre is part of the path. A sustained
-                # centre hold is the reset between demonstrations.
-                if at-self.neutral_since >= .22:
-                    path = [p for p in self.path if p[0] < self.neutral_since-self.path_start]
-                    if not self.path_for_recall_only and 1 <= (path[-1][0] if path else 0) <= 5 and len(path) >= 30:
-                        # Remove the presentation dwell at the release target;
-                        # retain 100 ms of the observed final stick position.
-                        endpoint = np.array(path[-1][1:])
-                        end = len(path)-1
-                        while end > 1 and np.linalg.norm(np.array(path[end-1][1:])-endpoint) < .06:
-                            end -= 1
-                        limit = min(path[-1][0], path[end][0]+.10)
-                        path = [p for p in path if p[0] <= limit]
-                        rows=[[round(t*1000),round(x,4),round(y,4)] for t,x,y in path]
-                        metadata=describe_path(rows,self.target or rows[-1][1:])
-                        current={'schema':1,'points':rows,'loops':2,'source':'observed-preview',**(metadata or {})}
-                        pair_matching = bool(self.candidates and self.similar(self.candidates[-1], path))
-                        matching = pair_matching
-                        if self.profile and metadata:
-                            matching = matching or self.same_drawing(self.profile,current)
-                        if matching:
-                            if metadata:
-                                current['preparation']='two-live-loops' if pair_matching else self.profile.get('preparation','two-live-loops')
-                                self.profile=current
-                                self.status='Two matching loops learned; release follows the cyan target.' if pair_matching else 'Remembered drawing confirmed; release follows the cyan target.'
-                                if pair_matching and self.memory is not None:
-                                    self.memory.remember(current)
-                            else:
-                                self.profile=None;self.status='Cannot separate drawing from release. Output stays off.'
-                        else:
-                            self.profile = None
-                            self.status = 'One complete loop read. Checking the next demonstration.'
-                        self.candidates = [path]
-                    self.path = []
-                    self.path_for_recall_only = False
-                else:
-                    self.path.append([at-self.path_start, *point])
-            if (not self.path and at-self.neutral_since>=.08
-                    and self.memory is not None and self.memory.profiles):
-                # A partial neutral dwell can anchor recognition of a verified
-                # drawing. It must never teach a new template from a short cut.
-                self.ready_to_start=True;self.early_start=True
-            if at-self.neutral_since >= .22:
-                self.ready_to_start = True
-                self.early_start = False
-        else:
-            self.neutral_since = None
-            if self.ready_to_start and not self.path and previous:
-                self.path_start = previous[0]
-                self.path = [[0, 0, 0]]
-                self.path_for_recall_only=self.early_start;self.early_start=False
-                self.ready_to_start = False
-            if self.path:
-                self.path.append([at-self.path_start, *point])
-                if (self.profile is not None and self.memory is not None
-                        and self.recalled_path_start==self.path_start
-                        and at-self.path_start < self.profile['releaseStartMs']/1000.-.10
-                        and self.memory.recognize(self.path,self.target) is None):
-                    self.profile=None;self.candidates=[];self.recalled_path_start=None
-                    self.status='Drawing no longer matches memory. Reading this pitch again.'
-                if at-self.path_start > 5 or len(self.path) > 600:
-                    self.invalidate('Preview did not reset within five seconds.')
-                elif self.profile is None and self.memory is not None:
-                    remembered=self.memory.recognize(self.path,self.target)
-                    if remembered is not None:
-                        self.profile=remembered
-                        self.recalled_path_start=self.path_start
-                        self.status='Remembered drawing verified. Release follows the live cyan target.'
+                if at-self.neutral_since>=.22:
+                    self.path=[]
+                    self.status='That pass was incomplete. Waiting for its next start.'
+                else:self.path.append([at-self.path_start,*point])
+            if not self.path and at-self.neutral_since>=.08:self.ready_to_start=True
+            return
+        self.neutral_since=None
+        if self.ready_to_start and not self.path and previous:
+            self.path_start=previous[0];self.path=[[0,0,0]];self.ready_to_start=False
+            self.status='Reading the drawing and its hold; no second loop is required.'
+        if not self.path:return
+        self.path.append([at-self.path_start,*point])
+        if at-self.path_start>5 or len(self.path)>600:
+            self.invalidate('Preview route exceeded its bound. Waiting for a fresh start.')
+            return
+        if len(self.path)<30:return
+        rows=[[round(t*1000),round(x,4),round(y,4)] for t,x,y in self.path]
+        metadata=describe_path(rows,target)
+        if metadata is None:return
+        hold_anchor=np.asarray(next(p[1:] for p in rows if p[0]==metadata['releaseStartMs']))
+        departure=np.asarray(point)-hold_anchor
+        direction=np.asarray(target)-hold_anchor
+        # Only the departure toward the lower cyan target identifies release.
+        # A drawing corner or static hold is not a completed timed route.
+        if (hold_anchor[1]>-.25 or np.linalg.norm(departure)<.35
+                or np.dot(departure,direction)<=.05):return
+        # The white marker can shift slightly while the top indicator changes
+        # colour, then sit there before the real downswing. Keep that observed
+        # hold in the route; only the large departure starts the final flick.
+        route=rows[:-1]
+        release=route[-1][0]
+        anchor=np.asarray(route[-1][1:],dtype=float)
+        if len(route)<30 or release<500 or anchor[1]>-.25:return
+        metadata['releaseStartMs']=release
+        endpoint=np.asarray(target,dtype=float)/math.hypot(*target)
+        # The recorded portion ends at the release anchor. The endpoint is
+        # supplied independently by the current target, not learned as a route.
+        for delta in (5,10,20):
+            xy=anchor+(endpoint-anchor)*(delta/20.)
+            route.append([release+delta,*[round(float(v),4) for v in xy]])
+        route.append([release+120,*[round(float(v),4) for v in endpoint]])
+        if route[-1][0]>5000:return
+        self.profile={'schema':1,'points':route,'loops':1,'source':'observed-preview',
+                      'preparation':'single-pass-route','flickDurationMs':20,**metadata}
+        self.status='Route ready from one pass. Aim, then confirm the cyan target with R2 / RT.'
 
 
 def reset_epoch(command):
@@ -432,8 +303,8 @@ class LockValidation:
 
 
 def observe_preview(guide, learner, frame, at, replay=False):
-    if guide.size is not None and guide.size != frame.shape[:2] and learner.memory is not None:
-        learner.memory.clear()
+    if guide.size is not None and guide.size != frame.shape[:2]:
+        learner.invalidate('Capture dimensions changed. Read a fresh preview pass.')
     target = learner.target if replay else guide.target(frame,guide.circle) if guide.circle else None
     # Read the white marker independently when the dark HUD and coloured rim
     # are visible. A brief failed circle fit must not erase actual dot samples.
@@ -480,8 +351,7 @@ def main():
         cap.set(cv2.CAP_PROP_FPS, 60)
     if not cap.isOpened():
         raise RuntimeError('Capture is busy. Stop capture in the main Apollo window first.')
-    memory = MotionMemory()
-    guide, learner = Guide(), Learner(memory)
+    guide, learner = Guide(), Learner()
     replay = False
     epoch = ''
     lock_check = None
@@ -503,8 +373,7 @@ def main():
                 if command == 'quit':
                     quit_requested = True
                 elif reset_epoch(command) is not None or command=='forget':
-                    if command=='forget':memory.clear()
-                    learner = Learner(memory);guide.target_missing_since=None
+                    learner = Learner();guide.target_missing_since=None
                     saved = None; replay = False;epoch=reset_epoch(command) or '';located_at=-1.
                     lock_check = None
                 elif lock_epoch(command) is not None:
@@ -539,12 +408,12 @@ def main():
             message = {'schema': 1, 'sequence': sequence, 'capturedNs': captured, 'valid': valid,
                        'point': point, 'status': 'Tracking the live pitching guide; learning frozen.' if replay else learner.status, 'profile': learner.profile,
                        'circle': guide.circle, 'target': target, 'epoch':epoch,
-                       'guideVisible':visible, 'lockReady':lock_ready,'rememberedMotions':len(memory.profiles)}
+                       'guideVisible':visible, 'lockReady':lock_ready}
             if args.record_test and len(observation_trace)<2700:
-                observation_trace.append({**{k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status','guideVisible','epoch','lockReady','rememberedMotions')},'profileReady':learner.profile is not None,'preparation':learner.profile.get('preparation') if learner.profile else None})
+                observation_trace.append({**{k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status','guideVisible','epoch','lockReady')},'profileReady':learner.profile is not None,'preparation':learner.profile.get('preparation') if learner.profile else None})
             if at-presented_at >= .25:
                 presented_at = at
-                (args.report_dir/'reader-status.json').write_text(json.dumps({**{k:message[k] for k in ('sequence','valid','status','point','target','epoch','lockReady','rememberedMotions')},'profileReady':learner.profile is not None,'preparation':learner.profile.get('preparation') if learner.profile else None}))
+                (args.report_dir/'reader-status.json').write_text(json.dumps({**{k:message[k] for k in ('sequence','valid','status','point','target','epoch','lockReady')},'profileReady':learner.profile is not None,'preparation':learner.profile.get('preparation') if learner.profile else None}))
                 if guide.circle:
                     cx,cy,r=guide.circle
                     cv2.circle(frame,(round(cx),round(cy)),round(r),(0,220,220),2)
