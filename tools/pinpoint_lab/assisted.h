@@ -20,6 +20,7 @@ public:
     enum class Phase { Off, Ready, Reading, Pitching, WaitForNextPitch };
     explicit AssistedPitch(PreviewPitch& engine):engine_(engine){}
     Phase phase()const{return phase_;}
+    bool readyForIntent()const{return phase_==Phase::Ready&&released_&&warm_>=12;}
     bool running()const{return phase_==Phase::Reading||phase_==Phase::Pitching;}
     double lockedX()const{return x_;} double lockedY()const{return y_;}
     void enable(bool on){

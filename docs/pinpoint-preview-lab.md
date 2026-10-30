@@ -26,6 +26,80 @@ appear before another deliberate press is accepted. The reader receives a
 unique lock epoch on each press; only new frames can acknowledge it. A prepared
 profile alone cannot start a gesture without post-lock validation.
 
+### Remembered drawings and live endpoints
+
+The reader now separates the reusable drawing/timing from the cyan endpoint
+across pitches. Two complete matching live loops first establish a motion for
+the current pitcher/setup. Up to sixteen verified motions remain in memory for
+the reader session. A vanished HUD clears the current pitch authorization but
+does not discard those templates. No saved library file is loaded as authority.
+
+On the next pitch, a fresh demonstration must begin from its observed neutral
+reset, match the entire initial drawing at the observed speed, then hold for at
+least 180 ms at the learned drawing endpoint. Only one template may fit the
+observations; compatible longer drawings and profiles with different release
+timings veto an early choice. A matching motion supplies its verified drawing
+and timing while the final downswing follows the newly detected cyan ring.
+The existing 120 ms post-lock target check, native freshness deadlines and
+cancellation controls still apply. New contradictory motion revokes a recalled
+profile before output starts. Unrecognized/ambiguous patterns use full learning.
+
+Recognition may anchor on an 80 ms neutral dwell when only part of the centre
+pause remains visible. Such a path is marked recall-only: it cannot teach a new
+template or count toward the two complete-loop requirement. New learning keeps
+the original 220 ms neutral boundary. Guide geometry survives a menu while
+current authorization is cleared, avoiding repeated full-circle searches. A
+missing HUD is rechecked at most every 250 ms for relocation.
+
+White-dot samples are read independently when the dark HUD and coloured rim
+remain visible. An unresolved circle fit may retain the last target for up to
+100 ms solely to preserve observed drawing samples; the lock check still
+requires an actual clear target, and never accepts that fallback. Missing-dot
+grace remains 50 ms. Native frame/controller/packet deadlines are unchanged.
+
+This skips the long demonstration hold, final release and second full loop for
+a known motion. It may still wait for a new drawing to begin if the preview was
+already midway through its stationary hold. It does not predict unseen future
+windup timing: click **Relearn pitches (pitcher or speed changed)** when changing
+pitcher, difficulty or animation speed, then enable pitching again. That button
+clears all session templates. Capture-resolution changes also clear them. This
+is not automatic pitcher identification, nor proof of universal pitch timing.
+
+Ordinary capture now lasts up to six hours instead of stopping after ten
+minutes; closing the preview still stops capture/output. Only the latest preview
+image/status is kept during normal use. Motion memory is bounded and is cleared
+when the reader/application closes. Automatic test captures remain bounded to
+45 seconds of video and the existing 90-second readiness deadline.
+
+Thirty-four Python tests and three CTests passed. Fixtures include recognition
+before the first complete loop ends, moved cyan targets, changed drawing/speed,
+common-prefix and release-timing ambiguity, mid-hold/static frames, forgotten
+memory, resolution changes and revocation when later motion contradicts a match.
+The explicit `--assist-recall` practice flag requires the existing assisted-test
+flags. It learns first, resets only the current observations while retaining
+session templates, then injects an early synthetic R1 and records the actual
+recognition and R1-to-motion times. The test learns at centre, then moves the
+aim to its requested location after resetting observations. It is not part of
+the normal shortcut.
+
+Live Skubal four-seam attempt 5 recognized a remembered drawing after 684 ms of
+fresh drawing samples and started output **945.26 ms after the synthetic R1**.
+The game showed **Perfect release, 94% accuracy, 0.01 s Early and 0 degrees** at
+the changed target (+0.40, -0.20 left-stick output). Attempt 4 also completed at
+(-0.35, +0.20), with Perfect / 100% / 0.03 s Early / 0 degrees, but waited five
+seconds because it missed the neutral boundary. The recall-only short anchor
+fixed that missed-start case in attempt 5. These are individual practice results,
+not a universal sub-second guarantee: arriving during a demonstration's long
+hold may still require waiting for its next drawing.
+
+Attempts 1-3 did not throw and remain in local evidence. They exposed ring-fit
+loss, a PS5 party overlay pausing the demonstration, and a synthetic test edge
+occurring before readiness. The test now waits for the same intent-ready state
+as a physical press. The party overlay was dismissed with one bounded Circle
+press, without leaving the party. Evidence remains only in ignored
+`artifacts/memory-assist-practice-*`. No customer app, CI, host or public release
+was changed.
+
 ### Faster R1 response
 
 The initial implementation reset all observations on R1 and also waited for the
@@ -35,7 +109,9 @@ have established the current pitch, moving the cyan aim ring updates its release
 target while retaining the verified drawing and timing. Partial paths are
 discarded when aim changes; a subsequent complete loop must still match the
 prepared drawing and release deadline. HUD loss, invalid frames and capture gaps
-invalidate preparation. Nothing is reused across a disappeared pitch HUD.
+invalidate the current preparation. This earlier optimization retained nothing
+across a disappeared HUD; the session-memory update above now recognizes a
+fresh drawing against the retained templates.
 
 Each R1 press starts a new epoch and requires at least 120 ms of continuous,
 clear frames with a stable target matching the prepared profile. The native
@@ -84,7 +160,7 @@ frames immediately stop suppression. The receiver was installed in slot 1;
 slots 2 and 3 were preserved. Customer receivers were not changed.
 
 The updated viewer lives at
-`%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-fast-assist`. The shortcut uses the
+`%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-motion-memory`. The shortcut uses the
 existing private Python environment, 1.2 drawing duration and -50 ms release
 correction from prior practice. Those are setup-specific tuning, not universal
 pitcher defaults. Clear **Manual assisted mode** to use the older explicit

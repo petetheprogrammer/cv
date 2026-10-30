@@ -1,5 +1,14 @@
 # Changelog
 
+- Remember up to sixteen verified pitch drawings during a private preview
+  session. Recognize a fresh complete drawing and short hold before reusing its
+  timing, then direct the final movement at the live cyan ring. Refuse ambiguous
+  matches; add Relearn pitches for changed pitchers/speeds. Extend interactive
+  capture to six hours while retaining bounded memory, output deadlines and
+  local-only status files. Thirty-four Python tests and three CTests passed.
+  A live changed-target recall started in 945 ms and received Perfect release
+  with 94% accuracy. Customer Apollo and publication remain unchanged.
+
 - Shorten the private assisted-pitch wait by learning while the user aims,
   retaining verified motion when the cyan target moves, and validating fresh
   post-lock frames instead of discarding preparation. A prepared pitch needs

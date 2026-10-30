@@ -10,6 +10,7 @@ import base64
 import json
 import math
 import hashlib
+import copy
 from pathlib import Path
 import sys
 import threading
@@ -24,6 +25,7 @@ class Guide:
     def __init__(self):
         self.circle = None
         self.size = None
+        self.target_missing_since = None
 
     @staticmethod
     def target(frame, circle):
@@ -61,7 +63,7 @@ class Guide:
         return matches[0]
 
     @staticmethod
-    def marker(frame, circle):
+    def marker(frame, circle, require_target=True):
         cx, cy, radius = circle
         x0, y0 = int(cx-radius*1.2), int(cy-radius*1.2)
         x1, y1 = int(cx+radius*1.2+1), int(cy+radius*1.2+1)
@@ -71,7 +73,7 @@ class Guide:
         hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
         yy, xx = np.ogrid[:roi.shape[0], :roi.shape[1]]
         inside = (xx+x0-cx)**2+(yy+y0-cy)**2 < (radius*1.04)**2
-        if Guide.target(frame, circle) is None:
+        if require_target and Guide.target(frame, circle) is None:
             return None
         mask = cv2.inRange(hsv, (0, 0, 215), (179, 65, 255))
         mask[~inside] = 0
@@ -115,12 +117,12 @@ class Guide:
             self.circle, self.size = matches[0], frame.shape[:2]
         return self.circle
 
-    def observe(self, frame):
+    def observe(self, frame, verified_hud=False):
         if self.size != frame.shape[:2]:
             self.circle = None
         if self.circle is None:
             return None
-        return self.marker(frame, self.circle)
+        return self.marker(frame, self.circle,require_target=not verified_hud)
 
     def visible(self, frame, target=None):
         """Live pitching changes dot/line colours; validate the HUD, not its demo."""
@@ -166,27 +168,91 @@ def describe_path(points, target):
     return None
 
 
-class Learner:
+class MotionMemory:
+    """Session-only verified drawings. A fresh drawing must identify a unique one."""
     def __init__(self):
+        self.profiles = []
+
+    def clear(self):
+        self.profiles.clear()
+
+    def remember(self, profile):
+        if profile.get('preparation') != 'two-live-loops':
+            return
+        # Different release timings sharing a drawing must remain separate:
+        # recognition will refuse that ambiguity instead of choosing the latest.
+        self.profiles = [p for p in self.profiles if not Learner.same_drawing(p,profile)]
+        self.profiles.append(copy.deepcopy(profile))
+        self.profiles = self.profiles[-16:]
+
+    def recognize(self, path, target):
+        if len(path)<20 or target is None or len(target)!=2:
+            return None
+        a=np.asarray(path,dtype=float)
+        if (a.shape[1]!=3 or not np.isfinite(a).all() or a[0,0]!=0
+                or np.any(np.diff(a[:,0])<=0) or np.any(np.diff(a[:,0])>.10)
+                or np.max(np.abs(a[:,1:]))>1
+                or not all(math.isfinite(v) for v in target)
+                or not .65<math.hypot(*target)<1.25 or target[1]<=.25):
+            return None
+        elapsed=a[-1,0]
+        if elapsed<.35 or np.max(np.linalg.norm(a[:,1:],axis=1))<.8:
+            return None
+        possible=[]
+        for profile in self.profiles:
+            hold=profile['holdStartMs']/1000.
+            release=profile['releaseStartMs']/1000.
+            if elapsed>release-.10:
+                continue
+            b=np.asarray(profile['points'],dtype=float);b[:,0]/=1000.
+            sample=np.linspace(0,elapsed,100)
+            error=np.column_stack([np.interp(sample,a[:,0],a[:,k])-
+                                   np.interp(sample,b[:,0],b[:,k]) for k in (1,2)])
+            if np.sqrt(np.mean(error**2))>.075 or np.max(np.linalg.norm(error,axis=1))>.20:
+                continue
+            # All compatible motions count, even if a longer drawing has not
+            # reached its hold yet. A common prefix cannot choose a short pitch.
+            complete=elapsed>=hold+.18
+            tail=a[a[:,0]>=elapsed-.15,1:]
+            complete=complete and len(tail)>=5 and np.max(np.linalg.norm(tail-tail[-1],axis=1))<.08
+            possible.append((profile,complete))
+        if len(possible)!=1 or not possible[0][1]:
+            return None
+        profile=copy.deepcopy(possible[0][0])
+        profile['observedTarget']=[round(float(v),4) for v in target]
+        profile['preparation']='remembered-drawing'
+        profile['recognizedAfterMs']=round(elapsed*1000)
+        return profile
+
+
+class Learner:
+    def __init__(self, memory=None):
+        self.memory = memory
         self.previous = None
         self.neutral_since = None
         self.ready_to_start = False
+        self.early_start = False
+        self.path_for_recall_only = False
         self.path = []
         self.candidates = []
         self.profile = None
         self.target = None
         self.missing_since = None
+        self.recalled_path_start = None
         self.status = 'Waiting for two complete preview loops.'
 
     def invalidate(self, reason):
         self.previous = None
         self.neutral_since = None
         self.ready_to_start = False
+        self.early_start = False
+        self.path_for_recall_only = False
         self.path = []
         self.candidates = []
         self.profile = None
         self.target = None
         self.missing_since = None
+        self.recalled_path_start = None
         self.status = reason
 
     @staticmethod
@@ -262,7 +328,7 @@ class Learner:
                 # centre hold is the reset between demonstrations.
                 if at-self.neutral_since >= .22:
                     path = [p for p in self.path if p[0] < self.neutral_since-self.path_start]
-                    if 1 <= (path[-1][0] if path else 0) <= 5 and len(path) >= 30:
+                    if not self.path_for_recall_only and 1 <= (path[-1][0] if path else 0) <= 5 and len(path) >= 30:
                         # Remove the presentation dwell at the release target;
                         # retain 100 ms of the observed final stick position.
                         endpoint = np.array(path[-1][1:])
@@ -274,13 +340,17 @@ class Learner:
                         rows=[[round(t*1000),round(x,4),round(y,4)] for t,x,y in path]
                         metadata=describe_path(rows,self.target or rows[-1][1:])
                         current={'schema':1,'points':rows,'loops':2,'source':'observed-preview',**(metadata or {})}
-                        matching = self.candidates and self.similar(self.candidates[-1], path)
+                        pair_matching = bool(self.candidates and self.similar(self.candidates[-1], path))
+                        matching = pair_matching
                         if self.profile and metadata:
                             matching = matching or self.same_drawing(self.profile,current)
                         if matching:
                             if metadata:
+                                current['preparation']='two-live-loops' if pair_matching else self.profile.get('preparation','two-live-loops')
                                 self.profile=current
-                                self.status='Two matching loops learned; release follows the cyan target.'
+                                self.status='Two matching loops learned; release follows the cyan target.' if pair_matching else 'Remembered drawing confirmed; release follows the cyan target.'
+                                if pair_matching and self.memory is not None:
+                                    self.memory.remember(current)
                             else:
                                 self.profile=None;self.status='Cannot separate drawing from release. Output stays off.'
                         else:
@@ -288,20 +358,40 @@ class Learner:
                             self.status = 'One complete loop read. Checking the next demonstration.'
                         self.candidates = [path]
                     self.path = []
+                    self.path_for_recall_only = False
                 else:
                     self.path.append([at-self.path_start, *point])
+            if (not self.path and at-self.neutral_since>=.08
+                    and self.memory is not None and self.memory.profiles):
+                # A partial neutral dwell can anchor recognition of a verified
+                # drawing. It must never teach a new template from a short cut.
+                self.ready_to_start=True;self.early_start=True
             if at-self.neutral_since >= .22:
                 self.ready_to_start = True
+                self.early_start = False
         else:
             self.neutral_since = None
             if self.ready_to_start and not self.path and previous:
                 self.path_start = previous[0]
                 self.path = [[0, 0, 0]]
+                self.path_for_recall_only=self.early_start;self.early_start=False
                 self.ready_to_start = False
             if self.path:
                 self.path.append([at-self.path_start, *point])
+                if (self.profile is not None and self.memory is not None
+                        and self.recalled_path_start==self.path_start
+                        and at-self.path_start < self.profile['releaseStartMs']/1000.-.10
+                        and self.memory.recognize(self.path,self.target) is None):
+                    self.profile=None;self.candidates=[];self.recalled_path_start=None
+                    self.status='Drawing no longer matches memory. Reading this pitch again.'
                 if at-self.path_start > 5 or len(self.path) > 600:
                     self.invalidate('Preview did not reset within five seconds.')
+                elif self.profile is None and self.memory is not None:
+                    remembered=self.memory.recognize(self.path,self.target)
+                    if remembered is not None:
+                        self.profile=remembered
+                        self.recalled_path_start=self.path_start
+                        self.status='Remembered drawing verified. Release follows the live cyan target.'
 
 
 def reset_epoch(command):
@@ -342,18 +432,24 @@ class LockValidation:
 
 
 def observe_preview(guide, learner, frame, at, replay=False):
-    point = None if replay else guide.observe(frame)
+    if guide.size is not None and guide.size != frame.shape[:2] and learner.memory is not None:
+        learner.memory.clear()
     target = learner.target if replay else guide.target(frame,guide.circle) if guide.circle else None
-    # The moving white marker can cover the cyan ring for one frame. Use
-    # coloured evidence at its prior location only for the existing 50 ms
-    # observation grace. A lock still requires an actually detected target.
+    # Read the white marker independently when the dark HUD and coloured rim
+    # are visible. A brief failed circle fit must not erase actual dot samples.
     visible = guide.visible(frame,target if target is not None else learner.target)
+    point = None if replay else guide.observe(frame,verified_hud=visible)
     if not replay:
-        grace_target = target if target is not None else learner.target if visible else None
-        learner.frame(at,point,grace_target,visible)
-    valid = guide.visible(frame,target) if replay else point is not None
-    if point is None and not replay and learner.previous is None:
-        guide.circle = None
+        grace_target=target
+        if target is None and visible and learner.target is not None:
+            if guide.target_missing_since is None:guide.target_missing_since=at
+            if 0<=at-guide.target_missing_since<.10:grace_target=learner.target
+        else:guide.target_missing_since=None
+        if grace_target is None:learner.invalidate('Release target missing or ambiguous.')
+        else:learner.frame(at,point,grace_target,visible)
+    valid = guide.visible(frame,target) if replay else point is not None and target is not None
+    # Geometry can survive a menu; only the current motion authorization is
+    # invalidated. A fresh HUD/drawing is still required before any replay.
     return point,target,valid,visible and guide.circle is not None
 
 
@@ -366,8 +462,8 @@ def main():
     p.add_argument('--report-dir', type=Path, required=True)
     p.add_argument('--record-test', action='store_true', help='Save at most 45 seconds of the local test feed')
     args = p.parse_args()
-    if not 5 <= args.seconds <= 600:
-        p.error('Recording duration must be 5..600 seconds')
+    if not 5 <= args.seconds <= 21600:
+        p.error('Capture duration must be 5..21600 seconds')
     args.report_dir.mkdir(parents=True, exist_ok=True)
     clock = json.loads(args.timestamps.read_text())['frameTimesSeconds'] if args.timestamps else None
     if args.video:
@@ -384,7 +480,8 @@ def main():
         cap.set(cv2.CAP_PROP_FPS, 60)
     if not cap.isOpened():
         raise RuntimeError('Capture is busy. Stop capture in the main Apollo window first.')
-    guide, learner = Guide(), Learner()
+    memory = MotionMemory()
+    guide, learner = Guide(), Learner(memory)
     replay = False
     epoch = ''
     lock_check = None
@@ -394,7 +491,7 @@ def main():
             commands.put(line.strip())
     if not args.video:
         threading.Thread(target=read_commands, daemon=True).start()
-    start = time.perf_counter(); located_at = -1.; presented_at = -1.; sequence = 0; saved = None
+    start = time.perf_counter(); located_at = -1.; presented_at = -1.; sequence = 0; saved = None; previous_visible=False
     recording = None
     recording_times = []
     observation_trace = []
@@ -405,9 +502,10 @@ def main():
                 command = commands.get_nowait()
                 if command == 'quit':
                     quit_requested = True
-                elif reset_epoch(command) is not None:
-                    guide, learner = Guide(), Learner()
-                    saved = None; replay = False;epoch=reset_epoch(command);located_at=-1.
+                elif reset_epoch(command) is not None or command=='forget':
+                    if command=='forget':memory.clear()
+                    learner = Learner(memory);guide.target_missing_since=None
+                    saved = None; replay = False;epoch=reset_epoch(command) or '';located_at=-1.
                     lock_check = None
                 elif lock_epoch(command) is not None:
                     # Keep observations made while the user selected/aimed.
@@ -430,9 +528,10 @@ def main():
                     if not recording.isOpened():raise RuntimeError('Could not record the local practice test')
                 recording.write(cv2.resize(frame,(960,540)))
                 recording_times.append(captured)
-            if guide.circle is None and at-located_at >= 1:
+            if (guide.circle is None or not previous_visible) and at-located_at >= .25:
                 guide.locate(frame); located_at = at
             point,target,valid,visible = observe_preview(guide,learner,frame,at,replay)
+            previous_visible=visible
             if learner.profile and saved != learner.profile:
                 saved = learner.profile
                 (args.report_dir/'learned-preview.json').write_text(json.dumps(saved, indent=2))
@@ -440,12 +539,12 @@ def main():
             message = {'schema': 1, 'sequence': sequence, 'capturedNs': captured, 'valid': valid,
                        'point': point, 'status': 'Tracking the live pitching guide; learning frozen.' if replay else learner.status, 'profile': learner.profile,
                        'circle': guide.circle, 'target': target, 'epoch':epoch,
-                       'guideVisible':visible, 'lockReady':lock_ready}
+                       'guideVisible':visible, 'lockReady':lock_ready,'rememberedMotions':len(memory.profiles)}
             if args.record_test and len(observation_trace)<2700:
-                observation_trace.append({**{k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status','guideVisible','epoch','lockReady')},'profileReady':learner.profile is not None})
+                observation_trace.append({**{k:message[k] for k in ('sequence','capturedNs','valid','point','target','circle','status','guideVisible','epoch','lockReady','rememberedMotions')},'profileReady':learner.profile is not None,'preparation':learner.profile.get('preparation') if learner.profile else None})
             if at-presented_at >= .25:
                 presented_at = at
-                (args.report_dir/'reader-status.json').write_text(json.dumps({**{k:message[k] for k in ('sequence','valid','status','point','target','epoch','lockReady')},'profileReady':learner.profile is not None}))
+                (args.report_dir/'reader-status.json').write_text(json.dumps({**{k:message[k] for k in ('sequence','valid','status','point','target','epoch','lockReady','rememberedMotions')},'profileReady':learner.profile is not None,'preparation':learner.profile.get('preparation') if learner.profile else None}))
                 if guide.circle:
                     cx,cy,r=guide.circle
                     cv2.circle(frame,(round(cx),round(cy)),round(r),(0,220,220),2)
