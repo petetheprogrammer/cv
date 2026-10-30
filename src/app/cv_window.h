@@ -60,6 +60,7 @@ public:
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
     std::function<QString()> visionStartBlockReason;
+    std::function<QString()> captureStartBlockReason;
     // UI permission only. No callback means deny; it is never execution authority.
     std::function<bool()> swingMenuAccessValid;
     std::function<void()> onSwingMenuRequested;

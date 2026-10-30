@@ -791,6 +791,7 @@ int main(int argc,char** argv) {
         [&]{return apollo::app::TitanScriptStart::Snapshot{nativeBridge.slotStatus(),nativeBridge.activeScript(),sourceStatus().receiverActive,deviceMaintenance||slotsWindow.busy(),slotsWindow.startupProgramResult(),slotsWindow.programmingDetail()};},
         connect,[&]{slotsWindow.onReadSlots();},[&]{slotsWindow.cancelStartupProgram();},[&](int slot){nativeBridge.clearFeedback();return nativeBridge.activateSlot(slot);},
         [&](const QString& path,const QString& title){slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());return slotsWindow.programStartupSource(path,title);}});
+    cvWindow.captureStartBlockReason=[&]{return pinpoint.ownsOutput()?QString("Close Assisted Pitching before starting normal capture."):QString{};};
     window.onAssistedPitchingRequested=[&]{pinpoint.openPractice();};
     cvWindow.onAssistedPitchingRequested=window.onAssistedPitchingRequested;
     pinpoint.captureSetup=[&]{const auto c=cvWindow.pitchingCaptureRuntime();return apollo::app::PitchCapture{c.pythonExecutable,c.workerPath,cvWindow.pitchingCaptureName(),c.width,c.height,c.fps,c.deviceIndex};};
@@ -884,7 +885,7 @@ int main(int argc,char** argv) {
         const auto swingR2=nativeBridge.aimHold(17);
         const auto swingLeft=nativeBridge.aimHold(static_cast<unsigned>(apollo::core::Button::Left));
         const auto swingRight=nativeBridge.aimHold(static_cast<unsigned>(apollo::core::Button::Right));
-        const bool swingShortcutFresh=cvWindow.isSwingScript() && !deviceMaintenance && devicePresent &&
+        const bool swingShortcutFresh=!pinpoint.ownsOutput() && cvWindow.isSwingScript() && !deviceMaintenance && devicePresent &&
             swingPhysicalInput.connected && !swingStopHeld && !(swingLeft.held && swingRight.held);
         cvWindow.swingControls().toggleFromController(swingR2.held,swingLeft.held,swingShortcutFresh);
         cvWindow.swingControls().togglePitchBoxFromController(swingR2.held,swingRight.held,swingShortcutFresh);

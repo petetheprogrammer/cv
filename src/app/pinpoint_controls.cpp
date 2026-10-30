@@ -16,11 +16,11 @@ PinpointControls::PinpointControls(const QString& directory,licensing::AccountCl
     setWindowTitle("Apollo | Assisted Pitching");setObjectName("assistedPitching");resize(940,730);
     auto* layout=new QVBoxLayout(this);
     auto* intro=new QLabel("Choose a pitch and aim with the left stick. Press R1 / RB to lock the location and throw. You can let go after locking. R1 again, Circle / B or moving the right stick cancels.",this);intro->setWordWrap(true);layout->addWidget(intro);
-    auto* scope=new QLabel("MLB The Show 26 ? Titan Two ? Uses your Auto Swing license",this);layout->addWidget(scope);
+    auto* scope=new QLabel("MLB The Show 26 / Titan Two / Uses your Auto Swing license",this);layout->addWidget(scope);
     image_=new QLabel("Start Assisted Pitching to read the live preview.",this);image_->setAlignment(Qt::AlignCenter);image_->setMinimumSize(560,315);image_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);image_->setStyleSheet("background:#10151d;border-radius:8px;");layout->addWidget(image_,1);
     captureStatus_=new QLabel("Capture is off.",this);captureStatus_->setWordWrap(true);layout->addWidget(captureStatus_);
     auto* tuning=new QFormLayout;
-    drawing_=new QDoubleSpinBox(this);drawing_->setObjectName("pitchDrawingScale");drawing_->setRange(.7,1.4);drawing_->setSingleStep(.05);drawing_->setDecimals(2);drawing_->setSuffix(" ?");drawing_->setValue(settings_.value("drawingScale",1.2).toDouble());
+    drawing_=new QDoubleSpinBox(this);drawing_->setObjectName("pitchDrawingScale");drawing_->setRange(.7,1.4);drawing_->setSingleStep(.05);drawing_->setDecimals(2);drawing_->setSuffix(" x");drawing_->setValue(settings_.value("drawingScale",1.2).toDouble());
     release_=new QSpinBox(this);release_->setObjectName("pitchReleaseOffset");release_->setRange(-200,200);release_->setSingleStep(10);release_->setSuffix(" ms");release_->setValue(settings_.value("releaseOffsetMs",-50).toInt());
     drawing_->setToolTip("Higher draws more slowly without changing the final release time.");release_->setToolTip("Negative releases earlier; positive releases later. Adjust for your pitcher and capture setup.");
     tuning->addRow("Drawing duration",drawing_);tuning->addRow("Release correction",release_);layout->addLayout(tuning);

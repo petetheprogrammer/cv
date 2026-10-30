@@ -645,6 +645,7 @@ cv::WorkerConfig CvWindow::pitchingCaptureRuntime() const {
 QString CvWindow::pitchingCaptureName() const {return sources_->currentData(Qt::UserRole+2).toString();}
 
 void CvWindow::startWorker() {
+    if(captureStartBlockReason){const auto reason=captureStartBlockReason();if(!reason.isEmpty()){failVisionStart(reason);return;}}
     meterSettingsTimer_.stop();
     aimSettingsTimer_.stop();
     aimControls_->disarm();
