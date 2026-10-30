@@ -1,5 +1,7 @@
 # Changelog
 
+- Added local Assisted Pitching in Apollo: one-pass preview reading, R1/RB aim lock, licensed native playback and automatic Titan slot 1 preparation. No customer publication is implied.
+
 - Restore R1/RB confirmation in the private Pitch Preview per the owner's
   correction. Keep confirmed aim fixed through left-stick release, rebound and
   later movement; retain R1/Circle/right-stick cancellation and stale-input stops.

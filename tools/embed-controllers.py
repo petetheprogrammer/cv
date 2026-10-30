@@ -17,6 +17,7 @@ CONTROLLERS = (
     ('fishing', 'apollo_fishing.gpc'),
     ('auto-swing', 'apollo_auto_swing.gpc'),
     ('pinpoint', 'apollo_pinpoint.gpc'),
+    ('assisted-pitch', 'apollo_assisted_pitch.gpc'),
 )
 
 

@@ -256,6 +256,8 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     auto* startMlb=new QPushButton("Start MLB vision");startMlb->setObjectName("swingStartVision");startMlb->setAutoDefault(false);
     connect(startMlb,&QPushButton::clicked,this,&CvWindow::startSwingVision);
     swingFooter->addWidget(startMlb);swingFooter->addStretch();swingFooter->addWidget(swingDone);swingLayout->addLayout(swingFooter);
+    auto* assistedPitch=new QPushButton("Assisted Pitching",swingSettingsDialog_);assistedPitch->setObjectName("openAssistedPitching");assistedPitch->setAutoDefault(false);swingLayout->addWidget(assistedPitch);
+    connect(assistedPitch,&QPushButton::clicked,this,[this]{swingSettingsDialog_->hide();if(onAssistedPitchingRequested)onAssistedPitchingRequested();});
     connect(swingDone,&QPushButton::clicked,swingSettingsDialog_,&QDialog::close);
     connect(swingSettingsDialog_,&QDialog::finished,this,[this]{
         settings_->setValue("swingMenuGeometry",swingSettingsDialog_->saveGeometry());
@@ -627,6 +629,14 @@ void CvWindow::pollDiscovery() {
         startWorker();
     }
 }
+
+cv::WorkerConfig CvWindow::pitchingCaptureRuntime() const {
+    cv::WorkerConfig config;config.pythonExecutable=findPython();
+    config.workerPath=findResource("python/apollo_cv/pitch_preview.py","python/apollo_cv/pitch_preview.py");
+    const auto size=resolution_->currentData().toSize();config.width=size.width();config.height=size.height();
+    config.fps=fps_->currentData().toInt();return config;
+}
+QString CvWindow::pitchingCaptureName() const {return sources_->currentData(Qt::UserRole+2).toString();}
 
 void CvWindow::startWorker() {
     meterSettingsTimer_.stop();

@@ -54,6 +54,9 @@ public:
     QString selectedScriptPath() const;
     QString supportCaptureName() const{return requestedDeviceName_;}
     QString supportPython() const{return findPython();}
+    cv::WorkerConfig pitchingCaptureRuntime() const;
+    QString pitchingCaptureName() const;
+    std::function<void()> onAssistedPitchingRequested;
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
     std::function<QString()> visionStartBlockReason;
