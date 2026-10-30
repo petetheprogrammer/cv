@@ -78,6 +78,7 @@ int main(int argc,char** argv){
     auto* pitch=new QPushButton(assistedMode->isChecked()?"Lock aim and pitch (R2 / RT)":"Pitch once (R3)");pitch->setEnabled(false);layout->addWidget(pitch);
     auto* stop=new QPushButton("STOP pitching");layout->addWidget(stop);
     auto* status=new QLabel("Output is off. Circle / B or manual right stick stops a pitch.");status->setWordWrap(true);layout->addWidget(status);
+    auto* lastAttempt=new QLabel("Last attempt: none this session.");lastAttempt->setWordWrap(true);lastAttempt->setTextFormat(Qt::PlainText);layout->addWidget(lastAttempt);
     titan::NativeBridge bridge;practice::PreviewPitch engine;practice::AssistedPitch assist(engine);practice::ConfirmationTrigger confirmTrigger;QProcess reader;
     QThread diskThread;QObject diskWorker;diskWorker.moveToThread(&diskThread);diskThread.start();
     const auto writeOutput=[&](const QJsonObject& value){
@@ -91,6 +92,7 @@ int main(int argc,char** argv){
     bool selectPitch=automated&&selectedButton;quint64 menuStart{},lastCapture{},lastGuide{},selectedAt{},aimStart{},assistCounter{},assistTestAt{},syntheticR2At{};
     QString expectedEpoch;bool profileEpochMatches=false,lockReady=false,prepareAssist=false,guideVisible=false;
     quint64 lockAt{};bool motionEventWritten=false;double motionLatencyMs=-1;
+    QJsonArray assistInputTrace;quint64 inputTraceAt{};
     bool aimPending=automated&&(aimX||aimY);
     double initialLeftX{},initialLeftY{};
     const auto expected=[&]()->std::optional<titan::ActiveScriptMetadata>{auto r=bridge.activeScript();return r&&r->slot==1&&r->title=="Apollo Pitch Lab"&&r->author=="Apollo"&&r->majorVersion==1&&r->minorVersion==4?r:std::nullopt;};
@@ -107,6 +109,7 @@ int main(int argc,char** argv){
         QTimer::singleShot(5000,&app,&QCoreApplication::quit);
     };
     const auto disarm=[&](const QString& why){const bool wasAssisted=assist.running();prepareAssist=false;enable->setChecked(false);assist.enable(false);trigger=false;expectedEpoch.clear();profileEpochMatches=false;bridge.clearFeedback();send(engine.stop(why));status->setText(why);
+        if(wasAssisted)lastAttempt->setText("Last attempt stopped: "+why);
         if(replaySignalled||wasAssisted){reader.write("reset\n");replaySignalled=false;}
         if(testStarted&&!testFinished)finishTest(false,why);
         writeOutput({{"active",false},{"status",why},{"atNs",qint64(bridge.monotonicNs())}});};
@@ -235,6 +238,16 @@ int main(int argc,char** argv){
                 request.lx=holding?aimX:0;request.ly=holding?aimY:0;request.cancel=request.cancel||!handsOff;
             }
             auto result=assist.tick(request);
+            if(result.locked){assistInputTrace={};inputTraceAt=0;lastAttempt->setText("Current attempt: aim locked. Release the left stick and wait for the pitch.");}
+            if((assist.running()||result.finished)&&(result.locked||result.finished||now-inputTraceAt>=10'000'000)){
+                inputTraceAt=now;
+                if(assistInputTrace.size()>=200)assistInputTrace.removeAt(0);
+                assistInputTrace.append(QJsonObject{{"atNs",qint64(now)},{"inputNs",qint64(request.inputNs)},
+                    {"lx",request.lx},{"ly",request.ly},{"rx",request.rx},{"ry",request.ry},{"rt",rt},
+                    {"confirmed",request.confirm},{"cancel",request.cancel},{"profileReady",request.freshProfile},
+                    {"locked",result.locked},{"active",result.output.active},{"finished",result.finished}});
+            }
+            if(result.finished)lastAttempt->setText(result.completed?"Last attempt: pitch motion completed. Check the game's result.":"Last attempt stopped: "+result.output.status);
             if(assist.phase()==practice::AssistedPitch::Phase::Ready&&guideVisible&&!result.output.packet.isEmpty()&&result.output.packet[5]==16)
                 result.output.status=engine.configured()?"Pitch ready. Aim, then press R2 / RT to lock and throw.":"Learning this pitch while you aim. R2 / RT locks the position and waits for readiness.";
             // The synthetic test has no physical thumb holding this aim before
@@ -250,7 +263,8 @@ int main(int argc,char** argv){
                 const auto bytes=QJsonDocument(QJsonObject{{"atNs",qint64(now)},{"locked",result.locked},{"finished",result.finished},{"completed",result.completed},
                     {"trigger",assistPractice?"synthetic practice input":uiIntent?"preview button":"physical controller / assisted cycle"},
                     {"lockedX",assist.lockedX()},{"lockedY",assist.lockedY()},{"status",result.output.status},
-                    {"motionStarted",motionStarted},{"lockToMotionMs",motionLatencyMs}}).toJson();
+                    {"motionStarted",motionStarted},{"lockToMotionMs",motionLatencyMs},
+                    {"inputTrace",assistInputTrace}}).toJson();
                 QMetaObject::invokeMethod(&diskWorker,[path,bytes]{QSaveFile f(path);if(f.open(QIODevice::WriteOnly)){f.write(bytes);f.commit();}},Qt::QueuedConnection);
             }
             if(result.locked){expectedEpoch=QString::number(++assistCounter);profileEpochMatches=lockReady=false;currentProfile={};reader.write(("lock:"+expectedEpoch+"\n").toUtf8());}
@@ -264,7 +278,7 @@ int main(int argc,char** argv){
                     {"actualX",physical.output.sticks[2]},{"actualY",physical.output.sticks[3]},{"actualLeftX",physical.output.sticks[0]},{"actualLeftY",physical.output.sticks[1]},{"outputSequence",qint64(physical.output.sequence)}});
                 if(result.finished){finishTest(result.completed,result.output.status);enable->setChecked(false);}
             }
-            static quint64 written{};if(now-written>100'000'000||result.finished||result.locked){written=now;writeOutput({{"active",result.output.active},{"aimLocked",assist.running()},{"status",status->text()},{"lockedX",assist.lockedX()},{"lockedY",assist.lockedY()},{"atNs",qint64(now)}});}
+            static quint64 written{};if(now-written>100'000'000||result.finished||result.locked){written=now;writeOutput({{"active",result.output.active},{"aimLocked",assist.running()},{"status",status->text()},{"lastAttempt",lastAttempt->text()},{"lockedX",assist.lockedX()},{"lockedY",assist.lockedY()},{"atNs",qint64(now)}});}
             return;
         }
         if(once&&!assistPractice&&!testStarted&&!testFinished&&engine.configured()&&expected()&&input.connected&&handsOff){

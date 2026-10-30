@@ -1,5 +1,11 @@
 # Changelog
 
+- Keep the private Pitch Preview's last attempt/cancellation visible while the
+  current readiness status changes. Record a bounded local input trace with the
+  existing attempt event so physical R2 and stick-release issues can be diagnosed.
+  Preserve controller/cancellation behavior; focused native checks and staged
+  smoke verification pass. No customer release or new gameplay result is claimed.
+
 - Change private assisted pitching to one observed timed route plus an independent
   cyan-target flick. Preserve partial reading while aiming; R2/RT locks and
   confirms the target without restarting learning. Replace two-loop/memory

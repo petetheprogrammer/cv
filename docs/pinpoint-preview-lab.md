@@ -49,6 +49,21 @@ route and bounded generated flick; old two-loop fixture profiles remain readable
 Rejected profiles now show their error and release output rather than waiting
 silently for a readiness state that cannot arrive.
 
+The private viewer retains a separate **Last attempt** message across subsequent
+readiness/menu updates. A cancellation no longer disappears on the next output
+tick. Its existing local `assist-last-event.json` also keeps up to 200 input
+samples at 10 ms intervals from the latest attempt, including the lock and
+finish samples. This is a bounded in-memory trace written on the existing disk
+worker at lock/start/finish, not continuous capture or uploaded telemetry.
+It distinguishes analog movement at cancellation from a missed R2 press.
+
+The owner's first physical-R2 diagnostic confirmed an aim lock followed by
+`Manual aim override; locked pitch cancelled` before any gesture. The old event
+did not retain input samples, so intentional movement versus release rebound
+cannot be determined from that event. This UI/diagnostic change preserves the
+existing motion and cancellation rules. Three focused native CTests and the
+staged disconnected smoke check pass; no new gameplay success is claimed.
+
 Installed viewer: `%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-one-pass-r2`.
 The shortcut retains the existing 1.2 drawing scale and -50 ms release correction;
 these are this practice setup's tuning, not universal pitcher defaults. It has
