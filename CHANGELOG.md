@@ -1,5 +1,12 @@
 # Changelog
 
+- Restore R1/RB confirmation in the private Pitch Preview per the owner's
+  correction. Keep confirmed aim fixed through left-stick release, rebound and
+  later movement; retain R1/Circle/right-stick cancellation and stale-input stops.
+  Pair with APPL/6 receiver v1.05 and preserve one-pass learning. Three focused
+  CTests, 26 reader tests and staged smoke checks pass. Physical gameplay on this
+  corrected build remains unverified; nothing is published.
+
 - Keep the private Pitch Preview's last attempt/cancellation visible while the
   current readiness status changes. Record a bounded local input trace with the
   existing attempt event so physical R2 and stick-release issues can be diagnosed.

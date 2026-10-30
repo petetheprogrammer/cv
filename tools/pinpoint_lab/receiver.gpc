@@ -1,4 +1,4 @@
-#pragma METAINFO("Apollo Pitch Lab", 1, 4, "Apollo")
+#pragma METAINFO("Apollo Pitch Lab", 1, 5, "Apollo")
 #include <ps4.gph>
 #include "receiver.gph"
 main {
@@ -14,5 +14,5 @@ main {
         if(appt_mode==4 || appt_mode==5) { set_val(PS4_LX,appt_lx);set_val(PS4_LY,appt_ly); }
     }
     if(appt_armed && appt_ttl) { set_val(PS4_R3,0.0); }
-    if(appt_suppress_r2()) { set_val(PS4_R2,0.0); }
+    if(appt_suppress_r1()) { set_val(PS4_R1,0.0); }
 }

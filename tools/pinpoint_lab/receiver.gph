@@ -13,7 +13,7 @@ bool appt_valid(){
     gcv_read(0,&appt_magic);appt_version=gcv_read(4);appt_flags=gcv_read(5);gcv_read(6,&appt_length);
     gcv_read(8,&appt_rx_session);gcv_read(12,&appt_rx_sequence);gcv_read(16,&appt_rx_action);
     gcv_read(20,&appt_rx_ttl);appt_rx_x=gcv_read(22);appt_rx_y=gcv_read(23);appt_rx_lx=gcv_read(24);appt_rx_ly=gcv_read(25);appt_rx_button=gcv_read(26);gcv_read(28,&appt_reserved);gcv_read(30,&appt_checksum);
-    if(appt_magic!=0x4150504c || appt_version!=5 || appt_length!=32 || !appt_rx_session || !appt_rx_sequence ||
+    if(appt_magic!=0x4150504c || appt_version!=6 || appt_length!=32 || !appt_rx_session || !appt_rx_sequence ||
        !appt_rx_ttl || appt_rx_ttl>100 || appt_reserved || gcv_read(27) || (appt_flags!=0 && appt_flags!=1 && appt_flags!=2 && appt_flags!=4 && appt_flags!=5 && appt_flags!=8 && appt_flags!=16)){return FALSE;}
     if(appt_flags==2){if(appt_rx_button<1 || appt_rx_button>5){return FALSE;}}
     else if(appt_rx_button){return FALSE;}
@@ -46,5 +46,5 @@ bool appt_tick(bool stop,int16 x,int16 y,uint32 elapsed){
     if(gcv_ready()){appt_receive(stop || x>25 || x<-25 || y>25 || y<-25);}
     return appt_armed && appt_active && appt_ttl;
 }
-bool appt_suppress_r2(){return appt_armed && appt_ttl && (appt_mode==16 || appt_mode==4 || appt_mode==5);}
+bool appt_suppress_r1(){return appt_armed && appt_ttl && (appt_mode==16 || appt_mode==4 || appt_mode==5);}
 #endif

@@ -4,11 +4,11 @@ Private local experiment, October 29, 2026. Nothing is published, and the main
 Apollo Pinpoint menu remains hidden. Normal customer licensing, script packages,
 models and execution hashes are unchanged.
 
-## Current workflow: one pass, R2 / RT confirmation
+## Current workflow: one pass, R1 / RB confirmation
 
 The **Apollo Pitch Preview** shortcut uses the private viewer with `--assisted`.
-It starts capture and connects to the matching **Apollo Pitch Lab v1.04** in
-slot 1. Choose the pitch, aim with the left stick, then press **R2 / RT** to
+It starts capture and connects to the matching **Apollo Pitch Lab v1.05** in
+slot 1. Choose the pitch, aim with the left stick, then press **R1 / RB** to
 confirm the cyan target and lock the current stick position. Let go of the
 stick; Apollo performs one pitch. R1/RB remains a normal pitch-selection button.
 
@@ -20,7 +20,7 @@ changes remain part of the hold. The reader finishes on the first substantial
 departure toward the cyan ring; it does not wait for the full flick, endpoint
 dwell, animation reset, second loop or a previously memorized template.
 
-Moving the cyan ring while reading does not discard the partial route. R2 can
+Moving the cyan ring while reading does not discard the partial route. R1 can
 be pressed before learning finishes: it locks the aim and completes that same
 pass. Each press still requires fresh post-lock frames with a stable cyan ring
 for 120 ms before replay starts. If the route is ready, this is a short target
@@ -34,13 +34,18 @@ Starting capture halfway through a route, losing frames/HUD, or an ambiguous
 target can require a fresh start. Switching pitches clears preparation when
 the HUD disappears. **Read pitch preview** resets observations explicitly.
 
-R2 is the physical right analog trigger (index 1): confirmation presses at 55%
-and releases at 20%, avoiding repeated edges from trigger noise. A held trigger
-at startup cannot pitch. R2 again, Circle/B, right-stick movement or a new aim
-direction cancels. Returning the left stick toward centre after locking is
-allowed. Invalid analog values cancel. The UI button uses the same state machine.
+R1/RB is the physical right bumper. It must be released after enabling or
+pitch selection before a fresh press can lock aim. R1 again, Circle/B, manual
+right-stick input, stale input/capture and receiver loss still cancel.
 
-Private **APPL/5** packets pair only with v1.04. The receiver consumes R2 only
+Confirmed aim is now fixed until completion or explicit cancellation. Letting
+go of the left stick, spring rebound through centre and later left-stick motion
+do not cancel or redirect the pitch. To adjust the position after locking,
+cancel with R1 or Circle and aim again. Non-finite/out-of-range controller data
+still stops output. This removes the old directional release heuristic that
+could mistake a normal physical release for manual override.
+
+Private **APPL/6** packets pair only with v1.05. The receiver consumes R1 only
 while the selected-pitch HUD owns assisted readiness or a locked gesture; menus
 pass through normally. Existing 80 ms receiver expiry, 30-second aim bound,
 5.5-second gesture bound, native stale-frame/input checks and stop behavior
@@ -55,20 +60,23 @@ tick. Its existing local `assist-last-event.json` also keeps up to 200 input
 samples at 10 ms intervals from the latest attempt, including the lock and
 finish samples. This is a bounded in-memory trace written on the existing disk
 worker at lock/start/finish, not continuous capture or uploaded telemetry.
-It distinguishes analog movement at cancellation from a missed R2 press.
+It distinguishes analog movement at cancellation from a missed R1 press.
 
-The owner's first physical-R2 diagnostic confirmed an aim lock followed by
-`Manual aim override; locked pitch cancelled` before any gesture. The old event
-did not retain input samples, so intentional movement versus release rebound
-cannot be determined from that event. This UI/diagnostic change preserves the
-existing motion and cancellation rules. Three focused native CTests and the
-staged disconnected smoke check pass; no new gameplay success is claimed.
+The earlier R2 build logged a lock followed by manual-aim cancellation; the
+owner confirmed they released the stick, then corrected the intended button
+to R1. The original event lacked input samples, so its exact rebound cannot
+be reconstructed. Local fixtures now reproduce centre crossing and rebound
+while reading and replaying, verify unchanged locked output, and retain
+explicit cancellation. The reader still uses one timed pass. Three focused
+CTests, 26 reader tests and staged smoke verification pass. New physical-R1
+gameplay acceptance remains unverified; the earlier R2 practice result below
+is retained as historical evidence for the drawing logic.
 
-Installed viewer: `%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-one-pass-r2`.
+Installed viewer: `%LOCALAPPDATA%\ApolloProject\PitchLab\20261029-one-pass-r1`.
 The shortcut retains the existing 1.2 drawing scale and -50 ms release correction;
 these are this practice setup's tuning, not universal pitcher defaults. It has
 no automated practice or pitch-selection arguments. The separate explicit
-`--practice-once --assist-practice` test uses one synthetic R2 edge; adding
+`--practice-once --assist-practice` test uses one synthetic R1 edge; adding
 `--assist-prepared` waits until background learning completes first. Ordinary
 capture remains bounded to six hours and test recording to 45 seconds.
 

@@ -153,7 +153,7 @@ class PreviewReaderTests(unittest.TestCase):
         for i in range(1,6):
             self.assertFalse(check.frame(9+i*.02,[0,-1],[0,1],True,learner.profile))
         self.assertTrue(check.frame(9.14,[0,-1],[0,1],True,learner.profile))
-        # A new R2 epoch cannot inherit the prior lock's acknowledgement.
+        # A new R1 epoch cannot inherit the prior lock's acknowledgement.
         self.assertFalse(reader.LockValidation().frame(9.16,[0,-1],[0,1],True,learner.profile))
     def test_lock_refuses_stale_missing_changed_or_unlearned_preview(self):
         learner=reader.Learner();self.animate(learner,target=[0,1]);self.animate(learner,4.5,target=[0,1])

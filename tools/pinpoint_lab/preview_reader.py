@@ -212,7 +212,7 @@ class Learner:
         if self.profile is not None:
             if math.dist(target,self.profile['observedTarget'])>.04:
                 self.profile={**self.profile,'observedTarget':[round(float(v),4) for v in target]}
-            self.status='Route ready from one pass. Aim, then confirm the cyan target with R2 / RT.'
+            self.status='Route ready from one pass. Aim, then confirm the cyan target with R1 / RB.'
             return
         neutral=math.hypot(*point)<.12
         if neutral:
@@ -262,7 +262,7 @@ class Learner:
         if route[-1][0]>5000:return
         self.profile={'schema':1,'points':route,'loops':1,'source':'observed-preview',
                       'preparation':'single-pass-route','flickDurationMs':20,**metadata}
-        self.status='Route ready from one pass. Aim, then confirm the cyan target with R2 / RT.'
+        self.status='Route ready from one pass. Aim, then confirm the cyan target with R1 / RB.'
 
 
 def reset_epoch(command):
