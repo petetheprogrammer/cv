@@ -98,7 +98,7 @@ void PinpointControls::tick(){
     if(bridge_.remoteSelected()){disarm("Assisted Pitching requires Titan Two.");return;}
     const auto now=bridge_.monotonicNs();
     if(preparing_){
-        if(now-prepareAt_>60'000'000'000){disarm("Setup timed out. Check Account and your Titan connection, then try again.");return;}
+        if(now-prepareAt_>150'000'000'000){disarm("Setup timed out. Check Account and your Titan connection, then try again.");return;}
         if(now<nextPrepare_)return;nextPrepare_=now+200'000'000;
         const auto error=account_.swingExecutionError();
         if(!error.isEmpty()){status_->setText(error);if(!account_.executionPreparing())disarm(error);return;}

@@ -19,6 +19,7 @@ public:
     void offerFrame(const cv::FrameResult&){} // Separate capture reader owns this mode.
     void disarm(const QString& reason);
     bool ownsOutput()const{return owns_;}
+    bool preparingTitan()const{return preparing_;}
     std::function<void()> takeOutput,returnOutput,cancelSetup;
     std::function<VisionPreparation()> prepareTitan;
     std::function<PitchCapture()> captureSetup;

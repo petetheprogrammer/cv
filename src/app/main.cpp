@@ -639,8 +639,9 @@ int main(int argc,char** argv) {
         if(noHardware){discoveryComplete=true;devicePresent=false;return;}
         if(!discovery.valid()) discovery=std::async(std::launch::async,[]{return apollo::devices::discoverDevices();});
     };
+    bool pitchingSetupConnection{};
     auto disconnect=[&]{
-        pinpoint.disarm("Pitching stopped. Controller disconnected.");
+        if(!pitchingSetupConnection && !(deviceMaintenance&&pinpoint.preparingTitan()))pinpoint.disarm("Pitching stopped. Controller disconnected.");
         startupConnection.cancel();
         remoteStartupPending=false;
         connectionTimeout.stop();
@@ -765,7 +766,7 @@ int main(int argc,char** argv) {
     slotsWindow.onResumeTitan=[&]{
         deviceMaintenance=false;
         window.appendEvent("titan.import_finished","The Titan import task released PROG.");
-        if(resumeAfterMaintenance){resumeAfterMaintenance=false;connect();}
+        if(resumeAfterMaintenance){resumeAfterMaintenance=false;pitchingSetupConnection=pinpoint.preparingTitan();connect();pitchingSetupConnection=false;}
     };
     std::vector<apollo::app::ScriptReceiver> receivers;
     for(const auto& resource:apollo::app::builtinResources()) {
@@ -787,12 +788,12 @@ int main(int argc,char** argv) {
         }});
     apollo::app::TitanScriptStart pitchingStart({{QCoreApplication::applicationFilePath(),"apollo-controller:assisted-pitch","Apollo Assisted Pitch",1,5}},{
         [&]{return apollo::app::TitanScriptStart::Snapshot{nativeBridge.slotStatus(),nativeBridge.activeScript(),sourceStatus().receiverActive,deviceMaintenance||slotsWindow.busy(),slotsWindow.startupProgramResult(),slotsWindow.programmingDetail()};},
-        connect,[&]{slotsWindow.onReadSlots();},[&]{slotsWindow.cancelStartupProgram();},[&](int slot){return slotsWindow.onActivateSlot(slot);},
+        connect,[&]{slotsWindow.onReadSlots();},[&]{slotsWindow.cancelStartupProgram();},[&](int slot){nativeBridge.clearFeedback();return nativeBridge.activateSlot(slot);},
         [&](const QString& path,const QString& title){slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());return slotsWindow.programStartupSource(path,title);}});
     window.onAssistedPitchingRequested=[&]{pinpoint.openPractice();};
     cvWindow.onAssistedPitchingRequested=window.onAssistedPitchingRequested;
     pinpoint.captureSetup=[&]{const auto c=cvWindow.pitchingCaptureRuntime();return apollo::app::PitchCapture{c.pythonExecutable,c.workerPath,cvWindow.pitchingCaptureName(),c.width,c.height,c.fps};};
-    pinpoint.prepareTitan=[&]{return pitchingStart.prepare(QCoreApplication::applicationFilePath(),static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));};
+    pinpoint.prepareTitan=[&]{pitchingSetupConnection=true;const auto result=pitchingStart.prepare(QCoreApplication::applicationFilePath(),static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));pitchingSetupConnection=false;return result;};
     pinpoint.cancelSetup=[&]{pitchingStart.cancel();};
     pinpoint.takeOutput=[&]{
         scriptStart.cancel();cvWindow.aimControls().disarm();cvWindow.fishingControls().disarm();cvWindow.swingControls().disarm();

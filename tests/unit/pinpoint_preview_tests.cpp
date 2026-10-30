@@ -10,7 +10,7 @@ constexpr bool TRUE=true,FALSE=false;std::array<uint8,255> bytes{};bool ready{};
 bool gcv_ready(){const auto value=ready;ready=false;return value;}
 uint8 gcv_read(uint8 offset){return bytes.at(offset);}
 template<class T>void gcv_read(uint8 offset,T* value){*value=0;for(std::size_t i=0;i<sizeof(T);++i)*value=static_cast<T>((*value<<8)|bytes.at(offset+i));}
-#include "../../tools/pinpoint_lab/receiver.gph"
+#include "../../gpc/include/apollo_assisted_pitch_receiver.gph"
 bool receive(const QByteArray& p,uint32 elapsed=0,bool cancel=false){bytes.fill(0);std::copy(p.begin(),p.end(),bytes.begin());ready=true;return appt_tick(cancel,0,0,elapsed);}
 }
 using apollo::practice::PreviewPitch;
