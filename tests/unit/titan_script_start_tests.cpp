@@ -21,11 +21,16 @@ struct Fixture {
     bool acceptProgram{true},acceptActivation{true};
     QString observedTitle;
     TitanScriptStart coordinator;
-    Fixture(QString receiver=apollo::titan::builtinController("universal").value().reference()) : gpc(std::move(receiver)), coordinator({{python,gpc,"Apollo Universal",1,0}}, {
+    Fixture(QString receiver=apollo::titan::builtinController("universal").value().reference()) : gpc(std::move(receiver)), coordinator({{python,gpc,"Apollo Universal",1,0},
+        {directory.filePath("aim_engine.py"),gpc,"Apollo Universal",1,0},
+        {directory.filePath("green_meter.py"),gpc,"Apollo Universal",1,0},
+        {directory.filePath("minecraft_fishing.py"),gpc,"Apollo Universal",1,0},
+        {directory.filePath("pitching.exe"),gpc,"Apollo Universal",1,0}}, {
         [this]{return state;},[this]{++connections;state.connecting=true;},[this]{++reads;},[this]{++cancels;},
         [this](int slot){check(slot==1,"only slot 1 activates");++activations;return acceptActivation;},
         [this](const QString& path,const QString& title){check(path==gpc,"only mapped GPC is programmed");observedTitle=title;++programs;
             state.programmerBusy=acceptProgram;state.programSucceeded.reset();return acceptProgram;}}) {
+        for(const auto name:{"aim_engine.py","green_meter.py","minecraft_fishing.py","pitching.exe"})write(directory.filePath(name));
         write(python);state.nativeSlots.connected=true;state.nativeSlots.receivedNs=100;
         state.nativeSlots.directory=apollo::titan::SlotDirectory{};
         for(int i=0;i<9;++i)(*state.nativeSlots.directory)[i].number=i+1;
@@ -83,7 +88,10 @@ int main(int argc,char** argv) {
     }
     {
         Fixture f;f.installed();f.running();
-        for(int i=0;i<10;++i){f.start();check(f.fresh(i+1).state==VisionPreparation::Ready,"repeated mode starts reuse universal");}
+        for(const auto name:{"mlb_auto_swing.py","pitching.exe","aim_engine.py","green_meter.py","minecraft_fishing.py","mlb_auto_swing.py"}){
+            const auto path=f.directory.filePath(name);f.coordinator.prepare(path,0);++f.state.nativeSlots.receivedNs;
+            check(f.coordinator.prepare(path,1).state==VisionPreparation::Ready,"different feature paths reuse same universal slot");
+        }
         check(f.programs==0&&f.activations==0,"switching modes never rewrites or reloads an already active universal slot");
     }
     {

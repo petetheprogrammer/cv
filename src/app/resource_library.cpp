@@ -143,7 +143,9 @@ void ResourceGpcButton::mouseMoveEvent(QMouseEvent* event) {
     auto* drag = new QDrag(this);
     drag->setObjectName("gpcDrag_" + resource_.id);
     auto* mime = new QMimeData;
-    mime->setData(titan::builtinControllerMime, resource_.id.toUtf8());
+    const auto controller=titan::controllerFromReference(resource_.controllerReference());
+    if(!controller){delete mime;delete drag;return;}
+    mime->setData(titan::builtinControllerMime, controller->id.toUtf8());
     drag->setMimeData(mime);
     const int width = qMax(220, fontMetrics().horizontalAdvance(resource_.title) + 32);
     QPixmap thumbnail(width, 60);
