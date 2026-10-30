@@ -20,4 +20,8 @@ All four built-in resources and Assisted Pitching install the same embedded Apol
 
 The universal receiver routes the original validated APSW/APAI/APMG/APFI/APPL packets to one handler at a time. A mode change requires a fresh neutral packet and cancels all prior pending controls. Per-feature sequence/action counters survive switching. Auto Green keeps a completed Square release latched until the physical button is released, even across modes. License entitlement checks remain separate in the native protected runtime; the receiver is transport, not a shared license.
 
-Validation for this change is pending until the recorded local tests and hardware inspection finish. No CI or publication requested.
+Local verification (October 29): 15 selected native suites passed, including 227 direct universal-receiver checks and all five startup mappings. Ten receiver distribution tests passed. A live check exposed the former close-window routine being called during mode entry; the capture handoff now preserves the menu, with an additional 347-check CV-window regression pass and updated staged startup smoke.
+
+The host registered `native-universal-20261029.1` after restored-backup rehearsal, signature/idempotence checks and preservation assertions. The existing account obtained access. Apollo programmed and verified Universal v1.00 (6,636 bytes) in Titan slot 1, then started real pitching capture. Batting vision subsequently loaded the saved MLB model and became ready without any additional programming job or receiver reload. Gameplay for the combined receiver is not yet claimed; no pitch or swing was triggered during this integration check.
+
+The local Apollo desktop shortcut opens this integrated build. The old pitching shortcut also opens this same app's Auto Swing tab. The published customer installation and feed are unchanged. No CI, push or public release occurred.
