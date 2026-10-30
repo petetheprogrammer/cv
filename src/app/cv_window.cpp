@@ -634,7 +634,13 @@ cv::WorkerConfig CvWindow::pitchingCaptureRuntime() const {
     cv::WorkerConfig config;config.pythonExecutable=findPython();
     config.workerPath=findResource("python/apollo_cv/pitch_preview.py","python/apollo_cv/pitch_preview.py");
     const auto size=resolution_->currentData().toSize();config.width=size.width();config.height=size.height();
-    config.fps=fps_->currentData().toInt();return config;
+    config.fps=fps_->currentData().toInt();
+    const auto selectedPath=sources_->currentData(Qt::UserRole+1).toString();
+    const auto selectedName=sources_->currentData(Qt::UserRole+2).toString();
+    const auto devices=cv::enumerateCaptureDevices();int matches=0;
+    for(const auto& device:devices.devices)if(device.name==selectedName&&(!selectedPath.isEmpty()?device.devicePath==selectedPath:device.index==sources_->currentData().toInt())){config.deviceIndex=device.index;++matches;}
+    if(matches!=1)config.deviceIndex=-1;
+    return config;
 }
 QString CvWindow::pitchingCaptureName() const {return sources_->currentData(Qt::UserRole+2).toString();}
 

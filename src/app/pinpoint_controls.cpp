@@ -59,7 +59,7 @@ void PinpointControls::start(){
     if(!owns_||bridge_.remoteSelected()){status_->setText("Select Titan Two and reopen Assisted Pitching first.");return;}
     if(reader_.state()!=QProcess::NotRunning){status_->setText("The previous capture is closing. Try Start again in a moment.");return;}
     capture_=captureSetup?captureSetup():PitchCapture{};
-    if(capture_.device.isEmpty()||!cv::pythonModuleFile(capture_.reader)||!QFileInfo::exists(cv::pythonExecutableForModule(capture_.reader,capture_.python))){status_->setText("Select your capture card in Apollo. The pitching capture runtime must be installed.");return;}
+    if(capture_.deviceIndex<0||capture_.device.isEmpty()||!cv::pythonModuleFile(capture_.reader)||!QFileInfo::exists(cv::pythonExecutableForModule(capture_.reader,capture_.python))){status_->setText("Select your capture card in Apollo. The pitching capture runtime must be installed.");return;}
     disarm("Checking Auto Swing access...");account_.selectProduct("auto-swing");
     account_.configureSwing({{"assisted_pitch",QJsonObject{{"drawingScale",drawing_->value()},{"releaseOffsetMs",release_->value()}}}});
     account_.requestSwingExecution();preparing_=true;prepareAt_=bridge_.monotonicNs();nextPrepare_=0;
@@ -75,7 +75,7 @@ bool PinpointControls::send(const practice::PitchStep& out){
 }
 void PinpointControls::startReader(){
     QDir().mkpath(reports_);buffer_.clear();haveFrame_=false;readerAt_=bridge_.monotonicNs();running_=true;
-    auto args=cv::pythonEntry(capture_.reader);args<<"--device"<<capture_.device<<"--width"<<QString::number(capture_.width)<<"--height"<<QString::number(capture_.height)<<"--fps"<<QString::number(capture_.fps)<<"--seconds"<<"21600"<<"--report-dir"<<reports_;
+    auto args=cv::pythonEntry(capture_.reader);args<<"--device"<<capture_.device<<"--device-index"<<QString::number(capture_.deviceIndex)<<"--width"<<QString::number(capture_.width)<<"--height"<<QString::number(capture_.height)<<"--fps"<<QString::number(capture_.fps)<<"--seconds"<<"21600"<<"--report-dir"<<reports_;
     const auto executable=cv::pythonExecutableForModule(capture_.reader,capture_.python);
     reader_.setWorkingDirectory(QFileInfo(executable).absolutePath());
     auto environment=QProcessEnvironment::systemEnvironment();environment.insert("PYTHONUNBUFFERED","1");reader_.setProcessEnvironment(environment);

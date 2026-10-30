@@ -9,7 +9,7 @@
 #include <QTimer>
 class QLabel;class QPushButton;class QDoubleSpinBox;class QSpinBox;
 namespace apollo::app {
-struct PitchCapture {QString python,reader,device;int width{1920},height{1080},fps{60};};
+struct PitchCapture {QString python,reader,device;int width{1920},height{1080},fps{60},deviceIndex{-1};};
 // One exclusive, licensed output owner; opening never arms or programs hardware.
 class PinpointControls final:public QDialog {
 public:

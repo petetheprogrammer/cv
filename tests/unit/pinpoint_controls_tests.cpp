@@ -22,7 +22,7 @@ int main(int argc,char** argv){qputenv("QT_QPA_PLATFORM","offscreen");qputenv("A
     dialog.openPractice();check(take==1,"reopening does not restart output");
     start->click();check(status->text().contains("capture card")&&prepare==0,"missing capture cannot prepare hardware");
     QFile reader(dir.path()+"/reader.py");check(reader.open(QIODevice::WriteOnly),"reader fixture");reader.write("raise RuntimeError('must not run')");reader.close();
-    dialog.captureSetup=[&]{return apollo::app::PitchCapture{QCoreApplication::applicationFilePath(),reader.fileName(),"Test capture"};};
+    dialog.captureSetup=[&]{return apollo::app::PitchCapture{QCoreApplication::applicationFilePath(),reader.fileName(),"Test capture",1920,1080,60,0};};
     start->click();QEventLoop loop;QTimer::singleShot(250,&loop,&QEventLoop::quit);loop.exec();
     check(prepare==0&&start->isEnabled()&&!status->text().isEmpty(),"unsigned account denied before hardware setup and capture launch");
     dialog.disarm("Test cancelled");check(start->isEnabled()&&status->text()=="Test cancelled","stop leaves deliberate restart");

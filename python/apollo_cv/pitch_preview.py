@@ -329,6 +329,7 @@ def main():
     p.add_argument('--video', type=Path)
     p.add_argument('--timestamps', type=Path)
     p.add_argument('--device', default='Elgato 4K S')
+    p.add_argument('--device-index', type=int, help='DirectShow index freshly verified by Apollo')
     p.add_argument('--width', type=int, default=1920)
     p.add_argument('--height', type=int, default=1080)
     p.add_argument('--fps', type=int, default=60)
@@ -340,17 +341,22 @@ def main():
         p.error('Capture duration must be 5..21600 seconds')
     if not 320 <= args.width <= 3840 or not 240 <= args.height <= 2160 or not 15 <= args.fps <= 120:
         p.error("Unsupported capture dimensions or frame rate")
+    if args.device_index is not None and not 0 <= args.device_index < 32:
+        p.error("Invalid verified capture index")
     args.report_dir.mkdir(parents=True, exist_ok=True)
     clock = json.loads(args.timestamps.read_text())['frameTimesSeconds'] if args.timestamps else None
     if args.video:
         cap = cv2.VideoCapture(str(args.video))
     else:
-        from pygrabber.dshow_graph import FilterGraph
-        devices = FilterGraph().get_input_devices()
-        matches = [i for i, name in enumerate(devices) if name == args.device]
-        if len(matches) != 1:
-            raise RuntimeError('Expected exactly one selected capture device')
-        cap = cv2.VideoCapture(matches[0], cv2.CAP_DSHOW)
+        index = args.device_index
+        if index is None:  # Standalone owner lab only; Apollo verifies natively.
+            from pygrabber.dshow_graph import FilterGraph
+            devices = FilterGraph().get_input_devices()
+            matches = [i for i, name in enumerate(devices) if name == args.device]
+            if len(matches) != 1:
+                raise RuntimeError('Expected exactly one selected capture device')
+            index = matches[0]
+        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
         cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width); cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
         cap.set(cv2.CAP_PROP_FPS, args.fps)

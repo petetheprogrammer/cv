@@ -85,6 +85,7 @@ int main(int argc,char** argv) {
     parser.addOption({"connect","Connect immediately instead of waiting for automatic Titan Two discovery."});
     parser.addOption({"hardware-report","Write real-connection evidence after ten seconds.","path"});
     parser.addOption({"show-cv","Show the docked Computer Vision panel without starting capture."});
+    parser.addOption({"show-pitching","Open Assisted Pitching without starting capture or controller output."});
     parser.addOption({"show-slots","Open the Titan memory-slot manager without programming."});
 #ifdef APOLLO_INTERNAL_TOOLS
     parser.addOption({"show-datasets","Open Dataset Studio without starting capture."});
@@ -792,7 +793,7 @@ int main(int argc,char** argv) {
         [&](const QString& path,const QString& title){slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());return slotsWindow.programStartupSource(path,title);}});
     window.onAssistedPitchingRequested=[&]{pinpoint.openPractice();};
     cvWindow.onAssistedPitchingRequested=window.onAssistedPitchingRequested;
-    pinpoint.captureSetup=[&]{const auto c=cvWindow.pitchingCaptureRuntime();return apollo::app::PitchCapture{c.pythonExecutable,c.workerPath,cvWindow.pitchingCaptureName(),c.width,c.height,c.fps};};
+    pinpoint.captureSetup=[&]{const auto c=cvWindow.pitchingCaptureRuntime();return apollo::app::PitchCapture{c.pythonExecutable,c.workerPath,cvWindow.pitchingCaptureName(),c.width,c.height,c.fps,c.deviceIndex};};
     pinpoint.prepareTitan=[&]{pitchingSetupConnection=true;const auto result=pitchingStart.prepare(QCoreApplication::applicationFilePath(),static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));pitchingSetupConnection=false;return result;};
     pinpoint.cancelSetup=[&]{pitchingStart.cancel();};
     pinpoint.takeOutput=[&]{
@@ -976,6 +977,7 @@ int main(int argc,char** argv) {
     QObject::connect(&enumeration,&QTimer::timeout,&window,refreshDevices);
     enumeration.start(); refreshDevices(); window.show();
     if(parser.isSet("show-cv")) window.onComputerVisionRequested();
+    if(parser.isSet("show-pitching")&&!noHardware)window.onAssistedPitchingRequested();
     if(parser.isSet("show-slots")) window.onTitanSlotsRequested();
 #ifdef APOLLO_INTERNAL_TOOLS
     if(parser.isSet("show-datasets")){auto* dock=window.panel("datasetStudioDock");dock->show();dock->raise();}
