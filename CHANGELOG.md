@@ -10,6 +10,9 @@
 - Add regressions for source-free install/activation, existing-receiver reuse,
   compiled aliases, separate installations and missing runtimes. Receiver
   bytecode and license requirements are unchanged; no customer publication.
+- Four focused local CTests and installed smoke passed; physical Start vision
+  automatically wrote/selected slot 1 and started vision with output off.
+  Preserve the installed app's previously hidden Pinpoint practice menu.
 
 ### Seven-day sign-in backend deployed - November 1, 2026
 

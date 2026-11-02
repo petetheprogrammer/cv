@@ -146,7 +146,7 @@ int main(int argc,char** argv) {
     apollo::licensing::AccountClient account(dataDirectory);
     apollo::app::AccountDialog accountDialog(account,&window);
     apollo::app::PinpointControls pinpoint(dataDirectory,account,nativeBridge,&window);
-    QObject::connect(window.menuBar()->addAction("Pinpoint practice"),&QAction::triggered,&pinpoint,[&]{if(!noHardware)pinpoint.openPractice();});
+    // Pinpoint practice is intentionally hidden while the pitching workflow is redesigned.
     const auto scriptProduct=[](const QString& path){const auto name=QFileInfo(path).completeBaseName().toLower();return name=="mlb_auto_swing"?QString("auto-swing"):name=="aim_engine"?QString("aim-engine"):name=="green_meter"?QString("auto-green"):QString{};};
     cvWindow.swingMenuAccessValid=[&]{return account.currentProduct()=="auto-swing"&&account.swingMenuAllowed();};
     cvWindow.onSwingMenuRequested=[&]{

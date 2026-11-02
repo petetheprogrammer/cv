@@ -25,6 +25,14 @@ Focused local regression coverage includes source-free startup, a compiled-path
 alias, another installation, missing runtime, and custom files. This correction
 does not change receiver bytecode, script licensing or the public update feed.
 
+Local acceptance on November 1: all four selected CTests passed (startup,
+resource library, capture/vision UI and slot programmer). The repaired executable
+passed isolated installed smoke checks. On the physical Titan, Start vision
+replaced the old slot-1 practice receiver with Auto Swing v1.04, reconnected,
+selected slot 1 and started licensed vision with output off. Slots 2 and 3 were
+preserved. This is a local executable repair, not a published desktop release.
+The previously requested hidden Pinpoint menu is retained from `99b3349`.
+
 In Resources, select a script and click **Program slot N**. The button names
 the currently active Titan slot and replaces the displayed program. Dropping
 a `.gpc` onto a numbered memory slot also works; an occupied slot requires a
