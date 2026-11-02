@@ -184,8 +184,9 @@ int main(int argc,char** argv) {
         if(account.currentProduct()!=product)return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"The selected license changed. Press Start vision again for this script."};
         account.requestSwingExecution();
         const auto error=account.swingExecutionError();
+        if(!error.isEmpty()&&account.executionPreparing())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Verifying script access and preparing its engine..."};
         return apollo::app::VisionPreparation{error.isEmpty()?apollo::app::VisionPreparation::Ready:
-            account.executionPreparing()?apollo::app::VisionPreparation::Pending:apollo::app::VisionPreparation::Failed,error};
+            apollo::app::VisionPreparation::Failed,error};
     };
 #endif
     account.profileContext=[&]{
@@ -807,7 +808,8 @@ int main(int argc,char** argv) {
         if(!product.isEmpty()){
             account.selectProduct(product);account.requestSwingExecution();
             const auto error=account.swingExecutionError();
-            if(!error.isEmpty())return apollo::app::VisionPreparation{account.executionPreparing()?apollo::app::VisionPreparation::Pending:apollo::app::VisionPreparation::Failed,error};
+            if(!error.isEmpty()&&account.executionPreparing())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Verifying script access and preparing its engine..."};
+            if(!error.isEmpty())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,error};
         }
 #endif
         if(nativeBridge.remoteSelected()){
@@ -826,7 +828,8 @@ int main(int argc,char** argv) {
 #ifndef APOLLO_DEVELOPMENT
         if(!scriptProduct(cvWindow.selectedScriptPath()).isEmpty()) {
             auto error=account.swingExecutionError();if(error.isEmpty())error=account.swingConfigurationError();
-            if(!error.isEmpty())return {account.executionPreparing()?Preparation::Pending:Preparation::Failed,error};
+            if(!error.isEmpty()&&account.executionPreparing())return {Preparation::Pending,"Verifying script access and preparing its engine..."};
+            if(!error.isEmpty())return {Preparation::Failed,error};
         }
 #endif
         if(deviceMaintenance||slotsWindow.busy())return {Preparation::Pending,"Finishing Titan slot setup..."};
@@ -886,10 +889,12 @@ int main(int argc,char** argv) {
         cvWindow.swingControls().setExecutionAvailability(account.currentProduct()=="auto-swing" && executionError.isEmpty() && account.swingOutputReady(),
             !executionError.isEmpty()?executionError:account.swingConfigurationError());
 #endif
+        const auto swingPreparation=cvWindow.isSwingScript()&&aimState.visionRunning&&cvWindow.outputPreparation
+            ?cvWindow.outputPreparation():apollo::app::VisionPreparation{};
         cvWindow.swingControls().setAvailability(cvWindow.isSwingScript() && (aimState.visionRunning || aimState.visionPending),
             !deviceMaintenance && s.hasControllerData && devicePresent && swingScript.has_value() &&
             aimState.visionRunning && !aimState.visionPending && aimState.state==apollo::cv::WorkerState::Running && aimState.fresh,
-            nativeBridge.remoteSelected()?"Connect the USB DualSense and press Start MLB vision. Test timing in practice.":"Press Start MLB vision to start capture and prepare Auto Swing in Titan slot 1.");
+            !swingPreparation.detail.isEmpty()?swingPreparation.detail:nativeBridge.remoteSelected()?"Connect the USB DualSense and press Start MLB vision. Test timing in practice.":"Press Start MLB vision to start capture and prepare Auto Swing in Titan slot 1.");
         const auto swingNow=apollo::titan::NativeBridge::monotonicNs();
         const auto swingPhysicalInput=nativeBridge.controllerInput();
         const bool swingStopHeld=s.input.pressed(apollo::core::Button::East); // Physical Circle only.

@@ -9,6 +9,8 @@
   Pending stages tell users to wait; errors replace the animation and wait text.
 - Add Cancel startup using the existing stop path. Preserve independent output
   enabling and all licensing, receiver, model and calibration requirements.
+- Pending access says startup continues automatically; controller waiting also
+  updates the Auto Swing control's explanation instead of requesting another Start.
 - Four focused local CTests passed, including GUI regressions for delayed
   readiness, failures, recovery and cancellation. The local customer test copy
   was updated after normal Exit and passed installed smoke; the startup panel
