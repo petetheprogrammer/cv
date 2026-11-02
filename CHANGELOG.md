@@ -10,7 +10,7 @@
   was signed from CRLF files. Re-sign the exact compiled descriptor without
   weakening signature or source-identity checks. Preserve the existing preview
   registration; register the new version only after full local release checks.
-  Publication remains pending.
+  The replacement passed the full release checks and was registered before publication.
 
 - Embed Assisted Pitching as a tab in Auto Swing and share one Apollo Universal Titan receiver across batting, pitching, Aim Engine, Auto Green and Auto Fishing. Mode changes cancel previous output while preserving per-script licenses and replay protections. Focused native, packaging and staged startup checks passed; live slot-1 installation and batting/pitching capture verified. Gameplay remains to be checked; no customer publication.
 
@@ -87,7 +87,7 @@
 
 ## Unreleased
 
-### Beta 0.4.11 release candidate - November 1, 2026
+### Beta 0.4.11 publication - November 1, 2026
 
 - Combine the screen-reading assisted pitcher with the customer startup fixes
   and loading indicator. Auto Swing now has Batting and Assisted Pitching tabs.
@@ -98,8 +98,10 @@
   `native-universal-20261029.1` descriptor and encrypted Retro v4 model are reused.
 - The standalone motion was owner-tested; integrated capture, receiver setup
   and mode switching were verified locally. Universal-receiver gameplay and
-  an actual customer upgrade are separate acceptance checks. Complete local
-  release verification and signed publication are pending; no GitHub CI requested.
+  an actual customer upgrade are separate acceptance checks. All 2068 Python
+  tests (5 optional skips), 95 CTests and 288 backend tests passed.
+  Exact tested artifacts published as signed sequence 12; host and PROX public
+  verification passed. No GitHub Actions run or backend/schema change.
 
 ### Script startup loading indicator - November 1, 2026
 

@@ -1,36 +1,32 @@
 # Apollo Beta delivery from PROX
 
-## Candidate: Beta 0.4.11
+## Current public release: Beta 0.4.11
 
-The owner requested publication on November 1, 2026. This candidate combines
-screen-reading Assisted Pitching in Auto Swing, the shared Apollo Universal
-Titan receiver, embedded-script slot preparation and visible startup progress.
-R1/RB locks the user's aim and performs one observed pitch; it does not select
-pitches or locations automatically. Remote Play pitching remains unsupported.
+The owner-approved Assisted Pitching customer update was published at
+`2026-11-02T17:51:28.1107267+00:00`. Exact source `7638c17b24fe1b22894dfe2bc371246dda9c9bee` passed all local release
+stages in run `261102173239-052ffe`: 2068 Python passes
+(5 optional skips), 95 CTests and 288 backend passes.
+The release package was compared file by file with the retained tested archive;
+no app rebuild. Signed sequence **12**, manifest SHA-256
+`b629902a2e7f878848c74b46ce50e74906c94f27c32a2ac716bcb34a66aabb4a`.
 
-Use the `native-universal-20261102.1` Auto Swing descriptor, signed for the clean
-LF release sources, and unchanged encrypted Retro v4 model. Register this exact
-new descriptor after full local verification and before publication; preserve the
-existing preview descriptor for older installations. Existing accounts and product licenses
-remain authoritative. The standalone R1 motion was owner-tested; capture,
-slot setup and mode switching passed integration checks, but combined receiver
-gameplay and actual customer upgrade acceptance are not claimed.
+Auto Swing includes Batting and Assisted Pitching tabs. Select a pitch and aim,
+then press R1/RB to lock aim and perform the observed movement with its cyan-target
+finish. Pitching requires Titan Two. Built-in scripts share Apollo Universal;
+separate product licenses and output cancellation remain enforced. Reuses the
+newly registered `native-universal-20261102.1` descriptor and encrypted Retro v4 model.
 
-The complete local release run must pass before packaging its exact tested
-archive, signing sequence 12 and updating only the Beta download service. The
-previous release remains live until then. Private release progress and receipts
-are under `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0411-R2`. No GitHub Actions
-run, backend deployment, new entitlement or database migration is planned.
+The host passed 57 HTTP assertions. PROX independently verified public
+HTTPS signatures, lengths and first/last download ranges. Full public downloads,
+actual customer upgrade and combined-receiver gameplay are not claimed. Prior
+publication remains available for rollback. Only the Beta download service was
+switched; backend, existing database rows, accounts, keys and grants were preserved.
+The new Auto Swing descriptor was registered after isolated restore rehearsal. The paused
+publication queue policy remains unchanged. No GitHub Actions run or main merge.
+Source backup: `releases/local-assisted-0.4.11-7638c17-r3`. Progress and receipts:
+`%LOCALAPPDATA%/ApolloProject/HostAccess/Release0411-R3`.
 
-The first run `261102013201-00b8ba` passed Python and all CTests, but stopped
-at bundle assembly: the preview-signed descriptor hashed CRLF worktree bytes
-while clean release sources use LF. No publication occurred. The new descriptor
-uses the clean build identity `79366e944ea5a2a7a4100d5750f44e3d23bef09b2d6888475e9eaa4b84b0121e`;
-its signature and exact compiled payload must pass the unchanged packaging gate.
-Host registration requires backup/isolated restore, signature, idempotence and
-existing-row preservation checks. Full release verification remains pending.
-
-## Current public release: Beta 0.4.10
+## Previous public release: Beta 0.4.10
 
 The owner-approved one-click vision startup, batting difficulty presets and
 optional Pinpoint practice controls were published at `2026-10-27T17:48:17.5607507+00:00`.
