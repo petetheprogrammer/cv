@@ -51,6 +51,26 @@ saved calibration and output-readiness checks remain authoritative. Startup
 does not invent a missing model/calibration or enable aim/swing/release output.
 Use the specific status explanation if a model cannot load or output is not ready.
 
+### Startup loading display (November 1, local update)
+
+The Scripts panel and script controls show an animated loading bar with the
+current stage: access verification, capture startup, Titan slot setup, model
+loading, or waiting for live controller input. The last stage can continue after
+the model loads; a loaded model alone does not enable output. Pending stages say
+to wait without taking action. The bar has no estimated percentage because the
+device and model operations do not report one.
+
+The display disappears when preparation completes. Failures replace the bar and
+wait instruction with the existing error and next step. **Cancel startup** uses
+the same cancellation path as **Stop vision**, including stopping a pending
+model load. Readiness reporting is display-only; existing license, receiver,
+model, calibration, freshness and manual output-enable checks are unchanged.
+
+Focused GUI regressions exercise delayed access, receiver preparation, model
+loading, post-load controller waiting, failure/recovery and cancellation. They
+use an isolated IPC worker without physical hardware or account access. This
+change is local and does not publish an update or change signed script packages.
+
 | Script | Bundled receiver | Version |
 | --- | --- | --- |
 | Aim Engine | Apollo Aim Engine | 1.04 |

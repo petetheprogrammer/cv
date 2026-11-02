@@ -29,6 +29,7 @@
 #include <QLineEdit>
 #include <QMimeData>
 #include <QPlainTextEdit>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -185,6 +186,20 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     start_ = new QPushButton("Start vision"); start_->setObjectName("cvStart");
     stop_ = new QPushButton("Stop vision"); stop_->setObjectName("cvStop"); stop_->setEnabled(false);
     controls->addWidget(start_, 1); controls->addWidget(stop_); layout->addLayout(controls);
+    const auto addStartupProgress=[this](QVBoxLayout* target,const QString& name) {
+        auto* panel=new QWidget;panel->setObjectName(name);
+        auto* contents=new QVBoxLayout(panel);contents->setContentsMargins(0,4,0,4);contents->setSpacing(6);
+        auto* message=new QLabel;message->setObjectName("startupProgressMessage");message->setWordWrap(true);
+        message->setTextFormat(Qt::PlainText);contents->addWidget(message);
+        auto* bar=new QProgressBar;bar->setObjectName("startupProgressBar");bar->setRange(0,0);
+        bar->setTextVisible(false);bar->setFixedHeight(6);bar->setAccessibleName("Script startup in progress");
+        bar->setStyleSheet("QProgressBar { border: 0; border-radius: 3px; background: #303747; } QProgressBar::chunk { background: #9580f5; border-radius: 3px; }");
+        contents->addWidget(bar);
+        auto* cancel=new QPushButton("Cancel startup");cancel->setObjectName("cancelStartup");cancel->setAutoDefault(false);
+        connect(cancel,&QPushButton::clicked,stop_,&QPushButton::click);contents->addWidget(cancel,0,Qt::AlignLeft);
+        target->addWidget(panel);panel->hide();startupPanels_.append(panel);
+    };
+    addStartupProgress(layout,"cvStartupProgress");
     titanStartupNote_=new QLabel("Start connects Titan and equips slot 1. Its contents are replaced if a different receiver is needed.");
     titanStartupNote_->setObjectName("titanStartupNote");titanStartupNote_->setWordWrap(true);titanStartupNote_->setProperty("role","hint");layout->addWidget(titanStartupNote_);
     auto* settingsButton=new QPushButton("Open controls"); settingsButton->setObjectName("cvSettingsToggle"); layout->addWidget(settingsButton);
@@ -196,6 +211,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     settingsDialog_->resize(qMin(520,available.width()-60),qMin(680,available.height()-80));
     auto* dialogLayout=new QVBoxLayout(settingsDialog_); dialogLayout->setContentsMargins(18,16,18,16); dialogLayout->setSpacing(14);
     auto* controlsEyebrow=new QLabel("APOLLO  /  SCRIPT CONTROLS");controlsEyebrow->setProperty("role","eyebrow");dialogLayout->addWidget(controlsEyebrow);
+    addStartupProgress(dialogLayout,"settingsStartupProgress");
     auto* tabs=new QTabWidget; tabs->setObjectName("cvSettingsTabs"); dialogLayout->addWidget(tabs,1);
     auto* tuningContent=new QWidget; auto* tuningLayout=new QVBoxLayout(tuningContent); tuningLayout->setContentsMargins(16,18,16,16); tuningLayout->setSpacing(16);
     meterControls_ = new QWidget; meterControls_->setObjectName("cvMeterControls");
@@ -250,7 +266,9 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     auto* swingTitle=new QLabel("Auto Swing");swingTitle->setProperty("role","heading");swingLayout->addWidget(swingTitle);
     auto* accessNote=new QLabel("Start MLB vision, check the live detection and your saved timing, then enable Auto Swing when ready.");
     accessNote->setObjectName("swingMenuAccessStatus");accessNote->setWordWrap(true);accessNote->setProperty("role","hint");
-    swingLayout->addWidget(accessNote);swingLayout->addWidget(swingControls_,1);
+    swingLayout->addWidget(accessNote);
+    addStartupProgress(swingLayout,"swingStartupProgress");
+    swingLayout->addWidget(swingControls_,1);
     auto* swingDone=new QPushButton("Done");swingDone->setObjectName("swingMenuDone");
     swingDone->setAutoDefault(false);auto* swingFooter=new QHBoxLayout;
     auto* startMlb=new QPushButton("Start MLB vision");startMlb->setObjectName("swingStartVision");startMlb->setAutoDefault(false);
@@ -1034,6 +1052,32 @@ void CvWindow::refreshStatus() {
     status_->setText(startingVision?visionPreparationDetail_:changingScript?"Equipping script...": changingMode ? "Changing capture mode..." : discovering ? "Finding capture sources..." : !localError_.isEmpty() ? localError_ :
         !status.visionError.isEmpty() ? "Capture continues. Vision: "+status.visionError : status.detail);
     if(swingSettingsDialog_->isVisible() && (startingVision || !localError_.isEmpty()))swingControls_->setStatus(startingVision?visionPreparationDetail_:localError_);
+    VisionPreparation progress;
+    if(!closing_) {
+        if(!localError_.isEmpty())progress={VisionPreparation::Failed,localError_};
+        else if(status.state==cv::WorkerState::Fault)progress={VisionPreparation::Failed,status.detail};
+        else if(!status.visionError.isEmpty())progress={VisionPreparation::Failed,status.visionError};
+        else if(startingVision)progress={VisionPreparation::Pending,visionPreparationDetail_.isEmpty()?QString("Preparing your script..."):visionPreparationDetail_};
+        else if(changingScript)progress={VisionPreparation::Pending,"Equipping the selected script..."};
+        else if(changingMode)progress={VisionPreparation::Pending,"Reopening capture with the selected settings..."};
+        else if(status.visionPending&&!host_.configuration().scriptPath.isEmpty())progress={VisionPreparation::Pending,"Loading the vision model and script..."};
+        else if(status.visionRunning&&status.state==cv::WorkerState::Running&&outputPreparation)progress=outputPreparation();
+    }
+    const bool waiting=progress.state==VisionPreparation::Pending;
+    const auto progressText=progress.detail+(waiting?QString("\nPlease wait - Apollo is preparing your script. No action is needed."):QString{});
+    const bool swingStarting=isSwingScript()||QFileInfo(requestedVisionScript_).completeBaseName()=="mlb_auto_swing";
+    for(auto* panel:startupPanels_) {
+        panel->setVisible(progress.state!=VisionPreparation::Ready && (panel->objectName()!="swingStartupProgress"||swingStarting));
+        auto* message=panel->findChild<QLabel*>("startupProgressMessage");
+        if(message->text()!=progressText)message->setText(progressText);
+        auto* bar=panel->findChild<QProgressBar*>("startupProgressBar");bar->setVisible(waiting);
+        bar->setAccessibleDescription(progress.detail);
+        auto* cancel=panel->findChild<QPushButton*>("cancelStartup");cancel->setVisible(waiting&&stop_->isEnabled());
+    }
+    if(progress.state!=VisionPreparation::Ready) {
+        status_->setText(progressText);
+        if(isSwingScript()&&!swingControls_->enabled())swingOutputStatus_->setText("Auto Swing OFF | "+progressText);
+    }
     const auto frame = host_.latest();
     QString metricsText;
     if (captureRestartConfig_) metricsText="Applying capture mode...";

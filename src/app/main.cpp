@@ -820,6 +820,24 @@ int main(int argc,char** argv) {
         return scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
     };
     cvWindow.onCancelVisionStart=[&]{scriptStart.cancel();if(remoteVisionStart.cancel())disconnect();};
+    cvWindow.outputPreparation=[&]() -> apollo::app::VisionPreparation {
+        using Preparation=apollo::app::VisionPreparation;
+        if(!cvWindow.isSwingScript()&&!cvWindow.isAimScript()&&!cvWindow.isMeterScript()&&!cvWindow.isFishingScript())return {};
+#ifndef APOLLO_DEVELOPMENT
+        if(!scriptProduct(cvWindow.selectedScriptPath()).isEmpty()) {
+            auto error=account.swingExecutionError();if(error.isEmpty())error=account.swingConfigurationError();
+            if(!error.isEmpty())return {account.executionPreparing()?Preparation::Pending:Preparation::Failed,error};
+        }
+#endif
+        if(deviceMaintenance||slotsWindow.busy())return {Preparation::Pending,"Finishing Titan slot setup..."};
+        const auto status=sourceStatus();
+        if(!connectionError.isEmpty())return {Preparation::Failed,connectionError};
+        if(status.state==apollo::titan::State::Fault)return {Preparation::Failed,status.detail};
+        if(status.state==apollo::titan::State::Stale)return {Preparation::Failed,nativeBridge.remoteSelected()?QString("Controller input paused. Check the USB controller and Remote Play connection."):QString("Controller input paused. Check the Titan USB connection and reconnect.")};
+        if(status.hasControllerData&&devicePresent)return {};
+        if(status.receiverActive||!discoveryComplete)return {Preparation::Pending,nativeBridge.remoteSelected()?QString("Waiting for Remote Play controller input..."):QString("Waiting for Titan controller input...")};
+        return {Preparation::Failed,nativeBridge.remoteSelected()?QString("Connect PS5 Remote Play, then start vision again."):QString("Connect the Titan Two PROG port to this PC, then start vision again.")};
+    };
     QObject::connect(&connectionTimeout,&QTimer::timeout,&window,[&]{
         const auto status=sourceStatus();
         if(status.hasControllerData) return;
@@ -1022,6 +1040,6 @@ int main(int argc,char** argv) {
         window.close(); app.exit(passed?0:1);
     });
     const int result=app.exec(); scriptStart.cancel();
-    cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={};
+    cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={}; cvWindow.outputPreparation={};
     disconnect(); return result;
 }

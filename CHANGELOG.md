@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Script startup loading indicator - November 1, 2026
+
+- Show an animated loading bar and current preparation stage in Scripts and
+  script controls, including the wait for controller input after model loading.
+  Pending stages tell users to wait; errors replace the animation and wait text.
+- Add Cancel startup using the existing stop path. Preserve independent output
+  enabling and all licensing, receiver, model and calibration requirements.
+- Add focused GUI regressions for delayed readiness, failures, recovery and
+  cancellation. Local build/install validation is recorded after execution;
+  no GitHub CI or customer publication is requested.
+
 ### Embedded-script Titan startup - November 1, 2026
 
 - Fix Start vision silently skipping Titan slot-1 preparation for customer

@@ -23,6 +23,7 @@
 #include <QStackedWidget>
 #include <QKeyEvent>
 #include <QPlainTextEdit>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -249,6 +250,11 @@ int main(int argc,char** argv) {
         auto* stop=window.findChild<QPushButton*>("cvStop");
         auto* sources=window.findChild<QComboBox*>("cvCaptureSource");
         auto* status=window.findChild<QLabel*>("cvStatus");
+        auto* progress=window.findChild<QWidget*>("cvStartupProgress");
+        auto* progressMessage=progress->findChild<QLabel*>("startupProgressMessage");
+        auto* progressBar=progress->findChild<QProgressBar*>("startupProgressBar");
+        auto* cancelStartup=progress->findChild<QPushButton*>("cancelStartup");
+        check(progress->isHidden(),"Idle scripts do not show a loading indicator");
         check(waitFor([&]{return sources->count()&&sources->currentData().toInt()==0&&sources->isEnabled();}),"Cold startup discovers its capture source");
         check(start->isEnabled() && host.state()==WorkerState::Stopped,"Start vision is available before capture starts");
         auto access=apollo::app::VisionPreparation::Pending;
@@ -260,15 +266,34 @@ int main(int argc,char** argv) {
         };
         start->click();
         check(!start->isEnabled()&&stop->isEnabled()&&!captures&&!receiverCalls,"Pending authorization offers Stop without opening capture or touching Titan");
+        check(!progress->isHidden()&&!progressBar->isHidden()&&progressBar->minimum()==0&&progressBar->maximum()==0&&
+            progressMessage->text().contains("Checking test license")&&progressMessage->text().contains("No action is needed"),
+            "Pending access shows an indeterminate loading bar and a wait instruction");
         access=apollo::app::VisionPreparation::Ready;
         check(waitFor([&]{return receiverCalls>0;}),"One click starts capture and reaches receiver preparation after the asynchronous lease");
         check(captures==1&&!host.status().visionRunning&&!host.status().visionPending,"Vision waits for the receiver without opening capture twice");
+        check(progressMessage->text().contains("Preparing test slot 1"),"Loading message advances with receiver preparation");
         receiver=apollo::app::VisionPreparation::Ready;
         check(waitFor([&]{return host.status().visionRunning&&!host.status().visionPending;}),"The same click loads vision after receiver confirmation");
         check(host.configuration().scriptPath==selected.fileName()&&!window.titanFeedbackEnabled(),"The intended script runs with automatic output off");
+        check(waitFor([&]{return progress->isHidden();}),"Completed startup removes the loading indicator");
+        auto outputReadiness=apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Waiting for Titan controller input..."};
+        window.outputPreparation=[&]{return outputReadiness;};
+        check(waitFor([&]{return !progress->isHidden()&&progressMessage->text().contains("Waiting for Titan controller input");}),
+            "Controller readiness remains visible after the model has loaded");
+        check(!progressBar->isHidden()&&!cancelStartup->isHidden()&&!window.titanFeedbackEnabled(),
+            "Waiting for controller input offers cancellation without enabling output");
+        outputReadiness={apollo::app::VisionPreparation::Failed,"Controller disconnected. Reconnect Titan and try again."};
+        check(waitFor([&]{return progressMessage->text().contains("Reconnect Titan")&&progressBar->isHidden();}),
+            "A connection failure replaces animation with its actionable error");
+        check(!progress->isHidden()&&!progressMessage->text().contains("No action is needed")&&cancelStartup->isHidden(),
+            "Failed startup never tells the user to keep waiting");
+        outputReadiness={};
+        check(waitFor([&]{return progress->isHidden();}),"Recovered controller readiness clears the message");
         stop->click();check(waitFor([&]{return !host.status().visionPending&&host.status().fresh;}),"Stopping active vision retains live capture");
         start->click();check(host.status().visionPending&&stop->isEnabled(),"Stop remains available during model loading");
-        stop->click();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Stopping a pending model load releases the worker");
+        check(!progress->isHidden()&&progressMessage->text().contains("Loading the vision model"),"Model loading has its own progress stage");
+        cancelStartup->click();check(waitFor([&]{return host.state()==WorkerState::Stopped&&progress->isHidden();}),"Cancel startup stops a pending model load and clears progress");
         check(!host.status().visionRunning&&!host.status().visionPending,"A late model acknowledgement cannot revive cancelled vision");
         access=apollo::app::VisionPreparation::Pending;start->click();stop->click();access=apollo::app::VisionPreparation::Ready;
         QElapsedTimer idle;idle.start();check(waitFor([&]{return idle.elapsed()>180;}),"Observe a full cancellation timer interval");
@@ -302,6 +327,20 @@ int main(int argc,char** argv) {
         window.swingMenuAccessValid=[]{return true;};window.startSwingVision();
         check(waitFor([&]{return host.status().visionRunning&&!host.status().visionPending;}),"Dedicated MLB Start handles product-switch cancellation and loads the correct script");
         check(window.isSwingScript()&&captures==2&&!window.swingControls().enabled(),"MLB handoff starts one capture and keeps Auto Swing off");
+        outputReadiness={apollo::app::VisionPreparation::Pending,"Waiting for Titan controller input..."};
+        auto* swingProgress=window.findChild<QWidget*>("swingStartupProgress");
+        check(waitFor([&]{return !swingProgress->isHidden();}),"The dedicated Auto Swing menu also shows post-model controller loading");
+        check(!window.swingControls().enabled(),"Readiness display cannot arm Auto Swing");
+        if(qEnvironmentVariableIsSet("APOLLO_MENU_SCREENSHOT")) {
+            auto* menu=window.findChild<QDialog*>("cvSwingSettingsWindow");
+            menu->show();QCoreApplication::processEvents();
+            const QDir screenshots(QFileInfo(qEnvironmentVariable("APOLLO_MENU_SCREENSHOT")).absolutePath());
+            check(menu->grab().save(screenshots.filePath("swing-startup-progress.png")),"Save isolated startup progress visual evidence");
+        }
+        swingProgress->findChild<QPushButton*>("cancelStartup")->click();
+        check(waitFor([&]{return !host.status().visionRunning&&!host.status().visionPending&&swingProgress->isHidden();}),
+            "Cancel during controller readiness unloads vision and clears the MLB loading indicator");
+        check(host.status().fresh&&!window.swingControls().enabled(),"Cancelling controller readiness preserves capture and leaves output off");
         window.stopForClose();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"MLB startup fixture closes cleanly");
     }
     {

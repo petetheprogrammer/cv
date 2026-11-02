@@ -65,6 +65,8 @@ public:
     void setNativeSwingZone(const QJsonArray& box);
     void lockSwingMenu();
     std::function<VisionPreparation(const QString&)> prepareVisionStart;
+    // Display-only readiness after vision loads; never grants output access.
+    std::function<VisionPreparation()> outputPreparation;
     // May wait for a real lease; WorkerHost still checks execution permission
     // independently before loading any paid script.
     std::function<VisionPreparation(const QString&)> authorizeVisionStart;
@@ -148,6 +150,7 @@ private:
     QLineEdit* script_{};
     QLabel* selectedScript_{};
     QLabel* titanStartupNote_{};
+    QList<QWidget*> startupPanels_;
     QList<QPushButton*> builtInScripts_;
     QString pendingScript_;
     QString pendingModel_;
