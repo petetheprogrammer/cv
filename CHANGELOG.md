@@ -1,5 +1,12 @@
 # Changelog
 
+- Correct the 0.4.11 Auto Swing package identity for clean LF release sources.
+  The first release stopped safely at packaging because the preview descriptor
+  was signed from CRLF files. Re-sign the exact compiled descriptor without
+  weakening signature or source-identity checks. Preserve the existing preview
+  registration; register the new version only after full local release checks.
+  Publication remains pending.
+
 - Embed Assisted Pitching as a tab in Auto Swing and share one Apollo Universal Titan receiver across batting, pitching, Aim Engine, Auto Green and Auto Fishing. Mode changes cancel previous output while preserving per-script licenses and replay protections. Focused native, packaging and staged startup checks passed; live slot-1 installation and batting/pitching capture verified. Gameplay remains to be checked; no customer publication.
 
 - Added local Assisted Pitching in Apollo: one-pass preview reading, R1/RB aim lock, licensed native playback and automatic Titan slot 1 preparation. No customer publication is implied.

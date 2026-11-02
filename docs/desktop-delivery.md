@@ -8,8 +8,10 @@ Titan receiver, embedded-script slot preparation and visible startup progress.
 R1/RB locks the user's aim and performs one observed pitch; it does not select
 pitches or locations automatically. Remote Play pitching remains unsupported.
 
-Use the already registered `native-universal-20261029.1` Auto Swing descriptor
-and unchanged encrypted Retro v4 model. Existing accounts and product licenses
+Use the `native-universal-20261102.1` Auto Swing descriptor, signed for the clean
+LF release sources, and unchanged encrypted Retro v4 model. Register this exact
+new descriptor after full local verification and before publication; preserve the
+existing preview descriptor for older installations. Existing accounts and product licenses
 remain authoritative. The standalone R1 motion was owner-tested; capture,
 slot setup and mode switching passed integration checks, but combined receiver
 gameplay and actual customer upgrade acceptance are not claimed.
@@ -17,8 +19,16 @@ gameplay and actual customer upgrade acceptance are not claimed.
 The complete local release run must pass before packaging its exact tested
 archive, signing sequence 12 and updating only the Beta download service. The
 previous release remains live until then. Private release progress and receipts
-are under `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0411`. No GitHub Actions
+are under `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0411-R2`. No GitHub Actions
 run, backend deployment, new entitlement or database migration is planned.
+
+The first run `261102013201-00b8ba` passed Python and all CTests, but stopped
+at bundle assembly: the preview-signed descriptor hashed CRLF worktree bytes
+while clean release sources use LF. No publication occurred. The new descriptor
+uses the clean build identity `79366e944ea5a2a7a4100d5750f44e3d23bef09b2d6888475e9eaa4b84b0121e`;
+its signature and exact compiled payload must pass the unchanged packaging gate.
+Host registration requires backup/isolated restore, signature, idempotence and
+existing-row preservation checks. Full release verification remains pending.
 
 ## Current public release: Beta 0.4.10
 
