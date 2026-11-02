@@ -129,9 +129,29 @@ The Account window must show the actual remembered expiry before considering a
 user's restart acceptance complete. This deployment does not claim an observed
 customer login, PC reboot or elapsed seven-day live session.
 
+### IPv6 reboot correction (prepared locally November 2)
+
+Read-only investigation found matching PC fingerprints before/after restart and
+a valid, decryptable seven-day cache, but different server-observed IPv6 addresses
+within the same /64 network. Exact-address binding rejected these sessions.
+New interactive sign-ins now record a signed network-binding version: IPv6 uses
+the observed /64 prefix, while IPv4 (including mapped IPv4) stays exact. Loopback,
+link-local and multicast IPv6 remain exact. Client headers cannot select the peer
+or relax the policy. A different prefix/family still requires interactive login.
+The protected device key, profile, original deadline, token rotation, device
+revocation and separate script authorizations remain required.
+
+Previously issued tokens without the new claim retain exact-address binding;
+refresh cannot upgrade them or extend their expiry. One fresh sign-in is needed
+after backend rollout to adopt the new policy. No desktop update or database
+migration is needed. All 11 focused policy tests passed locally, covering IPv6
+rotation, changed prefix/family, IPv4/mapped IPv4, old signed bindings, unknown
+binding versions and fixed expiry. Full backend tests, deployment and a real
+reboot remain pending.
+
 After a fresh browser sign-in, compatible desktop/server builds can remember
 authentication for a fixed seven days from that original sign-in. Reopening checks
-the same protected device public key, the public IP observed by the server through
+the same protected device public key, the public network observed by the server through
 the existing trusted ingress, and a digest of Windows version/build/architecture,
 CPU, RAM, GPU and GPU driver. The PC-details digest is client-reported matching
 information, not hardware attestation. It does not replace the protected device
@@ -154,7 +174,7 @@ entitlement, product/package checks and new signed menu/run authorizations.
 Revocation and the five-minute recent-login requirement for sensitive operations
 remain in force. Refresh never advances `auth_time` or the original deadline.
 
-An expired session, changed IP/PC details, revoked device, security-stamp change
+An expired session, changed network/PC details, revoked device, security-stamp change
 or invalid credential requires a fresh interactive sign-in. A temporary network
 failure retains the protected credential within its original window and offers
 a retry from Account; it does not grant offline account access. Unknown required

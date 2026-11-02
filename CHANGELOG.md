@@ -1,5 +1,12 @@
 # Changelog
 
+- Preserve remembered sign-in across IPv6 privacy-address changes within the
+  same /64 network. New interactive sessions carry a signed binding version;
+  IPv4 and older credentials retain exact-address checks. Preserve protected
+  device proof, fixed seven-day expiry, revocation and per-script licensing.
+  Eleven local policy tests passed. No desktop update or schema migration is
+  required; full backend validation and rollout remain pending.
+
 - Retry brief Windows sharing denials when atomically updating local test status
   and progress pages. Keep complete previous reports visible; persistent I/O
   errors still stop verification. Cover real Windows reader locks and bounded
