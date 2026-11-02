@@ -2,6 +2,14 @@
 
 ## Development checks and release verification (no GitHub Actions job)
 
+November 2 correction: atomic status and HTML report replacement retries a brief
+Windows reader/antivirus sharing denial for up to two seconds. Readers continue
+to see the previous complete report. Persistent denials and other I/O failures
+still stop verification; no check is skipped or marked passed. A real Windows
+handle-sharing fixture and transient/permanent-denial cases cover recovery.
+Run `261102172317-5e6d8e` was interrupted by this reporting error during Python
+checks and remains failed; its incomplete suite is not release evidence.
+
 October 19 correction: trim trailing workflow-command whitespace before adding
 CTest/Python selection arguments. YAML block commands may end in a newline;
 previously a CTest filter became a separate PowerShell command, running the

@@ -16,6 +16,67 @@ spec.loader.exec_module(local)
 
 
 class LocalVerificationTests(unittest.TestCase):
+    def test_status_retries_transient_reader_lock_without_exposing_partial_json(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'status.json'
+            path.write_text('{"status":"running"}')
+            replace = os.replace
+            attempts = []
+            def locked_then_replace(source, destination):
+                attempts.append(destination)
+                self.assertEqual(json.loads(path.read_text()), {'status': 'running'})
+                if len(attempts) < 3:
+                    raise PermissionError('reader holds report')
+                replace(source, destination)
+            with patch.object(local.os, 'replace', side_effect=locked_then_replace), patch.object(local.time, 'sleep') as sleep:
+                local.atomic_json(path, {'status': 'passed'})
+            self.assertEqual(json.loads(path.read_text()), {'status': 'passed'})
+            self.assertEqual(sleep.call_count, 2)
+            self.assertFalse(path.with_suffix('.pending').exists())
+
+    def test_persistent_report_denial_still_fails_and_preserves_previous_status(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'status.json'
+            path.write_text('{"status":"running"}')
+            with patch.object(local.os, 'replace', side_effect=PermissionError('permanent denial')) as replace, patch.object(local.time, 'sleep') as sleep:
+                with self.assertRaisesRegex(PermissionError, 'permanent denial'):
+                    local.atomic_json(path, {'status': 'passed'})
+            self.assertEqual(json.loads(path.read_text()), {'status': 'running'})
+            self.assertEqual(replace.call_count, 21)
+            self.assertLessEqual(sum(call.args[0] for call in sleep.call_args_list), 2)
+            with patch.object(local.os, 'replace', side_effect=OSError('disk failure')), patch.object(local.time, 'sleep') as sleep:
+                with self.assertRaisesRegex(OSError, 'disk failure'):
+                    local.atomic_json(path, {'status': 'passed'})
+                sleep.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'nt', 'Real Windows delete-sharing restriction')
+    def test_status_recovers_after_real_windows_reader_releases_handle(self):
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                      ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel.CloseHandle.restype = wintypes.BOOL
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'status.json'
+            path.write_text('{"status":"running"}')
+            handle = kernel.CreateFileW(str(path), 0x80000000, 3, None, 3, 0x80, None)
+            self.assertNotEqual(handle, ctypes.c_void_p(-1).value)
+            def release_reader(delay):
+                nonlocal handle
+                self.assertTrue(kernel.CloseHandle(handle))
+                handle = None
+            try:
+                with patch.object(local.time, 'sleep', side_effect=release_reader) as sleep:
+                    local.atomic_json(path, {'status': 'passed'})
+                sleep.assert_called_once()
+                self.assertEqual(json.loads(path.read_text()), {'status': 'passed'})
+            finally:
+                if handle is not None:
+                    kernel.CloseHandle(handle)
+
     @unittest.skipUnless(os.name == 'nt' and Path(r'C:\ApolloCI\python\Scripts\python.exe').is_file(), 'Installed PROX launcher tools')
     def test_launcher_resolves_its_source_in_both_windows_shells(self):
         for shell in ('powershell.exe', r'C:\ApolloCI\pwsh\pwsh.exe'):

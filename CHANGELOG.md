@@ -1,5 +1,10 @@
 # Changelog
 
+- Retry brief Windows sharing denials when atomically updating local test status
+  and progress pages. Keep complete previous reports visible; persistent I/O
+  errors still stop verification. Cover real Windows reader locks and bounded
+  failure behavior. The interrupted 0.4.11 run remains failed; a fresh run is required.
+
 - Correct the 0.4.11 Auto Swing package identity for clean LF release sources.
   The first release stopped safely at packaging because the preview descriptor
   was signed from CRLF files. Re-sign the exact compiled descriptor without

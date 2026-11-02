@@ -66,10 +66,23 @@ def ordinary(path):
         require(not part.is_symlink() and not part.is_junction(), 'Linked verification paths are not supported: ' + str(part))
 
 
+def replace_report_file(temporary, path):
+    # Dashboard readers and antivirus can briefly deny delete-sharing on Windows.
+    # Keep the previous complete report visible and retry only the atomic rename.
+    for attempt in range(21):
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError:
+            if attempt == 20:
+                raise
+            time.sleep(min(.05 * (attempt + 1), .1))
+
+
 def atomic_json(path, value):
     temporary = path.with_suffix('.pending')
     temporary.write_text(json.dumps(value, indent=2), encoding='utf-8')
-    os.replace(temporary, path)
+    replace_report_file(temporary, path)
 
 
 def git(root, *args):
@@ -331,7 +344,7 @@ def save_state(home, run, state):
     for path in (run / 'progress.html', home / 'progress.html'):
         temporary = path.with_suffix('.pending')
         temporary.write_text(report_html(state), encoding='utf-8')
-        os.replace(temporary, path)
+        replace_report_file(temporary, path)
 
 
 def tail(path):
