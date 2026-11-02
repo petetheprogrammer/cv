@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Seven-day sign-in backend deployed - November 1, 2026
+
+- Deploy the retained Windows backend from `8508e8a`, local release run
+  `261026232429-5e9cc3`, after the owner's explicit deployment approval. The
+  exact package already passed all 288 backend tests, including fixed seven-day
+  expiry, original one-day sessions, refresh rotation, product separation and
+  live revocation. No rebuild, GitHub Actions run or desktop publication.
+- The host switched from `187a03c` after a protected backup and isolated restore
+  matched all 32 table snapshots. No migration, license/account mutation,
+  signing-authority change, updater restart or Plex restart was performed.
+- Post-deployment verification matched all 396 installed package files and
+  confirmed private liveness/readiness. Host and independent PROX HTTPS checks
+  passed for public sign-in and owner/health-route denial; the agent is healthy,
+  enabled and has no pending operation or unresolved deployment journal.
+- Compatible desktops need one fresh interactive login to obtain seven days;
+  existing sessions retain their original deadlines. Actual customer login and
+  PC-reboot restoration still require acceptance testing.
+
 ### Beta 0.4.10 publication - October 27, 2026
 
 - Prepare the approved desktop update with one-click script/capture/controller

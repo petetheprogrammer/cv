@@ -105,7 +105,29 @@ signed challenges. Device key material never enters the diagnostic profile.
 
 ## Refresh, consent and deletion
 
-### Remembered native sign-in (seven-day update staged October 26, 2026)
+### Remembered native sign-in (seven-day backend deployed November 1, 2026)
+
+The primary host now runs the exact tested backend from
+`8508e8a0c53aaf2808fdc16802003ea0bf8eebe1`. PROX deployed it through the existing
+pinned private SSH connection at November 1, 2026, 7:19 PM EST, using retained
+local release run `261026232429-5e9cc3` (288 backend tests passed). The approved
+archive SHA-256 is
+`7eeb4da3ac79d3aba4fc0acf2b50637e49c4a81f2f25e136dafe5676971f9b4f`.
+A protected backup restored successfully with all 32 table snapshots matching
+before the service switch. There was no schema or signing-key change, and no
+license/account operation. The database, tunnel, update services and Plex were
+preserved. Host operational evidence stays in
+`D:\ApolloLocalReleases\seven-day-8508e8a-20261101`; no private backups belong in Git.
+Post-deployment checks matched all 396 installed package files and private
+liveness/readiness. Host and independent PROX public HTTPS checks confirmed
+account-login availability and denial of public owner/health routes. The backend
+agent is enabled, healthy and has no pending operation or recovery journal.
+
+Apollo 0.4.10 already requests the new duration. A fresh interactive sign-in is
+required once after this rollout; an existing one-day token cannot be extended.
+The Account window must show the actual remembered expiry before considering a
+user's restart acceptance complete. This deployment does not claim an observed
+customer login, PC reboot or elapsed seven-day live session.
 
 After a fresh browser sign-in, compatible desktop/server builds can remember
 authentication for a fixed seven days from that original sign-in. Reopening checks
@@ -155,9 +177,9 @@ Unsupported requested durations are rejected when binding a new remembered
 session. The desktop rejects any saved/server-described window longer than
 seven days. Product leases, menu authorizations, entitlement expiry, token
 rotation, replay rejection, web/owner cookies, transfer cooldown and daily profile
-collection limits are unchanged. The seven-day update is staged locally; no
-backend deployment or customer release is claimed. Local verification is
-recorded in the changelog; live restart/sign-in acceptance remains outstanding.
+collection limits are unchanged. The seven-day backend rollout is complete;
+live restart/sign-in acceptance remains outstanding. The deployment reused the
+previously tested package and did not change the desktop update feed.
 
 Focused verification at commit `c76a4a2`: all 57 `NativeSession`,
 `AccountSecurityTests` and `SecurityTests` cases passed on Windows with a fresh
@@ -168,8 +190,9 @@ license expiring before its remembered login. Evidence is retained locally at
 `artifacts/verification/seven-day-signin/backend.trx`; no production database was
 used. Desktop run `261026175450-05bcc7` at `609a8c6` subsequently passed its build
 and all 19 selected CTests, including `remembered_sign_in`. The local difficulty
-preview contains these client changes, but the host backend has not been updated:
-it continues issuing one-day sessions. This is not full release verification.
+preview contained these client changes while the backend still issued one-day
+sessions. That October 26 focused run was not full release verification. The
+later complete release run and November 1 deployment are recorded above.
 
 After native sign-in/device registration and the existing sharing checks, Apollo
 links the in-memory startup snapshot to that server-registered device and uploads

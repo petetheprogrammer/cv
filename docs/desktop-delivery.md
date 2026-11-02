@@ -19,8 +19,11 @@ policy is preserved and successful publication cleared its failure status.
 
 Uses the registered `native-practice-20261026.1` descriptor and unchanged
 encrypted MLB model. No backend, database, accounts, keys or grants changed.
-The client supports seven-day negotiation; the unchanged backend still chooses
-one day. Actual customer upgrade, difficulty timing and Pinpoint gameplay remain
+At desktop publication, the client supported seven-day negotiation while the
+backend still chose one day. The separate backend rollout completed November 1,
+2026; see `technical-profile-policy.md`. One fresh login is needed to establish
+seven days, and live login/reboot acceptance remains outstanding.
+Actual customer upgrade, difficulty timing and Pinpoint gameplay remain
 separate acceptance checks. The installed Apollo and practice preview were not
 replaced locally. No GitHub Actions run or main merge occurred; source is saved
 on `releases/local-startup-0.4.10-8508e8a`. Evidence and progress:
