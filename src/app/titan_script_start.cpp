@@ -1,12 +1,21 @@
 #include "app/titan_script_start.h"
 #include "app/titan_startup_slot.h"
 #include "titan/builtin_controller.h"
+#include "cv/python_module.h"
 #include <QFileInfo>
 #include <utility>
 
 namespace apollo::app {
 namespace {
 QString canonical(const QString& path) {
+    // Customer modules have a logical path, not a separate .py/.pyd file.
+    // Bind that identity to the resolved runtime and manifest entry so a
+    // same-named custom script or a different installation cannot match.
+    if(const auto module=cv::embeddedPythonModule(path);!module.path.isEmpty()) {
+        const auto runtime=QFileInfo(module.executable).canonicalFilePath();
+        if(runtime.isEmpty())return {};
+        return runtime.toCaseFolded()+"\n"+module.entry.toCaseFolded();
+    }
     return QFileInfo(path).canonicalFilePath().toCaseFolded();
 }
 QString installedTitle(const titan::SlotMetadata& entry) {

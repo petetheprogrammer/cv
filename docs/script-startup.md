@@ -60,7 +60,8 @@ Use the specific status explanation if a model cannot load or output is not read
 
 If the title/version and Apollo author already match, Apollo selects slot 1 without rewriting
 flash. If that receiver is already active in slot 1, no reload is needed.
-Pairing uses the canonical bundled Python path; an unrelated custom script with
+Pairing uses the canonical bundled Python path, or the resolved runtime plus
+manifest entry for embedded customer modules (November 1 correction); an unrelated custom script with
 the same filename cannot trigger an automatic receiver installation. Custom
 Python without a known pairing starts without this Titan setup step.
 

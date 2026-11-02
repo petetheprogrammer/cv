@@ -14,6 +14,17 @@ confirms the running receiver before starting vision.
 See [startup, cancellation and physical verification](script-startup.md).
 The explicit Resources/drag-and-drop workflows below remain available.
 
+November 1 startup correction: customer scripts embedded in `apollo_python.exe`
+are identified by their resolved runtime and manifest entry. They do not need a
+loose `.py` or `.pyd` file to trigger automatic slot-1 setup. The former filesystem
+lookup silently treated those scripts as custom scripts and skipped preparation.
+Same-named files outside the mapped installation still cannot trigger a bundled
+receiver write. Matching active receivers are reused without rewriting flash;
+replacement still requires fresh slot data and confirmed runtime metadata.
+Focused local regression coverage includes source-free startup, a compiled-path
+alias, another installation, missing runtime, and custom files. This correction
+does not change receiver bytecode, script licensing or the public update feed.
+
 In Resources, select a script and click **Program slot N**. The button names
 the currently active Titan slot and replaces the displayed program. Dropping
 a `.gpc` onto a numbered memory slot also works; an occupied slot requires a

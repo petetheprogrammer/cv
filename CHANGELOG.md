@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Embedded-script Titan startup - November 1, 2026
+
+- Fix Start vision silently skipping Titan slot-1 preparation for customer
+  scripts compiled into the Python executable. Resolve their manifest entry and
+  runtime identity while preserving exact matching for custom script paths.
+- Add regressions for source-free install/activation, existing-receiver reuse,
+  compiled aliases, separate installations and missing runtimes. Receiver
+  bytecode and license requirements are unchanged; no customer publication.
+
 ### Seven-day sign-in backend deployed - November 1, 2026
 
 - Deploy the retained Windows backend from `8508e8a`, local release run

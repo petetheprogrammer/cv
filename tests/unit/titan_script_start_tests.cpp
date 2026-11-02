@@ -3,6 +3,9 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <cstdlib>
 #include <iostream>
@@ -36,10 +39,45 @@ struct Fixture {
     void running(int slot=1,const std::string& title="Apollo Auto Swing",int minor=4) {state.active=apollo::titan::ActiveScriptMetadata{std::uint8_t(slot),title,1,std::uint8_t(minor),"Apollo"};}
     VisionPreparation start() {return coordinator.prepare(python,0);}
     VisionPreparation fresh(qint64 time=1) {++state.nativeSlots.receivedNs;return coordinator.prepare(python,time);}
+    void embed() {
+        check(QFile::remove(python),"embedded script has no loose source file");
+        check(QDir().mkpath(directory.filePath("python-runtime")),"embedded runtime directory");
+        write(directory.filePath("python-runtime/apollo_python.exe"));
+        QFile index(directory.filePath("compiled-python.json"));
+        check(index.open(QIODevice::WriteOnly),"embedded manifest opens");
+        index.write(QJsonDocument(QJsonObject{{"schema",2},
+            {"executable",QJsonObject{{"file","python-runtime/apollo_python.exe"}}},
+            {"modules",QJsonArray{QJsonObject{{"file","mlb_auto_swing.py"}}}}}).toJson());
+    }
 };
 }
 int main(int argc,char** argv) {
     QCoreApplication app(argc,argv);
+    {
+        Fixture f;f.embed();f.running(2);
+        check(f.start().state==VisionPreparation::Pending&&f.reads==1,"embedded customer script must prepare Titan despite absent source");
+        check(f.fresh().state==VisionPreparation::Pending&&f.programs==1,"embedded customer script installs slot 1");
+        f.state.programmerBusy=false;f.state.programSucceeded=true;
+        f.coordinator.prepare(f.python,2);f.installed();f.fresh(3);
+        check(f.activations==1&&f.coordinator.prepare(f.python,4).state==VisionPreparation::Pending,"embedded startup waits for confirmed slot-1 execution");
+        f.running();check(f.coordinator.prepare(f.python,5).state==VisionPreparation::Ready,"embedded startup completes after receiver verification");
+    }
+    {
+        Fixture f;f.embed();f.installed();f.running();
+        const auto alias=f.directory.filePath("mlb_auto_swing.pyd");
+        check(f.coordinator.prepare(alias,0).state==VisionPreparation::Pending,"compiled alias resolves the same embedded module");
+        ++f.state.nativeSlots.receivedNs;
+        check(f.coordinator.prepare(alias,1).state==VisionPreparation::Ready&&!f.programs&&!f.activations,"matching embedded receiver avoids redundant flash writes");
+    }
+    {
+        Fixture f;f.embed();Fixture other;other.embed();
+        check(f.coordinator.prepare(other.python,0).state==VisionPreparation::Ready&&!f.reads&&!f.programs,"another runtime with the same module name cannot trigger installation");
+        QDir().mkpath(f.directory.filePath("custom"));
+        const auto custom=f.directory.filePath("custom/mlb_auto_swing.py");write(custom);
+        check(f.coordinator.prepare(custom,1).state==VisionPreparation::Ready&&!f.reads&&!f.programs,"unlisted custom module cannot borrow embedded receiver identity");
+        check(QFile::remove(f.directory.filePath("python-runtime/apollo_python.exe")),"remove isolated fixture runtime");
+        check(f.start().state==VisionPreparation::Ready&&!f.reads&&!f.programs,"missing runtime is not inferred from a logical filename");
+    }
     {
         apollo::app::RemoteVisionStart remote;
         int connects=0;const auto connect=[&]{++connects;};
