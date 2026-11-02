@@ -73,7 +73,10 @@ change is local and does not publish an update or change signed script packages.
 The Release build and four focused CTests (`cv_window`, `titan_script_start`,
 `titan_slot_window`, `resource_library`) passed on November 1. The installed
 local customer test executable passed isolated smoke after normal Apollo Exit;
-the new panel was visually inspected using the fixture. This does not establish
+the new panel was visually inspected using the fixture. A live local Start
+subsequently showed access preparation and the post-model Titan controller wait,
+then removed the bar when controller reports arrived. The final wording correction
+also passed the four local suites and installed smoke. This does not establish
 a physical startup-latency improvement or change the current public release.
 
 | Script | Bundled receiver | Version |
