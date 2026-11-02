@@ -23,9 +23,9 @@ enable unfinished commercial execution or bypass the licensed MLB menu.
    once the existing execution and availability checks permit it.
 
 Slot 1 is shared between these scripts. Its current contents can be replaced;
-Apollo shows this next to Start vision. Switching scripts through this workflow
-replaces its previous receiver; the embedded receivers remain available to install
-again. Slots 2 and 3 are not targeted. No Gtuner, USBPcap or administrator prompt
+Apollo shows this next to Start vision. Beta 0.4.11 uses Apollo Universal for
+all built-in scripts and Assisted Pitching, so switching features reuses the
+same receiver after its first verified installation. Slots 2 and 3 are not targeted. No Gtuner, USBPcap or administrator prompt
 is needed for normal startup.
 
 The main workspace, ordinary script-controls window and dedicated MLB menu use
@@ -81,10 +81,10 @@ a physical startup-latency improvement or change the current public release.
 
 | Script | Bundled receiver | Version |
 | --- | --- | --- |
-| Aim Engine | Apollo Aim Engine | 1.04 |
-| Auto Green | Apollo Green Meter | 1.00 |
-| Auto Fishing | Apollo Fishing | 1.00 |
-| Auto Swing | Apollo Auto Swing | 1.04 |
+| Aim Engine | Apollo Universal | 1.00 |
+| Auto Green | Apollo Universal | 1.00 |
+| Auto Fishing | Apollo Universal | 1.00 |
+| Auto Swing / Assisted Pitching | Apollo Universal | 1.00 |
 
 If the title/version and Apollo author already match, Apollo selects slot 1 without rewriting
 flash. If that receiver is already active in slot 1, no reload is needed.
