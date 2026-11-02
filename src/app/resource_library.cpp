@@ -143,7 +143,9 @@ void ResourceGpcButton::mouseMoveEvent(QMouseEvent* event) {
     auto* drag = new QDrag(this);
     drag->setObjectName("gpcDrag_" + resource_.id);
     auto* mime = new QMimeData;
-    mime->setData(titan::builtinControllerMime, resource_.id.toUtf8());
+    const auto controller=titan::controllerFromReference(resource_.controllerReference());
+    if(!controller){delete mime;delete drag;return;}
+    mime->setData(titan::builtinControllerMime, controller->id.toUtf8());
     drag->setMimeData(mime);
     const int width = qMax(220, fontMetrics().horizontalAdvance(resource_.title) + 32);
     QPixmap thumbnail(width, 60);
@@ -200,12 +202,12 @@ QString BuiltinResource::pythonPath() const {
 }
 
 QString BuiltinResource::controllerReference() const {
-    const auto controller=titan::builtinController(id);
+    const auto controller=(id=="aim"||id=="green-meter"||id=="fishing"||id=="auto-swing")?titan::builtinController("universal"):std::nullopt;
     return controller ? controller->reference() : QString{};
 }
 
 QString BuiltinResource::gpcAvailabilityError() const {
-    const auto controller=titan::builtinController(id);
+    const auto controller=(id=="aim"||id=="green-meter"||id=="fishing"||id=="auto-swing")?titan::builtinController("universal"):std::nullopt;
     return controller && controller->version==receiverVersion ? QString{} :
         QString("The embedded controller is missing or its version is inconsistent. Repair Apollo.");
 }
@@ -213,18 +215,18 @@ QString BuiltinResource::gpcAvailabilityError() const {
 std::vector<BuiltinResource> builtinResources(const QString& contentRoot) {
     const auto root = findRoot(contentRoot);
     return {
-        {"aim", "Aim Engine", "1.04",
+        {"aim", "Aim Engine", "1.00",
          "Detect and track targets with your model. Tune aim assistance and optional R2 recoil resistance in script settings.",
-         "AI", root, "aim_engine.py", "apollo_aim_engine.gpc", {"include/apollo_aim_receiver.gph"}, "Apollo Aim Engine"},
+         "AI", root, "aim_engine.py", "apollo_universal.gpc", {"include/apollo_universal_receiver.gph"}, "Apollo Universal"},
         {"green-meter", "Auto Green", "1.00",
          "Track the shooting meter and adjust Square release timing for your shots.",
-         "GM", root, "green_meter.py", "apollo_green_meter.gpc", {"include/apollo_meter_receiver.gph"}, "Apollo Green Meter"},
+         "GM", root, "green_meter.py", "apollo_universal.gpc", {"include/apollo_universal_receiver.gph"}, "Apollo Universal"},
         {"fishing", "Auto Fishing", "1.00",
          "Track the Minecraft bobber, detect a bite, and cast and reel through Titan Two.",
-         "AF", root, "minecraft_fishing.py", "apollo_fishing.gpc", {"include/apollo_fishing_receiver.gph"}, "Apollo Fishing"},
-        {"auto-swing", "Auto Swing", "1.04",
+         "AF", root, "minecraft_fishing.py", "apollo_universal.gpc", {"include/apollo_universal_receiver.gph"}, "Apollo Universal"},
+        {"auto-swing", "Auto Swing", "1.00",
          "Track the baseball, time swings, and optionally move the PCI in Zone hitting with manual stick override.",
-         "AS", root, "mlb_auto_swing.py", "apollo_auto_swing.gpc", {"include/apollo_swing_receiver.gph"}, "Apollo Auto Swing"}
+         "AS", root, "mlb_auto_swing.py", "apollo_universal.gpc", {"include/apollo_universal_receiver.gph"}, "Apollo Universal"}
     };
 }
 

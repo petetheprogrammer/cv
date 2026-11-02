@@ -126,6 +126,15 @@ int main(int argc,char** argv){
     check(runtime.start(packagePath,grant,utc,mono).isEmpty()&&runtime.configure(pinpointSettings()).isEmpty(),"explicit fresh authorization can configure pitching");
     ProtectedExecutionTestAccess::process(runtime,packet,ns,utc+120,mono+120000);
     check(runtime.stepPinpoint({pitchNow,true,true,true}).packet.isEmpty(),"expired lease cannot be resurrected through pitching entry");
+    const QJsonObject assisted{{"assisted_pitch",QJsonObject{{"drawingScale",1.2},{"releaseOffsetMs",-50}}}};
+    check(runtime.stepAssistedPitch({}).step.output.packet.isEmpty(),"assisted direct entry denies expired lease");
+    check(runtime.start(packagePath,grant,utc,mono).isEmpty()&&runtime.configure(assisted).isEmpty(),"matching Auto Swing lease configures assisted mode without a model");
+    check(runtime.process(packet,1920,1080,ns).feedback.isEmpty(),"swing output excluded during assisted pitching");
+    runtime.stopAssistedPitch();check(!runtime.configured()&&runtime.stepAssistedPitch({}).step.output.packet.isEmpty(),"stop revokes assisted configuration immediately");
+    check(runtime.configure(assisted).isEmpty(),"deliberate fresh configure after stop");
+    ProtectedExecutionTestAccess::process(runtime,packet,ns,utc+120,mono+120000);
+    check(runtime.stepAssistedPitch({}).step.output.packet.isEmpty()&&!runtime.running(),"expired license cannot issue assisted output");
+    check(!runtime.observeAssistedPitch({}).isEmpty(),"reader cannot revive expired license");
     auto wrong=signedPackage(authority,"other implementation");write(packagePath,wrong);
     const auto wrongHash=QString::fromLatin1(QCryptographicHash::hash(wrong,QCryptographicHash::Sha256).toHex());
     check(runtime.start(packagePath,token(authority,device.id(),wrongHash,utc,utc+120),utc,mono)=="native_engine_package_mismatch","valid lease and signature for different implementation still rejected");

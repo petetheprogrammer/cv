@@ -9,6 +9,7 @@
 #include <QEventLoop>
 #include <QDockWidget>
 #include <QDialog>
+#include <QTabWidget>
 #include <QDir>
 #include <QMainWindow>
 #include <QFile>
@@ -180,6 +181,20 @@ int main(int argc,char** argv) {
     }
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication application(argc,argv);
+    {
+        QTemporaryDir directory;bool owns=false;int entries=0;
+        CvWindow window(directory.path(),nullptr,[]{return CaptureDevices{};});
+        window.swingMenuAccessValid=[]{return true;};
+        window.setPitchingControls(new QWidget,[&](bool active){owns=active;if(active){++entries;window.stopForPitching();}});
+        window.showPitchingControls();QApplication::processEvents();
+        auto* menu=window.findChild<QDialog*>("cvSwingSettingsWindow");auto* modes=window.findChild<QTabWidget*>("swingModeTabs");
+        check(menu->isVisible()&&modes->currentIndex()==1&&owns,"real capture handoff preserves pitching tab and ownership");
+        check(entries<=2&&!window.titanFeedbackEnabled()&&!window.swingControls().enabled(),"mode entry never recursively closes menu or arms batting");
+        modes->setCurrentIndex(0);check(!owns&&menu->isVisible(),"batting return preserves the same menu");
+        window.stopForClose();check(!menu->isVisible()&&!owns,"actual app close still hides menu and disarms");
+        window.setPitchingControls(nullptr,{});
+    }
+
     {
         QTemporaryDir embedded;
         QDir(embedded.path()).mkpath("python-runtime");
@@ -382,6 +397,18 @@ int main(int argc,char** argv) {
         check(menu->isVisible() && !menu->isModal(),"authorized MLB opens a modeless menu");
         check(host.status().processId==pid && !host.status().visionRunning && window.selectedScriptPath()==script.fileName(),
             "opening licensed settings neither equips Python nor interrupts existing capture");
+        bool pitching=false;auto* embeddedPitch=new QWidget;
+        window.setPitchingControls(embeddedPitch,[&](bool active){pitching=active;});
+        auto* modes=menu->findChild<QTabWidget*>("swingModeTabs");
+        check(modes&&modes->count()==2&&modes->widget(1)==embeddedPitch&&!embeddedPitch->isWindow(),"pitching is a child tab in the same Auto Swing menu");
+        modes->setCurrentIndex(1);check(pitching&&menu->isVisible(),"pitching tab claims exclusive output without closing menu");
+        menu->close();check(!pitching&&modes->currentIndex()==0,"closing menu stops pitching and returns to unarmed batting");
+        window.showPitchingControls();check(pitching&&menu->isVisible(),"pitching shortcut opens the licensed menu tab");
+        allowed=false;window.lockSwingMenu();check(!pitching&&!menu->isVisible(),"lost MLB menu permission stops pitching too");
+        window.showPitchingControls();check(!pitching&&!menu->isVisible(),"pitching tab cannot bypass account gate");
+        allowed=true;window.completeSwingMenuRequest();check(pitching,"fresh permission completes requested pitching tab");
+        modes->setCurrentIndex(0);check(!pitching,"return to batting releases pitching ownership");
+        window.setPitchingControls(nullptr,{});
         auto* startMlb=menu->findChild<QPushButton*>("swingStartVision");
         check(startMlb,"licensed menu provides explicit MLB start action");
         host.authorizeScript=[](const QString&){return QString("Package license pending");};

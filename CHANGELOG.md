@@ -1,6 +1,93 @@
 # Changelog
 
+- Embed Assisted Pitching as a tab in Auto Swing and share one Apollo Universal Titan receiver across batting, pitching, Aim Engine, Auto Green and Auto Fishing. Mode changes cancel previous output while preserving per-script licenses and replay protections. Focused native, packaging and staged startup checks passed; live slot-1 installation and batting/pitching capture verified. Gameplay remains to be checked; no customer publication.
+
+- Added local Assisted Pitching in Apollo: one-pass preview reading, R1/RB aim lock, licensed native playback and automatic Titan slot 1 preparation. No customer publication is implied.
+
+- Restore R1/RB confirmation in the private Pitch Preview per the owner's
+  correction. Keep confirmed aim fixed through left-stick release, rebound and
+  later movement; retain R1/Circle/right-stick cancellation and stale-input stops.
+  Pair with APPL/6 receiver v1.05 and preserve one-pass learning. Three focused
+  CTests, 26 reader tests and staged smoke checks pass. Physical gameplay on this
+  corrected build remains unverified; nothing is published.
+
+- Keep the private Pitch Preview's last attempt/cancellation visible while the
+  current readiness status changes. Record a bounded local input trace with the
+  existing attempt event so physical R2 and stick-release issues can be diagnosed.
+  Preserve controller/cancellation behavior; focused native checks and staged
+  smoke verification pass. No customer release or new gameplay result is claimed.
+
+- Change private assisted pitching to one observed timed route plus an independent
+  cyan-target flick. Preserve partial reading while aiming; R2/RT locks and
+  confirms the target without restarting learning. Replace two-loop/memory
+  prerequisites, use analog-trigger hysteresis and APPL/5 receiver v1.04, retain
+  stale-input and cancellation checks, and surface rejected-profile errors.
+  Twenty-six reader tests and three focused CTests passed locally. A live
+  one-pass prepared cycle started 160 ms after synthetic R2 confirmation and
+  received Perfect / 97% accuracy. Physical R2 still needs user acceptance.
+  Customer publication remains unchanged.
+
+- Remember up to sixteen verified pitch drawings during a private preview
+  session. Recognize a fresh complete drawing and short hold before reusing its
+  timing, then direct the final movement at the live cyan ring. Refuse ambiguous
+  matches; add Relearn pitches for changed pitchers/speeds. Extend interactive
+  capture to six hours while retaining bounded memory, output deadlines and
+  local-only status files. Thirty-four Python tests and three CTests passed.
+  A live changed-target recall started in 945 ms and received Perfect release
+  with 94% accuracy. Customer Apollo and publication remain unchanged.
+
+- Shorten the private assisted-pitch wait by learning while the user aims,
+  retaining verified motion when the cyan target moves, and validating fresh
+  post-lock frames instead of discarding preparation. A prepared pitch needs
+  a stable 120 ms target check and no demonstration-reset wait; unlearned pitches
+  still require two matching loops. Keep menu/capture-loss invalidation and
+  manual cancellation. Twenty-four Python tests and three CTests passed locally.
+  A live prepared cycle started in 159 ms and received Perfect release (70%
+  gesture accuracy). Add measured R1-to-motion latency to local diagnostics.
+  No customer publication.
+
+- Add manual assisted pitching to the private Pitch Preview: aim with the left
+  stick, press R1/RB, then release the stick while Apollo holds that position,
+  reads two fresh demonstrations and throws once. Preserve R1's pitch-menu
+  action and require a new press for each pitch. Add cancellation, stale-input
+  checks and the APPL/4 v1.03 receiver. Seventeen Python tests and three CTests
+  passed locally. A live synthetic-R1 cycle held aim and achieved Perfect / 97%
+  accuracy; a physical R1 press remains unverified. Nothing was published.
+
+- Extend the private pitch-preview lab to follow the movable cyan release ring,
+  read curved pitch paths and retain left-stick aim through pitching. Add local
+  pitch records and separate drawing-duration/release tuning. Five Ohtani pitch
+  types completed at varied locations; individual grades and failed attempts
+  are documented in `docs/pinpoint-preview-lab.md`. Move status writes off the
+  output loop and pause image painting during gestures. Keep the lab outside
+  customer Apollo. Sixteen focused Python tests and three CTests passed locally.
+
+- Add a private Pinpoint preview laboratory that reads two matching animated
+  demonstrations and replays one bounded observed stick path through the
+  separate Pitch Lab Titan receiver. Two corrected Ohtani four-seam practice
+  attempts achieved Good release, 0.00 s timing error and 0-degree direction;
+  gesture accuracy was 77% and 80%. Eight focused Python tests and three CTests
+  passed. Keep the lab outside customer Apollo; other pitches, pitchers and
+  transports remain unverified. See `docs/pinpoint-preview-lab.md`.
+
+- Hide Pinpoint practice from Apollo's main menu while its pitching workflow is
+  redesigned. Retain the implementation and saved settings; no automatic output.
+
 ## Unreleased
+
+### Beta 0.4.11 release candidate - November 1, 2026
+
+- Combine the screen-reading assisted pitcher with the customer startup fixes
+  and loading indicator. Auto Swing now has Batting and Assisted Pitching tabs.
+  The user selects the pitch and aims; R1/RB locks aim and performs the observed
+  route with the live cyan-target finish. Pitching currently requires Titan Two.
+- Built-in scripts share Apollo Universal in slot 1. Existing separate product
+  licenses and automatic-output cancellation remain enforced. The registered
+  `native-universal-20261029.1` descriptor and encrypted Retro v4 model are reused.
+- The standalone motion was owner-tested; integrated capture, receiver setup
+  and mode switching were verified locally. Universal-receiver gameplay and
+  an actual customer upgrade are separate acceptance checks. Complete local
+  release verification and signed publication are pending; no GitHub CI requested.
 
 ### Script startup loading indicator - November 1, 2026
 

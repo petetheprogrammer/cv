@@ -1,0 +1,4 @@
+#pragma METAINFO("Apollo Universal", 1, 0, "Apollo")
+#include <ps4.gph>
+#include "include/apollo_universal_receiver.gph"
+main { apu_tick(elapsed_time()); }

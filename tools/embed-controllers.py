@@ -11,13 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'titan'))
 from compiler import compile_file
 
-CONTROLLERS = (
-    ('aim', 'apollo_aim_engine.gpc'),
-    ('green-meter', 'apollo_green_meter.gpc'),
-    ('fishing', 'apollo_fishing.gpc'),
-    ('auto-swing', 'apollo_auto_swing.gpc'),
-    ('pinpoint', 'apollo_pinpoint.gpc'),
-)
+CONTROLLERS = (('universal', 'apollo_universal.gpc'),)
 
 
 def render(root):

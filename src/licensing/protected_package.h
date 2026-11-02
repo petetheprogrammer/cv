@@ -4,6 +4,7 @@
 #include <optional>
 #include "mlb/engine.h"
 #include "mlb/pinpoint.h"
+#include "mlb/assisted_session.h"
 #include "paid/engine.h"
 namespace apollo::licensing {
 // A commercial package is a signed native payload, never a Python filename.
@@ -45,7 +46,10 @@ public:
     mlb::Output process(const QByteArray& detections,int width,int height,qint64 capturedNs,const cv::ControllerInput& controller={});
     void observePinpoint(const QImage&,std::uint64_t capturedNs,std::uint64_t sequence);
     mlb::PinpointOutput stepPinpoint(const mlb::PinpointInput&);
-    void stop(){lease_.clear();running_=configured_=previewConfigured_=pinpointMode_=false;hash_.clear();engine_.stop();pinpoint_.stop();paid_.stop();settings_.reset();calibration_.reset();modelHash_.clear();frameError_.clear();}
+    QString observeAssistedPitch(const QJsonObject&);
+    mlb::AssistedResult stepAssistedPitch(const practice::AssistInput&);
+    void stopAssistedPitch(){assisted_.stop();if(assistedMode_)configured_=false;}
+    void stop(){assisted_.stop();assistedMode_=false;lease_.clear();running_=configured_=previewConfigured_=pinpointMode_=false;hash_.clear();engine_.stop();pinpoint_.stop();paid_.stop();settings_.reset();calibration_.reset();modelHash_.clear();frameError_.clear();}
     bool running() const{return running_;}
     bool configured() const{return running_ && configured_;}
     QJsonObject diagnostic() const{return running_?engine_.diagnostic():QJsonObject{};}
@@ -58,7 +62,8 @@ private:
     QString hash_,keyName_{"Apollo.DeviceIdentity.v1"};
     mlb::Engine engine_;
     mlb::PinpointEngine pinpoint_;
-    bool pinpointMode_{};
+    bool pinpointMode_{},assistedMode_{};
+    mlb::AssistedSession assisted_;
     paid::Engine paid_;
     // Validated local setup survives a transient detector fault. Recovery uses
     // only these snapshots, requires fresh matching input, and never re-arms.

@@ -1,5 +1,9 @@
 #ifndef APOLLO_FISHING_RECEIVER_GPH_
 #define APOLLO_FISHING_RECEIVER_GPH_
+
+#ifndef APOLLO_RECEIVER_READY
+#define APOLLO_RECEIVER_READY gcv_ready
+#endif
 // APFI v1. Nonblocking, one-shot L2 pulses. No controller writes in this header.
 uint32 apfi_session;
 uint32 apfi_sequence;
@@ -93,7 +97,7 @@ bool apfi_tick(bool physical_held, uint32 elapsed_ms) {
         if(elapsed_ms >= apfi_remaining) { apfi_remaining = 0; }
         else { apfi_remaining -= elapsed_ms; }
     }
-    if(gcv_ready()) { apfi_receive(physical_held); }
+    if(APOLLO_RECEIVER_READY()) { apfi_receive(physical_held); }
     return !physical_held && apfi_armed && apfi_lease && apfi_remaining;
 }
 #endif

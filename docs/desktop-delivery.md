@@ -1,5 +1,25 @@
 # Apollo Beta delivery from PROX
 
+## Candidate: Beta 0.4.11
+
+The owner requested publication on November 1, 2026. This candidate combines
+screen-reading Assisted Pitching in Auto Swing, the shared Apollo Universal
+Titan receiver, embedded-script slot preparation and visible startup progress.
+R1/RB locks the user's aim and performs one observed pitch; it does not select
+pitches or locations automatically. Remote Play pitching remains unsupported.
+
+Use the already registered `native-universal-20261029.1` Auto Swing descriptor
+and unchanged encrypted Retro v4 model. Existing accounts and product licenses
+remain authoritative. The standalone R1 motion was owner-tested; capture,
+slot setup and mode switching passed integration checks, but combined receiver
+gameplay and actual customer upgrade acceptance are not claimed.
+
+The complete local release run must pass before packaging its exact tested
+archive, signing sequence 12 and updating only the Beta download service. The
+previous release remains live until then. Private release progress and receipts
+are under `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0411`. No GitHub Actions
+run, backend deployment, new entitlement or database migration is planned.
+
 ## Current public release: Beta 0.4.10
 
 The owner-approved one-click vision startup, batting difficulty presets and

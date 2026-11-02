@@ -3,38 +3,38 @@
 #include "cv/worker_host.h"
 #include "licensing/account_client.h"
 #include "output/bridge.h"
-#include <QDialog>
+#include <QWidget>
+#include <QProcess>
 #include <QSettings>
 #include <QTimer>
-#include <deque>
-class QLabel;class QPushButton;class QCheckBox;class QSpinBox;class QSlider;
+class QLabel;class QPushButton;class QDoubleSpinBox;class QSpinBox;
 namespace apollo::app {
-class PinpointCanvas;
-// One exclusive output mode. This dialog never starts capture, sends a pitch,
-// programs hardware, or arms itself merely because the app was launched.
-class PinpointControls final:public QDialog {
+struct PitchCapture {QString python,reader,device;int width{1920},height{1080},fps{60},deviceIndex{-1};};
+// One exclusive, licensed output owner; opening never arms or programs hardware.
+class PinpointControls final:public QWidget {
 public:
-    PinpointControls(const QString& directory,licensing::AccountClient&,output::Bridge&,QWidget* parent=nullptr);
+    PinpointControls(const QString&,licensing::AccountClient&,output::Bridge&,QWidget* parent=nullptr);
+    ~PinpointControls() override;
     void openPractice();
-    void offerFrame(const cv::FrameResult&);
+    void leavePractice();
+    bool ownsCapture()const{return owns_||reader_.state()!=QProcess::NotRunning;}
+    void offerFrame(const cv::FrameResult&){} // Separate capture reader owns this mode.
     void disarm(const QString& reason);
     bool ownsOutput()const{return owns_;}
+    bool preparingTitan()const{return preparing_;}
     std::function<void()> takeOutput,returnOutput,cancelSetup;
     std::function<VisionPreparation()> prepareTitan;
-protected:
-    void done(int)override;
+    std::function<PitchCapture()> captureSetup;
+    std::function<bool()> captureAvailable;
 private:
-    void tick();void saveCue();void configure();bool send(const mlb::PinpointOutput&);
-    licensing::AccountClient& account_;
-    output::Bridge& bridge_;
-    QSettings settings_;QTimer timer_;
-    PinpointCanvas* canvas_{};QLabel* status_{};QLabel* saved_{};
-    QCheckBox* arm_{};QPushButton* pitch_{};QPushButton* freeze_{};QSlider* history_{};
-    QSpinBox *gesture_{},*hold_{},*release_{},*timeout_{};
-    QJsonObject profile_;bool owns_{},preparing_{},frozen_{},uiTrigger_{};
-    quint64 previewSequence_{};qint64 nextPrepare_{};
-    QImage lastImage_;std::uint64_t lastImageNs_{};
-    std::deque<QByteArray> frames_;
+    void start();void tick();void read();void startReader();
+    bool send(const practice::PitchStep&);
     std::optional<titan::ActiveScriptMetadata> receiver()const;
+    licensing::AccountClient& account_;output::Bridge& bridge_;
+    QSettings settings_;QTimer timer_;QProcess reader_;QByteArray buffer_;
+    QString reports_;PitchCapture capture_;
+    QLabel *image_{},*status_{},*captureStatus_{},*lastAttempt_{};
+    QPushButton* start_{};QDoubleSpinBox* drawing_{};QSpinBox* release_{};
+    bool owns_{},preparing_{},running_{},haveFrame_{};quint64 prepareAt_{},readerAt_{},nextPrepare_{};
 };
 }

@@ -81,19 +81,19 @@ int main(int argc, char** argv) {
     const auto resources = apollo::app::builtinResources(root);
     check(resources.size() == 4, "four built-in resources");
     check(resources[0].id == "aim" && resources[0].pythonFile == "aim_engine.py" &&
-          resources[0].headers == QStringList{"include/apollo_aim_receiver.gph"}, "aim mapping");
+          resources[0].headers == QStringList{"include/apollo_universal_receiver.gph"}, "aim mapping");
     check(resources[1].id == "green-meter" && resources[1].pythonFile == "green_meter.py" &&
-          resources[1].headers == QStringList{"include/apollo_meter_receiver.gph"}, "meter mapping");
+          resources[1].headers == QStringList{"include/apollo_universal_receiver.gph"}, "meter mapping");
     check(resources[2].id == "fishing" && resources[2].pythonFile == "minecraft_fishing.py" &&
-          resources[2].headers == QStringList{"include/apollo_fishing_receiver.gph"}, "fishing mapping");
+          resources[2].headers == QStringList{"include/apollo_universal_receiver.gph"}, "fishing mapping");
     check(resources[3].id == "auto-swing" && resources[3].pythonFile == "mlb_auto_swing.py" &&
-          resources[3].headers == QStringList{"include/apollo_swing_receiver.gph"}, "swing mapping");
+          resources[3].headers == QStringList{"include/apollo_universal_receiver.gph"}, "swing mapping");
 
     for (const auto& resource : resources) {
         write(resource.pythonPath(), "# fixture script\n");
         check(resource.gpcAvailabilityError().isEmpty(), "embedded resource works without source folder");
         const auto controller=apollo::titan::controllerFromReference(resource.controllerReference());
-        check(controller && controller->id==resource.id && controller->version==resource.receiverVersion,
+        check(controller && controller->id=="universal" && controller->version==resource.receiverVersion,
               "resource maps to the exact compiled receiver/version");
         check(!QFileInfo::exists(QDir(root).filePath("gpc")), "no controller files are extracted");
 
@@ -119,7 +119,7 @@ int main(int argc, char** argv) {
         press(dragButton);
         movePastThreshold(dragButton);
         check(dragButton.executions == 1 && order == QStringList{"reveal", "execute"}, "dock reveal immediately precedes actual drag execution");
-        check(!dragButton.uriList && dragButton.urls.isEmpty() && dragButton.controllerId==resource.id.toUtf8(),
+        check(!dragButton.uriList && dragButton.urls.isEmpty() && dragButton.controllerId=="universal",
               "drag carries an opaque controller ID, no file URL or script bytes");
         check(dragButton.actions == Qt::CopyAction && dragButton.preferred == Qt::CopyAction, "only copy drops permitted");
         check(dragButton.visual && dragButton.dragName == "gpcDrag_" + resource.id, "resource drag has named visual feedback");
@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
         // A neighboring source file is not a fallback for embedded content.
         write(QDir(resource.root).filePath("gpc/" + resource.gpcFile), "// altered neighboring source");
         press(dragButton);movePastThreshold(dragButton);release(dragButton);
-        check(dragButton.executions==3 && dragButton.controllerId==resource.id.toUtf8(),
+        check(dragButton.executions==3 && dragButton.controllerId=="universal",
               "neighboring modified source cannot redirect the built-in controller");
 
     }

@@ -47,7 +47,7 @@ def run_entry():
         raise SystemExit('An embedded Apollo entry is required')
     relative = sys.argv.pop(1)
     name = sys._apollo_embedded_modules.get(relative)
-    if name not in ('worker', 'runtime_profile', 'import_gpc', 'compiler'):
+    if name not in ('worker', 'runtime_profile', 'import_gpc', 'compiler', 'apollo_cv.pitch_preview'):
         raise SystemExit('Unknown embedded Apollo entry')
     sys.argv[0] = str(Path(sys._apollo_bundle) / relative)
     raise SystemExit(importlib.import_module(name).main())

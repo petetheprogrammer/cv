@@ -1,0 +1,54 @@
+#ifndef APOLLO_PINPOINT_RECEIVER_GPH_
+#define APOLLO_PINPOINT_RECEIVER_GPH_
+
+#ifndef APOLLO_RECEIVER_READY
+#define APOLLO_RECEIVER_READY gcv_ready
+#endif
+uint32 appt_session,appt_sequence,appt_action,appt_age;
+uint32 appt_rx_session,appt_rx_sequence,appt_rx_action,appt_magic;
+uint16 appt_length,appt_rx_ttl,appt_ttl,appt_sum,appt_checksum,appt_reserved;
+uint8 appt_version,appt_flags,appt_rx_x,appt_rx_y,appt_rx_lx,appt_rx_ly,appt_rx_button,appt_i,appt_byte;
+int16 appt_x,appt_y,appt_lx,appt_ly;
+bool appt_armed,appt_active;
+uint8 appt_mode;
+uint16 appt_button;
+void appt_cancel(){appt_ttl=0;appt_armed=FALSE;appt_active=FALSE;appt_x=0;appt_y=0;appt_lx=0;appt_ly=0;}
+bool appt_valid(){
+    gcv_read(0,&appt_magic);appt_version=gcv_read(4);appt_flags=gcv_read(5);gcv_read(6,&appt_length);
+    gcv_read(8,&appt_rx_session);gcv_read(12,&appt_rx_sequence);gcv_read(16,&appt_rx_action);
+    gcv_read(20,&appt_rx_ttl);appt_rx_x=gcv_read(22);appt_rx_y=gcv_read(23);appt_rx_lx=gcv_read(24);appt_rx_ly=gcv_read(25);appt_rx_button=gcv_read(26);gcv_read(28,&appt_reserved);gcv_read(30,&appt_checksum);
+    if(appt_magic!=0x4150504c || appt_version!=6 || appt_length!=32 || !appt_rx_session || !appt_rx_sequence ||
+       !appt_rx_ttl || appt_rx_ttl>100 || appt_reserved || gcv_read(27) || (appt_flags!=0 && appt_flags!=1 && appt_flags!=2 && appt_flags!=4 && appt_flags!=5 && appt_flags!=8 && appt_flags!=16)){return FALSE;}
+    if(appt_flags==2){if(appt_rx_button<1 || appt_rx_button>5){return FALSE;}}
+    else if(appt_rx_button){return FALSE;}
+    if(appt_flags==4 || appt_flags==5){if(appt_rx_lx>200 || appt_rx_ly>200){return FALSE;}}
+    else if(appt_rx_lx || appt_rx_ly){return FALSE;}
+    if(appt_flags==1 || appt_flags==2 || appt_flags==4 || appt_flags==5){if(!appt_rx_action || appt_rx_x>200 || appt_rx_y>200){return FALSE;}if((appt_flags==2 || appt_flags==4) && (appt_rx_x || appt_rx_y)){return FALSE;}}
+    else if(appt_rx_action || appt_rx_x || appt_rx_y){return FALSE;}
+    appt_sum=0;for(appt_i=0;appt_i<30;appt_i++){gcv_read(appt_i,&appt_byte);appt_sum+=appt_byte;}return appt_sum==appt_checksum;
+}
+void appt_receive(bool manual){
+    if(!appt_valid()){appt_cancel();return;}
+    if(appt_rx_session!=appt_session){appt_cancel();if(appt_flags || manual){return;}appt_session=appt_rx_session;appt_sequence=0;appt_action=0;}
+    if(appt_rx_sequence<=appt_sequence){appt_cancel();return;}appt_sequence=appt_rx_sequence;
+    if(manual || appt_flags==8){if(appt_rx_action>appt_action){appt_action=appt_rx_action;}appt_cancel();return;}
+    if(appt_flags==0 || appt_flags==16){appt_active=FALSE;appt_armed=TRUE;appt_mode=appt_flags;appt_ttl=appt_rx_ttl;appt_x=0;appt_y=0;appt_lx=0;appt_ly=0;return;}
+    if(!appt_armed){if(appt_rx_action>appt_action){appt_action=appt_rx_action;}return;}
+    if(appt_rx_action>appt_action){appt_action=appt_rx_action;appt_age=0;appt_active=TRUE;appt_mode=appt_flags;appt_button=appt_rx_button;}
+    else if(appt_rx_action!=appt_action || !appt_active){appt_cancel();return;}
+    if(appt_flags!=appt_mode || appt_rx_button!=appt_button || (appt_mode==2 && appt_age>=150)){appt_cancel();return;}
+    if(appt_age>=30000 || (appt_mode!=4 && appt_age>=5500)){appt_cancel();return;}
+    appt_ttl=appt_rx_ttl;appt_x=(int16)appt_rx_x-100;appt_y=(int16)appt_rx_y-100;appt_lx=(int16)appt_rx_lx-100;appt_ly=(int16)appt_rx_ly-100;
+}
+bool appt_tick(bool stop,int16 x,int16 y,uint32 elapsed){
+    if(appt_active){if(elapsed>=30000 || appt_age>=30000-elapsed){appt_cancel();}else{appt_age+=elapsed;}}
+    if(elapsed>=appt_ttl){appt_cancel();}else{appt_ttl-=elapsed;}
+    if(stop || x>25 || x<-25 || y>25 || y<-25){appt_cancel();}
+    if(appt_age>=5500 && appt_mode!=4 && appt_active){appt_cancel();}
+    if(appt_mode==2 && appt_age>=150 && appt_active){appt_cancel();}
+    if(appt_mode==4 && appt_age>=30000 && appt_active){appt_cancel();}
+    if(APOLLO_RECEIVER_READY()){appt_receive(stop || x>25 || x<-25 || y>25 || y<-25);}
+    return appt_armed && appt_active && appt_ttl;
+}
+bool appt_suppress_r1(){return appt_armed && appt_ttl && (appt_mode==16 || appt_mode==4 || appt_mode==5);}
+#endif

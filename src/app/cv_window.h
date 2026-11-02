@@ -21,6 +21,7 @@ class QScrollArea;
 class QSettings;
 class QSpinBox;
 class QDialog;
+class QTabWidget;
 
 namespace apollo::app {
 class AimControls;
@@ -54,9 +55,14 @@ public:
     QString selectedScriptPath() const;
     QString supportCaptureName() const{return requestedDeviceName_;}
     QString supportPython() const{return findPython();}
+    cv::WorkerConfig pitchingCaptureRuntime() const;
+    QString pitchingCaptureName() const;
+    void setPitchingControls(QWidget*,std::function<void(bool)>);
+    void showPitchingControls();
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
     std::function<QString()> visionStartBlockReason;
+    std::function<QString()> captureStartBlockReason;
     // UI permission only. No callback means deny; it is never execution authority.
     std::function<bool()> swingMenuAccessValid;
     std::function<void()> onSwingMenuRequested;
@@ -79,6 +85,7 @@ public:
     // Closing the dock or the app stops vision; changing tabs or hiding a
     // covered panel leaves its capture worker running.
     void stopForClose();
+    void stopForPitching();
     void stopForAuthorizationLoss();
     bool titanFeedbackEnabled() const;
     void setTitanFeedbackAvailable(bool available, const QString& reason = {});
@@ -114,6 +121,7 @@ private:
     void changeCaptureMode();
     void advanceCaptureRestart();
     void cancelCaptureRestart();
+    void stopCaptureAndVision(bool closeMenus);
     void refreshStatus();
     void updatePreview();
     void advanceScriptSwitch();
@@ -160,6 +168,9 @@ private:
     QPushButton *settingsStart_{}, *settingsStop_{};
     QDialog* settingsDialog_{};
     QDialog* swingSettingsDialog_{};
+    QTabWidget* swingModeTabs_{};
+    std::function<void(bool)> onPitchingMode_;
+    bool requestPitchingTab_{};
     bool swingMenuRequested_{};
     QLabel* genericSettingsNote_{};
     QLabel *status_{}, *metrics_{}, *feedback_{}, *runtime_{};

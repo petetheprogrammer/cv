@@ -266,17 +266,22 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     auto* swingTitle=new QLabel("Auto Swing");swingTitle->setProperty("role","heading");swingLayout->addWidget(swingTitle);
     auto* accessNote=new QLabel("Start MLB vision, check the live detection and your saved timing, then enable Auto Swing when ready.");
     accessNote->setObjectName("swingMenuAccessStatus");accessNote->setWordWrap(true);accessNote->setProperty("role","hint");
-    swingLayout->addWidget(accessNote);
-    addStartupProgress(swingLayout,"swingStartupProgress");
-    swingLayout->addWidget(swingControls_,1);
+    swingModeTabs_=new QTabWidget(swingSettingsDialog_);swingModeTabs_->setObjectName("swingModeTabs");
+    auto* batting=new QWidget;auto* battingLayout=new QVBoxLayout(batting);battingLayout->setContentsMargins(0,8,0,0);
+    battingLayout->addWidget(accessNote);
+    addStartupProgress(battingLayout,"swingStartupProgress");
+    battingLayout->addWidget(swingControls_,1);
+    swingModeTabs_->addTab(batting,"Batting");swingLayout->addWidget(swingModeTabs_,1);
+    connect(swingModeTabs_,&QTabWidget::currentChanged,this,[this](int index){if(onPitchingMode_)onPitchingMode_(index==1 && swingSettingsDialog_->isVisible());});
     auto* swingDone=new QPushButton("Done");swingDone->setObjectName("swingMenuDone");
     swingDone->setAutoDefault(false);auto* swingFooter=new QHBoxLayout;
     auto* startMlb=new QPushButton("Start MLB vision");startMlb->setObjectName("swingStartVision");startMlb->setAutoDefault(false);
     connect(startMlb,&QPushButton::clicked,this,&CvWindow::startSwingVision);
-    swingFooter->addWidget(startMlb);swingFooter->addStretch();swingFooter->addWidget(swingDone);swingLayout->addLayout(swingFooter);
+    swingFooter->addWidget(startMlb);swingFooter->addStretch();battingLayout->addLayout(swingFooter);swingLayout->addWidget(swingDone,0,Qt::AlignRight);
     connect(swingDone,&QPushButton::clicked,swingSettingsDialog_,&QDialog::close);
     connect(swingSettingsDialog_,&QDialog::finished,this,[this]{
         settings_->setValue("swingMenuGeometry",swingSettingsDialog_->saveGeometry());
+        swingModeTabs_->setCurrentIndex(0);if(onPitchingMode_)onPitchingMode_(false);
     });
     swingSettingsDialog_->restoreGeometry(settings_->value("swingMenuGeometry").toByteArray());
     swingControls_->onSettingsChanged=[this]{applyLiveSwingSettings(); updatePreview();};
@@ -551,7 +556,7 @@ void CvWindow::selectScript(const QString& path, bool keepSwingMenuOpen) {
     const QFileInfo info(path);
     if (!cv::pythonModuleFile(path)) return;
     swingMenuRequested_=false;
-    if(!keepSwingMenuOpen)swingSettingsDialog_->hide();
+    if(!keepSwingMenuOpen){swingModeTabs_->setCurrentIndex(0);if(onPitchingMode_)onPitchingMode_(false);swingSettingsDialog_->hide();}
     if(pendingScript_.isEmpty() && info.absoluteFilePath()==QFileInfo(script_->text()).absoluteFilePath()) return;
     cancelVisionStart();
     closing_=false;
@@ -646,7 +651,22 @@ void CvWindow::pollDiscovery() {
     }
 }
 
+cv::WorkerConfig CvWindow::pitchingCaptureRuntime() const {
+    cv::WorkerConfig config;config.pythonExecutable=findPython();
+    config.workerPath=findResource("python/apollo_cv/pitch_preview.py","python/apollo_cv/pitch_preview.py");
+    const auto size=resolution_->currentData().toSize();config.width=size.width();config.height=size.height();
+    config.fps=fps_->currentData().toInt();
+    const auto selectedPath=sources_->currentData(Qt::UserRole+1).toString();
+    const auto selectedName=sources_->currentData(Qt::UserRole+2).toString();
+    const auto devices=cv::enumerateCaptureDevices();int matches=0;
+    for(const auto& device:devices.devices)if(device.name==selectedName&&(!selectedPath.isEmpty()?device.devicePath==selectedPath:device.index==sources_->currentData().toInt())){config.deviceIndex=device.index;++matches;}
+    if(matches!=1)config.deviceIndex=-1;
+    return config;
+}
+QString CvWindow::pitchingCaptureName() const {return sources_->currentData(Qt::UserRole+2).toString();}
+
 void CvWindow::startWorker() {
+    if(captureStartBlockReason){const auto reason=captureStartBlockReason();if(!reason.isEmpty()){failVisionStart(reason);return;}}
     meterSettingsTimer_.stop();
     aimSettingsTimer_.stop();
     aimControls_->disarm();
@@ -727,6 +747,10 @@ void CvWindow::advanceCaptureRestart() {
     else if(state==cv::WorkerState::Fault) cancelCaptureRestart();
 }
 
+void CvWindow::setPitchingControls(QWidget* controls,std::function<void(bool)> mode){
+    onPitchingMode_=std::move(mode);if(controls)swingModeTabs_->addTab(controls,"Assisted Pitching");
+}
+void CvWindow::showPitchingControls(){requestPitchingTab_=true;requestSwingMenu();}
 void CvWindow::requestSwingMenu() {
     swingMenuRequested_=true;
     if(swingMenuAccessValid && swingMenuAccessValid()){completeSwingMenuRequest();return;}
@@ -736,16 +760,20 @@ void CvWindow::requestSwingMenu() {
 void CvWindow::completeSwingMenuRequest() {
     if(!swingMenuRequested_ || !swingMenuAccessValid || !swingMenuAccessValid())return;
     swingMenuRequested_=false;localError_.clear();settingsDialog_->hide();
-    swingControls_->show();swingSettingsDialog_->showNormal();
+    swingSettingsDialog_->showNormal();
+    if(requestPitchingTab_){swingModeTabs_->setCurrentIndex(1);requestPitchingTab_=false;}
+    if(onPitchingMode_)onPitchingMode_(swingModeTabs_->currentIndex()==1);
     swingSettingsDialog_->raise();swingSettingsDialog_->activateWindow();
 }
 void CvWindow::startSwingVision() {
+    swingModeTabs_->setCurrentIndex(0);
     if(!swingMenuAccessValid || !swingMenuAccessValid()){requestSwingMenu();return;}
     const auto path=findResource("scripts/cv/mlb_auto_swing.py","scripts/cv/mlb_auto_swing.py");
     if(path.isEmpty()){swingControls_->setStatus("Auto Swing detection files are missing. Reinstall this build.");return;}
     requestVisionStart(path);
 }
 void CvWindow::lockSwingMenu() {
+    swingModeTabs_->setCurrentIndex(0);if(onPitchingMode_)onPitchingMode_(false);
     swingSettingsDialog_->hide();swingControls_->lockMenu();
 }
 void CvWindow::showScriptSettings(bool selectDefaultTab) {
@@ -1240,8 +1268,10 @@ void CvWindow::stopForAuthorizationLoss() {
     host_.stop();localError_="Paid script access ended. Sign in or renew access, then press Start vision.";
     refreshStatus();
 }
-void CvWindow::stopForClose() {
-    swingMenuRequested_=false;lockSwingMenu();
+void CvWindow::stopForClose(){stopCaptureAndVision(true);}
+void CvWindow::stopForPitching(){stopCaptureAndVision(false);}
+void CvWindow::stopCaptureAndVision(bool closeMenus) {
+    swingMenuRequested_=false;if(closeMenus)lockSwingMenu();
     cancelVisionStart();
     pendingScript_.clear();
     pendingModel_.clear();resumeVisionAfterScript_=false;
@@ -1254,7 +1284,7 @@ void CvWindow::stopForClose() {
     settings_->setValue("scriptSettingsGeometry",settingsDialog_->saveGeometry());
     settings_->setValue("scriptControlsLayoutVersion",1);
     settingsDialog_->hide();
-    closing_ = true; startAfterDiscovery_ = false; feedbackEnabled_->setChecked(false); feedbackStatus_.clear(); host_.stop();
+    closing_ = closeMenus; startAfterDiscovery_ = false; feedbackEnabled_->setChecked(false); feedbackStatus_.clear(); host_.stop();
 }
 void CvWindow::closeEvent(QCloseEvent* event) { stopForClose(); QWidget::closeEvent(event); }
 void CvWindow::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); updatePreview(); }
