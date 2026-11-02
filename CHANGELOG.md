@@ -9,9 +9,10 @@
   Pending stages tell users to wait; errors replace the animation and wait text.
 - Add Cancel startup using the existing stop path. Preserve independent output
   enabling and all licensing, receiver, model and calibration requirements.
-- Add focused GUI regressions for delayed readiness, failures, recovery and
-  cancellation. Local build/install validation is recorded after execution;
-  no GitHub CI or customer publication is requested.
+- Four focused local CTests passed, including GUI regressions for delayed
+  readiness, failures, recovery and cancellation. The local customer test copy
+  was updated after normal Exit and passed installed smoke; the startup panel
+  was visually checked with an isolated fixture. No GitHub CI or publication.
 
 ### Embedded-script Titan startup - November 1, 2026
 
