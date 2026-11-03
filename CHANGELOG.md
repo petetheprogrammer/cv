@@ -4,8 +4,9 @@
   cards, connection-state badges and a live 60-second PC RTT chart. Plot only
   valid measured replies, leaving gaps for timeouts, invalid values and sampling
   interruptions. Preserve monitoring opt-in, saved calibration and licensed
-  timing/output gates. Focused desktop verification and visual review are pending;
-  this design refresh is not part of the published 0.4.13 release yet.
+  timing/output gates. Four focused desktop suites passed in run 261103214142-ee9312;
+  all three tabs fit at 330 px using native fonts. The isolated local preview
+  is opened with controller connections disabled. Public 0.4.13 is unchanged.
 
 - Publish Beta 0.4.13 with customer NetX traffic monitoring, calibrated one-time
   timing apply and experimental opt-in following. Keep Dataset Studio excluded.
