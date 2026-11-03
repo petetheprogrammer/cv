@@ -1,23 +1,32 @@
 # Apollo Beta delivery from PROX
 
-## Candidate: Beta 0.4.13
+## Current public release: Beta 0.4.13
 
-Owner-approved customer NetX monitor, opt-in calibrated meter timing controls,
-visible-green-zone fadeaway detection and release-point controls. Dataset Studio
-remains excluded. No monitoring/following is started by opening Apollo. Existing
-meter modes and per-transport timing/release tuning are retained.
+Published at `2026-11-03T19:26:07.1352881+00:00` from exact source `c528b68cd97b277ceaa19f2aab0596f618638599` after full local
+release run `261103190558-c786d3`: 2087 Python passes
+(5 optional skips), 95 CTests and
+293 backend passes. Exact retained artifacts; no rebuild.
+Signed sequence **14**, manifest SHA-256 `5e72182ad449f1de0a66860ae0f74ef2be93a12712325fdc2ae23554997defb1`.
 
-Reuses the registered `native-universal-20261102.1` Auto Swing descriptor, the
-exact signed `meter-local-20261103.1` Aim Engine/Auto Green descriptors previously
-registered on the host, and the encrypted Retro v4 customer model. The paid
-source fingerprint is unchanged since those meter descriptors were signed.
-Full local release verification must pass before these descriptor bytes and the
-new app are promoted. No new grant, redemption or schema change is required.
+Customer NetX includes adapter traffic rates, pipeline readings, calibrated
+one-time timing apply and experimental following. Monitoring/following start
+off. Includes fresh fadeaway cap detection and native release-point controls;
+preserves existing per-transport tuning, physical-hold and script-license gates.
+Dataset Studio stays excluded. ICMP and bandwidth do not measure exact game
+latency; gameplay compensation needs real known-good calibration and acceptance.
 
-Exact tested-artifact packaging, signed sequence 14 and public verification are
-pending. The existing Beta 0.4.12 remains live until successful publication.
+Reuses registered Auto Swing `native-universal-20261102.1`, signed Aim/Green
+`meter-local-20261103.1` descriptor bytes and the encrypted Retro v4 model.
+No schema, grants, accounts or keys changed. Only the Beta origin switched;
+host checks preserved backend, database, Cloudflare, private updater and Plex.
+Host passed 57 HTTP assertions; PROX verified HTTPS,
+manifest signature, exact lengths and first/last file ranges. Full public GET,
+real customer upgrade and gameplay acceptance remain separate.
 
-## Current public release: Beta 0.4.12
+No GitHub Actions or main merge. Source backup: `releases/local-netx-0.4.13-c528b68`.
+Receipts/progress: `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0413`.
+
+## Previous public release: Beta 0.4.12
 
 The owner-approved Account-popup fix was published at `2026-11-03T03:38:14.3036697+00:00`.
 Exact source `0b01b09056dcf3d551813bd7fa03fda77de1ffe6` passed full local release run `261103031453-251d7e`:

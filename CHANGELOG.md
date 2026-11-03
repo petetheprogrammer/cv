@@ -1,12 +1,15 @@
 # Changelog
 
-- Prepare Beta 0.4.13 with customer NetX traffic monitoring, calibrated one-time
+- Publish Beta 0.4.13 with customer NetX traffic monitoring, calibrated one-time
   timing apply and experimental opt-in following. Keep Dataset Studio excluded.
   Opening/restoring NetX cannot start probes or timing changes; unstable readings
   pause following and manual/context changes disable it. Include the fresh
   visible-green-zone fadeaway fix and native release-point controls. Preserve
   script licensing, physical-hold/output gates and existing user tuning. Full
-  local release verification and exact-artifact publication are pending.
+  local release verification passed: 2087 Python tests (5 optional skips),
+  95 CTests and 293 backend tests. Exact tested artifacts published
+  as signed sequence 14; host and PROX public checks passed. Customer upgrade
+  and gameplay network-compensation acceptance remain separate. No GitHub Actions.
 
 - Fix visible-green-zone flicker on moving fadeaway meters with two-to-four-pixel
   caps. Preserve fresh fill/notch/ambiguity validation and legacy detector defaults;
