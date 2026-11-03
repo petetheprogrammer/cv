@@ -400,6 +400,9 @@ if(BUILD_TESTING)
   add_test(NAME fishing_controls COMMAND fishing_controls_tests)
   add_executable(network_timing_tests tests/unit/network_timing_tests.cpp src/app/network_timing_panel.cpp src/app/network_latency_chart.cpp)
   target_link_libraries(network_timing_tests PRIVATE apollo_network Qt6::Widgets)
+  qt_add_resources(network_timing_tests script_control_icons
+    PREFIX "/" BASE "assets"
+    FILES assets/controls/check.xpm assets/controls/up.xpm assets/controls/down.xpm)
   add_test(NAME network_timing COMMAND network_timing_tests)
   add_executable(network_probe tools/network-probe.cpp)
   target_link_libraries(network_probe PRIVATE apollo_network)

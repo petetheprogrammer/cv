@@ -30,6 +30,11 @@ This is a local preview of a later update; public 0.4.13 retains its earlier
 panel layout. Monitoring, calibration, the 25 ms follow bound and licensing
 behavior are unchanged.
 
+Windows offscreen layout fixtures explicitly load Apollo's Segoe UI font and
+control icons into their own test process. This avoids replacement-square font
+metrics; no system font or display setting is changed. Narrow-dock checks cover
+all three tabs at 330 px, alongside the unchanged apply/follow behavior fixtures.
+
 ## What is measured
 
 Enter one IPv4 destination and select **Start monitoring**. The default,

@@ -17,6 +17,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QDir>
+#include <QFontDatabase>
 #include <atomic>
 #include <future>
 #include <iostream>
@@ -30,7 +31,13 @@ template<class F>bool waitFor(F done,int timeoutMs=2000){QElapsedTimer t;t.start
 std::vector<Sample> steady(){std::vector<Sample>s;for(unsigned i=0;i<20;++i)s.push_back({50'000-i*1000,ProbeState::Reply,40});return s;}
 }
 int main(int argc,char** argv){
-    qputenv("QT_QPA_PLATFORM","offscreen");QApplication app(argc,argv);
+    qputenv("QT_QPA_PLATFORM","offscreen");QApplication app(argc,argv);app.setStyle("Fusion");
+#ifdef Q_OS_WIN
+    // Offscreen has no Windows font discovery. Test the actual Apollo typeface,
+    // rather than replacement-square metrics that cannot represent its layout.
+    check(QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR")+"/Fonts/segoeui.ttf")>=0,"Windows UI fixture loads Apollo's actual font without changing system fonts");
+    app.setFont(QFont("Segoe UI",9));
+#endif
     {
         using apollo::app::latencyTrace;
         const std::vector<Sample> samples{{30'000,ProbeState::Reply,9},

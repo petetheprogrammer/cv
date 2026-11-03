@@ -21,6 +21,7 @@
 #include <QStyle>
 #include <QTableWidget>
 #include <QTabWidget>
+#include <QTabBar>
 #include <QVBoxLayout>
 
 namespace apollo::app {
@@ -44,7 +45,7 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent,
     start_=new QPushButton("Start monitoring");start_->setObjectName("netxStart");start_->setProperty("role","netxPrimary");buttons->addWidget(start_);
     stop_=new QPushButton("Stop");stop_->setObjectName("netxStop");buttons->addWidget(stop_);buttons->addStretch();layout->addLayout(buttons);
     status_=label("Stopped. No measurements yet.","netxStatus");layout->addWidget(status_);
-    auto* tabs=new QTabWidget;tabs->setObjectName("netxTabs");tabs->setDocumentMode(true);layout->addWidget(tabs,1);
+    auto* tabs=new QTabWidget;tabs->setObjectName("netxTabs");tabs->setDocumentMode(true);tabs->tabBar()->setDrawBase(false);layout->addWidget(tabs,1);
     const auto page=[&](const QString& title){
         auto* scroll=new QScrollArea;scroll->setFrameShape(QFrame::NoFrame);scroll->setWidgetResizable(true);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
