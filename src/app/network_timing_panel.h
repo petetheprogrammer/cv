@@ -7,6 +7,7 @@
 #include <optional>
 class QLabel;class QLineEdit;class QPushButton;class QTableWidget;class QCheckBox;class QComboBox;
 namespace apollo::app {
+class NetworkLatencyChart;
 struct MeterTimingContext {
     QString profile;int timingMs{};bool liveReady{};
     std::optional<double> processingMs,frameAgeMs;
@@ -39,6 +40,8 @@ private:
     QTableWidget* pointsTable_{};
     QPushButton* apply_{};QCheckBox* follow_{};
     QLabel *adapter_{},*inbound_{},*outbound_{},*packets_{},*interfaceErrors_{},*trafficScope_{},*pipeline_{},*following_{};
+    QLabel* badge_{};
+    NetworkLatencyChart* chart_{};
     network::TimingFollower follower_;
     QComboBox* trafficAdapter_{};QPushButton* refreshAdapters_{};
     QJsonArray points_;

@@ -1,5 +1,6 @@
 #include "network/latency_monitor.h"
 #include "app/network_timing_panel.h"
+#include "app/network_latency_chart.h"
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QLabel>
@@ -12,6 +13,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSettings>
+#include <QTabWidget>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QDir>
 #include <atomic>
 #include <future>
 #include <iostream>
@@ -26,6 +31,21 @@ std::vector<Sample> steady(){std::vector<Sample>s;for(unsigned i=0;i<20;++i)s.pu
 }
 int main(int argc,char** argv){
     qputenv("QT_QPA_PLATFORM","offscreen");QApplication app(argc,argv);
+    {
+        using apollo::app::latencyTrace;
+        const std::vector<Sample> samples{{30'000,ProbeState::Reply,9},
+            {31'000,ProbeState::Reply,10},{32'000,ProbeState::Unanswered,0},
+            {33'000,ProbeState::Reply,12},{34'000,ProbeState::Reply,11},
+            {38'000,ProbeState::Reply,14},{39'000,ProbeState::Reply,std::numeric_limits<double>::quiet_NaN()},
+            {40'000,ProbeState::Reply,0},{41'000,ProbeState::Error,0},{42'000,ProbeState::Reply,16},
+            {43'000,ProbeState::Reply,800},{50'001,ProbeState::Reply,99}};
+        const auto lines=latencyTrace(samples,50'000);
+        check(lines.size()==5&&lines[0].size()==2&&lines[1].size()==2,"Latency graph breaks the line at unanswered probes, invalid samples and long gaps");
+        check(lines[0][0].secondsAgo==20&&lines[0][0].rttMs==9&&lines[3][0].rttMs==0,"Chart preserves measured timestamps and true zero replies without fabricating a baseline");
+        check(latencyTrace(samples,120'000).empty(),"Expired chart samples disappear from the sixty-second window");
+        check(latencyTrace({{50'000,ProbeState::Unanswered,0}},50'000).empty(),"A timeout cannot become a zero-millisecond line");
+        check(latencyTrace({{50'000,ProbeState::Reply,1},{49'000,ProbeState::Reply,2}},50'000).size()==2,"Reversed sample clocks do not draw a misleading connecting segment");
+    }
     const auto stable=summarize(steady(),50'000);
     check(stable.reliable&&stable.medianMs==40&&stable.variationMs==0&&stable.unansweredPercent==0,"Real reply statistics produce a stable median and explicitly defined RTT variation");
     check(!summarize({},50'000).medianMs,"An empty recording never invents zero latency");
@@ -122,6 +142,14 @@ int main(int argc,char** argv){
     }
     {
         QTemporaryDir dir;apollo::app::NetworkTimingPanel panel(dir.path());
+        auto* tabs=panel.findChild<QTabWidget*>("netxTabs");
+        check(tabs&&tabs->count()==3,"Network details and shot timing have separate tabs");
+        panel.resize(330,650);panel.show();
+        for(int i=0;i<tabs->count();++i){tabs->setCurrentIndex(i);QApplication::processEvents();
+            const auto* scroll=qobject_cast<QScrollArea*>(tabs->widget(i));
+            check(scroll&&scroll->horizontalScrollBar()->maximum()==0,"Every NetX tab fits the narrow dock without clipped horizontal controls");}
+        tabs->setCurrentIndex(0);
+        check(!panel.monitoring()&&!panel.timingFollowing(),"Browsing every NetX tab cannot start monitoring or timing changes");
         check(panel.findChild<QPushButton*>("netxStart")->isEnabled()&&!panel.findChild<QPushButton*>("netxStop")->isEnabled(),"Opening NetX does not start network activity");
         check(!panel.findChild<QPushButton*>("netxRecordTiming")->isEnabled(),"No calibration can be recorded without fresh observations and a meter context");
         check(panel.findChild<QLabel*>("netxRtt")->text()!=QString("0 ms"),"Unmeasured UI does not show a fake zero RTT");
@@ -154,6 +182,16 @@ int main(int argc,char** argv){
         apply->click();check(current==20&&applied==1&&!panel.timingFollowing(),"One-time apply uses the ordinary timing callback without enabling automatic following");
         current=4;follow->click();
         check(panel.timingFollowing()&&current==20&&applied==2,"Explicit opt-in follows the selected three-point calibration");
+        // Optional developer visual evidence, explicitly synthetic. Never part
+        // of the customer app, normal profile or live network measurements.
+        const auto captures=qEnvironmentVariable("APOLLO_NETX_TEST_SCREENSHOTS");
+        if(!captures.isEmpty()){
+            check(QDir().mkpath(captures),"Synthetic screenshot directory can be created");
+            auto* tabs=panel.findChild<QTabWidget*>("netxTabs");
+            for(int width:{720,330}){panel.resize(width,760);panel.show();
+                for(int i=0;i<tabs->count();++i){tabs->setCurrentIndex(i);QApplication::processEvents();
+                    check(panel.grab().save(captures+QString("/synthetic-%1-%2.png").arg(width).arg(i)),"Synthetic tab screenshot saved");}}
+        }
         probeError=true;
         check(waitFor([&]{return panel.findChild<QLabel*>("netxFollowingStatus")->text().contains("paused");}),"A real failed probe pauses panel advice");
         check(panel.timingFollowing()&&current==20&&applied==2,"Paused following keeps the last timing and never fabricates a correction");

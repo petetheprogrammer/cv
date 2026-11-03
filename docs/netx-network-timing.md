@@ -1,6 +1,6 @@
 # NetX network timing
 
-Availability: included in the next customer Beta, 0.4.13. Dataset Studio remains
+Availability: included from customer Beta 0.4.13. Dataset Studio remains
 excluded from customer builds. NetX adds interface traffic rates, local meter
 pipeline visibility and explicit controls to apply calibrated timing.
 Opening the tool does not start monitoring
@@ -8,6 +8,27 @@ or enable automatic adjustment. No packet contents are captured, redirected or
 modified, and it never sends controller output or grants a script license.
 Open **Tools → NetX network timing**. The panel docks inside the main window;
 View also lists it, and its placement is saved with the workspace.
+
+## Local design refresh (not yet published)
+
+The refreshed panel separates **Overview**, **Network** and **Timing**. Its
+teal-accented styling is scoped to NetX. Overview shows compact RTT, variation
+and unanswered-probe cards, a 60-second RTT graph, a connection-state badge and
+local meter readings. Network contains the destination, adapter, traffic and
+export controls. Timing contains the saved-shot profile, calibration and the
+existing opt-in apply/follow controls. Changing tabs never starts monitoring or
+enables timing following. Tabs scroll vertically in narrow docks.
+
+The graph plots real ICMP replies at their recorded timestamps. Missing replies,
+invalid values, reversed clocks and sampling gaps over 2.5 seconds break its
+line. No samples, or only unanswered requests, show an empty state rather than
+zero latency. Stopped recordings are labelled; values leave the graph after
+60 seconds. The renderer updates at the existing twice-per-second UI interval,
+with no extra probe worker, chart dependency or hot-path capture work.
+
+This is a local preview of a later update; public 0.4.13 retains its earlier
+panel layout. Monitoring, calibration, the 25 ms follow bound and licensing
+behavior are unchanged.
 
 ## What is measured
 

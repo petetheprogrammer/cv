@@ -1,5 +1,12 @@
 # Changelog
 
+- Restyle NetX locally with Overview, Network and Timing tabs, compact metric
+  cards, connection-state badges and a live 60-second PC RTT chart. Plot only
+  valid measured replies, leaving gaps for timeouts, invalid values and sampling
+  interruptions. Preserve monitoring opt-in, saved calibration and licensed
+  timing/output gates. Focused desktop verification and visual review are pending;
+  this design refresh is not part of the published 0.4.13 release yet.
+
 - Publish Beta 0.4.13 with customer NetX traffic monitoring, calibrated one-time
   timing apply and experimental opt-in following. Keep Dataset Studio excluded.
   Opening/restoring NetX cannot start probes or timing changes; unstable readings
