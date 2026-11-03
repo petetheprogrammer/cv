@@ -5,8 +5,11 @@ below apply only to explicitly enabled private Debug builds. See
 [internal tool availability](workspace-and-resources.md#internal-tools-withheld-for-now).
 Existing NetX settings are preserved; normal Apollo builds cannot start probes.
 
-Apollo's first NetX feature measures network conditions and **suggests** Green
-Meter timing to test. It does not change shot timing or send controller output.
+The owner-only November 3 experiment adds interface traffic rates, local meter
+pipeline visibility and explicit controls to apply calibrated timing. It stays
+withheld from normal/customer builds. Opening the tool does not start monitoring
+or enable automatic adjustment. No packet contents are captured, redirected or
+modified, and it never sends controller output or grants a script license.
 Open **Tools → NetX network timing**. The panel docks inside the main window;
 View also lists it, and its placement is saved with the workspace.
 
@@ -23,6 +26,21 @@ Switching to another dock tab leaves an explicitly started monitor running.
 The last 60 samples are kept in memory and **Export recent measurements** writes
 their destination, age, reply/error state and measured RTT to CSV. A new start
 clears the previous measurement window. No reply is displayed as zero latency.
+
+The same background worker also reads Windows' routed-interface counters once
+per cycle, using `GetBestInterfaceEx` and
+[GetIfEntry2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getifentry2).
+It shows inbound/outbound Mbps and KiB/s, packet rates, and local discard/error
+deltas. Rates use the actual elapsed interval between cumulative counters.
+The first reading, route/adapter changes, counter resets, unavailable adapters
+and gaps over five seconds yield unavailable rates instead of a spike or a
+fabricated zero. Traffic can still be shown when ICMP replies are filtered.
+It is aggregate traffic on this PC's selected adapter, including other apps.
+Console traffic is visible only when it crosses that adapter; direct PS5-to-router
+traffic cannot be inferred from this PC's counters. These are not one-way delay
+or per-game loss measurements. No admin capture driver or router change is used.
+Export retains the last 60 paired probe/traffic samples, with empty cells for
+unavailable rates; it does not export adapter MAC addresses or packet payloads.
 
 - **Median round trip:** median ICMP RTT among replies in the last 60 seconds.
 - **RTT variation:** the 95th-percentile RTT minus the median, in milliseconds.
@@ -60,12 +78,32 @@ matters to a particular game still needs validation.
    second known-good timing. The recorded RTT range must span at least 5 ms.
    No artificial network delay is introduced for calibration.
 5. Once enough consistent observations exist, the panel displays an experimental
-   timing to test. Apply it yourself in Green Meter's Timing control. Network
-   timing never writes that control, changes the selected Python script, starts
-   vision, enables feedback or modifies a Titan memory slot.
+   timing to test. With live meter vision, **Apply suggested timing once** writes
+   the ordinary Timing control. You can still change it yourself. NetX never
+   changes the selected script, starts vision, enables feedback or modifies a
+   Titan memory slot.
 
-Calibration is grouped by probe IP, named shot profile, capture source/mode,
-script path/modification time, raw detector settings and meter backend. Those
+**Follow calibrated timing (experimental)** requires at least three marked
+known-good timings, the same fit/quality checks and live vision. It is unchecked
+at startup and is not saved as an enabled preference. Its maximum adjustment
+is 25 ms from the timing at enable, rather than repeatedly moving another 25 ms
+on each refresh. The normal licensed planner applies updates on its next meter
+cycle, preserving an acquired shot's target. Poor/stale/out-of-range readings
+pause changes and keep the last value; stopping monitoring/vision, a manual
+timing edit, a context/adapter change, or a rejected update disables following.
+Stop never restores an earlier offset mid-shot. Follow changes timing, not the
+release-point percentage or output permission. It is an experimental correlation
+from user-marked good shots, not an automatically measured game-latency model.
+
+The local pipeline readout shows processing time and age since Apollo's capture
+timestamp. This excludes buffering that occurred before that timestamp and does
+not measure display or console delivery. The existing feedback router already
+subtracts source age from a scheduled release; this work does not subtract it
+again or assume that half an ICMP RTT is the required shot adjustment.
+
+Calibration is grouped by probe IP, routed adapter, named shot profile, capture
+source/mode, script path/modification time, raw detector settings, meter backend,
+release-point percentage and Titan/Remote Play transport. Those
 settings changing prevents unrelated observations from being combined. The
 saved observations live in `netx.ini` beside Apollo's other settings. Clear this
 calibration removes only the current group; at most 100 observations are stored.
@@ -87,10 +125,15 @@ should be cleared and collected again.
 
 ## Implementation and verification
 
-`src/network/latency.h` contains the statistics and suggestion policy;
+`src/network/latency.h` contains the statistics, suggestion and bounded-follow policy;
+`traffic.h` contains counter-delta rate calculations.
 `latency_monitor.cpp` owns the Windows probe worker, with no dependencies on
 capture or Titan. `src/app/network_timing_panel.cpp` owns the UI and calibration
-storage. The application's meter-context callback is read-only.
+storage. The application's meter-context callback is read-only; a separate
+owner-tool timing callback uses the ordinary control/settings path and refuses
+updates without fresh live meter vision. Per-script licensing, physical-hold,
+freshness and native output gates are unchanged. No paid-engine source or
+signed descriptor change is required by the monitoring/control integration.
 
 The network suite exercises synthetic statistics, stale/missing/error cases,
 calibration interpolation and rejection, bounded suggestions, input validation,

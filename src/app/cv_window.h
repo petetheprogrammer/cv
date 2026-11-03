@@ -49,6 +49,7 @@ public:
     void completeProductMenuRequest(const QString& product);
     void lockProductMenu(const QString& product);
     int meterTimingMs() const;
+    bool applyNetworkMeterTimingMs(int timingMs);
     void setRemotePlay(bool remote);
     QString meterCalibrationContext() const;
     void selectScript(const QString& path, bool keepSwingMenuOpen = false);

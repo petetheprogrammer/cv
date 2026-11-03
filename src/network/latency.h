@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace apollo::network {
@@ -69,4 +70,28 @@ inline Suggestion suggest(const Statistics& s,const std::vector<CalibrationPoint
     const auto bounded=std::clamp(predicted,std::max(-350,currentTiming-25),std::min(250,currentTiming+25));
     return {bounded,bounded!=predicted,"Experimental estimate from your saved timings; verify with shots."};
 }
+
+// A per-enable baseline prevents repeated 25 ms clamps from walking the timing
+// indefinitely. Never restores or changes a setting on Stop or bad measurements.
+class TimingFollower {
+public:
+    bool enable(std::string key,int timing) {
+        if(key.empty()||timing< -350||timing>250)return false;
+        key_=std::move(key);baseline_=lastApplied_=timing;enabled_=true;return true;
+    }
+    void disable(){enabled_=false;}
+    bool enabled() const{return enabled_;}
+    int baseline() const{return baseline_;}
+    std::optional<int> next(const std::string& key,int current,const Suggestion& advice,bool ready) {
+        if(!enabled_)return {};
+        if(key!=key_||current!=lastApplied_||!ready){disable();return {};}
+        if(!advice.timingMs)return {};
+        const auto value=std::clamp(*advice.timingMs,std::max(-350,baseline_-25),std::min(250,baseline_+25));
+        if(value==current)return {};
+        return value;
+    }
+    void applied(int value){lastApplied_=value;}
+private:
+    bool enabled_{};int baseline_{},lastApplied_{};std::string key_;
+};
 }

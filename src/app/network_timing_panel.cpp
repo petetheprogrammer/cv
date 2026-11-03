@@ -1,5 +1,6 @@
 #include "network_timing_panel.h"
 #include <QCryptographicHash>
+#include <QCheckBox>
 #include <QDateTime>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -11,6 +12,8 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollArea>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -18,10 +21,13 @@ namespace apollo::app {
 NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     :QWidget(parent),settings_(directory+"/netx.ini",QSettings::IniFormat) {
     setObjectName("networkTimingPanel");setMinimumWidth(330);
-    auto* layout=new QVBoxLayout(this);layout->setContentsMargins(12,12,12,12);layout->setSpacing(12);
+    auto* outer=new QVBoxLayout(this);outer->setContentsMargins(0,0,0,0);
+    auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);outer->addWidget(scroll);
+    auto* body=new QWidget;scroll->setWidget(body);
+    auto* layout=new QVBoxLayout(body);layout->setContentsMargins(12,12,12,12);layout->setSpacing(12);
     auto label=[&](const QString& text,const char* id){auto* v=new QLabel(text);v->setObjectName(id);v->setWordWrap(true);layout->addWidget(v);return v;};
     auto* title=label("NetX · Network timing","netxHeading");title->setProperty("role","heading");
-    label("Measure network conditions and compare timings you have tested. Suggestions never change Green Meter automatically.","netxIntro");
+    label("Owner experiment: monitor local traffic and network conditions. Timing changes require your shot calibration and explicit approval.","netxIntro");
     auto* form=new QFormLayout;layout->addLayout(form);
     target_=new QLineEdit(settings_.value("target","1.1.1.1").toString());target_->setObjectName("netxTarget");
     target_->setPlaceholderText("IPv4 address");target_->setMaximumWidth(240);
@@ -37,6 +43,14 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     unanswered_=metric("Unanswered probes","netxUnanswered");
     quality_=label("", "netxQuality");
     label("These are PC-to-destination probes, not PS5 game latency. Unanswered probes can mean filtering or rate limiting. They do not prove game-packet loss.","netxScope");
+    auto* trafficGroup=new QGroupBox("Traffic on this PC's routed adapter");auto* trafficRows=new QFormLayout(trafficGroup);layout->addWidget(trafficGroup);
+    auto trafficMetric=[&](const QString& text,const char* id){auto* v=new QLabel("—");v->setObjectName(id);v->setWordWrap(true);trafficRows->addRow(text,v);return v;};
+    adapter_=trafficMetric("Adapter","netxAdapter");inbound_=trafficMetric("Inbound","netxInbound");outbound_=trafficMetric("Outbound","netxOutbound");
+    packets_=trafficMetric("Packets per second (in / out)","netxPackets");interfaceErrors_=trafficMetric("Local discards / errors (interval)","netxInterfaceErrors");
+    trafficScope_=label("", "netxTrafficStatus");
+    label("Totals include other apps. Console traffic is visible only if it crosses this adapter. Mbps and packet rates are not one-way game delay; local discards are not game-packet loss.","netxTrafficScope");
+    pipeline_=label("No live meter frames yet.","netxPipeline");
+    label("Frame age already reduces Apollo's remaining release delay. Capture-card buffering, Titan-to-console delivery and server evaluation are not measured by these counters; no second frame-age or half-ping correction is added.","netxPipelineScope");
     auto* group=new QGroupBox("Green Meter timing suggestions");auto* calibration=new QVBoxLayout(group);layout->addWidget(group);
     auto* hint=new QLabel("After several good shots, mark the current timing as good. Repeat under different network conditions using the same shot and game settings.");hint->setWordWrap(true);calibration->addWidget(hint);
     auto* profileForm=new QFormLayout;calibration->addLayout(profileForm);
@@ -48,6 +62,10 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     pointsTable_->setHorizontalHeaderLabels({"Median RTT","Good timing"});pointsTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     pointsTable_->verticalHeader()->hide();pointsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);pointsTable_->setMaximumHeight(135);pointsTable_->setMinimumHeight(85);calibration->addWidget(pointsTable_);
     suggestion_=new QLabel; suggestion_->setObjectName("netxSuggestion");suggestion_->setWordWrap(true);calibration->addWidget(suggestion_);
+    apply_=new QPushButton("Apply suggested timing once");apply_->setObjectName("netxApplyTiming");calibration->addWidget(apply_);
+    follow_=new QCheckBox("Follow calibrated timing (experimental)");follow_->setObjectName("netxFollowTiming");calibration->addWidget(follow_);
+    follow_->setToolTip("Requires at least three marked good timings, a stable in-range fit and live vision. Maximum change is 25 ms from the timing when enabled. Changes use Apollo's next-shot setting path. Never turns on auto-release.");
+    following_=new QLabel;following_->setObjectName("netxFollowingStatus");following_->setWordWrap(true);calibration->addWidget(following_);
     clear_=new QPushButton("Clear this calibration");clear_->setObjectName("netxClearCalibration");calibration->addWidget(clear_);
     export_=new QPushButton("Export recent measurements...");export_->setObjectName("netxExport");layout->addWidget(export_,0,Qt::AlignLeft);layout->addStretch();
     const auto saved=QJsonDocument::fromJson(settings_.value("calibrations").toByteArray()).array();
@@ -65,19 +83,41 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     connect(profile_,&QLineEdit::textChanged,this,[this]{settings_.setValue("profile",profile_->text());refresh();});
     connect(record_,&QPushButton::clicked,this,&NetworkTimingPanel::recordTiming);
     connect(clear_,&QPushButton::clicked,this,[this]{
+        disableFollowing();
         const auto context=meterContext?meterContext():std::nullopt;if(!context)return;
         const auto key=profileKey(*context);QJsonArray keep;
         for(const auto& p:points_)if(p.toObject().value("key").toString()!=key)keep.append(p);
         points_=keep;savePoints();refresh();
     });
+    connect(apply_,&QPushButton::clicked,this,&NetworkTimingPanel::applySuggestion);
+    connect(follow_,&QCheckBox::toggled,this,[this](bool enabled){
+        if(!enabled){follower_.disable();return;}
+        const auto context=meterContext?meterContext():std::nullopt;
+        if(!context||!context->liveReady||!applyMeterTiming||!follower_.enable(profileKey(*context).toStdString(),context->timingMs))disableFollowing();
+        refresh();
+    });
     connect(export_,&QPushButton::clicked,this,&NetworkTimingPanel::exportSamples);
     refreshTimer_.setInterval(500);connect(&refreshTimer_,&QTimer::timeout,this,&NetworkTimingPanel::refresh);refreshTimer_.start();refresh();
 }
 QString NetworkTimingPanel::profileKey(const MeterTimingContext& context)const {
-    const auto identity=QJsonDocument(QJsonArray{network::LatencyMonitor::validateTarget(target_->text()),profile_->text().trimmed(),context.profile}).toJson(QJsonDocument::Compact);
+    const auto snapshot=monitor_.snapshot();
+    const auto adapter=snapshot.traffic.empty()?QString{}:QString::number(snapshot.traffic.back().interfaceId);
+    const auto identity=QJsonDocument(QJsonArray{network::LatencyMonitor::validateTarget(target_->text()),profile_->text().trimmed(),context.profile,adapter}).toJson(QJsonDocument::Compact);
     return QString::fromLatin1(QCryptographicHash::hash(identity,QCryptographicHash::Sha256).toHex());
 }
 void NetworkTimingPanel::savePoints(){settings_.setValue("calibrations",QJsonDocument(points_).toJson(QJsonDocument::Compact));settings_.sync();}
+void NetworkTimingPanel::disableFollowing(){follower_.disable();const QSignalBlocker blocker(follow_);follow_->setChecked(false);}
+void NetworkTimingPanel::stop(){disableFollowing();monitor_.stop();}
+void NetworkTimingPanel::applySuggestion(){
+    disableFollowing();
+    const auto snapshot=monitor_.snapshot();const auto context=meterContext?meterContext():std::nullopt;
+    if(!snapshot.running||snapshot.stopping||!context||!context->liveReady||!applyMeterTiming)return;
+    std::vector<network::CalibrationPoint> selected;const auto key=profileKey(*context);
+    for(const auto& v:points_){const auto p=v.toObject();if(p.value("key").toString()==key)selected.push_back({p.value("rtt_ms").toDouble(),p.value("timing_ms").toInt()});}
+    const auto advice=network::suggest(network::summarize(snapshot.samples,network::LatencyMonitor::nowMs()),selected,context->timingMs);
+    if(advice.timingMs)applyMeterTiming(*advice.timingMs);
+    refresh();
+}
 void NetworkTimingPanel::recordTiming(){
     const auto snapshot=monitor_.snapshot();const auto s=network::summarize(snapshot.samples,network::LatencyMonitor::nowMs());
     const auto context=meterContext?meterContext():std::nullopt;
@@ -97,8 +137,20 @@ void NetworkTimingPanel::refresh(){
     rtt_->setText(ms(s.medianMs));variation_->setText(ms(s.variationMs));
     unanswered_->setText(s.unansweredPercent?QString("%1% (%2 / %3)").arg(*s.unansweredPercent,0,'f',1).arg(s.unanswered).arg(s.attempts):"—");
     quality_->setText(active?QString::fromStdString(s.reason):"Start monitoring to collect fresh measurements.");
+    const auto now=network::LatencyMonitor::nowMs();
+    const auto* traffic=snapshot.traffic.empty()?nullptr:&snapshot.traffic.back();
+    const bool trafficFresh=active&&traffic&&traffic->atMs<=now&&now-traffic->atMs<=2500;
+    adapter_->setText(snapshot.adapter.isEmpty()?"—":snapshot.adapter);
+    const auto rates=trafficFresh?traffic->rates:std::nullopt;
+    const auto bandwidth=[](double bytes){return QString("%1 Mbps (%2 KiB/s)").arg(bytes*8/1e6,0,'f',3).arg(bytes/1024,0,'f',1);};
+    inbound_->setText(rates?bandwidth(rates->inboundBytesPerSecond):"—");outbound_->setText(rates?bandwidth(rates->outboundBytesPerSecond):"—");
+    packets_->setText(rates?QString("%1 / %2").arg(rates->inboundPacketsPerSecond,0,'f',1).arg(rates->outboundPacketsPerSecond,0,'f',1):"—");
+    interfaceErrors_->setText(rates?QString("%1 / %2 discards; %3 / %4 errors (in / out)").arg(rates->receivedDiscards).arg(rates->sentDiscards).arg(rates->receivedErrors).arg(rates->sentErrors):"—");
+    trafficScope_->setText(!active?"Traffic sampling stopped.":rates?snapshot.trafficDetail:snapshot.trafficDetail+" Waiting for two fresh counter readings on the same adapter.");
     const auto context=meterContext?meterContext():std::nullopt;
     timing_->setText(context?QString("Current Green Meter timing: %1 ms").arg(context->timingMs):"Select Green Meter in Python to record or compare shot timings. Monitoring works with any script.");
+    pipeline_->setText(context&&context->liveReady&&context->processingMs&&context->frameAgeMs?
+        QString("Local meter pipeline: %1 ms processing; %2 ms from capture timestamp to this display sample.").arg(*context->processingMs,0,'f',1).arg(*context->frameAgeMs,0,'f',1):"No fresh live meter frames. Pipeline delay is unavailable.");
     record_->setEnabled(active&&s.reliable&&context.has_value()&&!profile_->text().trimmed().isEmpty()&&points_.size()<100);
     std::vector<network::CalibrationPoint> selected;const auto key=context?profileKey(*context):QString{};
     for(const auto& v:points_){const auto p=v.toObject();if(!key.isEmpty()&&p.value("key").toString()==key)selected.push_back({p.value("rtt_ms").toDouble(),p.value("timing_ms").toInt()});}
@@ -111,12 +163,24 @@ void NetworkTimingPanel::refresh(){
         }
     }
     clear_->setEnabled(!selected.empty());
+    const auto result=context?network::suggest(s,selected,follower_.enabled()?follower_.baseline():context->timingMs):network::Suggestion{};
+    const bool ready=active&&context&&context->liveReady&&bool(applyMeterTiming);
+    apply_->setEnabled(ready&&result.timingMs.has_value());
+    follow_->setEnabled(ready&&(follower_.enabled()||(selected.size()>=3&&result.timingMs.has_value())));
+    if(follower_.enabled()) {
+        const auto next=follower_.next(key.toStdString(),context?context->timingMs:0,result,ready);
+        if(next){if(applyMeterTiming(*next))follower_.applied(*next);else follower_.disable();}
+        if(!follower_.enabled())disableFollowing();
+    }
+    following_->setText(follower_.enabled()?(result.timingMs?
+        QString("Following this calibrated profile, within 25 ms of %1 ms. Changes apply to the next shot. Stop or a manual edit turns following off.").arg(follower_.baseline()):
+        "Following paused: measurements are not reliable or outside the calibrated range. Keeping the last timing; no automatic change."):
+        "Automatic timing is off. Following needs at least three marked good timings spanning 5 ms RTT, stable readings and live vision. Traffic rates alone never change timing.");
     if(!context)suggestion_->setText("No timing suggestion. Green Meter is not selected.");
     else if(!active)suggestion_->setText("No live suggestion while monitoring is stopped.");
     else {
-        const auto result=network::suggest(s,selected,context->timingMs);
         if(result.timingMs){const int delta=*result.timingMs-context->timingMs;
-            suggestion_->setText(QString("Suggested timing to test: %1 ms (%2 ms %3).%4\n%5\nYour timing has not been changed.")
+            suggestion_->setText(QString("Calibrated timing to test: %1 ms (%2 ms %3).%4\n%5")
                 .arg(*result.timingMs).arg(std::abs(delta)).arg(delta<0?"earlier":delta>0?"later":"change")
                 .arg(result.limited?" Limited to a 25 ms adjustment.":"").arg(QString::fromStdString(result.reason)));
         }else suggestion_->setText(QString::fromStdString(result.reason));
@@ -125,10 +189,18 @@ void NetworkTimingPanel::refresh(){
 void NetworkTimingPanel::exportSamples(){
     const auto snapshot=monitor_.snapshot();if(snapshot.samples.empty())return;
     const auto path=QFileDialog::getSaveFileName(this,"Export network timing","apollo-network-timing.csv","CSV (*.csv)");if(path.isEmpty())return;
-    QByteArray csv="probe_target,age_ms,result,rtt_ms\r\n";const auto now=network::LatencyMonitor::nowMs();
-    for(const auto& sample:snapshot.samples)csv+=QString("%1,%2,%3,%4\r\n").arg(snapshot.target).arg(now>=sample.atMs?now-sample.atMs:0)
+    QByteArray csv="probe_target,age_ms,result,rtt_ms,interface_id,traffic_age_ms,inbound_bytes_per_second,outbound_bytes_per_second,inbound_packets_per_second,outbound_packets_per_second,inbound_discards,outbound_discards,inbound_errors,outbound_errors\r\n";const auto now=network::LatencyMonitor::nowMs();
+    for(std::size_t i=0;i<snapshot.samples.size();++i){const auto& sample=snapshot.samples[i];
+        csv+=QString("%1,%2,%3,%4").arg(snapshot.target).arg(now>=sample.atMs?now-sample.atMs:0)
         .arg(sample.state==network::ProbeState::Reply?"reply":sample.state==network::ProbeState::Unanswered?"unanswered":"probe_error")
         .arg(sample.state==network::ProbeState::Reply?QString::number(sample.rttMs,'f',1):QString{}).toUtf8();
+        const auto* t=i<snapshot.traffic.size()?&snapshot.traffic[i]:nullptr;
+        csv+=","+(t&&t->interfaceId?QByteArray::number(qulonglong(t->interfaceId)):QByteArray{})+","+(t?QByteArray::number(qulonglong(now>=t->atMs?now-t->atMs:0)):QByteArray{});
+        if(t&&t->rates){const auto& r=*t->rates;for(double v:{r.inboundBytesPerSecond,r.outboundBytesPerSecond,r.inboundPacketsPerSecond,r.outboundPacketsPerSecond})csv+=","+QByteArray::number(v,'f',3);
+            for(auto v:{r.receivedDiscards,r.sentDiscards,r.receivedErrors,r.sentErrors})csv+=","+QByteArray::number(qulonglong(v));
+        }else csv+=",,,,,,,,";
+        csv+="\r\n";
+    }
     QSaveFile file(path);
     if(!file.open(QIODevice::WriteOnly)||file.write(csv)!=csv.size()||!file.commit())status_->setText("Could not save the measurements.");
 }

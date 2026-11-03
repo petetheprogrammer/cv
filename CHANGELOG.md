@@ -1,5 +1,12 @@
 # Changelog
 
+- Stage owner-only NetX traffic monitoring with inbound/outbound byte and packet
+  rates, local discard/error counters, and live meter processing/source-age
+  readouts. Add explicit calibrated timing apply and opt-in bounded following;
+  preserve next-shot settings and licensing/output gates, pause on unreliable
+  readings, and avoid double-counting frame age. Customer tools remain withheld.
+  Local verification is pending; no update installed or published by this change.
+
 - Replace Auto Green in the owner's normal local Apollo for testing with the
   visible-green-zone candidate at 42% / 0 ms. Retain the prior app/profile for
   rollback. Verify the 24-module embedded runtime and register the matching

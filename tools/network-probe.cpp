@@ -3,11 +3,27 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <iostream>
+#include <thread>
+#include <chrono>
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
-    if(argc!=2)return 2;const auto target=apollo::network::LatencyMonitor::validateTarget(QString::fromLocal8Bit(argv[1]));if(target.isEmpty())return 2;
+    const bool traffic=argc==3&&QString::fromLocal8Bit(argv[2])=="--traffic";
+    if(argc!=2&&!traffic)return 2;const auto target=apollo::network::LatencyMonitor::validateTarget(QString::fromLocal8Bit(argv[1]));if(target.isEmpty())return 2;
     const auto result=apollo::network::LatencyMonitor::probeIpv4(target);
-    const QJsonObject json{{"target",target},{"reply",result.state==apollo::network::ProbeState::Reply},
+    QJsonObject json{{"target",target},{"reply",result.state==apollo::network::ProbeState::Reply},
         {"rtt_ms",result.state==apollo::network::ProbeState::Reply?QJsonValue(result.rttMs):QJsonValue::Null},{"detail",result.detail}};
-    std::cout<<QJsonDocument(json).toJson(QJsonDocument::Compact).constData()<<'\n';return result.state==apollo::network::ProbeState::Reply?0:1;
+    bool trafficReady=false;
+    if(traffic){
+        const auto before=apollo::network::LatencyMonitor::readTrafficIpv4(target);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+        const auto after=apollo::network::LatencyMonitor::readTrafficIpv4(target);
+        const auto rates=before.counters&&after.counters?apollo::network::trafficRates(*before.counters,*after.counters):std::nullopt;
+        trafficReady=rates.has_value();
+        json.insert("traffic",QJsonObject{{"available",trafficReady},{"scope","local-routed-interface"},{"detail",after.detail},
+            {"inbound_bytes_per_second",rates?QJsonValue(rates->inboundBytesPerSecond):QJsonValue::Null},
+            {"outbound_bytes_per_second",rates?QJsonValue(rates->outboundBytesPerSecond):QJsonValue::Null},
+            {"inbound_packets_per_second",rates?QJsonValue(rates->inboundPacketsPerSecond):QJsonValue::Null},
+            {"outbound_packets_per_second",rates?QJsonValue(rates->outboundPacketsPerSecond):QJsonValue::Null}});
+    }
+    std::cout<<QJsonDocument(json).toJson(QJsonDocument::Compact).constData()<<'\n';return (traffic?trafficReady:result.state==apollo::network::ProbeState::Reply)?0:1;
 }

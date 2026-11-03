@@ -6,6 +6,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QCheckBox>
 #include <atomic>
 #include <future>
 #include <iostream>
@@ -50,6 +51,34 @@ int main(int argc,char** argv){
     check(!suggest(stable,points,-351).timingMs,"Current timing below the early limit is rejected");
     check(!suggest(stable,{{30,-351},{50,-331}},-350).timingMs,"Calibration below the early limit is rejected");
     check(!suggest(loss,points,-80).timingMs,"Unreliable observations suppress a previously usable calibration");
+    {
+        TrafficCounters before{1000,7,1000,2000,10,20,1,2,3,4},after{3000,7,9000,6000,50,40,2,4,4,6};
+        const auto rates=trafficRates(before,after);
+        check(rates&&rates->inboundBytesPerSecond==4000&&rates->outboundBytesPerSecond==2000&&rates->inboundPacketsPerSecond==20&&rates->outboundPacketsPerSecond==10,"Traffic uses actual counter intervals for both directions, independently of ping");
+        check(rates->receivedDiscards==1&&rates->sentDiscards==2&&rates->receivedErrors==1&&rates->sentErrors==2,"Local discard/error deltas are separate from unanswered game probes");
+        auto changed=after;changed.interfaceId=8;check(!trafficRates(before,changed),"Adapter changes never spike throughput");
+        changed=after;changed.atMs=before.atMs;check(!trafficRates(before,changed),"Zero intervals do not create infinite rates");
+        changed=after;changed.atMs=999;check(!trafficRates(before,changed),"Reversed clocks do not produce throughput");
+        changed=after;changed.atMs=6001;check(!trafficRates(before,changed),"Long sampling gaps warm up again");
+        changed=after;changed.sentBytes=100;check(!trafficRates(before,changed),"A driver counter reset is unavailable, not a massive download");
+        changed=after;changed.receivedDiscards=0;check(!trafficRates(before,changed),"Error counter resets invalidate the whole interval");
+        changed=before;changed.atMs+=1000;check(trafficRates(before,changed)->inboundBytesPerSecond==0,"Two real unchanged readings can establish zero traffic");
+    }
+    {
+        TimingFollower follow;check(!follow.enabled(),"Automatic adjustment is opt-in per session");
+        check(!follow.enable("",0)&&!follow.enable("capture",-351),"Following refuses unknown profiles and invalid baselines");
+        check(follow.enable("capture/titan/release42",0),"A calibrated profile anchors its current timing");
+        auto next=follow.next("capture/titan/release42",0,{-80,false,"fixture"},true);
+        check(next==-25,"Even large advice remains within 25 ms of the enable baseline");follow.applied(*next);
+        check(!follow.next("capture/titan/release42",-25,{-80,false,"fixture"},true),"Repeated suggestions cannot ratchet another 25 ms away");
+        check(!follow.next("capture/titan/release42",-25,{},true)&&follow.enabled(),"Missing or unstable advice holds the last setting without fabricating an offset");
+        check(follow.next("capture/titan/release42",-25,{12,false,"fixture"},true)==12,"In-range calibrated timing can move either direction");
+        check(!follow.next("capture/titan/release42",-24,{-20,false,"fixture"},true)&&!follow.enabled(),"Manual edits disable following instead of fighting the user");
+        follow.enable("capture/titan/release42",0);
+        check(!follow.next("capture/remote/release42",0,{5,false,"fixture"},true)&&!follow.enabled(),"Changing transport, adapter, release point or detector context cancels following");
+        follow.enable("capture",0);check(!follow.next("capture",0,{5,false,"fixture"},false)&&!follow.enabled(),"Vision or monitor shutdown cannot keep applying offsets");
+        follow.enable("capture",250);check(follow.next("capture",250,{300,false,"fixture"},true)==std::nullopt,"Upper boundary remains at the real timing limit");
+    }
     for(const auto& text:{"example.com","1.1.1.1 & calc","0.0.0.0","255.255.255.255","224.0.0.1","::1","1.2.3","001.2.3.4"})
         check(LatencyMonitor::validateTarget(text).isEmpty(),"Invalid, broadcast, multicast and shell-like destinations are rejected");
     check(LatencyMonitor::validateTarget(" 1.1.1.1 ")=="1.1.1.1","A single IPv4 target is canonicalized without a shell or DNS process");
@@ -63,6 +92,19 @@ int main(int argc,char** argv){
         check(clock.elapsed()<100&&monitor.snapshot().stopping,"Stop requests return promptly while a probe is pending");
         release.set_value();check(waitFor([&]{return !monitor.snapshot().running;}),"Stopped monitor finishes cleanly");
         check(monitor.snapshot().samples.empty(),"A reply arriving after Stop is discarded");
+        check(monitor.snapshot().traffic.empty(),"Traffic returning after Stop is discarded as well");
+    }
+    {
+        std::atomic<unsigned> reads{};
+        LatencyMonitor monitor([](const QString&){return ProbeResult{ProbeState::Unanswered,0,"filtered fixture"};},[&](const QString&){
+            const auto n=++reads;return TrafficReading{TrafficCounters{1000+1000*n,9,1000*n,500*n,10*n,5*n},"fixture adapter","fixture only"};});
+        check(monitor.start("127.0.0.1")&&waitFor([&]{return monitor.snapshot().traffic.size()>=2;}),"Interface sampling runs even when ICMP requests are unanswered");
+        const auto snapshot=monitor.snapshot();
+        check(!snapshot.traffic.front().rates&&snapshot.traffic.back().rates&&snapshot.traffic.back().rates->inboundBytesPerSecond==1000,"First reading is unavailable and second computes real counter deltas");
+        check(snapshot.adapter=="fixture adapter"&&snapshot.samples.back().state==ProbeState::Unanswered,"Adapter metadata and probe status stay independent");
+        monitor.stop();check(waitFor([&]{return !monitor.snapshot().running;}),"Traffic and probe worker stop together without a second background loop");
+        check(monitor.start("127.0.0.2")&&waitFor([&]{return !monitor.snapshot().traffic.empty();}),"Traffic monitor restarts with a new destination");
+        check(!monitor.snapshot().traffic.front().rates,"Restart discards the previous adapter counter baseline");monitor.stop();
     }
     {
         std::atomic<int> calls{};LatencyMonitor monitor([&](const QString&){++calls;return ProbeResult{ProbeState::Reply,8,"test only"};});
@@ -76,6 +118,8 @@ int main(int argc,char** argv){
         check(panel.findChild<QPushButton*>("netxStart")->isEnabled()&&!panel.findChild<QPushButton*>("netxStop")->isEnabled(),"Opening NetX does not start network activity");
         check(!panel.findChild<QPushButton*>("netxRecordTiming")->isEnabled(),"No calibration can be recorded without fresh observations and a meter context");
         check(panel.findChild<QLabel*>("netxRtt")->text()!=QString("0 ms"),"Unmeasured UI does not show a fake zero RTT");
+        check(panel.findChild<QLabel*>("netxInbound")->text()=="—"&&panel.findChild<QLabel*>("netxOutbound")->text()=="—","Unmeasured traffic does not show invented zero throughput");
+        check(!panel.findChild<QCheckBox*>("netxFollowTiming")->isChecked()&&!panel.findChild<QCheckBox*>("netxFollowTiming")->isEnabled()&&!panel.findChild<QPushButton*>("netxApplyTiming")->isEnabled(),"Automatic timing starts off and cannot apply without a live calibrated binding");
         panel.findChild<QLineEdit*>("netxTarget")->setText("host && command");panel.findChild<QPushButton*>("netxStart")->click();
         check(panel.findChild<QLabel*>("netxStatus")->text().contains("single IPv4"),"Invalid input is explained without starting a process");
         check(!panel.findChild<QPushButton*>("netxExport")->isEnabled(),"Empty measurements cannot be exported as evidence");

@@ -509,8 +509,14 @@ int main(int argc,char** argv) {
         check(waitFor([&]{return host.status().visionRunning && !host.status().visionPending;}),"Start vision is acknowledged on the existing worker");
         window.prepareVisionStart={};window.onCancelVisionStart={};
         check(host.status().processId==pid,"Starting vision preserves the capture process");
+        const auto previousNetworkTiming=window.meterTimingMs();
+        check(waitFor([&]{return host.status().fresh;}),"Fresh fixture frames are available for owner timing adjustment");
+        check(!window.applyNetworkMeterTimingMs(-351)&&!window.applyNetworkMeterTimingMs(251)&&window.meterTimingMs()==previousNetworkTiming,"Network timing refuses values outside the normal control range");
+        check(window.applyNetworkMeterTimingMs(17)&&window.meterTimingMs()==17&&!window.titanFeedbackEnabled(),"Owner timing uses the normal setting path with fresh meter vision, without enabling output");
+        window.applyNetworkMeterTimingMs(previousNetworkTiming);
         visionStop->click();
         check(!window.titanFeedbackEnabled(),"Stopping vision disables output immediately");
+        check(!window.applyNetworkMeterTimingMs(18),"Stopping vision immediately blocks automatic timing updates");
         check(waitFor([&]{return !host.status().visionPending && visionStart->isEnabled() && host.status().fresh;}),"Stop vision leaves live capture available");
         check(host.status().processId==pid && host.latest().feedback.isEmpty(),"Stopping vision keeps the capture session and strips old feedback");
         window.prepareVisionStart=[](const QString&){return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Preparing"};};

@@ -217,8 +217,14 @@ int main(int argc,char** argv) {
     networkTiming.meterContext=[&]() -> std::optional<apollo::app::MeterTimingContext> {
         const auto context=cvWindow.meterCalibrationContext();
         if(context.isEmpty())return {};
-        return apollo::app::MeterTimingContext{context,cvWindow.meterTimingMs()};
+        const auto status=cvWindow.workerHost().status();const auto frame=cvWindow.workerHost().latest();
+        const bool ready=status.state==apollo::cv::WorkerState::Running&&status.visionRunning&&!status.visionPending&&status.fresh;
+        apollo::app::MeterTimingContext result{context,cvWindow.meterTimingMs(),ready};
+        const auto now=apollo::cv::WorkerHost::monotonicMs();
+        if(ready&&frame.sequence&&frame.capturedMs<=now){result.processingMs=frame.processingMs;result.frameAgeMs=double(now-frame.capturedMs);}
+        return result;
     };
+    networkTiming.applyMeterTiming=[&](int value){return cvWindow.applyNetworkMeterTimingMs(value);};
     window.installPanels(&cvWindow, &slotsWindow, cvWindow.videoPanel(), cvWindow.capturePanel(), &datasetStudio,&networkTiming,&resources);
     window.panel("networkTimingDock")->onClosed=[&]{networkTiming.stop();};
     datasetStudio.canRunInference=[&] {const auto status=cvWindow.workerHost().status();return !status.visionRunning&&!status.visionPending;};

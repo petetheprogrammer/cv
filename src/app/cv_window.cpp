@@ -950,6 +950,14 @@ void CvWindow::startVision(bool prepared) {
 }
 
 int CvWindow::meterTimingMs() const {return meterDelay_->value();}
+bool CvWindow::applyNetworkMeterTimingMs(int timingMs) {
+    const auto status=host_.status();
+    if(!isMeterScript()||closing_||!pendingScript_.isEmpty()||host_.state()!=cv::WorkerState::Running||
+       !status.visionRunning||status.visionPending||!status.fresh||timingMs< -350||timingMs>250)return false;
+    // Use the normal setting signal and licensed planner's next-cycle update.
+    // This never arms output, changes the release point or subtracts frame age.
+    meterDelay_->setValue(timingMs);return meterDelay_->value()==timingMs;
+}
 void CvWindow::setRemotePlay(bool remote) {
     if(remotePlay_==remote) return;
     feedbackEnabled_->setChecked(false);meterSettingsTimer_.stop();remotePlay_=remote;
