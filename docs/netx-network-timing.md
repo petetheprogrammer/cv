@@ -53,6 +53,12 @@ Connection Sharing, change routing or apply firewall rules.
 
 The developer CLI accepts `network_probe <IPv4> --traffic [interface-index]` for
 a real one-interval Windows counter check; omitted index uses the probe route.
+The real native counter/probe tool was compiled and exercised on the selected
+PS5-facing USB adapter after the Windows header correction. It returned a valid
+echo reply and available interface counters. Its idle interval showed zero
+traffic; that is not a throughput test or shot-compensation acceptance. The
+owner-only application binding also passed a compiler syntax preflight; focused
+desktop regression verification remains pending.
 
 For an optional PS5-through-PC test network, the PC needs one internet-facing
 adapter and a separate Ethernet adapter cabled to the PS5. Windows Internet
