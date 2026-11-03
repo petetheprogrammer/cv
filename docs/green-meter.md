@@ -71,8 +71,14 @@ database rows, accounts, grants, schema, agent state and service processes were
 preserved. Auto Swing's descriptor is unchanged. No entitlement was added and
 no synthetic GitHub approval was used against the live database. This is a
 local preview installation, not full release verification or publication.
-The restarted normal app still requires the user's existing licensed sign-in
-before its controls and physical capture/output acceptance can be checked.
+After the owner signed in, the normal customer app opened the licensed controls
+with Visible green zone, CPU, 42 percent and 0 ms selected. Start vision completed
+through the normal capture and engine preparation flow, retaining Universal in
+slot 1. The installed embedded adapter ran the live 1080p60 capture at roughly
+60 script FPS, the output control became available, and a current shot meter
+was visibly tracked. The owner then enabled auto-release while testing. This
+confirms the local licensed startup and live detection path; a controlled
+shot-accuracy comparison and full-court acceptance remain outstanding.
 
 The customer distribution now uses the measurement-only adapter plus separately
 licensed native Auto Green planning. This page also documents the retained owner

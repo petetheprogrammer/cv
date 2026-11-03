@@ -4,8 +4,9 @@
   visible-green-zone candidate at 42% / 0 ms. Retain the prior app/profile for
   rollback. Verify the 24-module embedded runtime and register the matching
   signed Auto Green/Aim Engine descriptors after isolated restore rehearsal,
-  preserving existing licenses, rows, schema and services. Normal licensed-client
-  practice acceptance awaits sign-in. No public update, push or GitHub CI.
+  preserving existing licenses, rows, schema and services. Verify the normal
+  signed-in controls, licensed engine startup and live 1080p60 meter tracking.
+  Controlled shot accuracy remains unverified. No public update, push or GitHub CI.
 
 - Stage an opt-in visible-green-zone Auto Green detector and a native calibrated
   release-point percentage, with separate Titan/Remote Play values and next-shot
