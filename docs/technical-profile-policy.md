@@ -142,7 +142,8 @@ authorization and inline failure reporting. All five focused desktop suites pass
 (`account_dialog`, `remembered_sign_in`, `licensing`, `swing_controls`, `cv_window`).
 The exact tested EXE was installed locally with a preserved backup, and installed
 smoke checks passed. A real signed-in menu request completed with Account hidden.
-Customer publication remains 0.4.11; this local UI fix is not yet published.
+The same UI fix is included in published Beta 0.4.12; customer upgrade acceptance
+remains separate from the successful local runtime check.
 
 ### IPv6 reboot correction (deployed November 2)
 

@@ -1,9 +1,12 @@
 # Changelog
 
-- Prepare Beta 0.4.12: signed-in Start Vision/menu authorization keeps Account
+- Publish Beta 0.4.12: signed-in Start Vision/menu authorization keeps Account
   closed while the existing license checks finish. Preserve signed-out prompts,
   separate script permissions and manual Account access. Full local release
-  verification and signed publication are pending; no GitHub Actions requested.
+  verification passed: 2068 Python tests (5 optional skips),
+  95 CTests and 293 backend tests. Exact tested artifacts were
+  published as signed sequence 13; host and PROX public checks passed.
+  Actual customer upgrade remains unverified. No GitHub Actions run.
 
 - Keep Account closed when signed-in users start a script while its menu/license
   check is pending. Retain automatic sign-in prompts for signed-out users and
@@ -11,7 +14,7 @@
   Account access and all per-script authorization gates remain unchanged.
   Five focused desktop suites and installed smoke checks passed. The tested
   update is installed locally; a real signed-in menu check kept Account hidden.
-  Customer publication is unchanged.
+  Included in the published Beta 0.4.12 update.
 
 - Preserve remembered sign-in across IPv6 privacy-address changes within the
   same /64 network. New interactive sessions carry a signed binding version;

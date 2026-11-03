@@ -1,21 +1,32 @@
 # Apollo Beta delivery from PROX
 
-## Candidate: Beta 0.4.12
+## Current public release: Beta 0.4.12
 
-The owner requested publication of the Account-popup fix on November 2. Keep
-Account closed for signed-in script starts while asynchronous menu/license
-checks finish; retain signed-out prompts and all script authorizations. The
-five focused desktop suites, installed smoke and local signed-in menu check
-passed. A fresh full local release run must pass before publishing its exact
-tested archive as signed sequence 13. Reuse the registered Auto Swing descriptor
-`native-universal-20261102.1` and encrypted Retro v4 model.
+The owner-approved Account-popup fix was published at `2026-11-03T03:38:14.3036697+00:00`.
+Exact source `0b01b09056dcf3d551813bd7fa03fda77de1ffe6` passed full local release run `261103031453-251d7e`:
+2068 Python tests (5 optional skips), 95 CTests and
+293 backend tests. The release package matched the retained tested
+archive file by file; no app rebuild. Signed sequence **13**, manifest SHA-256
+`737328936e0bd3fe74b1dd2bd074232599d23b7dd122f4f6bdb5dd49f9ba5f13`.
 
-The IPv6 sign-in backend fix is already deployed at `b18cc32389ecfa73156d3ccc5e97ff2c90d7ae97`.
-This desktop publication preserves it and requires no schema/model registration.
+Start Vision/menu authorization keeps Account closed for signed-in users while
+existing license checks finish. Signed-out users still get the sign-in prompt;
+browser login/restoration is not interrupted. Manual Account access and separate
+script authorizations remain enforced. Reuses `native-universal-20261102.1` and
+the encrypted Retro v4 model, requiring no new descriptor/model registration.
+
+The IPv6 session fix remains deployed at `b18cc32389ecfa73156d3ccc5e97ff2c90d7ae97`.
+Only the Beta download service switched for this desktop publication. Backend,
+database, accounts, keys, grants, adjacent services and the paused queue policy
+were preserved. Host passed 57 HTTP assertions; PROX independently
+verified public HTTPS, manifest signature, lengths and first/last download ranges.
+Actual customer upgrade, full public downloads and PC-reboot acceptance remain
+separate checks. Previous publication remains available for rollback.
+
+No GitHub Actions run or main merge. Source backup: `releases/local-account-popup-0.4.12-0b01b09`.
 Operational progress and receipts: `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0412`.
-Customer publication remains 0.4.11 until all checks pass. No GitHub Actions run.
 
-## Current public release: Beta 0.4.11
+## Previous public release: Beta 0.4.11
 
 The owner-approved Assisted Pitching customer update was published at
 `2026-11-02T17:51:28.1107267+00:00`. Exact source `7638c17b24fe1b22894dfe2bc371246dda9c9bee` passed all local release
