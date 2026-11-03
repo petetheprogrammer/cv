@@ -52,9 +52,27 @@ the desktop with eight jobs; it is development evidence, not release approval.
 Six focused Python files passed 134 tests, with three optional capture fixtures
 skipped. The private receiver was removed afterward: the original 6,636-byte
 Universal image was restored, other slot metadata stayed unchanged, and a fresh
-native runtime report confirmed Universal active in slot 1. The installed
-customer application and its calibration profile were not updated by these
-experiments; the new controls remain staged locally.
+native runtime report confirmed Universal active in slot 1.
+
+The owner subsequently requested replacing Auto Green in the normal local
+customer installation for testing. The exact tested native build and 24-module
+embedded Python runtime were installed there, with the previous app and
+`cv.ini` retained together in a local rollback folder. This local profile selects
+Visible green zone, 42 percent and 0 ms; these are this setup's test values,
+not new customer defaults. The independent embedded-runtime integration check
+passed, including source-free imports, cipher vectors, controller compilation,
+shadow-import rejection and the commercial boundary.
+
+Matching signed `meter-local-20261103.1` descriptors for Auto Green and Aim
+Engine were registered because they share the native implementation fingerprint.
+The deployed backend verified their signatures on an isolated restored database;
+the exact registration was rehearsed and repeated for idempotence. Existing
+database rows, accounts, grants, schema, agent state and service processes were
+preserved. Auto Swing's descriptor is unchanged. No entitlement was added and
+no synthetic GitHub approval was used against the live database. This is a
+local preview installation, not full release verification or publication.
+The restarted normal app still requires the user's existing licensed sign-in
+before its controls and physical capture/output acceptance can be checked.
 
 The customer distribution now uses the measurement-only adapter plus separately
 licensed native Auto Green planning. This page also documents the retained owner
