@@ -1,5 +1,10 @@
 # Changelog
 
+- Prepare Beta 0.4.12: signed-in Start Vision/menu authorization keeps Account
+  closed while the existing license checks finish. Preserve signed-out prompts,
+  separate script permissions and manual Account access. Full local release
+  verification and signed publication are pending; no GitHub Actions requested.
+
 - Keep Account closed when signed-in users start a script while its menu/license
   check is pending. Retain automatic sign-in prompts for signed-out users and
   avoid interrupting an existing browser login or saved-session restore. Manual
@@ -7,6 +12,15 @@
   Five focused desktop suites and installed smoke checks passed. The tested
   update is installed locally; a real signed-in menu check kept Account hidden.
   Customer publication is unchanged.
+
+- Preserve remembered sign-in across IPv6 privacy-address changes within the
+  same /64 network. New interactive sessions carry a signed binding version;
+  IPv4 and older credentials retain exact-address checks. Preserve protected
+  device proof, fixed seven-day expiry, revocation and per-script licensing.
+  Eleven local policy tests passed. No desktop update or schema migration is
+  required. Full local release checks passed (293 backend tests); exact
+  tested backend deployed with restored-backup rehearsal and host/public checks.
+  Fresh-login/reboot acceptance remains outstanding; no GitHub Actions run.
 
 - Retry brief Windows sharing denials when atomically updating local test status
   and progress pages. Keep complete previous reports visible; persistent I/O

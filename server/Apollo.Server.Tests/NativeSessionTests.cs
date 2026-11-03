@@ -18,6 +18,51 @@ namespace Apollo.Server.Tests;
 public sealed class NativeSessionPolicyTests
 {
     [Fact]
+    public void Ipv6_privacy_address_rotation_preserves_network_but_not_deadline_or_other_networks()
+    {
+        var now=DateTimeOffset.UtcNow;var http=new DefaultHttpContext();
+        http.Connection.RemoteIpAddress=IPAddress.Parse("2001:db8:1234:5678:aaaa:bbbb:cccc:1111");
+        var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_time",now.ToUnixTimeSeconds().ToString()),new Claim("dkey",new string('a',64))]));
+        Assert.True(NativeSessionPolicy.Bind(http,principal,new string('b',64),new string('a',64),now,"7"));
+        Assert.Equal("2",principal.FindFirst(NativeSessionPolicy.IpBindingClaim)?.Value);
+        http.Connection.RemoteIpAddress=IPAddress.Parse("2001:db8:1234:5678:dddd:eeee:ffff:2222");
+        Assert.True(NativeSessionPolicy.Valid(http,principal,now.AddDays(6)));
+        Assert.Equal(now.ToUnixTimeSeconds()+604800,NativeSessionPolicy.Expires(principal));
+        Assert.False(NativeSessionPolicy.Valid(http,principal,now.AddDays(7)));
+        http.Connection.RemoteIpAddress=IPAddress.Parse("2001:db8:1234:5679:dddd:eeee:ffff:2222");
+        http.Request.Headers["X-Forwarded-For"]="2001:db8:1234:5678:aaaa:bbbb:cccc:1111";
+        Assert.False(NativeSessionPolicy.Valid(http,principal,now));
+        http.Connection.RemoteIpAddress=IPAddress.Parse("203.0.113.7");
+        Assert.False(NativeSessionPolicy.Valid(http,principal,now));
+    }
+    [Theory]
+    [InlineData(null)][InlineData("1")]
+    public void Previously_issued_sessions_keep_exact_ipv6_binding(string? binding)
+    {
+        var now=DateTimeOffset.UtcNow;var address="2001:db8:1234:5678:aaaa:bbbb:cccc:1111";
+        var identity=new ClaimsIdentity([new Claim("auth_time",now.ToUnixTimeSeconds().ToString()),new Claim("dkey",new string('a',64)),
+            new Claim(NativeSessionPolicy.ModeClaim,"2"),new Claim(NativeSessionPolicy.ProfileClaim,new string('b',64)),
+            new Claim(NativeSessionPolicy.IpClaim,DeviceProof.Digest("apollo-session-ip-v1\n"+address))]);
+        if(binding is not null)identity.AddClaim(new Claim(NativeSessionPolicy.IpBindingClaim,binding));
+        var principal=new ClaimsPrincipal(identity);var http=new DefaultHttpContext();http.Connection.RemoteIpAddress=IPAddress.Parse(address);
+        Assert.True(NativeSessionPolicy.Valid(http,principal,now));
+        http.Connection.RemoteIpAddress=IPAddress.Parse("2001:db8:1234:5678:dddd:eeee:ffff:2222");
+        Assert.False(NativeSessionPolicy.Valid(http,principal,now));
+        var unknown=new ClaimsPrincipal(new ClaimsIdentity(identity.Claims.Where(c=>c.Type!=NativeSessionPolicy.IpBindingClaim)
+            .Append(new Claim(NativeSessionPolicy.IpBindingClaim,"unsupported"))));
+        http.Connection.RemoteIpAddress=IPAddress.Parse(address);
+        Assert.False(NativeSessionPolicy.Valid(http,unknown,now));
+    }
+    [Fact]
+    public void IPv4_mapped_addresses_normalize_but_other_IPv4_addresses_still_fail()
+    {
+        var now=DateTimeOffset.UtcNow;var http=new DefaultHttpContext();http.Connection.RemoteIpAddress=IPAddress.Parse("::ffff:203.0.113.7");
+        var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim("auth_time",now.ToUnixTimeSeconds().ToString()),new Claim("dkey",new string('a',64))]));
+        Assert.True(NativeSessionPolicy.Bind(http,principal,new string('b',64),new string('a',64),now,"7"));
+        http.Connection.RemoteIpAddress=IPAddress.Parse("203.0.113.7");Assert.True(NativeSessionPolicy.Valid(http,principal,now));
+        http.Connection.RemoteIpAddress=IPAddress.Parse("203.0.113.8");Assert.False(NativeSessionPolicy.Valid(http,principal,now));
+    }
+    [Fact]
     public void Fixed_window_and_observed_IP_cannot_be_extended_by_refresh_or_headers()
     {
         var now = DateTimeOffset.UtcNow;
@@ -90,6 +135,20 @@ public sealed class NativeSessionTests : IAsyncLifetime
         return response;
     }
     private Task<HttpResponseMessage> Resume(Customer c)=>c.Send("resume","/api/devices/resume",new ResumeDevice(Profile));
+    [Fact]
+    public async Task IPv6_reboot_address_change_refreshes_and_proves_device_without_extending_week()
+    {
+        server.Peer=IPAddress.Parse("2001:db8:1234:5678:aaaa:bbbb:cccc:1111");
+        using var c=await New();var start=server.Clock.Now;var old=c.RefreshToken;
+        server.Clock.Now=start.AddDays(3);server.Peer=IPAddress.Parse("2001:db8:1234:5678:dddd:eeee:ffff:2222");
+        Assert.Equal(HttpStatusCode.OK,(await Refresh(c)).StatusCode);Assert.NotEqual(old,c.RefreshToken);
+        var response=await Resume(c);Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+        var body=await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(start.ToUnixTimeSeconds()+604800,body.GetProperty("session").GetProperty("expiresAt").GetInt64());
+        await server.WithDb(async db=>{Assert.Single(await db.DeviceRegistrations.ToListAsync());Assert.Single(await db.DeviceAssignments.ToListAsync());Assert.Empty(await db.RunLeases.ToListAsync());});
+        server.Peer=IPAddress.Parse("2001:db8:1234:5679:dddd:eeee:ffff:2222");
+        Assert.NotEqual(HttpStatusCode.OK,(await Refresh(c)).StatusCode);
+    }
     [Fact]
     public async Task Restart_after_recent_login_window_resumes_without_registering_or_transferring_and_refresh_never_extends_week()
     {

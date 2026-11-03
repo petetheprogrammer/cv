@@ -1,5 +1,20 @@
 # Apollo Beta delivery from PROX
 
+## Candidate: Beta 0.4.12
+
+The owner requested publication of the Account-popup fix on November 2. Keep
+Account closed for signed-in script starts while asynchronous menu/license
+checks finish; retain signed-out prompts and all script authorizations. The
+five focused desktop suites, installed smoke and local signed-in menu check
+passed. A fresh full local release run must pass before publishing its exact
+tested archive as signed sequence 13. Reuse the registered Auto Swing descriptor
+`native-universal-20261102.1` and encrypted Retro v4 model.
+
+The IPv6 sign-in backend fix is already deployed at `b18cc32389ecfa73156d3ccc5e97ff2c90d7ae97`.
+This desktop publication preserves it and requires no schema/model registration.
+Operational progress and receipts: `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0412`.
+Customer publication remains 0.4.11 until all checks pass. No GitHub Actions run.
+
 ## Current public release: Beta 0.4.11
 
 The owner-approved Assisted Pitching customer update was published at
