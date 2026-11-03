@@ -6,7 +6,9 @@
   and per-script licensing. A private center-court experiment produced three
   consecutive Excellent threes; wider court and normal customer acceptance
   remain unverified. Add pixel, native parity and control-persistence coverage.
-  Focused desktop verification pending; no publication or GitHub CI requested.
+  Five focused desktop CTests and 134 Python tests passed (3 optional skips).
+  Universal was restored and confirmed active after private trials. The new
+  customer controls remain staged; no publication or GitHub CI requested.
 
 - Publish Beta 0.4.12: signed-in Start Vision/menu authorization keeps Account
   closed while the existing license checks finish. Preserve signed-out prompts,

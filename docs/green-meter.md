@@ -45,7 +45,16 @@ No three-in-a-row acceptance at every three-point region is claimed.
 Pixel fixtures cover moving meters over gray backgrounds, multiple meters,
 missing caps, missing notches and clipping. Planner fixtures cover normalization,
 loss cancellation and next-hold setting changes; the native parity replay covers
-the same trajectories. Formal focused desktop verification is pending.
+the same trajectories. The exact implementation commit `3f68700` passed five
+focused desktop CTests, including paid runtime, native/reference parity,
+receiver, feedback routing and controls. Local run `261103171322-db1466` built
+the desktop with eight jobs; it is development evidence, not release approval.
+Six focused Python files passed 134 tests, with three optional capture fixtures
+skipped. The private receiver was removed afterward: the original 6,636-byte
+Universal image was restored, other slot metadata stayed unchanged, and a fresh
+native runtime report confirmed Universal active in slot 1. The installed
+customer application and its calibration profile were not updated by these
+experiments; the new controls remain staged locally.
 
 The customer distribution now uses the measurement-only adapter plus separately
 licensed native Auto Green planning. This page also documents the retained owner
