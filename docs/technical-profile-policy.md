@@ -138,7 +138,11 @@ Only a signed-out request with no login/restore already in progress automaticall
 shows Account. The menu-bar Account action remains available in every state.
 Background restoration does not raise or flash a hidden Account window. These
 presentation changes grant no menu/run access and preserve each script's signed
-authorization and inline failure reporting. Focused tests/install are pending.
+authorization and inline failure reporting. All five focused desktop suites passed
+(`account_dialog`, `remembered_sign_in`, `licensing`, `swing_controls`, `cv_window`).
+The exact tested EXE was installed locally with a preserved backup, and installed
+smoke checks passed. A real signed-in menu request completed with Account hidden.
+Customer publication remains 0.4.11; this local UI fix is not yet published.
 
 After a fresh browser sign-in, compatible desktop/server builds can remember
 authentication for a fixed seven days from that original sign-in. Reopening checks

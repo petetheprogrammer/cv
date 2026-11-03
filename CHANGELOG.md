@@ -4,7 +4,9 @@
   check is pending. Retain automatic sign-in prompts for signed-out users and
   avoid interrupting an existing browser login or saved-session restore. Manual
   Account access and all per-script authorization gates remain unchanged.
-  Focused desktop verification and local installation are pending.
+  Five focused desktop suites and installed smoke checks passed. The tested
+  update is installed locally; a real signed-in menu check kept Account hidden.
+  Customer publication is unchanged.
 
 - Retry brief Windows sharing denials when atomically updating local test status
   and progress pages. Keep complete previous reports visible; persistent I/O
