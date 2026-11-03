@@ -140,7 +140,7 @@ The fit is a straight line through the recorded RTT/timing pairs. It is not a
 game-specific latency model. Slopes larger than 2 ms of timing per ms of RTT,
 or fit residual RMS above 5 ms, are rejected. The current median must lie inside
 the observed range: there is no extrapolation. The result stays in Green Meter's
-existing −150 to +250 ms range and is limited to a 25 ms change from the current
+existing −350 to +250 ms range and is limited to a 25 ms change from the current
 setting, with that limit disclosed in the panel.
 
 Suggestions and recording pause with fewer than ten replies, a reply age above
