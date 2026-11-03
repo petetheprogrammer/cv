@@ -10,8 +10,38 @@ Every observation requires both current endpoints; missing, clipped or ambiguous
 meters return no observation. Hidden green zones and dim/nonwhite fills are not
 supported by this mode. The existing outlined-bar and legacy green-entry modes
 keep their existing behavior and defaults.
-The fill search is independent of green-window width, including a five-pixel,
-one-row window; a shrinking target must not crop out the larger white ribbon.
+The fill search is independent of green-window width, including a two-pixel,
+two-row or three-pixel one-row window; a shrinking target must not crop out the
+larger white ribbon. One isolated green pixel still cannot establish a meter.
+
+### Fadeaway tracking correction
+
+A lossless 20-second owner recording contained 1,196 frames and no recorder-queue
+drops. The fadeaway's cap repeatedly shrank to four pixels wide and fell below
+the old five-pixel component cutoff. The cap path now accepts widths down to two
+pixels with at least three supported green pixels, retaining the independent
+current bright-fill, V-notch, span, clipping and ambiguity checks. Adjacent cap
+fragments merge only when they measure the same current fill and endpoints.
+It never carries a prior observation through missing pixels or fabricates fill
+progress. Legacy detector component defaults remain unchanged.
+
+Discovery uses a two-by-two OR-pooled green mask, preserving every source-pixel
+parity. Candidate color, shape, white bridges and output coordinates are refined
+at full resolution in small regions. Source images are unchanged and candidate
+work remains bounded on noisy frames. This does not smooth or delay the meter.
+On the recorded 120-frame flickering interval, the old detector found 73 frames;
+the correction found all 120 without losing an old positive. Over the full
+recording, detections increased from 563 to 611 with no lost old positives.
+The replay's median detector time fell from roughly 8.3 to 4.3 ms on the affected
+section; these are measurements of this clip/PC, not an all-court accuracy claim.
+Manual capture shots and an offline replay are not licensed auto-release timing
+acceptance. The owner's newer 55% / 4 ms tuning is retained for live testing.
+
+Synthetic fixtures cover moving tiny caps on both pixel parities and odd frame
+dimensions, split-cap deduplication, multiple meters, missing fill/notch and
+immediate disappearance. Focused regression and embedded-runtime validation
+must pass before the local worker replacement. Native planning, packages,
+controller receiver, per-script license checks and output formats are unchanged.
 
 Release point ranges from 10 to 100 percent of the independently measured
 cap/top-to-notch span, starting at the bottom. Lower values release earlier;

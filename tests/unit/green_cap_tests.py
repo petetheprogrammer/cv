@@ -56,6 +56,43 @@ class GreenCapTests(unittest.TestCase):
             self.assertAlmostEqual(result.bar_bottom_y,445,delta=1)
             self.assertLessEqual(result.y+result.height,frame.shape[0])
 
+    def test_moving_two_to_four_pixel_caps_remain_current_and_continuous(self):
+        detector=MeterDetector(target='green_cap')
+        for i in range(24):
+            x,y=600-i*4,300-i//2
+            frame=draw_meter(np.full((721,1281,3),180,np.uint8),x=x,y=y,gap=100-i*2)
+            frame[y-2:y+12,x-2:x+18]=180
+            width,height=((4,3),(2,2),(3,1),(4,2))[i%4]
+            left=x+7-width//2
+            frame[y:y+height,left:left+width]=(22,255,22)
+            result=detector.detect(frame)
+            self.assertIsNotNone(result,f'frame {i}, tiny cap {width}x{height}')
+            self.assertEqual(result.entry_y,y)
+            self.assertEqual(result.tip_y,y+100-i*2)
+            self.assertAlmostEqual(result.center_x,x+7,delta=1)
+        self.assertIsNone(detector.detect(np.full_like(frame,180)))
+        self.assertIsNone(detector.previous)
+
+    def test_fragmented_cap_is_one_meter_but_two_tiny_meters_remain_ambiguous(self):
+        frame=draw_meter(np.full((720,1280,3),180,np.uint8))
+        frame[298:313,595:625]=180
+        frame[300:303,604:606]=(22,255,22)
+        frame[300:303,609:611]=(22,255,22)
+        frame[300:303,606:609]=240  # Current white source pixels bracketed by green.
+        result=MeterDetector(target='green_cap').detect(frame)
+        self.assertIsNotNone(result)
+        self.assertEqual(result.entry_y,300)
+        other=frame.copy();other[:,200:240]=frame[:,590:630]
+        self.assertIsNone(MeterDetector(target='green_cap').detect(other))
+
+    def test_tiny_green_pixels_cannot_replace_a_missing_fill_or_notch(self):
+        detector=MeterDetector(target='green_cap')
+        for notch in (True,False):
+            frame=draw_meter(np.full((720,1280,3),180,np.uint8),notch=notch)
+            frame[298:313,595:625]=180;frame[300:303,605:609]=(22,255,22)
+            if notch:frame[390:470,590:630]=180
+            self.assertIsNone(detector.detect(frame))
+
     def test_two_meters_unnotched_fill_hidden_cap_and_clipping_are_rejected(self):
         detector=MeterDetector(target='green_cap')
         frame=np.full((720,1280,3),180,np.uint8)

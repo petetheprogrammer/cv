@@ -1,5 +1,13 @@
 # Changelog
 
+- Fix visible-green-zone flicker on moving fadeaway meters with two-to-four-pixel
+  caps. Preserve fresh fill/notch/ambiguity validation and legacy detector defaults;
+  use OR-pooled discovery with full-resolution refinement. The private recorded
+  flickering interval improves from 73/120 to 120/120 detections; its median
+  detector time falls from about 8.3 to 4.3 ms. Preserve the owner's timing tuning.
+  Focused regression/embedded-worker checks and local installation are pending.
+  No native package, licensing, public update or GitHub CI change.
+
 - Stage owner-only NetX traffic monitoring with inbound/outbound byte and packet
   rates, local discard/error counters, and live meter processing/source-age
   readouts. Add explicit calibrated timing apply and opt-in bounded following;
@@ -7,8 +15,9 @@
   readings, and avoid double-counting frame age. Customer tools remain withheld.
   Add explicit adapter selection so a shared PS5 Ethernet link can be measured
   independently of the ping target. Correct the MinGW Windows API target/header
-  declarations after the initial build stopped before tests. Local verification
-  is pending; no update installed or published by this change.
+  declarations after the initial build stopped before tests. Seven focused
+  desktop suites passed in local run 261103182121-bafff5. Owner UI/runtime timing
+  acceptance remains separate; no update installed or published by this change.
 
 - Replace Auto Green in the owner's normal local Apollo for testing with the
   visible-green-zone candidate at 42% / 0 ms. Retain the prior app/profile for

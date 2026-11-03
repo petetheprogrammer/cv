@@ -144,7 +144,7 @@ class MeterDetector:
         return green, bridged
 
     @staticmethod
-    def _component_bounds(green, scale=1):
+    def _component_bounds(green, scale=1, minimum_width=5):
         _, _, stats, _ = cv2.connectedComponentsWithStats(green, connectivity=8)
         stats = stats[1:]
         widths, heights, areas = stats[:, 2], stats[:, 3], stats[:, 4]
@@ -157,17 +157,17 @@ class MeterDetector:
                    & (widths <= heights * 2.5) & (areas >= 12))
         thin = ((heights >= 1) & (heights <= 7) & (areas >= 3)
                 & (areas >= widths * 0.20))
-        return stats[(widths >= 5) & (widths <= 70) & (heights <= 84)
+        return stats[(widths >= minimum_width) & (widths <= 70) & (heights <= 84)
                      & (areas >= widths * heights * 0.20) & (regular | thin)]
 
     @classmethod
-    def _green_components(cls, image, offset_x=0, offset_y=0):
+    def _green_components(cls, image, offset_x=0, offset_y=0, *, minimum_width=5):
         green, bridged = cls._green_masks(image)
-        stats = list(cls._component_bounds(green))
+        stats = list(cls._component_bounds(green, minimum_width=minimum_width))
         if not np.array_equal(green, bridged):
             # A bridge may restore only a thin cap. The unmodified green mask
             # still supplies its supporting area and outer bounds.
-            for item in cls._component_bounds(bridged):
+            for item in cls._component_bounds(bridged, minimum_width=minimum_width):
                 x, y, width, height, _ = map(int, item)
                 if height > 7:
                     continue
@@ -741,10 +741,10 @@ class MeterDetector:
         outer outline. No previous frame supplies a missing endpoint.
         """
         search_top = frame.shape[0] // 3
-        caps = self._green_components(frame[search_top:], 0, search_top)
+        caps = self._green_cap_candidates(frame, search_top)
         observations = []
         for x, y, width, height, _ in caps[:64] if len(caps) <= 64 else []:
-            if not 5 <= width <= 35 or not 1 <= height <= 16:
+            if not 2 <= width <= 35 or not 1 <= height <= 16:
                 continue
             # Green-window size can shrink independently of the ribbon. Its
             # width locates the center but never sizes the white fill or span.
@@ -779,9 +779,17 @@ class MeterDetector:
                 if not len(rows):
                     continue
                 box_left=int(min(x,x0+wx));box_right=int(max(x+width,x0+wx+ww))
-                observations.append(Observation(box_left, y, box_right-box_left,
+                found=Observation(box_left, y, box_right-box_left,
                     float(end-y+max(left, right)-bottom+2), float(y0+wy+rows[0]),
-                    float(y), .9, 'green_cap', float(end)))
+                    float(y), .9, 'green_cap', float(end))
+                # Antialiasing can divide one tiny cap into adjacent lobes.
+                # Merge only measurements of the same current fill/endpoints;
+                # two physically separate meters remain ambiguous.
+                duplicate=next((i for i,prior in enumerate(observations)
+                    if abs(prior.center_x-found.center_x)<=4 and abs(prior.entry_y-found.entry_y)<=3
+                    and abs(prior.tip_y-found.tip_y)<=1 and abs(prior.bar_bottom_y-found.bar_bottom_y)<=1),None)
+                if duplicate is None:observations.append(found)
+                elif found.entry_y<observations[duplicate].entry_y:observations[duplicate]=found
         best = observations[0] if len(observations) == 1 else None
         self.previous = best
         self.last_backend = 'cpu'
@@ -790,3 +798,28 @@ class MeterDetector:
                 'green_candidates': len(caps), 'validated_candidates': len(observations),
                 'associated_candidates': int(best is not None), 'backend': 'cpu'}
         return best
+
+    @classmethod
+    def _green_cap_candidates(cls, frame, search_top):
+        # Pool with OR, not resizing: every source pixel parity survives,
+        # including a one-row cap moving by a fractional capture pixel.
+        # Only discovery uses the smaller mask. All candidate colors, sizes,
+        # white bridges and final coordinates are remeasured at source scale.
+        hsv=cv2.cvtColor(frame[search_top:],cv2.COLOR_BGR2HSV)
+        green=cv2.inRange(hsv,GREEN_LOW,GREEN_HIGH)
+        h,w=green.shape
+        padded=cv2.copyMakeBorder(green,0,h%2,0,w%2,cv2.BORDER_CONSTANT,value=0)
+        pooled=(padded[::2,::2]|padded[1::2,::2]|padded[::2,1::2]|padded[1::2,1::2])
+        _,_,stats,_=cv2.connectedComponentsWithStats(pooled,connectivity=8)
+        stats=stats[1:]
+        seeds=stats[(stats[:,2]<=19)&(stats[:,3]<=9)]
+        if len(seeds)>128:return []  # Bound work on noisy frames; never guess.
+        caps=[];seen=set()
+        for x,y,width,height,_ in seeds:
+            x0=max(0,int(x)*2-36);x1=min(frame.shape[1],int(x+width)*2+36)
+            y0=max(search_top,search_top+int(y)*2-4)
+            y1=min(frame.shape[0],search_top+int(y+height)*2+4)
+            for cap in cls._green_components(frame[y0:y1,x0:x1],x0,y0,minimum_width=2):
+                if cap[:4] not in seen and 2<=cap[2]<=35 and 1<=cap[3]<=16:
+                    caps.append(cap);seen.add(cap[:4])
+        return caps
