@@ -5,8 +5,11 @@
   use OR-pooled discovery with full-resolution refinement. The private recorded
   flickering interval improves from 73/120 to 120/120 detections; its median
   detector time falls from about 8.3 to 4.3 ms. Preserve the owner's timing tuning.
-  Focused regression/embedded-worker checks and local installation are pending.
-  No native package, licensing, public update or GitHub CI change.
+  Six focused Python files passed: 537 tests passed, 3 optional skips. Embedded
+  runtime checks and a 120/120 replay through the installed worker passed.
+  Install the local worker with rollback, preserving 55% / 4 ms tuning; live
+  post-install shot accuracy remains unverified. No native package, licensing,
+  public update or GitHub CI change.
 
 - Stage owner-only NetX traffic monitoring with inbound/outbound byte and packet
   rates, local discard/error counters, and live meter processing/source-age

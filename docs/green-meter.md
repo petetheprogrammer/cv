@@ -39,9 +39,20 @@ acceptance. The owner's newer 55% / 4 ms tuning is retained for live testing.
 
 Synthetic fixtures cover moving tiny caps on both pixel parities and odd frame
 dimensions, split-cap deduplication, multiple meters, missing fill/notch and
-immediate disappearance. Focused regression and embedded-runtime validation
-must pass before the local worker replacement. Native planning, packages,
+immediate disappearance. Local run `261103184053-ddc0e9` passed six focused Python
+files: 537 passed, three optional fixture skips and no failures. The 24-module
+embedded runtime passed source/integrity/import checks, cipher vectors,
+controller compilation, shadow-import rejection and the commercial-boundary
+integration check. The installed embedded worker independently replayed all
+120 affected frames without dropping a detection (roughly 4.3 ms median on
+this PC). Only its EXE and module manifest were replaced locally; their prior
+versions and the unchanged profile were backed up. The native app, packages,
 controller receiver, per-script license checks and output formats are unchanged.
+The current user tuning remains 55% / 4 ms. No GitHub run or public update was
+requested. The normal licensed app restarted successfully, restored its sign-in,
+reconnected Titan and loaded live 1080p60 vision with the new worker. Auto-release
+remained off after the restart; live post-install shot accuracy remains to be
+checked by the owner.
 
 Release point ranges from 10 to 100 percent of the independently measured
 cap/top-to-notch span, starting at the bottom. Lower values release earlier;
