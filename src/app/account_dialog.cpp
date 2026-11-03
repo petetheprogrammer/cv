@@ -56,6 +56,12 @@ AccountDialog::AccountDialog(licensing::AccountClient& account,QWidget* parent):
     refresh();
 }
 AccountDialog::~AccountDialog(){account_.changed={};}
+void AccountDialog::showIfSignInRequired(){
+    // A pending product/menu lease is not a missing account session. Let normal
+    // license and engine preparation finish without interrupting signed-in users.
+    if(account_.signedIn() || account_.busy())return;
+    show();raise();activateWindow();
+}
 void AccountDialog::refresh(){
     const bool signedIn=account_.signedIn();
     identity_->setText(signedIn?(account_.accountEmail().isEmpty()?QString("Signed in to Apollo"):QString("Signed in as ")+account_.accountEmail()):account_.restoringSignIn()?QString("Restoring saved sign-in..."):account_.signingIn()?QString("Signing in - finish in your browser"):QString("Not signed in"));
@@ -69,7 +75,7 @@ void AccountDialog::refresh(){
     redeem_->setEnabled(signedIn&&!account_.busy()&&!key_->text().trimmed().isEmpty());
     refresh_->setEnabled(signedIn&&!account_.busy());
     move_->setVisible(signedIn&&account_.transferNeeded());move_->setEnabled(!account_.busy());
-    if(signedIn&&!wasSignedIn_){raise();QApplication::alert(this);}
+    if(isVisible()&&signedIn&&!wasSignedIn_){raise();QApplication::alert(this);}
     wasSignedIn_=signedIn;
 }
 }

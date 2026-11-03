@@ -7,6 +7,7 @@ class AccountDialog final:public QDialog {
 public:
     explicit AccountDialog(licensing::AccountClient& account,QWidget* parent=nullptr);
     ~AccountDialog() override;
+    void showIfSignInRequired();
 private:
     void refresh();
     licensing::AccountClient& account_;

@@ -152,7 +152,7 @@ int main(int argc,char** argv) {
     cvWindow.onSwingMenuRequested=[&]{
         account.selectProduct("auto-swing");
         account.requestSwingMenu();
-        if(!account.swingMenuAllowed()){accountDialog.show();accountDialog.raise();accountDialog.activateWindow();}
+        accountDialog.showIfSignInRequired();
     };
     account.swingMenuAccessChanged=[&](bool open){
         if(!account.swingMenuAllowed())cvWindow.lockProductMenu(account.currentProduct());
@@ -163,7 +163,7 @@ int main(int argc,char** argv) {
     // code and verifies package, device possession and per-frame lease expiry.
 #ifndef APOLLO_DEVELOPMENT
     cvWindow.productMenuAccessValid=[&](const QString& product){return product==account.currentProduct()&&account.swingMenuAllowed();};
-    cvWindow.onProductMenuRequested=[&](const QString& product){account.selectProduct(product);account.requestSwingMenu();if(!account.swingMenuAllowed()){accountDialog.show();accountDialog.raise();accountDialog.activateWindow();}};
+    cvWindow.onProductMenuRequested=[&](const QString& product){account.selectProduct(product);account.requestSwingMenu();accountDialog.showIfSignInRequired();};
     cvWindow.onPaidSettings=[&](const QString& path,const QJsonObject& settings){const auto product=scriptProduct(path);if(!product.isEmpty()&&product==account.currentProduct()&&product!="auto-swing")account.configureSwing(settings);};
     const auto swingSettingsChanged=cvWindow.swingControls().onSettingsChanged;
     cvWindow.swingControls().onSettingsChanged=[&,swingSettingsChanged]{

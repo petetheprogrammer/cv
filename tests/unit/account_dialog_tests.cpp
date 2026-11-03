@@ -18,6 +18,12 @@ struct AccountClientTestAccess {
     static void waiting(AccountClient& client){client.timer_.stop();client.signingIn_=true;client.setStatus("Waiting for the browser.");}
     static void response(AccountClient& client){client.oauth_.statusChanged(QAbstractOAuth::Status::TemporaryCredentialsReceived);}
     static void timeout(AccountClient& client){check(QMetaObject::invokeMethod(&client.loginTimeout_,"timeout",Qt::DirectConnection),"invoke isolated timeout");}
+    static void authenticatedWithPendingMenu(AccountClient& client){
+        client.timer_.stop();client.signingIn_=client.restoringSession_=false;
+        client.device_="inert-registered-device";client.oauth_.setToken("inert-ui-token");
+        client.menuChecking_=true;client.setStatus("Checking script license and registered PC...");
+    }
+    static void restoring(AccountClient& client){client.timer_.stop();client.restoringSession_=client.signingIn_=true;client.setStatus("Restoring sign-in.");}
 };
 }
 int main(int argc,char** argv){
@@ -92,6 +98,24 @@ int main(int argc,char** argv){
     check(client.currentProduct()=="auto-green"&&client.status().contains("Auto Green")&&!client.executionAllowed(),"Auto Green has separate signed-out access");
     client.selectProduct("unknown");check(client.currentProduct()=="auto-green","unknown product cannot redirect account requests");
     client.selectProduct("auto-swing");check(!client.swingMenuAllowed()&&!client.executionAllowed(),"returning to Auto Swing never restores old access");
+    {
+        QTemporaryDir isolated;AccountClient pending(isolated.path());apollo::app::AccountDialog prompt(pending);
+        check(!prompt.isVisible(),"Account starts hidden");
+        Access::authenticatedWithPendingMenu(pending);app.processEvents();
+        check(pending.signedIn()&&!pending.swingMenuAllowed(),"signed-in fixture still lacks a signed menu lease");
+        for(const auto* product:{"auto-swing","aim-engine","auto-green"}){
+            pending.selectProduct(product);prompt.showIfSignInRequired();app.processEvents();
+            check(!prompt.isVisible(),"product license preparation does not open Account for a signed-in user");
+            check(!pending.swingMenuAllowed()&&!pending.executionAllowed(),"suppressing the popup grants no product or execution permission");
+        }
+        pending.signOut();Access::restoring(pending);prompt.showIfSignInRequired();app.processEvents();
+        check(!prompt.isVisible(),"saved-session restoration does not interrupt with Account");
+        pending.signOut();prompt.showIfSignInRequired();app.processEvents();
+        check(prompt.isVisible()&&!pending.signedIn(),"a genuinely signed-out start still opens the sign-in controls");
+        prompt.hide();Access::waiting(pending);prompt.showIfSignInRequired();app.processEvents();
+        check(!prompt.isVisible(),"an existing browser sign-in is not reopened by script start");
+        pending.signOut();
+    }
     if(argc==2){dialog.resize(560,540);app.processEvents();check(dialog.grab().save(QString::fromLocal8Bit(argv[1])),"save isolated account preview");}
     std::cout<<"Account experience: "<<checks<<" checks passed; no login, database, network, device key or controller output.\n";
 }

@@ -129,6 +129,17 @@ The Account window must show the actual remembered expiry before considering a
 user's restart acceptance complete. This deployment does not claim an observed
 customer login, PC reboot or elapsed seven-day live session.
 
+### Script-start Account prompts (November 2)
+
+Start Vision/menu requests can require an asynchronous product authorization even
+when the account is already signed in. A pending or expired menu lease must not
+be treated as missing authentication: keep Account closed during those checks.
+Only a signed-out request with no login/restore already in progress automatically
+shows Account. The menu-bar Account action remains available in every state.
+Background restoration does not raise or flash a hidden Account window. These
+presentation changes grant no menu/run access and preserve each script's signed
+authorization and inline failure reporting. Focused tests/install are pending.
+
 After a fresh browser sign-in, compatible desktop/server builds can remember
 authentication for a fixed seven days from that original sign-in. Reopening checks
 the same protected device public key, the public IP observed by the server through
