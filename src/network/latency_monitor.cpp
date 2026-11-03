@@ -7,13 +7,14 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <windows.h>
+#include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <icmpapi.h>
 #endif
 
 namespace apollo::network {
 LatencyMonitor::LatencyMonitor(Probe probe,TrafficProbe traffic)
-    :probe_(probe?probe:probeIpv4),traffic_(traffic?traffic:probe?TrafficProbe([](const QString&){return TrafficReading{{}, {}, "Traffic reader not attached."};}):readTrafficIpv4){}
+    :probe_(probe?probe:probeIpv4),traffic_(traffic?traffic:probe?TrafficProbe([](const QString&,std::uint32_t){return TrafficReading{{}, {}, "Traffic reader not attached."};}):readTrafficIpv4){}
 LatencyMonitor::~LatencyMonitor(){stop();} // jthread drains its <=750 ms request before members are destroyed.
 std::uint64_t LatencyMonitor::nowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 QString LatencyMonitor::validateTarget(const QString& value) {
@@ -24,18 +25,18 @@ QString LatencyMonitor::validateTarget(const QString& value) {
     if(ip.protocol()!=QAbstractSocket::IPv4Protocol||ip.isNull()||ip.isMulticast()||ip==QHostAddress::Broadcast||ip.toIPv4Address()==0)return {};
     return ip.toString();
 }
-bool LatencyMonitor::start(const QString& address) {
+bool LatencyMonitor::start(const QString& address,std::uint32_t trafficInterface) {
     const auto target=validateTarget(address);if(target.isEmpty())return false;
     {std::lock_guard lock(mutex_);if(state_.running)return false;}
     if(thread_.joinable())thread_.join();
     {std::lock_guard lock(mutex_);state_={target,"Waiting for the first reply...",true,false,{}};}
-    thread_=std::jthread([this,target](std::stop_token stop){
+    thread_=std::jthread([this,target,trafficInterface](std::stop_token stop){
         std::mutex waitMutex;std::condition_variable_any wake;
         std::optional<TrafficCounters> previous;
         while(!stop.stop_requested()) {
             const auto began=std::chrono::steady_clock::now();ProbeResult result;
             TrafficReading traffic;
-            try{traffic=traffic_(target);}catch(...){traffic.detail="Interface counters unavailable.";}
+            try{traffic=traffic_(target,trafficInterface);}catch(...){traffic.detail="Interface counters unavailable.";}
             const auto rates=traffic.counters&&previous?trafficRates(*previous,*traffic.counters):std::nullopt;
             previous=traffic.counters;
             try{result=probe_(target);}catch(...){result={ProbeState::Error,0,"Probe failed."};}
@@ -83,19 +84,19 @@ ProbeResult LatencyMonitor::probeIpv4(const QString& address) {
     return {ProbeState::Error,0,"Network timing requires Windows."};
 #endif
 }
-TrafficReading LatencyMonitor::readTrafficIpv4(const QString& address) {
+TrafficReading LatencyMonitor::readTrafficIpv4(const QString& address,std::uint32_t interfaceIndex) {
 #ifdef _WIN32
     const auto valid=validateTarget(address);if(valid.isEmpty())return {{},{},"Invalid traffic destination."};
     sockaddr_in destination{};destination.sin_family=AF_INET;destination.sin_addr.s_addr=htonl(QHostAddress(valid).toIPv4Address());
-    DWORD index{};auto code=GetBestInterfaceEx(reinterpret_cast<sockaddr*>(&destination),&index);
+    DWORD index=interfaceIndex;auto code=index?NO_ERROR:GetBestInterfaceEx(reinterpret_cast<sockaddr*>(&destination),&index);
     if(code!=NO_ERROR)return {{},{},QString("Route lookup unavailable (Windows %1).").arg(code)};
     MIB_IF_ROW2 row{};row.InterfaceIndex=index;code=GetIfEntry2(&row);
-    if(code!=NO_ERROR||row.OperStatus!=IfOperStatusUp)return {{},{},"Routed interface is unavailable or disconnected."};
+    if(code!=NO_ERROR||row.OperStatus!=IfOperStatusUp)return {{},{},"Selected interface is unavailable or disconnected."};
     const auto maximum=std::numeric_limits<std::uint64_t>::max();
     if(row.InUcastPkts>maximum-row.InNUcastPkts||row.OutUcastPkts>maximum-row.OutNUcastPkts)return {{},{},"Interface counters overflowed."};
     TrafficCounters counters{nowMs(),row.InterfaceLuid.Value,row.InOctets,row.OutOctets,row.InUcastPkts+row.InNUcastPkts,row.OutUcastPkts+row.OutNUcastPkts,
         row.InDiscards,row.OutDiscards,row.InErrors,row.OutErrors};
-    return {counters,QString::fromWCharArray(row.Alias),"All traffic on this PC's routed interface; no game-packet contents are captured."};
+    return {counters,QString::fromWCharArray(row.Alias),"All traffic on the selected PC interface; no game-packet contents are captured."};
 #else
     return {{},{},"Interface traffic monitoring requires Windows."};
 #endif

@@ -42,6 +42,31 @@ or per-game loss measurements. No admin capture driver or router change is used.
 Export retains the last 60 paired probe/traffic samples, with empty cells for
 unavailable rates; it does not export adapter MAC addresses or packet payloads.
 
+**Traffic adapter** defaults to the route used for the probe destination. You can
+instead select a specific adapter independently of the ICMP target. With an
+owner-configured PC-to-PS5 shared Ethernet connection, select the PS5-facing USB
+adapter to isolate that link while probing an internet endpoint separately.
+Adapter selection is locked during monitoring. A missing saved adapter is shown
+as unavailable; it never silently falls back to a different one. Refresh updates
+the list without changing network settings. NetX itself does not enable Internet
+Connection Sharing, change routing or apply firewall rules.
+
+The developer CLI accepts `network_probe <IPv4> --traffic [interface-index]` for
+a real one-interval Windows counter check; omitted index uses the probe route.
+
+For an optional PS5-through-PC test network, the PC needs one internet-facing
+adapter and a separate Ethernet adapter cabled to the PS5. Windows Internet
+Connection Sharing must be configured between those exact interfaces, with no
+overlapping private subnet and no replacement of unrelated sharing settings.
+The PS5 then selects Wired LAN with automatic addressing and runs its own
+Internet/PSN connection test. This keeps the PC in the forwarding path, so it
+must stay on; multiplayer/NAT acceptance remains separate. On November 3 the
+owner's wired/USB-gigabit test setup passed both PS5 checks, and two bounded
+local echo probes each returned in under one millisecond with counter traffic
+in both directions. This is local-link evidence, not 2K server RTT, a throughput
+benchmark or proof of a correct Auto Green offset. Private setup snapshots and
+results stay outside version control.
+
 - **Median round trip:** median ICMP RTT among replies in the last 60 seconds.
 - **RTT variation:** the 95th-percentile RTT minus the median, in milliseconds.
   This is a descriptive variation measure, not an RTP interarrival-jitter metric.

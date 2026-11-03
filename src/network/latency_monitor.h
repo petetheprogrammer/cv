@@ -18,16 +18,16 @@ struct LatencySnapshot {
 class LatencyMonitor final {
 public:
     using Probe=std::function<ProbeResult(const QString&)>;
-    using TrafficProbe=std::function<TrafficReading(const QString&)>;
+    using TrafficProbe=std::function<TrafficReading(const QString&,std::uint32_t)>;
     explicit LatencyMonitor(Probe probe={},TrafficProbe traffic={});
     ~LatencyMonitor();
-    bool start(const QString& address);
+    bool start(const QString& address,std::uint32_t trafficInterface=0);
     void stop();
     LatencySnapshot snapshot() const;
     static QString validateTarget(const QString& address);
     static std::uint64_t nowMs();
     static ProbeResult probeIpv4(const QString& address);
-    static TrafficReading readTrafficIpv4(const QString& address);
+    static TrafficReading readTrafficIpv4(const QString& address,std::uint32_t interfaceIndex=0);
 private:
     Probe probe_;
     TrafficProbe traffic_;

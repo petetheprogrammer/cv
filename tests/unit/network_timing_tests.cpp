@@ -95,15 +95,17 @@ int main(int argc,char** argv){
         check(monitor.snapshot().traffic.empty(),"Traffic returning after Stop is discarded as well");
     }
     {
-        std::atomic<unsigned> reads{};
-        LatencyMonitor monitor([](const QString&){return ProbeResult{ProbeState::Unanswered,0,"filtered fixture"};},[&](const QString&){
+        std::atomic<unsigned> reads{};std::atomic<bool> selectedAdapterCorrect{true};
+        LatencyMonitor monitor([](const QString&){return ProbeResult{ProbeState::Unanswered,0,"filtered fixture"};},[&](const QString&,std::uint32_t adapter){
+            if(adapter!=46)selectedAdapterCorrect=false;
             const auto n=++reads;return TrafficReading{TrafficCounters{1000+1000*n,9,1000*n,500*n,10*n,5*n},"fixture adapter","fixture only"};});
-        check(monitor.start("127.0.0.1")&&waitFor([&]{return monitor.snapshot().traffic.size()>=2;}),"Interface sampling runs even when ICMP requests are unanswered");
+        check(monitor.start("127.0.0.1",46)&&waitFor([&]{return monitor.snapshot().traffic.size()>=2;}),"Interface sampling runs even when ICMP requests are unanswered");
         const auto snapshot=monitor.snapshot();
+        check(selectedAdapterCorrect,"The selected traffic adapter is independent of the ICMP destination");
         check(!snapshot.traffic.front().rates&&snapshot.traffic.back().rates&&snapshot.traffic.back().rates->inboundBytesPerSecond==1000,"First reading is unavailable and second computes real counter deltas");
         check(snapshot.adapter=="fixture adapter"&&snapshot.samples.back().state==ProbeState::Unanswered,"Adapter metadata and probe status stay independent");
         monitor.stop();check(waitFor([&]{return !monitor.snapshot().running;}),"Traffic and probe worker stop together without a second background loop");
-        check(monitor.start("127.0.0.2")&&waitFor([&]{return !monitor.snapshot().traffic.empty();}),"Traffic monitor restarts with a new destination");
+        check(monitor.start("127.0.0.2",46)&&waitFor([&]{return !monitor.snapshot().traffic.empty();}),"Traffic monitor restarts with a new destination");
         check(!monitor.snapshot().traffic.front().rates,"Restart discards the previous adapter counter baseline");monitor.stop();
     }
     {

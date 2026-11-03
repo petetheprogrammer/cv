@@ -5,7 +5,7 @@
 #include <QTimer>
 #include <QJsonArray>
 #include <optional>
-class QLabel;class QLineEdit;class QPushButton;class QTableWidget;class QCheckBox;
+class QLabel;class QLineEdit;class QPushButton;class QTableWidget;class QCheckBox;class QComboBox;
 namespace apollo::app {
 struct MeterTimingContext {
     QString profile;int timingMs{};bool liveReady{};
@@ -25,6 +25,7 @@ private:
     void exportSamples();
     void applySuggestion();
     void disableFollowing();
+    void refreshAdapters();
     QString profileKey(const MeterTimingContext& context)const;
     QSettings settings_;
     network::LatencyMonitor monitor_;
@@ -36,6 +37,7 @@ private:
     QPushButton* apply_{};QCheckBox* follow_{};
     QLabel *adapter_{},*inbound_{},*outbound_{},*packets_{},*interfaceErrors_{},*trafficScope_{},*pipeline_{},*following_{};
     network::TimingFollower follower_;
+    QComboBox* trafficAdapter_{};QPushButton* refreshAdapters_{};
     QJsonArray points_;
     QString tableKey_;
 };

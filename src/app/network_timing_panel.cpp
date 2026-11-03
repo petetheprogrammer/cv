@@ -1,6 +1,7 @@
 #include "network_timing_panel.h"
 #include <QCryptographicHash>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDateTime>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -10,6 +11,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QNetworkInterface>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QScrollArea>
@@ -33,6 +35,10 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     target_->setPlaceholderText("IPv4 address");target_->setMaximumWidth(240);
     target_->setToolTip("One ICMP echo per second from this PC. 1.1.1.1 is a general internet check, not the game server. You can enter your router or a known responding endpoint.");
     form->addRow("Probe destination",target_);
+    auto* adapterRow=new QHBoxLayout;trafficAdapter_=new QComboBox;trafficAdapter_->setObjectName("netxTrafficAdapter");
+    trafficAdapter_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);trafficAdapter_->setMinimumContentsLength(14);
+    adapterRow->addWidget(trafficAdapter_,1);refreshAdapters_=new QPushButton("Refresh");refreshAdapters_->setObjectName("netxRefreshAdapters");adapterRow->addWidget(refreshAdapters_);
+    form->addRow("Traffic adapter",adapterRow);refreshAdapters();
     auto* buttons=new QHBoxLayout;layout->addLayout(buttons);
     start_=new QPushButton("Start monitoring");start_->setObjectName("netxStart");buttons->addWidget(start_);
     stop_=new QPushButton("Stop");stop_->setObjectName("netxStop");buttons->addWidget(stop_);buttons->addStretch();
@@ -43,7 +49,7 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     unanswered_=metric("Unanswered probes","netxUnanswered");
     quality_=label("", "netxQuality");
     label("These are PC-to-destination probes, not PS5 game latency. Unanswered probes can mean filtering or rate limiting. They do not prove game-packet loss.","netxScope");
-    auto* trafficGroup=new QGroupBox("Traffic on this PC's routed adapter");auto* trafficRows=new QFormLayout(trafficGroup);layout->addWidget(trafficGroup);
+    auto* trafficGroup=new QGroupBox("Traffic on the selected PC adapter");auto* trafficRows=new QFormLayout(trafficGroup);layout->addWidget(trafficGroup);
     auto trafficMetric=[&](const QString& text,const char* id){auto* v=new QLabel("—");v->setObjectName(id);v->setWordWrap(true);trafficRows->addRow(text,v);return v;};
     adapter_=trafficMetric("Adapter","netxAdapter");inbound_=trafficMetric("Inbound","netxInbound");outbound_=trafficMetric("Outbound","netxOutbound");
     packets_=trafficMetric("Packets per second (in / out)","netxPackets");interfaceErrors_=trafficMetric("Local discards / errors (interval)","netxInterfaceErrors");
@@ -76,8 +82,15 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     connect(start_,&QPushButton::clicked,this,[this]{
         const auto address=network::LatencyMonitor::validateTarget(target_->text());
         if(address.isEmpty()){status_->setText("Enter a single IPv4 address, for example 1.1.1.1.");return;}
-        if(monitor_.start(address)){target_->setText(address);settings_.setValue("target",address);settings_.sync();}refresh();
+        const auto adapterName=trafficAdapter_->currentData().toString();std::uint32_t index{};
+        if(!adapterName.isEmpty()){
+            const auto adapter=QNetworkInterface::interfaceFromName(adapterName);
+            if(!adapter.isValid()||!adapter.flags().testFlag(QNetworkInterface::IsUp)){status_->setText("Selected traffic adapter is unavailable. Reconnect it or choose another adapter.");return;}
+            index=adapter.index();
+        }
+        if(monitor_.start(address,index)){target_->setText(address);settings_.setValue("target",address);settings_.setValue("trafficAdapter",adapterName);settings_.sync();}refresh();
     });
+    connect(refreshAdapters_,&QPushButton::clicked,this,&NetworkTimingPanel::refreshAdapters);
     connect(stop_,&QPushButton::clicked,this,[this]{stop();refresh();});
     connect(target_,&QLineEdit::textChanged,this,[this]{refresh();});
     connect(profile_,&QLineEdit::textChanged,this,[this]{settings_.setValue("profile",profile_->text());refresh();});
@@ -98,6 +111,18 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     });
     connect(export_,&QPushButton::clicked,this,&NetworkTimingPanel::exportSamples);
     refreshTimer_.setInterval(500);connect(&refreshTimer_,&QTimer::timeout,this,&NetworkTimingPanel::refresh);refreshTimer_.start();refresh();
+}
+void NetworkTimingPanel::refreshAdapters(){
+    const auto selected=trafficAdapter_->count()?trafficAdapter_->currentData().toString():settings_.value("trafficAdapter").toString();
+    trafficAdapter_->clear();trafficAdapter_->addItem("Automatic (route to probe)",QString{});
+    for(const auto& adapter:QNetworkInterface::allInterfaces()){
+        if(adapter.flags().testFlag(QNetworkInterface::IsLoopBack))continue;
+        trafficAdapter_->addItem(adapter.humanReadableName(),adapter.name());
+    }
+    auto index=trafficAdapter_->findData(selected);
+    if(index<0){trafficAdapter_->addItem("Saved adapter unavailable",selected);index=trafficAdapter_->count()-1;}
+    trafficAdapter_->setCurrentIndex(index);
+    trafficAdapter_->setToolTip("Choose the PS5-facing USB Ethernet adapter to isolate that link while probing an internet address separately. Automatic shows all traffic on the probe's routed adapter.");
 }
 QString NetworkTimingPanel::profileKey(const MeterTimingContext& context)const {
     const auto snapshot=monitor_.snapshot();
@@ -130,6 +155,7 @@ void NetworkTimingPanel::refresh(){
     const auto snapshot=monitor_.snapshot();const auto s=network::summarize(snapshot.samples,network::LatencyMonitor::nowMs());
     const bool active=snapshot.running&&!snapshot.stopping;
     start_->setEnabled(!snapshot.running);stop_->setEnabled(active);target_->setEnabled(!snapshot.running);
+    trafficAdapter_->setEnabled(!snapshot.running);refreshAdapters_->setEnabled(!snapshot.running);
     export_->setEnabled(!snapshot.samples.empty());
     if(snapshot.running)status_->setText(QString("%1 · PC → %2\n%3").arg(snapshot.stopping?"Stopping":"Monitoring",snapshot.target,snapshot.detail));
     else if(!snapshot.samples.empty())status_->setText("Stopped. Values below are the last recording.");
