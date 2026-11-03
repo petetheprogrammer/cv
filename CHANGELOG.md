@@ -5,7 +5,9 @@
   IPv4 and older credentials retain exact-address checks. Preserve protected
   device proof, fixed seven-day expiry, revocation and per-script licensing.
   Eleven local policy tests passed. No desktop update or schema migration is
-  required; full backend validation and rollout remain pending.
+  required. Full local release checks passed (293 backend tests); exact
+  tested backend deployed with restored-backup rehearsal and host/public checks.
+  Fresh-login/reboot acceptance remains outstanding; no GitHub Actions run.
 
 - Retry brief Windows sharing denials when atomically updating local test status
   and progress pages. Keep complete previous reports visible; persistent I/O

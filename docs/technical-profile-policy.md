@@ -129,7 +129,7 @@ The Account window must show the actual remembered expiry before considering a
 user's restart acceptance complete. This deployment does not claim an observed
 customer login, PC reboot or elapsed seven-day live session.
 
-### IPv6 reboot correction (prepared locally November 2)
+### IPv6 reboot correction (deployed November 2)
 
 Read-only investigation found matching PC fingerprints before/after restart and
 a valid, decryptable seven-day cache, but different server-observed IPv6 addresses
@@ -146,8 +146,17 @@ refresh cannot upgrade them or extend their expiry. One fresh sign-in is needed
 after backend rollout to adopt the new policy. No desktop update or database
 migration is needed. All 11 focused policy tests passed locally, covering IPv6
 rotation, changed prefix/family, IPv4/mapped IPv4, old signed bindings, unknown
-binding versions and fixed expiry. Full backend tests, deployment and a real
-reboot remain pending.
+binding versions and fixed expiry. Full local release run `261103000348-21a493` passed 293
+backend tests, 95 CTests and 2068 Python tests
+(5 optional skips). The exact tested backend at `b18cc32389ecfa73156d3ccc5e97ff2c90d7ae97`
+was deployed at `2026-11-03T00:17:16.6767687+00:00` after protected backup and isolated restore
+rehearsal. Running file inventory, private health and independent PROX public route
+checks passed. No migration, license/account/key change or desktop publication.
+The prior backend is retained for rollback; adjacent services and desktop feed
+were preserved. One fresh interactive sign-in and a real PC reboot still need
+user acceptance. No GitHub Actions run. Operational receipts are local to
+`%LOCALAPPDATA%/ApolloProject/SignInInvestigation/Deploy`; protected backups stay
+on the host.
 
 After a fresh browser sign-in, compatible desktop/server builds can remember
 authentication for a fixed seven days from that original sign-in. Reopening checks
