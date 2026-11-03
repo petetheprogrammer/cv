@@ -1,13 +1,9 @@
 # NetX network timing
 
-Availability: currently withheld from normal/customer builds. The instructions
-below apply only to explicitly enabled private Debug builds. See
-[internal tool availability](workspace-and-resources.md#internal-tools-withheld-for-now).
-Existing NetX settings are preserved; normal Apollo builds cannot start probes.
-
-The owner-only November 3 experiment adds interface traffic rates, local meter
-pipeline visibility and explicit controls to apply calibrated timing. It stays
-withheld from normal/customer builds. Opening the tool does not start monitoring
+Availability: included in the next customer Beta, 0.4.13. Dataset Studio remains
+excluded from customer builds. NetX adds interface traffic rates, local meter
+pipeline visibility and explicit controls to apply calibrated timing.
+Opening the tool does not start monitoring
 or enable automatic adjustment. No packet contents are captured, redirected or
 modified, and it never sends controller output or grants a script license.
 Open **Tools → NetX network timing**. The panel docks inside the main window;
@@ -57,8 +53,7 @@ The real native counter/probe tool was compiled and exercised on the selected
 PS5-facing USB adapter after the Windows header correction. It returned a valid
 echo reply and available interface counters. Its idle interval showed zero
 traffic; that is not a throughput test or shot-compensation acceptance. The
-owner-only application binding also passed a compiler syntax preflight; focused
-desktop regression verification remains pending.
+application binding also passed a compiler syntax preflight; seven focused desktop suites passed in run `261103182121-bafff5`.
 
 For an optional PS5-through-PC test network, the PC needs one internet-facing
 adapter and a separate Ethernet adapter cabled to the PS5. Windows Internet
@@ -161,7 +156,7 @@ should be cleared and collected again.
 `latency_monitor.cpp` owns the Windows probe worker, with no dependencies on
 capture or Titan. `src/app/network_timing_panel.cpp` owns the UI and calibration
 storage. The application's meter-context callback is read-only; a separate
-owner-tool timing callback uses the ordinary control/settings path and refuses
+timing callback uses the ordinary control/settings path and refuses
 updates without fresh live meter vision. Per-script licensing, physical-hold,
 freshness and native output gates are unchanged. No paid-engine source or
 signed descriptor change is required by the monitoring/control integration.

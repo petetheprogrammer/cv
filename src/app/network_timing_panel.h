@@ -13,10 +13,13 @@ struct MeterTimingContext {
 };
 class NetworkTimingPanel final:public QWidget {
 public:
-    explicit NetworkTimingPanel(const QString& directory,QWidget* parent=nullptr);
+    explicit NetworkTimingPanel(const QString& directory,QWidget* parent=nullptr,
+        network::LatencyMonitor::Probe probe={},network::LatencyMonitor::TrafficProbe traffic={});
     void stop();
+    bool monitoring() const{return monitor_.snapshot().running;}
+    bool timingFollowing() const{return follower_.enabled();}
     std::function<std::optional<MeterTimingContext>()> meterContext;
-    // Owner tool only; updates the existing timing setting, never output access.
+    // Updates the existing timing setting, never output access.
     std::function<bool(int)> applyMeterTiming;
 private:
     void refresh();

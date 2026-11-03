@@ -7,6 +7,11 @@
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QCheckBox>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
 #include <atomic>
 #include <future>
 #include <iostream>
@@ -16,7 +21,7 @@ using namespace apollo::network;
 namespace {
 int checks{};
 void check(bool value,const char* text){++checks;if(!value){std::cerr<<"FAIL: "<<text<<'\n';std::exit(1);}}
-template<class F>bool waitFor(F done){QElapsedTimer t;t.start();while(t.elapsed()<2000){QApplication::processEvents();if(done())return true;std::this_thread::sleep_for(std::chrono::milliseconds(10));}return false;}
+template<class F>bool waitFor(F done,int timeoutMs=2000){QElapsedTimer t;t.start();while(t.elapsed()<timeoutMs){QApplication::processEvents();if(done())return true;std::this_thread::sleep_for(std::chrono::milliseconds(10));}return false;}
 std::vector<Sample> steady(){std::vector<Sample>s;for(unsigned i=0;i<20;++i)s.push_back({50'000-i*1000,ProbeState::Reply,40});return s;}
 }
 int main(int argc,char** argv){
@@ -125,6 +130,36 @@ int main(int argc,char** argv){
         panel.findChild<QLineEdit*>("netxTarget")->setText("host && command");panel.findChild<QPushButton*>("netxStart")->click();
         check(panel.findChild<QLabel*>("netxStatus")->text().contains("single IPv4"),"Invalid input is explained without starting a process");
         check(!panel.findChild<QPushButton*>("netxExport")->isEnabled(),"Empty measurements cannot be exported as evidence");
+    }
+    {
+        QTemporaryDir dir;
+        const QString contextName="fixture/titan/green-cap/release55";
+        const auto identity=QJsonDocument(QJsonArray{"1.1.1.1","Default shot",contextName,"9"}).toJson(QJsonDocument::Compact);
+        const auto key=QString::fromLatin1(QCryptographicHash::hash(identity,QCryptographicHash::Sha256).toHex());
+        QJsonArray calibration;
+        for(int rtt:{30,40,50})calibration.append(QJsonObject{{"key",key},{"rtt_ms",rtt},{"timing_ms",rtt-20}});
+        {QSettings settings(dir.path()+"/netx.ini",QSettings::IniFormat);settings.setValue("calibrations",QJsonDocument(calibration).toJson(QJsonDocument::Compact));settings.sync();}
+        std::atomic<bool> probeError{};std::atomic<unsigned> counters{};
+        apollo::app::NetworkTimingPanel panel(dir.path(),nullptr,
+            [&](const QString&){return ProbeResult{probeError?ProbeState::Error:ProbeState::Reply,40,"fixture only"};},
+            [&](const QString&,std::uint32_t){const auto n=++counters;return TrafficReading{TrafficCounters{1000+1000*n,9,1000*n,500*n,10*n,5*n},"fixture adapter","fixture only"};});
+        int current=4,applied{};bool accept=true,live=true;
+        panel.meterContext=[&]{return apollo::app::MeterTimingContext{contextName,current,live,4.,8.};};
+        panel.applyMeterTiming=[&](int value){if(!accept)return false;current=value;++applied;return true;};
+        auto* apply=panel.findChild<QPushButton*>("netxApplyTiming");
+        auto* follow=panel.findChild<QCheckBox*>("netxFollowTiming");
+        panel.findChild<QPushButton*>("netxStart")->click();
+        check(waitFor([&]{return apply->isEnabled();},15000),"Real panel waits for ten fresh injected replies before offering calibrated timing");
+        check(applied==0&&!follow->isChecked(),"Loaded calibration and active monitoring alone never modify timing");
+        apply->click();check(current==20&&applied==1&&!panel.timingFollowing(),"One-time apply uses the ordinary timing callback without enabling automatic following");
+        current=4;follow->click();
+        check(panel.timingFollowing()&&current==20&&applied==2,"Explicit opt-in follows the selected three-point calibration");
+        probeError=true;
+        check(waitFor([&]{return panel.findChild<QLabel*>("netxFollowingStatus")->text().contains("paused");}),"A real failed probe pauses panel advice");
+        check(panel.timingFollowing()&&current==20&&applied==2,"Paused following keeps the last timing and never fabricates a correction");
+        current=19;
+        check(waitFor([&]{return !panel.timingFollowing();})&&!follow->isChecked(),"A manual timing edit cancels following even while advice is paused");
+        panel.stop();check(!panel.timingFollowing(),"Stopping the customer panel disables following");
     }
     std::cout<<"PASS: "<<checks<<" network timing checks (injected samples; no real network or Titan output).\n";
 }

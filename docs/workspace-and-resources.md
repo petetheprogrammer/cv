@@ -25,20 +25,24 @@ passed; no physical connection was started for this display-only change.
 ## Internal tools withheld for now
 
 Dataset Studio (including annotation, training, model history and pitch batches)
-and NetX network timing are not available in normal/customer Apollo builds.
-There are no navigation, Tools, View/Panels or dock-context-menu entries for them.
-Old saved layouts cannot recreate their panels, and `--show-datasets` and
-`--show-network-timing` fail before opening settings. Neither tool is constructed;
-their background jobs do not start and `annotation.ini`, `training.ini` and
-`netx.ini` remain untouched. Existing datasets, trained models and script settings
+is not available in normal/customer Apollo builds. There are no navigation,
+Tools, View/Panels or dock-context-menu entries for it. Old saved layouts cannot
+recreate it, and `--show-datasets` fails before opening settings. It is never
+constructed; annotation/training jobs do not start and `annotation.ini` and
+`training.ini` remain untouched. Existing datasets, trained models and script settings
 are retained. Selecting an existing model in a script's settings still works.
 
-The source and isolated tests remain for development. To enable both tools in a
+The source and isolated tests remain for development. To enable Dataset Studio in a
 private build, configure with `-DCMAKE_BUILD_TYPE=Debug -DAPOLLO_INTERNAL_TOOLS=ON`.
 This option defaults OFF and is rejected for non-Debug configurations. It is
 independent of `APOLLO_DEVELOPMENT` and does **not** enable a licensing bypass.
 Reset it to OFF before returning to the normal `windows-local` build preset.
 There is no customer setting, environment variable or runtime flag to enable it.
+
+NetX is included in customer Beta 0.4.13 under **Tools → NetX network timing**.
+It starts idle even if a saved layout opens its panel. Monitoring and calibrated
+timing following require explicit actions; neither auto-starts on app launch.
+See [NetX network timing](netx-network-timing.md) for calibration and limits.
 
 Customer installs exclude the tools' C++ implementations and the `aim/` training
 and `annotation/` helper folders. Packaging requires `internalTools: false` in

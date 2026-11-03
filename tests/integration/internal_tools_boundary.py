@@ -21,14 +21,32 @@ class InternalToolsBoundary(unittest.TestCase):
                               QT_QPA_PLATFORM='windows', APOLLO_TEST_NO_HARDWARE='1',
                               APOLLO_INTERNAL_TOOLS='1', APOLLO_DEVELOPMENT='1'))
 
-    def test_customer_rejects_both_cli_routes_before_settings_access(self):
-        for option in ('--show-datasets', '--show-network-timing'):
+    def test_customer_rejects_dataset_cli_route_before_settings_access(self):
+        for option in ('--show-datasets',):
             with self.subTest(option=option), tempfile.TemporaryDirectory() as directory:
                 settings = Path(directory) / 'must-not-be-created'
                 result = self.run_apollo(option, '--settings-dir', settings)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn('Unknown option', result.stderr)
                 self.assertFalse(settings.exists())
+
+    def test_customer_can_open_netx_without_starting_monitoring_or_timing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings = root / 'settings'
+            settings.mkdir()
+            # A stale or hand-edited preference cannot opt a customer in.
+            (settings / 'netx.ini').write_text('[General]\nmonitoring=true\nfollow=true\n')
+            result = self.run_apollo('--show-network-timing', '--smoke-test', root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            report = json.loads((root / 'results.json').read_text())
+            self.assertTrue(report['passed'])
+            self.assertTrue(report['networkTimingPresent'])
+            self.assertFalse(report['internalToolsPresent'])
+            self.assertFalse(report['networkMonitoringStarted'])
+            self.assertFalse(report['networkTimingFollowEnabled'])
+            for name in ('annotation.ini', 'training.ini'):
+                self.assertFalse((settings / name).exists())
 
     def test_no_hardware_verification_rejects_connection_and_hardware_report(self):
         for option in (['--connect'], ['--hardware-report', 'must-not-exist.json']):
@@ -54,6 +72,9 @@ class InternalToolsBoundary(unittest.TestCase):
             report = json.loads((root / 'results.json').read_text())
             self.assertTrue(report['passed'])
             self.assertFalse(report['internalToolsPresent'])
+            self.assertTrue(report['networkTimingPresent'])
+            self.assertFalse(report['networkMonitoringStarted'])
+            self.assertFalse(report['networkTimingFollowEnabled'])
             self.assertTrue(report['workspaceVisibleAndIdle'])
             result = self.run_apollo('--verify-layout', root)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

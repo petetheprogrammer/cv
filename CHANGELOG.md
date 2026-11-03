@@ -1,5 +1,13 @@
 # Changelog
 
+- Prepare Beta 0.4.13 with customer NetX traffic monitoring, calibrated one-time
+  timing apply and experimental opt-in following. Keep Dataset Studio excluded.
+  Opening/restoring NetX cannot start probes or timing changes; unstable readings
+  pause following and manual/context changes disable it. Include the fresh
+  visible-green-zone fadeaway fix and native release-point controls. Preserve
+  script licensing, physical-hold/output gates and existing user tuning. Full
+  local release verification and exact-artifact publication are pending.
+
 - Fix visible-green-zone flicker on moving fadeaway meters with two-to-four-pixel
   caps. Preserve fresh fill/notch/ambiguity validation and legacy detector defaults;
   use OR-pooled discovery with full-resolution refinement. The private recorded

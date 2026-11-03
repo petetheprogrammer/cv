@@ -764,3 +764,12 @@ checked after the initial live issue. Both discovery and tracking found its
 row 645, a 59-pixel gap. This establishes detection on that still frame, which
 has a larger meter than the original crops. A sequence trace is required to
 explain what happened near contact during a moving shot.
+
+## Customer NetX calibration
+
+Beta 0.4.13 includes **Tools ? NetX network timing**. Monitoring starts off, as
+does experimental calibrated timing following. Record known-good timings for
+the same shot profile under different measured network conditions before using
+Apply or Follow. Bandwidth and ICMP RTT do not establish exact game delay. NetX
+uses the ordinary next-shot Timing path and never enables Auto Green, changes
+release percentage or overrides licenses. See [NetX](netx-network-timing.md).

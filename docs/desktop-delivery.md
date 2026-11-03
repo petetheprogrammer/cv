@@ -1,5 +1,22 @@
 # Apollo Beta delivery from PROX
 
+## Candidate: Beta 0.4.13
+
+Owner-approved customer NetX monitor, opt-in calibrated meter timing controls,
+visible-green-zone fadeaway detection and release-point controls. Dataset Studio
+remains excluded. No monitoring/following is started by opening Apollo. Existing
+meter modes and per-transport timing/release tuning are retained.
+
+Reuses the registered `native-universal-20261102.1` Auto Swing descriptor, the
+exact signed `meter-local-20261103.1` Aim Engine/Auto Green descriptors previously
+registered on the host, and the encrypted Retro v4 customer model. The paid
+source fingerprint is unchanged since those meter descriptors were signed.
+Full local release verification must pass before these descriptor bytes and the
+new app are promoted. No new grant, redemption or schema change is required.
+
+Exact tested-artifact packaging, signed sequence 14 and public verification are
+pending. The existing Beta 0.4.12 remains live until successful publication.
+
 ## Current public release: Beta 0.4.12
 
 The owner-approved Account-popup fix was published at `2026-11-03T03:38:14.3036697+00:00`.

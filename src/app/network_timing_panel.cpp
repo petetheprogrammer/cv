@@ -20,8 +20,9 @@
 #include <QVBoxLayout>
 
 namespace apollo::app {
-NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
-    :QWidget(parent),settings_(directory+"/netx.ini",QSettings::IniFormat) {
+NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent,
+    network::LatencyMonitor::Probe probe,network::LatencyMonitor::TrafficProbe traffic)
+    :QWidget(parent),settings_(directory+"/netx.ini",QSettings::IniFormat),monitor_(std::move(probe),std::move(traffic)) {
     setObjectName("networkTimingPanel");setMinimumWidth(330);
     auto* outer=new QVBoxLayout(this);outer->setContentsMargins(0,0,0,0);
     auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);outer->addWidget(scroll);
@@ -29,7 +30,7 @@ NetworkTimingPanel::NetworkTimingPanel(const QString& directory,QWidget* parent)
     auto* layout=new QVBoxLayout(body);layout->setContentsMargins(12,12,12,12);layout->setSpacing(12);
     auto label=[&](const QString& text,const char* id){auto* v=new QLabel(text);v->setObjectName(id);v->setWordWrap(true);layout->addWidget(v);return v;};
     auto* title=label("NetX · Network timing","netxHeading");title->setProperty("role","heading");
-    label("Owner experiment: monitor local traffic and network conditions. Timing changes require your shot calibration and explicit approval.","netxIntro");
+    label("Monitor local traffic and network conditions. Experimental timing adjustments use your known-good shot calibration and stay off until you enable them.","netxIntro");
     auto* form=new QFormLayout;layout->addLayout(form);
     target_=new QLineEdit(settings_.value("target","1.1.1.1").toString());target_->setObjectName("netxTarget");
     target_->setPlaceholderText("IPv4 address");target_->setMaximumWidth(240);

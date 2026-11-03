@@ -20,12 +20,14 @@ class InternalToolsDistributionTests(unittest.TestCase):
 
     def test_explicitly_disabled_clean_bundle_passes(self):
         with tempfile.TemporaryDirectory() as directory:
-            self.policy(directory, {'internalTools': False})
+            self.policy(directory, {'internalTools': False, 'networkTiming': True})
             result = self.guard(directory)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_internal_or_missing_policy_fails(self):
-        for policy in ({'internalTools': True}, {}, {'internalTools': 'false'}):
+        for policy in ({'internalTools': True}, {}, {'internalTools': 'false'},
+                       {'internalTools': False}, {'internalTools': False, 'networkTiming': False},
+                       {'internalTools': False, 'networkTiming': 'true'}):
             with self.subTest(policy=policy), tempfile.TemporaryDirectory() as directory:
                 self.policy(directory, policy)
                 self.assertNotEqual(self.guard(directory).returncode, 0)
@@ -35,7 +37,7 @@ class InternalToolsDistributionTests(unittest.TestCase):
     def test_stale_tools_rejected_without_deleting_them(self):
         for entry in ('aim', 'annotation', 'network_probe.exe'):
             with self.subTest(entry=entry), tempfile.TemporaryDirectory() as directory:
-                self.policy(directory, {'internalTools': False})
+                self.policy(directory, {'internalTools': False, 'networkTiming': True})
                 path = Path(directory) / entry
                 if path.suffix:
                     path.write_bytes(b'not executable')
