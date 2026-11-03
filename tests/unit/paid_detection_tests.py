@@ -26,6 +26,26 @@ def load(name):
 
 
 class PaidDetectionTests(unittest.TestCase):
+    def test_cap_release_point_never_changes_raw_measurements_or_creates_a_press(self):
+        adapter=load('green_meter')
+        observation=Observation(80,40,20,150,120.,45.,.9,'green_cap',190.)
+        detector=SimpleNamespace(previous=None,detect=lambda *args:observation,close=lambda:None)
+        with patch.object(adapter,'MeterDetector',return_value=detector):
+            adapter.configure({'target':'green_cap','release_percent':40,'meter_backend':'cpu'})
+        try:
+            now=time.perf_counter_ns();frame=np.zeros((240,320,3),np.uint8)
+            context=SimpleNamespace(preview_requested=True,captured_ns=now,
+                controller=ControllerState(received_ns=now,press_ns=now-1,press_generation=1,connected=True,fresh=True,square_held=True))
+            result=adapter.process(frame,context)
+            self.assertEqual(struct.unpack('>8f',result.feedback[44:]),(80,40,20,150,120,45,190,1))
+            adapter.update_settings({'target':'green_cap','release_percent':50,'meter_backend':'cpu'})
+            self.assertEqual(adapter._release_percent,40)
+            for bad in (0,101,float('nan')):
+                with self.assertRaises(ValueError):adapter.update_settings({'target':'green_cap','release_percent':bad,'meter_backend':'cpu'})
+            context.controller=ControllerState()
+            self.assertEqual(len(adapter.process(frame,context).feedback),44)
+        finally:adapter.close()
+
     def test_aim_raw_packet_identity_revision_count_and_preview(self):
         adapter = load('aim_engine')
         box = Detection((80, 40, 140, 150), .9, 0)

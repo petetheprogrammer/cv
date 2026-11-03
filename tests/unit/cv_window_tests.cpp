@@ -216,11 +216,16 @@ int main(int argc,char** argv) {
         window.setRemotePlay(true);
         check(window.meterTimingMs()==0&&window.aimControls().settings()["aim_lead_ms"].toInt()==0,"Remote mode does not inherit Titan timing");
         window.findChild<QSpinBox*>("cvMeterDelay")->setValue(31);
+        auto* releasePoint=window.findChild<QSpinBox*>("cvMeterReleasePercent");
+        check(releasePoint&&releasePoint->value()==100,"Remote release point keeps compatible full-bar default");
+        releasePoint->setValue(40);
         window.aimControls().findChild<QSpinBox*>("aimlead")->setValue(22);
         window.setRemotePlay(false);
         check(window.meterTimingMs()==20&&window.aimControls().settings()["aim_lead_ms"].toInt()==17&&window.aimControls().settings()["aim_smoothing_ms"].toInt()==44,"Returning to Titan restores its timing");
+        check(releasePoint->value()==100,"Titan release point does not inherit Remote calibration");
         window.setRemotePlay(true);
         check(window.meterTimingMs()==31&&window.aimControls().settings()["aim_lead_ms"].toInt()==22&&!window.aimControls().enabled()&&!window.titanFeedbackEnabled(),"Remote timing restores without enabling output");
+        check(releasePoint->value()==40,"Remote release point restores without enabling output");
     }
     // The offscreen Windows plugin has no system font database. Load the same
     // installed UI face explicitly so visual evidence is legible, not tofu.
@@ -621,6 +626,13 @@ int main(int argc,char** argv) {
             window.findChild<QPushButton*>("cvStop")->click();
             check(waitFor([&]{return !host.status().visionRunning && !host.status().visionPending && backend->isEnabled();}),
                 "Stopping vision unlocks processing without stopping capture");
+            auto* style=window.findChild<QComboBox*>("cvMeterTarget");
+            check(style&&style->isEnabled(),"Stopped vision unlocks meter style");
+            style->setCurrentIndex(style->findData("green_cap"));
+            const auto cap=QJsonDocument::fromJson(raw->toPlainText().toUtf8()).object();
+            check(cap["target"]=="green_cap"&&cap["meter_backend"]=="cpu"&&cap["marker"]=="preserved",
+                "Visible-cap mode selects CPU while preserving unrelated detector settings");
+            raw->setPlainText(QString::fromUtf8(QJsonDocument(chosen).toJson()));
             window.stopForClose();check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Backend fixture stops cleanly");
         }
         CvWindow reopened(backendDirectory.path(),nullptr,[] {return CaptureDevices{};});

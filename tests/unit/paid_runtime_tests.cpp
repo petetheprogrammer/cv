@@ -95,6 +95,17 @@ int main(int argc,char** argv){
             check(scheduled,"physical hold and rising meter schedule release");
             held.connected=false;held.receivedNs=ns+16'000'000;
             check(neutral(ProtectedExecutionTestAccess::process(runtime,measurement,ns+=16'000'000,utc,mono,held).feedback,product),"disconnect cancels meter decision");
+            QJsonObject capSettings{{"target","green_cap"},{"release_percent",40},{"delay_ms",0}};
+            check(runtime.configure(capSettings).isEmpty(),"same matching license configures measured cap progress");
+            check(neutral(ProtectedExecutionTestAccess::process(runtime,measurement,ns+=16'000'000,utc,mono).feedback,product),
+                "cap progress cannot release without a physical hold");
+            held={quint64(ns),quint64(ns),2,true,true};scheduled=false;
+            for(int i=0;i<12;++i){ns+=16'000'000;held.receivedNs=ns;
+                const auto p=raw(product,modelHash,{200,100,20,250,float(330-i*10),100,350,1});
+                result=ProtectedExecutionTestAccess::process(runtime,p,ns,utc,mono,held);
+                scheduled|=result.feedback.size()==24&&result.feedback[5]==3;
+            }
+            check(scheduled,"licensed cap progress schedules through the existing native physical-hold boundary");
         }
         result=ProtectedExecutionTestAccess::process(runtime,measurement,ns+16'000'000,utc+120,mono+1000);
         check(result.feedback.isEmpty()&&!runtime.running()&&!runtime.configured(),"expiry stops all output and clears state");

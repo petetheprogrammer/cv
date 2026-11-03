@@ -56,8 +56,8 @@ class MeterDetector:
     """
 
     def __init__(self, diagnostics=False, target="green_entry", backend="cpu", model_path="", model_confidence=.45):
-        if target not in ("green_entry", "bar_top"):
-            raise ValueError("target must be green_entry or bar_top")
+        if target not in ("green_entry", "bar_top", "green_cap"):
+            raise ValueError("target must be green_entry, bar_top or green_cap")
         self.previous = None
         self.diagnostics = diagnostics
         self.last_debug = None
@@ -659,6 +659,8 @@ class MeterDetector:
         return best
 
     def detect(self, frame):
+        if self.target == 'green_cap':
+            return self._detect_green_cap(frame)
         if self.target == "bar_top":
             return self._detect_bar(frame)
         frame_h, frame_w = frame.shape[:2]
@@ -729,4 +731,62 @@ class MeterDetector:
                                "associated_candidates": len(observations),
                                "caps": [list(item) for item in candidates[:12]]}
         self.previous = best
+        return best
+
+    def _detect_green_cap(self, frame):
+        """Pair a visible green cap with a fresh bright, V-notched fill.
+
+        This opt-in mode avoids counting the neutral gray court visible through
+        a transparent meter. It measures cap-to-notch progress, not an inferred
+        outer outline. No previous frame supplies a missing endpoint.
+        """
+        search_top = frame.shape[0] // 3
+        caps = self._green_components(frame[search_top:], 0, search_top)
+        observations = []
+        for x, y, width, height, _ in caps[:64] if len(caps) <= 64 else []:
+            if not 5 <= width <= 35 or not 1 <= height <= 16:
+                continue
+            # Green-window size can shrink independently of the ribbon. Its
+            # width locates the center but never sizes the white fill or span.
+            center=x+width/2;pad=max(18,width)
+            x0, x1 = max(0, int(center-pad)), min(frame.shape[1], int(center+pad)+1)
+            y0, y1 = y+height, min(frame.shape[0], y+350)
+            if y1 <= y0 or x1 <= x0:
+                continue
+            hsv = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+            white = cv2.inRange(hsv, (0, 0, 220), (179, 80, 255))
+            _, labels, stats, _ = cv2.connectedComponentsWithStats(white, connectivity=8)
+            for label, (wx, wy, ww, wh, area) in enumerate(stats[1:], 1):
+                if (wx <= 0 or wx+ww >= x1-x0 or wy+wh >= y1-y0
+                        or not 8 <= ww <= 50
+                        or wh < 6 or area < ww*wh*.55):
+                    continue
+                if abs(x0+wx+ww/2-center) > max(4, ww*.3):
+                    continue
+                component = labels[wy:wy+wh, wx:wx+ww] == label
+                bottoms = np.where(component.any(axis=0),
+                    wh-1-np.argmax(component[::-1], axis=0), -1)
+                middle = ww//2
+                bottom = int(np.median(bottoms[middle-1:middle+2]))
+                left = float(np.quantile(bottoms[:middle-1], .8))
+                right = float(np.quantile(bottoms[middle+2:], .8))
+                if min(left, right)-bottom < 2 or abs(left-right) > max(4, ww*.3):
+                    continue
+                end = y0+wy+bottom
+                if not 70 <= end-y <= 300:
+                    continue
+                rows = np.flatnonzero(np.count_nonzero(component, axis=1) >= max(2, ww*.5))
+                if not len(rows):
+                    continue
+                box_left=int(min(x,x0+wx));box_right=int(max(x+width,x0+wx+ww))
+                observations.append(Observation(box_left, y, box_right-box_left,
+                    float(end-y+max(left, right)-bottom+2), float(y0+wy+rows[0]),
+                    float(y), .9, 'green_cap', float(end)))
+        best = observations[0] if len(observations) == 1 else None
+        self.previous = best
+        self.last_backend = 'cpu'
+        if self.diagnostics:
+            self.last_debug = {'search': 'green_cap', 'target': 'green_cap',
+                'green_candidates': len(caps), 'validated_candidates': len(observations),
+                'associated_candidates': int(best is not None), 'backend': 'cpu'}
         return best

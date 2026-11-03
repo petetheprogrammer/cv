@@ -15,12 +15,14 @@ class GreenPlanner {
 public:
     explicit GreenPlanner(double delay=0):delay_(delay){}
     bool updateDelay(double delay);
+    bool updateReleasePercent(double percent);
     void resetTracking();
     MeterDecision step(std::optional<MeterObservation>,double timestamp,quint64 sequence);
 private:
     struct Motion {double speed{};bool consistent{};std::optional<double> contact;};
     void newCycle();Motion motion(double now,double span,bool fullBar) const;
     double delay_{};std::optional<double> pendingDelay_;
+    double releasePercent_{100};std::optional<double> pendingReleasePercent_;
     std::deque<std::array<double,2>> history_;
     quint16 cycle_{};std::optional<double> lastTime_,missingSince_,contact_,deadline_;
     quint64 lastSequence_{};std::optional<MeterObservation> lastObservation_;

@@ -240,5 +240,46 @@ class FullBarPredictionTests(unittest.TestCase):
         self.assertEqual(decisions[-1].remaining_delay_ms, 0)
 
 
+class ReleasePointTests(unittest.TestCase):
+    def test_calibrated_fill_predicts_a_nearer_measured_point_at_every_scale(self):
+        for scale in (.7, 1., 1.5):
+            planner = meter.ReleasePlanner(0, release_percent=40)
+            for index, t in enumerate(range(0, 81, 20), 1):
+                decision = planner.update(bar(190-.5*t, scale=scale,
+                    top=100-index*2, x=100+index*3), t, index)
+            self.assertTrue(decision.release)
+            self.assertAlmostEqual(planner.deadline, 140, delta=1)
+            self.assertAlmostEqual(decision.remaining_delay_ms, 60, delta=1)
+
+    def test_release_point_change_waits_for_a_new_hold(self):
+        planner = meter.ReleasePlanner(0)
+        for i, t in enumerate((0, 20, 40), 1):
+            planner.update(bar(190-.5*t), t, i)
+        planner.update_release_percent(30)
+        planner.update_release_percent(40)
+        current = planner.update(bar(160), 60, 4)
+        self.assertFalse(current.release)
+        self.assertEqual(planner.release_percent, 100)
+        planner.reset_tracking()
+        for i, t in enumerate((80, 100, 120, 140), 5):
+            current = planner.update(bar(190-.5*(t-80)), t, i)
+        self.assertEqual(planner.release_percent, 40)
+        self.assertTrue(current.release)
+        self.assertAlmostEqual(planner.deadline, 220, delta=1)
+
+    def test_loss_stationary_fill_and_bad_values_cannot_schedule_release(self):
+        planner = meter.ReleasePlanner(0, release_percent=40)
+        for i, t in enumerate((0, 20, 40, 60), 1):
+            self.assertFalse(planner.update(bar(160), t, i).release)
+        planner.update(bar(140), 80, 5)
+        planner.update(bar(130), 100, 6)
+        self.assertTrue(planner.update(bar(120), 120, 7).release)
+        self.assertFalse(planner.update(None, 130, 8).release)
+        self.assertIsNone(planner.deadline)
+        for value in (9.9, 100.1, float('nan'), float('inf')):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                planner.update_release_percent(value)
+
+
 if __name__ == "__main__":
     unittest.main()

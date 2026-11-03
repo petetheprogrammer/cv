@@ -15,10 +15,13 @@ bool Engine::configure(const QString& product,const QJsonObject& settings,const 
         if(settings!=settings_)aim_.reset();aimSettings_=*parsed;
     }else{
         const auto target=settings.value("target").toString("bar_top");
-        if(target!="bar_top"&&target!="green_entry"){error="Invalid meter target.";return false;}
+        if(target!="bar_top"&&target!="green_entry"&&target!="green_cap"){error="Invalid meter target.";return false;}
         if(!settings_.isEmpty()&&target!=settings_.value("target").toString("bar_top")){green_=GreenPlanner{};initial_=true;pressGeneration_=0;}
         const auto v=settings.value("delay_ms");const auto delay=v.isUndefined()?0:v.toDouble(NAN);
+        const auto p=settings.value("release_percent");const auto percent=p.isUndefined()?100:p.toDouble(NAN);
+        if(!std::isfinite(percent)||percent<10||percent>100){error="Meter release point must be between 10 and 100 percent.";return false;}
         if(!green_.updateDelay(delay)){error="Meter timing must be between -350 and 250 ms.";return false;}
+        green_.updateReleasePercent(percent);
     }
     settings_=settings;error.clear();return true;
 }
@@ -52,7 +55,7 @@ mlb::Output Engine::process(const QByteArray& bytes,int width,int height,qint64 
     const bool held=input.connected&&input.squareHeld&&input.pressGeneration>0&&input.pressNs>0&&input.receivedNs>0&&qint64(input.receivedNs)<=now+1'000'000&&now-qint64(input.receivedNs)<75'000'000&&quint64(captured)>=input.pressNs;
     std::optional<MeterObservation> observation;
     if(count){MeterObservation o{real(44),real(48),real(52),real(56),real(60),real(64),real(68),real(72)==1};
-        if(o.x<0||o.y<0||o.width<=0||o.height<=0||o.x+o.width>width+1||o.y+o.height>height+1||o.tip<0||o.tip>height||o.entry<0||o.entry>height||o.bottom<0||o.bottom>height||(real(72)!=0&&real(72)!=1)||o.fullBar!=(settings_.value("target").toString("bar_top")=="bar_top"))return neutral("Invalid meter bounds.");
+        if(o.x<0||o.y<0||o.width<=0||o.height<=0||o.x+o.width>width+1||o.y+o.height>height+1||o.tip<0||o.tip>height||o.entry<0||o.entry>height||o.bottom<0||o.bottom>height||(real(72)!=0&&real(72)!=1)||o.fullBar!=(settings_.value("target").toString("bar_top")!="green_entry"))return neutral("Invalid meter bounds.");
         observation=o;
     }
     MeterDecision decision;

@@ -1,5 +1,13 @@
 # Changelog
 
+- Stage an opt-in visible-green-zone Auto Green detector and a native calibrated
+  release-point percentage, with separate Titan/Remote Play values and next-shot
+  changes. Preserve existing defaults, raw measurements, physical-hold gating
+  and per-script licensing. A private center-court experiment produced three
+  consecutive Excellent threes; wider court and normal customer acceptance
+  remain unverified. Add pixel, native parity and control-persistence coverage.
+  Focused desktop verification pending; no publication or GitHub CI requested.
+
 - Publish Beta 0.4.12: signed-in Start Vision/menu authorization keeps Account
   closed while the existing license checks finish. Preserve signed-out prompts,
   separate script permissions and manual Account access. Full local release

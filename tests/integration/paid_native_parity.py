@@ -18,7 +18,7 @@ modules=[importlib.import_module(name) for name in ['aim_engine_tests','green_me
 cases=[];objects={};busy=set()
 def case(obj,kind):
     if id(obj) not in objects:
-        row=dict(kind=kind,rows=[],delay=getattr(obj,'delay_ms',0))
+        row=dict(kind=kind,rows=[],delay=getattr(obj,'delay_ms',0),release_percent=getattr(obj,'release_percent',100))
         objects[id(obj)]=(obj,row);cases.append(row)
     return objects[id(obj)][1]
 
@@ -37,20 +37,22 @@ def instrument_aim(cls):
     cls.step=wrapped;cls.reset=reset_wrapped
 
 def instrument_green(cls):
-    update,reset,delay=cls.update,cls.reset_tracking,cls.update_delay
+    update,reset,delay,percent=cls.update,cls.reset_tracking,cls.update_delay,cls.update_release_percent
     def wrapped(self,observation,stamp,sequence):
         row=case(self,'green');busy.add(id(self))
         try:result=update(self,observation,stamp,sequence)
         finally:busy.discard(id(self))
         o=observation
-        row['rows'].append(dict(op='step',observation=None if o is None else [o.x,o.y,o.width,o.height,o.tip_y,o.entry_y,o.bar_bottom_y or 0,o.target_kind=='bar_top'],time=stamp,sequence=sequence,expected=[result.active,result.release,result.cycle,result.remaining_delay_ms]))
+        row['rows'].append(dict(op='step',observation=None if o is None else [o.x,o.y,o.width,o.height,o.tip_y,o.entry_y,o.bar_bottom_y or 0,o.target_kind!='green_entry'],time=stamp,sequence=sequence,expected=[result.active,result.release,result.cycle,result.remaining_delay_ms]))
         return result
     def reset_wrapped(self):
         if id(self) in objects and id(self) not in busy:case(self,'green')['rows'].append(dict(op='reset'))
         return reset(self)
     def delay_wrapped(self,value):
         row=case(self,'green');result=delay(self,value);row['rows'].append(dict(op='delay',value=value));return result
-    cls.update=wrapped;cls.reset_tracking=reset_wrapped;cls.update_delay=delay_wrapped
+    def percent_wrapped(self,value):
+        row=case(self,'green');result=percent(self,value);row['rows'].append(dict(op='percent',value=value));return result
+    cls.update=wrapped;cls.reset_tracking=reset_wrapped;cls.update_delay=delay_wrapped;cls.update_release_percent=percent_wrapped
 
 instrument_aim(modules[0].aim.Tracker)
 seen=set()

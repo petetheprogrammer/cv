@@ -1,5 +1,52 @@
 # Green meter vision script
 
+## Visible green-zone experiment (November 3, 2026; local only)
+
+The staged Auto Green controls add **Meter style → Visible green zone** and a
+**Release point** percentage. This opt-in CPU detector pairs a compact green
+cap with the current bright white fill and its V-shaped bottom notch. It avoids
+mistaking the neutral gray court visible through a transparent meter for fill.
+Every observation requires both current endpoints; missing, clipped or ambiguous
+meters return no observation. Hidden green zones and dim/nonwhite fills are not
+supported by this mode. The existing outlined-bar and legacy green-entry modes
+keep their existing behavior and defaults.
+The fill search is independent of green-window width, including a five-pixel,
+one-row window; a shrinking target must not crop out the larger white ribbon.
+
+Release point ranges from 10 to 100 percent of the independently measured
+cap/top-to-notch span, starting at the bottom. Lower values release earlier;
+100 percent retains the full-top target. **Timing** adds a signed millisecond
+adjustment. Both changes apply to the next shot; changing them during a hold
+does not move that hold's release point. Titan and Remote Play store separate
+percentages and timing offsets. The legacy green-entry mode uses Timing only.
+Changing detection style requires stopped vision. Selecting Visible green zone
+chooses CPU and clears the optional locator path, without deleting model files.
+
+The measurement-only customer adapter still emits unmodified source coordinates.
+Percentage calibration and release planning remain native, behind the existing
+Auto Green package, lease, physical-hold and source-freshness checks. APMG/APGD
+wire formats, other script permissions and Titan Universal are unchanged. A
+new tested customer build and matching native descriptor registration are still
+needed before this staged engine change can be used in a customer release.
+
+Private offline NBA 2K27/Titan practice found gray-background contamination and
+outline losses on the right side. General outline experiments were rejected;
+their broader threshold changes are not included. The visible-zone candidate
+with a 42 percent point and 0 ms offset produced three consecutive Excellent
+center threes at roughly 24 feet. This is a setup-specific observation, not a
+universal default or a claim of complete court coverage. The private trial used
+a DirectShow capture tool and bounded synthetic shots; normal licensed-client
+capture/output acceptance remains separate. No update is published by this work.
+The later eight-shot set after the tiny-window fix contained four Excellent,
+three Slightly Late and one strongly Early result. Locations and settings varied
+during these experiments; these sets are not a controlled accuracy comparison.
+No three-in-a-row acceptance at every three-point region is claimed.
+
+Pixel fixtures cover moving meters over gray backgrounds, multiple meters,
+missing caps, missing notches and clipping. Planner fixtures cover normalization,
+loss cancellation and next-hold setting changes; the native parity replay covers
+the same trajectories. Formal focused desktop verification is pending.
+
 The customer distribution now uses the measurement-only adapter plus separately
 licensed native Auto Green planning. This page also documents the retained owner
 Python reference implementation. See [separate script licenses](licensed-products.md)

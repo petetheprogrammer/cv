@@ -33,8 +33,10 @@ class ReleasePlanner:
     Missing, ambiguous, backward, or stale observations cancel a pending release.
     """
 
-    def __init__(self, delay_ms=0):
+    def __init__(self, delay_ms=0, release_percent=100):
         self.delay_ms = self._validated_delay(delay_ms)
+        self.release_percent = self._validated_percent(release_percent)
+        self.pending_release_percent = None
         self.pending_delay_ms = None
         # A time window, not five frames, retains enough travel to arm at
         # 120 fps. Fits still favor recent motion; legacy green mode uses five.
@@ -67,6 +69,21 @@ class ReleasePlanner:
         else:
             self.pending_delay_ms = delay
 
+    @staticmethod
+    def _validated_percent(value):
+        percent = float(value)
+        if not math.isfinite(percent) or not 10 <= percent <= 100:
+            raise ValueError('release_percent must be between 10 and 100')
+        return percent
+
+    def update_release_percent(self, value):
+        percent = self._validated_percent(value)
+        if self.cycle == 0 or self.missing_since is not None:
+            self.release_percent = percent
+            self.pending_release_percent = None
+        else:
+            self.pending_release_percent = percent
+
     def reset_tracking(self):
         """Cancel the old hold without resetting sender/frame identity or timing."""
         self.history.clear()
@@ -77,6 +94,9 @@ class ReleasePlanner:
         self.missing_since = self.last_time if self.last_time is not None else 0
 
     def _new_cycle(self):
+        if self.pending_release_percent is not None:
+            self.release_percent = self.pending_release_percent
+            self.pending_release_percent = None
         if self.pending_delay_ms is not None:
             self.delay_ms = self.pending_delay_ms
             self.pending_delay_ms = None
@@ -184,14 +204,17 @@ class ReleasePlanner:
         # Fit fractional remaining fill, then convert the slope to source px/ms.
         # Camera zoom must not turn a stationary percentage into apparent fill.
         span = 1.0
-        if observation.target_kind == "bar_top":
+        if observation.target_kind != "green_entry":
             span = (observation.bar_bottom_y - observation.entry_y
                     if observation.bar_bottom_y is not None else 0.0)
+            full_span = span
+            span *= self.release_percent / 100
+            gap -= full_span - span
         if not math.isfinite(span) or span <= 0:
             self.reset_tracking()
             return Decision(cycle=self.cycle, reason="bar endpoints unavailable")
         history_gap = gap / span
-        if observation.target_kind == "bar_top" and self.deadline is not None and self.deadline <= now:
+        if observation.target_kind != "green_entry" and self.deadline is not None and self.deadline <= now:
             self.released = True
         if self.released:
             return Decision(True, True, self.cycle, "release scheduled", gap,
@@ -208,7 +231,7 @@ class ReleasePlanner:
             self.history.popleft()
         if gap >= max(3, observation.width * 0.15):
             self.precontact_seen = True
-        full_bar = observation.target_kind == "bar_top"
+        full_bar = observation.target_kind != "green_entry"
         speed, consistent, time_to_contact = self._motion(now, span, full_bar)
         if len(self.history) >= 3 and self.history[-1][0] - self.history[0][0] >= 24:
             travel_history = list(self.history) if full_bar else list(self.history)[-5:]
@@ -428,13 +451,13 @@ def configure(settings):
     global _detector, _planner, last_decision, _session_id, _initial_heartbeat, _trace, _press_generation
     global _previous_opencv_threads
     target = settings.get("target", "bar_top")
-    if target not in ("bar_top", "green_entry"):
-        raise ValueError("target must be bar_top or green_entry")
+    if target not in ("bar_top", "green_entry", "green_cap"):
+        raise ValueError("target must be bar_top, green_entry or green_cap")
     close()
     _previous_opencv_threads = cv2.getNumThreads()
     try:
         cv2.setNumThreads(_OPENCV_THREADS)
-        _planner = ReleasePlanner(settings.get("delay_ms", 0))
+        _planner = ReleasePlanner(settings.get("delay_ms", 0), settings.get("release_percent", 100))
         _trace = BoundedTrace(settings) if settings.get("trace_path") else None
         _detector = MeterDetector(diagnostics=_trace is not None, target=target,
                                   backend=settings.get("meter_backend", "auto"),
@@ -460,6 +483,7 @@ def update_settings(settings):
             or settings.get('meter_confidence',_detector.model_confidence)!=_detector.model_confidence):
         raise ValueError('Stop vision before changing the meter model or model confidence')
     _planner.update_delay(settings.get("delay_ms", 0))
+    _planner.update_release_percent(settings.get("release_percent", 100))
 
 
 def _draw_detection(preview, observation):
@@ -472,6 +496,8 @@ def _draw_detection(preview, observation):
     top = max(0, int(math.floor(observation.y)) - 4)
     bottom = min(height - 1, int(math.ceil(observation.y + observation.height)) + 3)
     target = max(0, min(height - 1, round(observation.entry_y)))
+    if observation.target_kind != 'green_entry' and observation.bar_bottom_y is not None and _planner is not None:
+        target = round(observation.entry_y + (observation.bar_bottom_y-observation.entry_y)*(1-_planner.release_percent/100))
     # Cyan identifies a detected meter; green marks the measured target. It
     # does not claim that the game registered a successful green release.
     cv2.rectangle(preview, (left, top), (right, bottom), (255, 255, 0), 2, cv2.LINE_AA)

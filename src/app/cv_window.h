@@ -191,6 +191,8 @@ private:
     QScrollArea* aimScroll_{};
     QWidget *videoPanel_{}, *capturePanel_{};
     QSpinBox* meterDelay_{};
+    QSpinBox* meterReleasePercent_{};
+    QComboBox* meterTarget_{};
     QComboBox* meterBackend_{};
     QCheckBox* feedbackEnabled_{};
     QImage previewImage_;

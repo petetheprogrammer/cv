@@ -8,9 +8,14 @@ bool GreenPlanner::updateDelay(double delay){
     if(!std::isfinite(delay)||delay< -350||delay>250)return false;
     if(!cycle_||missingSince_){delay_=delay;pendingDelay_.reset();}else pendingDelay_=delay;return true;
 }
+bool GreenPlanner::updateReleasePercent(double percent){
+    if(!std::isfinite(percent)||percent<10||percent>100)return false;
+    if(!cycle_||missingSince_){releasePercent_=percent;pendingReleasePercent_.reset();}else pendingReleasePercent_=percent;return true;
+}
 void GreenPlanner::resetTracking(){history_.clear();released_=armed_=precontact_=false;contact_.reset();deadline_.reset();lastObservation_.reset();missingSince_=lastTime_.value_or(0);}
 void GreenPlanner::newCycle(){
     if(pendingDelay_){delay_=*pendingDelay_;pendingDelay_.reset();}
+    if(pendingReleasePercent_){releasePercent_=*pendingReleasePercent_;pendingReleasePercent_.reset();}
     if(++cycle_==0)cycle_=1;history_.clear();released_=armed_=precontact_=false;contact_.reset();deadline_.reset();lastObservation_.reset();
 }
 GreenPlanner::Motion GreenPlanner::motion(double now,double span,bool fullBar) const{
@@ -57,7 +62,12 @@ MeterDecision GreenPlanner::step(std::optional<MeterObservation> observation,dou
     const auto o=*observation;
     if(!cycle_||missingSince_)newCycle();
     else if(lastObservation_){const auto p=*lastObservation_;if(o.fullBar!=p.fullBar||std::abs(o.center()-p.center())>std::max(65.,p.width*5)||std::abs(o.y-p.y)>std::max(55.,p.width*4)||o.width/p.width<.55||o.width/p.width>1.8)newCycle();}
-    missingSince_.reset();lastObservation_=o;const auto gap=o.gap(),span=o.fullBar?o.bottom-o.entry:1;
+    missingSince_.reset();lastObservation_=o;
+    // Keep geometry and APGD measurements raw. Calibrate a point inside the
+    // independently measured bar so only a short forecast is needed there.
+    const auto fullSpan=o.bottom-o.entry;
+    const auto span=o.fullBar?fullSpan*releasePercent_/100:1;
+    const auto gap=o.gap()-(o.fullBar?fullSpan-span:0);
     if(!std::isfinite(span)||span<=0){resetTracking();return idle("Bar endpoints unavailable.");}
     const auto historyGap=gap/span;
     if(o.fullBar&&deadline_&&*deadline_<=now)released_=true;

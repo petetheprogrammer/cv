@@ -219,6 +219,11 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     meterLayout->addWidget(scriptHeading("TIMING", "Auto Green", "Tune the release to your shot meter. Changes apply to the next shot."));
     auto* processingGroup=new QGroupBox("Detection");auto* processingLayout=new QVBoxLayout(processingGroup);processingLayout->setSpacing(10);meterLayout->addWidget(processingGroup);
     auto* processingRow = new QHBoxLayout;
+    auto* targetRow=new QHBoxLayout;
+    meterTarget_=new ValueComboBox;meterTarget_->setObjectName("cvMeterTarget");meterTarget_->setAccessibleName("Meter detection style");
+    meterTarget_->addItem("Outlined bar","bar_top");meterTarget_->addItem("Visible green zone","green_cap");meterTarget_->addItem("Green entry (legacy)","green_entry");
+    meterTarget_->setToolTip("Visible green zone requires the green cap and bright white fill. Stop vision before changing detection style.");
+    targetRow->addWidget(new QLabel("Meter style"));targetRow->addStretch();targetRow->addWidget(meterTarget_);processingLayout->addLayout(targetRow);
     meterBackend_ = new ValueComboBox; meterBackend_->setObjectName("cvMeterBackend");
     meterBackend_->setAccessibleName("Meter processing");
     meterBackend_->addItem("Auto (recommended)", "auto");
@@ -230,6 +235,13 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     processingHint->setWordWrap(true); processingHint->setProperty("role", "hint"); processingLayout->addWidget(processingHint);
     auto* timingGroup=new QGroupBox("Release timing");auto* timingLayout=new QVBoxLayout(timingGroup);timingLayout->setSpacing(10);meterLayout->addWidget(timingGroup);
     auto* timingRow = new QHBoxLayout;
+    auto* releaseRow=new QHBoxLayout;
+    meterReleasePercent_=new ValueSpinBox;meterReleasePercent_->setObjectName("cvMeterReleasePercent");
+    meterReleasePercent_->setRange(10,100);meterReleasePercent_->setSuffix("%");meterReleasePercent_->setKeyboardTracking(false);
+    meterReleasePercent_->setValue(settings_->value("meterReleasePercent",100).toInt());
+    meterReleasePercent_->setAccessibleName("Meter release point percent");
+    meterReleasePercent_->setToolTip("100% targets the top. Lower values target earlier fill. Calibrate for your jump shot and capture setup; changes apply to the next shot.");
+    releaseRow->addWidget(new QLabel("Release point"));releaseRow->addStretch();releaseRow->addWidget(meterReleasePercent_);timingLayout->addLayout(releaseRow);
     meterDelay_ = new ValueSpinBox; meterDelay_->setObjectName("cvMeterDelay");
     meterDelay_->setRange(-350, 250); meterDelay_->setSuffix(" ms"); meterDelay_->setKeyboardTracking(false);
     meterDelay_->setValue(settings_->value("meterDelayMs", 0).toInt()); meterDelay_->setMaximumWidth(115);
@@ -439,7 +451,20 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         settings_->setValue(remotePlay_?"remotePlay/meterDelayMs":"meterDelayMs", value); settings_->sync();
         if (host_.status().visionRunning && !host_.status().visionPending && host_.state()==cv::WorkerState::Running && isMeterScript()) meterSettingsTimer_.start();
     });
+    connect(meterReleasePercent_,qOverload<int>(&QSpinBox::valueChanged),this,[this](int value){
+        settings_->setValue(remotePlay_?"remotePlay/meterReleasePercent":"meterReleasePercent",value);settings_->sync();
+        if(host_.status().visionRunning&&!host_.status().visionPending&&host_.state()==cv::WorkerState::Running&&isMeterScript())meterSettingsTimer_.start();
+    });
     connect(scriptSettings_, &QPlainTextEdit::textChanged, this, [this] { syncMeterBackend(); refreshStatus(); });
+    connect(meterTarget_,&QComboBox::currentIndexChanged,this,[this](int index){
+        const auto status=host_.status();
+        if(index<0||!isMeterScript()||!meterTarget_->isEnabled()||status.visionRunning||status.visionPending){syncMeterBackend();return;}
+        auto document=QJsonDocument::fromJson(scriptSettings_->toPlainText().trimmed().isEmpty()?QByteArray("{}"):scriptSettings_->toPlainText().toUtf8());
+        if(!document.isObject()){syncMeterBackend();return;}
+        auto value=document.object();const auto target=meterTarget_->itemData(index).toString();value.insert("target",target);
+        if(target=="green_cap"){value.insert("meter_backend","cpu");value.remove("meter_model");}
+        scriptSettings_->setPlainText(QString::fromUtf8(QJsonDocument(value).toJson(QJsonDocument::Compact)));
+    });
     connect(meterBackend_, &QComboBox::currentIndexChanged, this, [this](int index) {
         const auto status=host_.status();
         if (index<0 || !isMeterScript() || !meterBackend_->isEnabled() || status.visionRunning || status.visionPending) {
@@ -896,7 +921,7 @@ void CvWindow::startVision(bool prepared) {
         refreshStatus(); return;
     }
     auto settings=document.object();
-    if(isMeterScript()) settings.insert("delay_ms",meterDelay_->value());
+    if(isMeterScript()){settings.insert("delay_ms",meterDelay_->value());settings.insert("release_percent",meterReleasePercent_->value());}
     if(isAimScript()) {
         const auto aim=aimControls_->settings();
         for(auto i=aim.begin();i!=aim.end();++i) settings.insert(i.key(),i.value());
@@ -931,7 +956,9 @@ void CvWindow::setRemotePlay(bool remote) {
     swingControls_->setRemotePlay(remote);
     aimControls_->setRemotePlay(remote);
     const QSignalBlocker timingChange(meterDelay_);
+    const QSignalBlocker pointChange(meterReleasePercent_);
     meterDelay_->setValue(settings_->value(remote?"remotePlay/meterDelayMs":"meterDelayMs",0).toInt());
+    meterReleasePercent_->setValue(settings_->value(remote?"remotePlay/meterReleasePercent":"meterReleasePercent",100).toInt());
 }
 QString CvWindow::meterCalibrationContext() const {
     if(!isMeterScript())return {};
@@ -944,6 +971,7 @@ QString CvWindow::meterCalibrationContext() const {
         {"resolution",QString("%1p (%2 x %3)").arg(resolution_->currentData().toSize().height())
             .arg(resolution_->currentData().toSize().width()).arg(resolution_->currentData().toSize().height())},{"fps",fps_->currentText()},
         {"settings",scriptSettings_->toPlainText()},{"backend",meterBackend_->currentText()},
+        {"release_percent",meterReleasePercent_->value()},
         {"transport",remotePlay_?"remote-play":"titan"}}).toJson(QJsonDocument::Compact));
 }
 void CvWindow::applyLiveMeterSettings() {
@@ -954,7 +982,7 @@ void CvWindow::applyLiveMeterSettings() {
     if (error.error!=QJsonParseError::NoError || !document.isObject()) {
         localError_="Script settings must be a JSON object: "+error.errorString(); refreshStatus(); return;
     }
-    auto settings=document.object(); settings.insert("delay_ms",meterDelay_->value()); localError_.clear();
+    auto settings=document.object(); settings.insert("delay_ms",meterDelay_->value());settings.insert("release_percent",meterReleasePercent_->value()); localError_.clear();
     if(onPaidSettings)onPaidSettings(script_->text(),settings);
     if (!host_.updateSettings(settings)) localError_=host_.status().settingsError;
     refreshStatus();
@@ -1009,7 +1037,9 @@ void CvWindow::syncMeterBackend() {
     const auto value=meterSettingsValid_ ? document.object().value("meter_backend").toString(
         document.object().contains("meter_backend") ? QString{} : QString("auto")) : QString{};
     const QSignalBlocker blocker(meterBackend_);
+    const QSignalBlocker targetBlocker(meterTarget_);
     meterBackend_->setCurrentIndex(meterBackend_->findData(value));
+    meterTarget_->setCurrentIndex(meterTarget_->findData(meterSettingsValid_?document.object().value("target").toString("bar_top"):QString{}));
     meterBackend_->setToolTip(meterSettingsValid_ ? "Stop vision to change processing. Auto chooses the backend for your PC."
         : "Correct the JSON in Advanced before changing processing.");
 }
@@ -1051,6 +1081,8 @@ void CvWindow::refreshStatus() {
     meterBackend_->setEnabled(meterSettingsValid_ && !changingMode && !closing_ && !discovering && !status.visionRunning &&
         !status.visionPending && status.state!=cv::WorkerState::Starting && status.state!=cv::WorkerState::Stopping);
     meterDelay_->setEnabled(!discovering && status.state!=cv::WorkerState::Starting && status.state!=cv::WorkerState::Stopping);
+    meterReleasePercent_->setEnabled(meterDelay_->isEnabled()&&meterTarget_->currentData().toString()!="green_entry");
+    meterTarget_->setEnabled(meterBackend_->isEnabled());
     if (status.state!=cv::WorkerState::Running) meterSettingsTimer_.stop();
     if (status.state!=cv::WorkerState::Running || !status.visionRunning || status.visionPending) aimSettingsTimer_.stop();
     const bool canTransmit = !changingMode && !changingScript && status.visionRunning && !status.visionPending && meterScript && feedbackAvailable_ && status.state == cv::WorkerState::Running && status.fresh && !closing_;

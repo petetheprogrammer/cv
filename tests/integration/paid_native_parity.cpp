@@ -11,10 +11,12 @@ int main(int argc,char** argv){
     QCoreApplication app(argc,argv);if(argc!=2)return 2;QFile f(QString::fromLocal8Bit(argv[1]));if(!f.open(QIODevice::ReadOnly))return 2;
     const auto cases=QJsonDocument::fromJson(f.readAll()).array();int checks=0,caseIndex=0;
     for(const auto& entry:cases){const auto c=entry.toObject();AimTracker aim;GreenPlanner green(c["delay"].toDouble());int rowIndex=0;
+        if(!green.updateReleasePercent(c["release_percent"].toDouble(100)))return 2;
         for(const auto& item:c["rows"].toArray()){
             const auto row=item.toObject();bool okay=true;const auto operation=row["op"].toString();
             if(operation=="reset"){if(c["kind"]=="aim")aim.reset();else green.resetTracking();continue;}
             if(operation=="delay"){if(!green.updateDelay(row["value"].toDouble()))return 2;continue;}
+            if(operation=="percent"){if(!green.updateReleasePercent(row["value"].toDouble()))return 2;continue;}
             if(c["kind"]=="aim"){
                 QString error;const auto settings=AimSettings::read(row["settings"].toObject(),error);if(!settings){std::cerr<<error.toStdString();return 2;}
                 std::vector<Target> targets;for(const auto& value:row["targets"].toArray()){const auto d=value.toArray();targets.push_back({{d[0].toDouble(),d[1].toDouble(),d[2].toDouble(),d[3].toDouble()},d[4].toDouble(),d[5].toInt()});}
