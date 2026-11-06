@@ -1,5 +1,25 @@
 # Apollo Beta delivery from PROX
 
+## Candidate: Beta 0.4.14
+
+Owner requested publication of all staged changes on November 6. Includes the
+NetX tabbed layout, separate Retro/Strike Zone 2 camera settings, compact fixed
+pitching box and improved HUD alignment, and Assisted Pitching video in the main
+Live view without a duplicate controls preview.
+
+The exact v4 model gets a separate experimental Strike Zone 2 Titan/Cross
+reference, including its reviewed PCI placement depth and -35 ms baseline.
+Only nonidentifying product measurements are embedded; account data, local paths,
+captures and private profile history are excluded. Existing saved tuning is
+preserved. SZ2 Remote Play does not borrow this Titan reference. Short owner
+practice results do not establish universal pitch/hitter/difficulty accuracy.
+
+Requires full local release verification with the pinned encrypted model inputs,
+exact-tested-byte packaging/signing and the guarded host publication. Reuses
+existing native descriptors and model-key registration; no backend/schema,
+account, grant or key changes are planned. No GitHub Actions or main merge.
+Public 0.4.13 remains live until the reviewed 0.4.14 publication succeeds.
+
 ## Current public release: Beta 0.4.13
 
 Published at `2026-11-03T19:26:07.1352881+00:00` from exact source `c528b68cd97b277ceaa19f2aab0596f618638599` after full local

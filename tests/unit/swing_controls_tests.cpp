@@ -87,6 +87,17 @@ int main(int argc, char** argv) {
             controls.settings()["swing_contact_enabled"].toBool() && controls.settings()["swing_contact_timing_ms"].toInt()==27 &&
             controls.settings()["swing_focus_detection"].toBool() && !controls.enabled(),
             "fresh Xbox customer equips the encrypted model and calibration without arming output");
+        check(controls.selectCamera("strike-zone-2") && controls.settings()["swing_contact_enabled"].toBool() &&
+            controls.settings()["swing_contact_timing_ms"].toInt()==-35 && controls.settings()["swing_focus_detection"].toBool() &&
+            !controls.enabled(),"fresh encrypted-model customer equips separate focused SZ2 Titan calibration while disarmed");
+        QFile sz2Reference(controls.settings()["swing_contact_profile"].toString());
+        check(sz2Reference.open(QIODevice::ReadOnly) && QJsonDocument::fromJson(sz2Reference.readAll()).object()["pci_plane"].isObject(),
+            "SZ2 customer default includes its independently reviewed PCI placement reference");
+        controls.setRemotePlay(true);
+        check(!controls.settings()["swing_contact_enabled"].toBool() && !controls.enabled(),"SZ2 Titan default cannot unlock uncalibrated Remote Play");
+        controls.setRemotePlay(false);
+        check(controls.settings()["swing_contact_timing_ms"].toInt()==-35 && controls.selectCamera("retro") &&
+            controls.settings()["swing_contact_timing_ms"].toInt()==27,"camera round trip preserves distinct Retro and SZ2 baselines");
         controls.setRemotePlay(true);
         check(controls.settings()["swing_contact_timing_ms"].toInt()==40 && !controls.enabled(),
             "customer model keeps Remote Play timing separate");

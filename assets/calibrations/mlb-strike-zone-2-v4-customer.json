@@ -1,0 +1,66 @@
+{
+  "schema": "apollo.swing-contact/1",
+  "camera_id": "strike-zone-2",
+  "camera": "Strike Zone 2 - reviewed MLB 26 practice",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "focus_detection": true,
+  "button": 1,
+  "samples": [
+    {
+      "pitch_id": "sz2-reference-1",
+      "reviewed": true,
+      "timing": "Good",
+      "radius_px": 23.154318781688197,
+      "radius_uncertainty_px": 1.4885794749684202,
+      "command_to_contact_ms": 198.48915
+    },
+    {
+      "pitch_id": "sz2-reference-2",
+      "reviewed": true,
+      "timing": "Good",
+      "radius_px": 21.84504687825281,
+      "radius_uncertainty_px": 1.4044453369844736,
+      "command_to_contact_ms": 204.26425
+    },
+    {
+      "pitch_id": "sz2-reference-3",
+      "reviewed": true,
+      "timing": "Good",
+      "radius_px": 20.786138494969588,
+      "radius_uncertainty_px": 1.395222246897502,
+      "command_to_contact_ms": 196.72245
+    }
+  ],
+  "note": "Experimental Titan normal-swing reference. Timing measured from reviewed raw-image circles and observed output edges after noisy detector-box export was rejected; no exporter gate was changed. Best observed All-Star fastball correction -35 ms. Mixed-pitch and other-player timing needs further calibration. Remote Play is not calibrated.",
+  "pci_plane": {
+    "radius_px": 26.582691419973884,
+    "reviewed": true,
+    "camera": "Strike Zone 2 - reviewed practice",
+    "sample_count": 6,
+    "validation_count": 4,
+    "validation_median_before_px": 128.30858179595825,
+    "validation_median_after_px": 21.15116513278281,
+    "validation": [
+      {
+        "before_px": 111.57100940309006,
+        "after_px": 14.304485077110774
+      },
+      {
+        "before_px": 145.04615418882642,
+        "after_px": 35.669637483475725
+      },
+      {
+        "before_px": 146.13324322625417,
+        "after_px": 20.717893031618377
+      },
+      {
+        "before_px": 111.43788450113378,
+        "after_px": 21.584437233947245
+      }
+    ]
+  },
+  "model_sha256": "efbe0f470251d5f1a726a03a6b097312fca2342d39ffb74fd2b40b7a1e693f76"
+}

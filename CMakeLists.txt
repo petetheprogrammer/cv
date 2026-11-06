@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Apollo VERSION 0.4.13 LANGUAGES CXX)
+project(Apollo VERSION 0.4.14 LANGUAGES CXX)
 include(cmake/InternalTools.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -118,7 +118,8 @@ qt_add_executable(Apollo WIN32 src/app/main.cpp src/app/main_window.cpp src/app/
 function(apollo_swing_calibration target)
   qt_add_resources(${target} swing_calibration
     PREFIX "/calibrations" BASE "assets/calibrations"
-    FILES assets/calibrations/mlb-retro-v4.json assets/calibrations/mlb-retro-v4-customer.json)
+    FILES assets/calibrations/mlb-retro-v4.json assets/calibrations/mlb-retro-v4-customer.json
+      assets/calibrations/mlb-strike-zone-2-v4.json assets/calibrations/mlb-strike-zone-2-v4-customer.json)
   qt_add_resources(${target} swing_model
     PREFIX "/models" BASE "assets/models"
     FILES assets/models/mlb-retro-v4.json)

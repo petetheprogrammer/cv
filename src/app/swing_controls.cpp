@@ -682,6 +682,17 @@ void SwingControls::restoreContactCalibration() {
                 store_.setValue("swing/focusDetection",true);
             }
         }
+        // The SZ2 reference is a separate Titan/Cross measurement. Never use
+        // Retro timing or advertise this untested reference as Remote Play.
+        if(cameraId_=="strike-zone-2" && !remotePlay_ && button_->currentData().toInt()==1 && contactProfile_.isEmpty() &&
+            (loadContactCalibration(":/calibrations/mlb-strike-zone-2-v4.json") ||
+             loadContactCalibration(":/calibrations/mlb-strike-zone-2-v4-customer.json"))) {
+            contactTiming_->setValue(store_.value(key+"/timingMs",-35).toInt());
+            if(!store_.contains(cameraRoot()+"/focusDetection")) {
+                const QSignalBlocker blockFocus(focusDetection_);
+                focusDetection_->setChecked(true);store_.setValue(cameraRoot()+"/focusDetection",true);
+            }
+        }
     }
     if(!contactKey_.isEmpty() && !contactProfile_.isEmpty()){
         // Capture the inherited baseline once before loading a level-specific

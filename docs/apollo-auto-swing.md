@@ -1045,6 +1045,16 @@ No app binary, backend deployment, GitHub CI or public release changed.
 
 ### November 6 local Strike Zone 2 PCI placement
 
+Beta 0.4.14 prepares these nonidentifying measurements as product resources for
+the exact v4 detector and encrypted customer manifest. Selecting Strike Zone 2
+on Titan with Cross equips its focused timing/PCI reference if no compatible
+saved profile exists, using -35 ms only when no correction has been saved.
+Retro remains the default camera and retains its own calibration. SZ2 Remote
+Play and other swing buttons do not silently borrow this Titan/Cross reference.
+The camera remains marked testing; mixed-pitch timing and other setups require
+further acceptance. Private source captures and owner profile metadata are not
+part of the product resources.
+
 The initial timing-only profile had no separate PCI depth reference. Actual
 Titan stick output was active, but reviewed game feedback showed PCI above the
 ball on several weak contacts. Timing success was not PCI success.

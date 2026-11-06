@@ -1,5 +1,13 @@
 # Changelog
 
+- Prepare Beta 0.4.14 with the staged NetX layout, isolated batting camera
+  profiles, compact pitching box and Strike Zone 2 HUD fixes, and pitching video
+  only in the main Live view. Include path-free reviewed SZ2 Titan/Cross timing
+  and PCI defaults for the exact v4 model, including its encrypted customer
+  manifest; preserve saved tuning and Retro defaults. Keep SZ2 experimental:
+  mixed-pitch timing, other hitters/difficulties and Remote Play need calibration.
+  local release verification and exact-artifact publication are pending.
+
 - Remove the duplicate live video from Assisted Pitching controls and show its
   existing capture in Apollo's main Live view. Preserve exclusive capture,
   tuning, observations and licensed output. Decode off the UI thread, clear
