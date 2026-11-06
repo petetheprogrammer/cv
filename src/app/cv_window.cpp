@@ -504,7 +504,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     host_.onStatusChanged = [this] {
         if(preparingVision_ && host_.state()!=cv::WorkerState::Running)cancelVisionStart();
         if(host_.state()==cv::WorkerState::Fault) cancelCaptureRestart();
-        if (host_.state()!=cv::WorkerState::Running) {
+        if (host_.state()!=cv::WorkerState::Running && !pitchingPreview_) {
             previewDecoder_->reset(); previewRequestedSequence_=0;
         }
         advanceScriptSwitch(); refreshStatus();
@@ -527,7 +527,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     previewTimer_.setTimerType(Qt::PreciseTimer); previewTimer_.setInterval(4);
     connect(&previewTimer_,&QTimer::timeout,this,[this] {
         auto decoded=previewDecoder_->take();
-        if (!decoded || closing_ || !host_.status().fresh ||
+        if (!decoded || closing_ || (!pitchingPreview_ && !host_.status().fresh) ||
             cv::WorkerHost::monotonicMs()>=decoded->capturedMs+cv::WorkerHost::maximumFrameAgeMs) return;
         previewImage_=std::move(decoded->image); previewCapturedMs_=decoded->capturedMs;
         updatePreview();
@@ -1160,9 +1160,13 @@ void CvWindow::refreshStatus() {
         metricsText=status.state==cv::WorkerState::Running ? "Waiting for a fresh capture frame..."
             : status.state==cv::WorkerState::Starting ? "Opening capture..." : "Capture is stopped.";
     }
+    if(pitchingPreview_)metricsText="Assisted Pitching capture | Preview in Live view";
     if(metrics_->text()!=metricsText) metrics_->setText(metricsText);
     updateFeedbackLabel();
-    if (!previewImage_.isNull() && (!frame.sequence || cv::WorkerHost::monotonicMs() >= previewCapturedMs_ + cv::WorkerHost::maximumFrameAgeMs)) {
+    // Pitching publishes display JPEGs at 4 FPS; allow display jitter without
+    // changing the separate, much stricter controller observation deadlines.
+    const auto previewAge=pitchingPreview_?1000:cv::WorkerHost::maximumFrameAgeMs;
+    if (!previewImage_.isNull() && ((!pitchingPreview_ && !frame.sequence) || cv::WorkerHost::monotonicMs() >= previewCapturedMs_ + previewAge)) {
         previewImage_ = {}; previewCapturedMs_ = 0; preview_->clear(); preview_->setText("No live preview."); updatePreview();
     }
     runtime_->setText(status.pythonVersion.isEmpty() ? "Python 3.11+ | Apollo API" : QString("Python %1 | OpenCV %2 | Apollo API").arg(status.pythonVersion, status.opencvVersion));
@@ -1243,6 +1247,23 @@ void CvWindow::updateFeedbackLabel() {
     if (feedback_->text() != text) feedback_->setText(text);
 }
 
+void CvWindow::showPitchingPreview(const QByteArray& jpeg,quint64 capturedNs) {
+    if(closing_ || jpeg.isEmpty() || jpeg.size()>=300000 || host_.state()==cv::WorkerState::Running)return;
+    const auto nowNs=cv::WorkerHost::monotonicNs();
+    if(!capturedNs || capturedNs>nowNs || nowNs-capturedNs>=cv::WorkerHost::maximumFrameAgeMs*1'000'000ULL)return;
+    if(!pitchingPreview_){previewDecoder_->reset();pitchingPreview_=true;}
+    // QPC and GetTickCount have different epochs on Windows. Preserve frame
+    // age while converting into the existing decoder's millisecond clock.
+    const auto nowMs=cv::WorkerHost::monotonicMs(),ageMs=(nowNs-capturedNs)/1'000'000ULL;
+    previewDecoder_->submit(jpeg,nowMs-ageMs);
+}
+
+void CvWindow::clearPitchingPreview() {
+    if(!pitchingPreview_)return;
+    pitchingPreview_=false;previewDecoder_->reset();previewRequestedSequence_=0;
+    previewImage_={};previewCapturedMs_=0;preview_->clear();preview_->setText("No live preview.");updatePreview();
+}
+
 void CvWindow::updatePreview() {
     if(!previewViewport_ || !preview_ || !previewMode_) return;
     const auto bounds=previewViewport_->rect();
@@ -1259,7 +1280,7 @@ void CvWindow::updatePreview() {
     // Calibration also works with capture alone and no trained model. Draw in
     // source coordinates before Fit/Fill so overlays follow the actual video.
     QImage source=previewImage_;
-    if(isSwingScript() && !host_.status().visionRunning) {
+    if(isSwingScript() && !pitchingPreview_ && !host_.status().visionRunning) {
         source=previewImage_.copy();
         QPainter painter(&source);
         painter.setRenderHint(QPainter::Antialiasing);
@@ -1308,7 +1329,7 @@ void CvWindow::stopForAuthorizationLoss() {
     host_.stop();localError_="Paid script access ended. Sign in or renew access, then press Start vision.";
     refreshStatus();
 }
-void CvWindow::stopForClose(){stopCaptureAndVision(true);}
+void CvWindow::stopForClose(){clearPitchingPreview();stopCaptureAndVision(true);}
 void CvWindow::stopForPitching(){stopCaptureAndVision(false);}
 void CvWindow::stopCaptureAndVision(bool closeMenus) {
     swingMenuRequested_=false;if(closeMenus)lockSwingMenu();

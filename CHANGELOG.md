@@ -1,5 +1,10 @@
 # Changelog
 
+- Remove the duplicate live video from Assisted Pitching controls and show its
+  existing capture in Apollo's main Live view. Preserve exclusive capture,
+  tuning, observations and licensed output. Decode off the UI thread, clear
+  stopped/stale video and omit batting overlays while pitching. Local-only update.
+
 - Equip a private Strike Zone 2 PCI placement reference independently of swing
   timing. Six reviewed pitches fit one shared depth; four held-out forecasts
   reduce median placement mismatch from 128.3 to 21.2 px at 1080p. Clear this

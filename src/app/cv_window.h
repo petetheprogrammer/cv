@@ -60,6 +60,9 @@ public:
     QString pitchingCaptureName() const;
     void setPitchingControls(QWidget*,std::function<void(bool)>);
     void showPitchingControls();
+    // Display the existing exclusive pitching reader in the normal Live view.
+    void showPitchingPreview(const QByteArray& jpeg,quint64 capturedNs);
+    void clearPitchingPreview();
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
     std::function<QString()> visionStartBlockReason;
@@ -199,6 +202,7 @@ private:
     QImage previewImage_;
     quint64 previewCapturedMs_{};
     quint64 previewRequestedSequence_{};
+    bool pitchingPreview_{};
     QString requestedDevicePath_;
     QString requestedDeviceName_;
     QString localError_;

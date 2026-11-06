@@ -773,6 +773,28 @@ int main(int argc,char** argv) {
         check(host.state()==WorkerState::Stopped && host.status().processId==0,"Closing leaves no delayed capture restart");
     }
     {
+        // The pitching reader owns capture; its display must still work while
+        // the normal worker is stopped, and must not survive stop or stale video.
+        CvWindow pitching(directory.path(),nullptr,[] { return CaptureDevices{}; });
+        pitching.resize(1000,700);pitching.show();QApplication::processEvents();
+        auto* video=pitching.findChild<QLabel*>("cvPreview");
+        QImage image(64,36,QImage::Format_RGB32);image.fill(Qt::red);
+        QByteArray jpeg;QBuffer buffer(&jpeg);buffer.open(QIODevice::WriteOnly);image.save(&buffer,"JPEG");
+        pitching.showPitchingPreview(jpeg,WorkerHost::monotonicNs());
+        check(waitFor([&]{return !video->pixmap().isNull();}),"Pitching uses main Live view with normal capture stopped");
+        check(pitching.workerHost().state()==WorkerState::Stopped && video->pixmap().toImage().pixelColor(10,10).red()>240,
+              "Pitching display never starts another capture worker");
+        check(waitFor([&]{return video->pixmap().isNull();},1500),"Stalled pitching display expires without controller activity");
+        pitching.showPitchingPreview(jpeg,WorkerHost::monotonicNs());pitching.clearPitchingPreview();
+        QElapsedTimer settled;settled.start();waitFor([&]{return settled.elapsed()>150;});
+        check(video->pixmap().isNull(),"A background pitching decode cannot restore a stopped preview");
+        pitching.showPitchingPreview(jpeg,WorkerHost::monotonicNs()-2'000'000'000ULL);
+        pitching.showPitchingPreview(jpeg,WorkerHost::monotonicNs()+2'000'000'000ULL);
+        settled.restart();waitFor([&]{return settled.elapsed()>150;});
+        check(video->pixmap().isNull(),"Old or future pitching frames never become live video");
+        pitching.stopForClose();
+    }
+    {
         // An empty discovery provider guarantees the test cannot even enumerate a physical source.
         QMainWindow workspace;
         CvWindow window(directory.path(),&workspace,[] { return CaptureDevices{}; });

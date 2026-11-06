@@ -2,6 +2,15 @@
 
 Local integration of the owner-tested R1 prototype. Open Auto Swing and choose its Assisted Pitching tab. There is no separate pitching window or Tools entry. Start verifies the existing Auto Swing license, connects Titan Two, prepares/selects the embedded Apollo Universal receiver in slot 1 and opens the selected capture card. Selecting the Pitching tab stops other script output but never starts hardware setup or pitching by itself.
 
+The controls contain setup, tuning and status only. Watch pitching in Apollo's
+normal **Live view**; there is no duplicate video inside the controls menu. The
+same exclusive pitching reader forwards its authorized JPEGs to the existing
+background preview decoder. This does not open a second capture or alter pitch
+observations, controller ownership or licensing. The four-FPS display clears
+after one second without a fresh image and immediately on stop or mode exit;
+controller freshness deadlines are unchanged. Batting-only box overlays are not
+drawn over the pitching preview.
+
 Select a pitch in MLB The Show 26 and aim. Apollo reads one timed preview pass while aiming. R1/RB locks the left-stick position and validates the live cyan target; the final straight flick follows that target. Releasing or moving the left stick after locking does not redirect the pitch. R1 again, Circle/B, right-stick movement or Stop cancels. After each completed pitch, a new pitch selection and fresh R1 press are required.
 
 Drawing duration defaults to 1.20 and release correction to -50 ms, as in the tested private preview. Both remain local tuning options. The old fixed four-seam cue editor is replaced. Remote Play pitching is not supported. Leaving the Pitching tab or closing Auto Swing stops pitching and releases capture. Start MLB vision selects Batting and waits for the pitching reader to close. Both modes reuse Apollo Universal in slot 1 without reprogramming or reloading it. The normal capture worker and pitching reader never intentionally open the same card together.

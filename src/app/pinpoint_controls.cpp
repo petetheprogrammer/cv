@@ -17,7 +17,6 @@ PinpointControls::PinpointControls(const QString& directory,licensing::AccountCl
     auto* layout=new QVBoxLayout(this);
     auto* intro=new QLabel("Choose a pitch and aim with the left stick. Press R1 / RB to lock the location and throw. You can let go after locking. R1 again, Circle / B or moving the right stick cancels.",this);intro->setWordWrap(true);layout->addWidget(intro);
     auto* scope=new QLabel("MLB The Show 26 / Titan Two / Uses your Auto Swing license",this);layout->addWidget(scope);
-    image_=new QLabel("Start Assisted Pitching to read the live preview.",this);image_->setAlignment(Qt::AlignCenter);image_->setMinimumSize(480,240);image_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);image_->setStyleSheet("background:#10151d;border-radius:8px;");layout->addWidget(image_,1);
     captureStatus_=new QLabel("Capture is off.",this);captureStatus_->setWordWrap(true);layout->addWidget(captureStatus_);
     auto* tuning=new QFormLayout;
     drawing_=new QDoubleSpinBox(this);drawing_->setObjectName("pitchDrawingScale");drawing_->setRange(.7,1.4);drawing_->setSingleStep(.05);drawing_->setDecimals(2);drawing_->setSuffix(" x");drawing_->setValue(settings_.value("drawingScale",1.2).toDouble());
@@ -29,6 +28,7 @@ PinpointControls::PinpointControls(const QString& directory,licensing::AccountCl
     actions->addWidget(start_);actions->addWidget(stop);actions->addStretch();layout->addLayout(actions);
     status_=new QLabel("Pitching is off.",this);status_->setObjectName("pinpointStatus");status_->setWordWrap(true);status_->setTextFormat(Qt::PlainText);layout->addWidget(status_);
     lastAttempt_=new QLabel("Last attempt: none this session.",this);lastAttempt_->setObjectName("pitchLastAttempt");lastAttempt_->setWordWrap(true);lastAttempt_->setTextFormat(Qt::PlainText);layout->addWidget(lastAttempt_);
+    layout->addStretch();
     connect(start_,&QPushButton::clicked,this,[this]{start();});connect(stop,&QPushButton::clicked,this,[this]{disarm("Stopped. Start Assisted Pitching when ready.");});
     const auto retune=[this]{disarm("Tuning saved. Start Assisted Pitching to use it.");settings_.setValue("drawingScale",drawing_->value());settings_.setValue("releaseOffsetMs",release_->value());settings_.sync();};
     connect(drawing_,&QDoubleSpinBox::valueChanged,this,[retune](double){retune();});connect(release_,&QSpinBox::valueChanged,this,[retune](int){retune();});
@@ -50,6 +50,7 @@ void PinpointControls::leavePractice(){
 }
 void PinpointControls::disarm(const QString& reason){
     const bool attempted=running_;running_=preparing_=haveFrame_=false;timer_.stop();
+    if(onPreviewStopped)onPreviewStopped();
     if(owns_){account_.stopAssistedPitch();bridge_.clearFeedback();if(cancelSetup)cancelSetup();}
     if(reader_.state()!=QProcess::NotRunning){reader_.write("quit\n");QTimer::singleShot(1500,&reader_,[this]{if(!running_&&reader_.state()!=QProcess::NotRunning)reader_.kill();});}
     buffer_.clear();start_->setEnabled(true);start_->setText("Start Assisted Pitching");status_->setText(reason);
@@ -91,7 +92,9 @@ void PinpointControls::read(){
     if(parse.error!=QJsonParseError::NoError||!doc.isObject()){disarm("Invalid pitching capture message.");return;}
     const auto o=doc.object();const auto error=account_.observeAssistedPitch(o);
     if(!error.isEmpty()){disarm(error);return;}haveFrame_=true;captureStatus_->setText(o["status"].toString());
-    const auto encoded=o["jpeg"].toString();if(!encoded.isEmpty()&&encoded.size()<400000){const auto frame=QImage::fromData(QByteArray::fromBase64(encoded.toLatin1()));if(!frame.isNull())image_->setPixmap(QPixmap::fromImage(frame).scaled(image_->size(),Qt::KeepAspectRatio,Qt::FastTransformation));}
+    const auto encoded=o["jpeg"].toString();
+    if(onPreview&&!encoded.isEmpty()&&encoded.size()<400000)
+        onPreview(QByteArray::fromBase64(encoded.toLatin1()),static_cast<quint64>(o["capturedNs"].toDouble()));
 }
 void PinpointControls::tick(){
     if(!owns_)return;

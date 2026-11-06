@@ -447,7 +447,7 @@ int main(int argc,char** argv) {
     }
     const auto swingTraceStart=nativeBridge.monotonicNs();
     cvWindow.onFrame=[&](const apollo::cv::FrameResult& frame) {
-        if(pinpoint.ownsOutput()){pinpoint.offerFrame(frame);return;}
+        if(pinpoint.ownsOutput())return;
         QByteArray paidFeedback=frame.feedback;
         // In-memory signature-verified lease snapshot only; no networking or disk access here.
         if(account.protectedExecutionRunning() && !account.executionAllowed()){account.authorizationLost();return;}
@@ -804,6 +804,8 @@ int main(int argc,char** argv) {
     pinpoint.captureSetup=[&]{const auto c=cvWindow.pitchingCaptureRuntime();return apollo::app::PitchCapture{c.pythonExecutable,c.workerPath,cvWindow.pitchingCaptureName(),c.width,c.height,c.fps,c.deviceIndex};};
     pinpoint.prepareTitan=[&]{pitchingSetupConnection=true;const auto result=pitchingStart.prepare(QCoreApplication::applicationFilePath(),static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));pitchingSetupConnection=false;return result;};
     pinpoint.cancelSetup=[&]{pitchingStart.cancel();};
+    pinpoint.onPreview=[&](const QByteArray& jpeg,quint64 capturedNs){cvWindow.showPitchingPreview(jpeg,capturedNs);};
+    pinpoint.onPreviewStopped=[&]{cvWindow.clearPitchingPreview();};
     pinpoint.takeOutput=[&]{
         scriptStart.cancel();cvWindow.aimControls().disarm();cvWindow.fishingControls().disarm();cvWindow.swingControls().disarm();
         cvWindow.setTitanFeedbackAvailable(false,"Assisted Pitching owns controller output.");

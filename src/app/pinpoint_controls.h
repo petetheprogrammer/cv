@@ -18,7 +18,6 @@ public:
     void openPractice();
     void leavePractice();
     bool ownsCapture()const{return owns_||reader_.state()!=QProcess::NotRunning;}
-    void offerFrame(const cv::FrameResult&){} // Separate capture reader owns this mode.
     void disarm(const QString& reason);
     bool ownsOutput()const{return owns_;}
     bool preparingTitan()const{return preparing_;}
@@ -26,6 +25,10 @@ public:
     std::function<VisionPreparation()> prepareTitan;
     std::function<PitchCapture()> captureSetup;
     std::function<bool()> captureAvailable;
+    // Display only. Observations are authorized before forwarding their JPEG;
+    // the main Live view does not own capture or controller output.
+    std::function<void(const QByteArray&,quint64)> onPreview;
+    std::function<void()> onPreviewStopped;
 private:
     void start();void tick();void read();void startReader();
     bool send(const practice::PitchStep&);
@@ -33,7 +36,7 @@ private:
     licensing::AccountClient& account_;output::Bridge& bridge_;
     QSettings settings_;QTimer timer_;QProcess reader_;QByteArray buffer_;
     QString reports_;PitchCapture capture_;
-    QLabel *image_{},*status_{},*captureStatus_{},*lastAttempt_{};
+    QLabel *status_{},*captureStatus_{},*lastAttempt_{};
     QPushButton* start_{};QDoubleSpinBox* drawing_{};QSpinBox* release_{};
     bool owns_{},preparing_{},running_{},haveFrame_{};quint64 prepareAt_{},readerAt_{},nextPrepare_{};
 };
