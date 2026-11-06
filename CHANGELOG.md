@@ -1,5 +1,15 @@
 # Changelog
 
+- Equip a private experimental Strike Zone 2 / Titan / Cross calibration in
+  the local camera preview, preserving Retro and licensing. Use three reviewed
+  raw-image contact references with explicit measurement/output provenance after
+  noisy native-box references failed the existing exporter. Keep its gates
+  unchanged. An initial -15 ms correction produced late swings; retain -35 ms
+  after a separate normal licensed-engine trial produced nine Good timings and
+  one Just Early in ten observed swings. Contact quality still varies with pitch
+  placement; other pitch types, difficulties and Remote Play remain unverified.
+  Stop owner tools, restore Universal slot 1 and leave output off. No publication.
+
 - Fix the local Strike Zone 2 search guide and recover translucent HUD borders
   split by field lines while retaining four-side checks and ambiguity rejection.
   Keep native confirmation/held-zone behavior unchanged. Make the pitching box a

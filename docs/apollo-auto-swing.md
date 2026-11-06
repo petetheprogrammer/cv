@@ -1002,6 +1002,47 @@ receivers are rejected by the new path rather than silently mixing protocols.
 
 ## Verification
 
+### November 6 local Strike Zone 2 calibration
+
+The owner preview now has a separate experimental Strike Zone 2 / Titan Two /
+Cross / All-Star calibration for the existing v4 detector, using focused
+detection. Retro's profile and corrections remain in their original namespace.
+The new profile is private owner data, not a bundled customer default.
+
+Repeated owner practice trials found usable timing, but the detector lost the
+incoming ball near impact or produced noisy size estimates. Those recordings
+failed the existing native-box calibration exporter and were not relabeled as
+passing that method. Instead, three Good contacts were reviewed directly in raw
+frames. White-ball circle candidates were visually checked, an incorrect
+candidate was excluded, and the final three clean image measurements beside each
+collision were used for a local radius interpolation. The saved uncertainty
+includes the collision frame interval, pixel bounds, fit residual and observed
+curvature. Measured Titan output edges supply the combined button-to-captured-
+contact interval. These image references are explicitly distinguished from
+native detector boxes; the original exporter's gates are unchanged.
+
+The profile passes the existing calibration parser. An initial -15 ms correction
+produced seven observed full swings through the normal licensed native engine
+and Universal receiver: all seven made contact, the first three had Good timing,
+and the later four were Late or Very Late. That setting was not retained.
+
+A separate trial with the correction moved earlier to -35 ms produced ten
+observed full swings without physical button input: nine Good timings and one
+Just Early, including five consecutive Good timings at the start. These were
+98-100 mph four-seam practice fastballs. All ten had contact feedback, with
+two Good, five Okay and three Weak contacts; timing success does not establish
+correct PCI placement or good batted-ball results. Actual Titan output edges
+were checked against recorded game feedback. The -35 ms correction survived
+an app restart before this trial and is saved only in this camera/transport/
+model/button context. This is a small local test, not a general accuracy score.
+Other pitch types, difficulty levels, Remote Play and other players remain
+unverified. Automatic output was explicitly switched off after testing.
+
+The temporary owner menu/measurement tools were stopped and the embedded
+Universal slot-1 receiver restored; other slots and licensing were preserved.
+Private captures, annotations, profile copies and receipts stay outside Git.
+No app binary, backend deployment, GitHub CI or public release changed.
+
 `tests/unit/swing_tests.py` exercises synthetic tracking trajectories, packet
 layout, invalid settings, crop-coordinate mapping, strike rejection, ambiguous
 tracks, signed timing, capture staleness, session resets, consumed-pitch lockout,
