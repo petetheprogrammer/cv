@@ -1,5 +1,13 @@
 # Changelog
 
+- Equip a private Strike Zone 2 PCI placement reference independently of swing
+  timing. Six reviewed pitches fit one shared depth; four held-out forecasts
+  reduce median placement mismatch from 128.3 to 21.2 px at 1080p. Clear this
+  camera's trial X/Y offsets and preserve the -35 ms button correction. A fresh
+  licensed Titan run with Guerrero recorded six Perfect/Perfects and seven Good
+  contacts in 13 swings; mixed-pitch timing still leans Early. Local owner data
+  only, with automatic output left off; no binary change or publication.
+
 - Equip a private experimental Strike Zone 2 / Titan / Cross calibration in
   the local camera preview, preserving Retro and licensing. Use three reviewed
   raw-image contact references with explicit measurement/output provenance after

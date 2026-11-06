@@ -1043,6 +1043,41 @@ Universal slot-1 receiver restored; other slots and licensing were preserved.
 Private captures, annotations, profile copies and receipts stay outside Git.
 No app binary, backend deployment, GitHub CI or public release changed.
 
+### November 6 local Strike Zone 2 PCI placement
+
+The initial timing-only profile had no separate PCI depth reference. Actual
+Titan stick output was active, but reviewed game feedback showed PCI above the
+ball on several weak contacts. Timing success was not PCI success.
+
+Six distinct pre-button native-log fits were matched against visually reviewed
+feedback ball centers mapped from the result grid into the held full-frame zone.
+They span horizontal and vertical locations. Four other pitches were reserved
+for validation before fitting. One shared apparent radius, about 26.58 px, is
+used only for PCI placement. Held-out median forecast mismatch decreased from
+128.3 to 21.2 px, with a maximum of 35.7 px. The existing placement gates
+(six calibration/three validation pitches, spatial coverage, projection bounds,
+median/max error and improvement) were retained. The native trace lacks the
+Python exporter's projection metadata, so this private analysis explicitly uses
+the recorded queued-decision frame and reproduces the native contact projection;
+it does not relabel that trace as a Python exporter output.
+
+The new content-addressed profile preserves the original contact samples, radius,
+model binding and combined button interval. The -35 ms timing correction remains.
+Only Strike Zone 2's trial horizontal/vertical corrections were reset to zero so
+they do not add a second placement correction. Follow mode, the radial response
+curve, smoothing, licensing and receiver safeguards remain unchanged. The prior
+profile and owner tuning were backed up privately.
+
+A fresh normal licensed Titan run produced 13 actual swing output edges with
+no physical button input. With the current Guerrero practice batter and mixed
+sinkers/sliders/sweepers, six swings showed Perfect/Perfect and seven showed Good
+contact; none showed Okay or Weak contact. The other timing labels were four
+Early, two Just Early and one Very Early. This is a short local validation with
+a different batter and pitch mix from the earlier Bateman fastball run, not an
+accuracy benchmark or a controlled contact-rate comparison. Broader timing
+calibration remains necessary. No app code, binary, backend or public release
+changed; captures/review/profile stay private and automatic output was left off.
+
 `tests/unit/swing_tests.py` exercises synthetic tracking trajectories, packet
 layout, invalid settings, crop-coordinate mapping, strike rejection, ambiguous
 tracks, signed timing, capture staleness, session resets, consumed-pitch lockout,
