@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Apollo.Server.Controllers;
 
 [Authorize, EnableRateLimiting("browser")]
-public sealed class ModelKeysController(ApolloDbContext db, ModelKeys keys, PublicHosting hosting, TimeProvider clock) : Controller
+public sealed class ModelKeysController(ApolloDbContext db, ModelKeys keys, PublicHosting hosting, TimeProvider clock,ModelDelivery delivery) : Controller
 {
     private async Task<Guid> Owner()
     {
@@ -32,7 +32,23 @@ public sealed class ModelKeysController(ApolloDbContext db, ModelKeys keys, Publ
     public async Task<IActionResult> Index()
     {
         await Owner();
+        ViewData["ModelBundles"]=delivery.Versions();ViewData["ModelAssignments"]=delivery.Assignments();
+        ViewData["UnavailableModelVersions"]=delivery.UnavailableVersions;
         return View(await db.ProtectedModels.AsNoTracking().Include(x => x.Product).OrderByDescending(x => x.CreatedAt).Take(500).ToListAsync());
+    }
+
+    [AllowAnonymous, HttpGet("/api/models/files/{version}/{name}"), HttpHead("/api/models/files/{version}/{name}")]
+    public IActionResult Download(string version,string name)
+    {
+        // Only inventory-listed public metadata and encrypted weights are served.
+        Response.Headers.CacheControl="public, max-age=3600";
+        return PhysicalFile(delivery.Download(version,name),"application/octet-stream",enableRangeProcessing:true);
+    }
+
+    [HttpPost("/owner/models/select"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Select(string version)
+    {
+        var owner=await Owner();await delivery.Select(version,owner);return Redirect("/owner/models");
     }
 
     [HttpPost("/owner/models/import"), ValidateAntiForgeryToken]

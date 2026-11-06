@@ -608,6 +608,17 @@ int main(int argc, char** argv) {
     QJsonObject calibration{{"schema","apollo.swing-contact/1"},{"model_sha256",hash},{"camera","Retro"},
         {"resolution",QJsonArray{1920,1080}},{"focus_detection",true},{"button",2},{"samples",references}};
     const auto contactPath=temporary.path()+"/contact.json";
+    {
+        auto hosted=calibration;hosted["default_timing_adjustment_ms"]=-21;
+        const auto hostedPath=temporary.path()+"/hosted-contact.json";write(hostedPath,QJsonDocument(hosted).toJson());
+        QSettings managed(temporary.path()+"/managed.ini",QSettings::IniFormat);managed.setValue("swing/button",2);
+        apollo::app::SwingControls profile(managed);profile.useManagedModels();
+        check(profile.selectManagedModel(model,{{"retro-titan-2",hostedPath}}),"managed model equips with matching hosted baseline");
+        check(profile.settings()["swing_contact_timing_ms"].toInt()==-21&&!profile.enabled(),"hosted default applies without arming output");
+        profile.findChild<QSpinBox*>("swingContactTiming")->setValue(17);const auto revision=profile.revision();
+        check(profile.selectManagedModel(model,{{"retro-titan-2",hostedPath}})&&profile.revision()==revision&&profile.settings()["swing_contact_timing_ms"].toInt()==17,
+            "repeated startup polling preserves user timing and does not reset revision");
+    }
     write(contactPath,QJsonDocument(calibration).toJson());
     check(controls.selectContactCalibration(contactPath),"reviewed matching calibration loads");
     const auto ownedContact=controls.settings()["swing_contact_profile"].toString();

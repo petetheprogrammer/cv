@@ -1,6 +1,24 @@
 @model IReadOnlyList<Apollo.Server.Licensing.ProtectedModel>
 <h1>Encrypted models</h1>
 <p>Model access requires the matching script license and a valid run lease on the active PC. Keys are never displayed here.</p>
+<h2>Customer model assignments</h2>
+<p>Choose the approved version for each game target. Apollo downloads it when vision starts and removes the previous cached version after a successful load. Model changes do not interrupt a running script.</p>
+@{
+    var assignments=ViewData["ModelAssignments"] as Dictionary<string,string> ?? new();
+    var bundles=ViewData["ModelBundles"] as IReadOnlyList<Apollo.Server.Licensing.ModelBundle> ?? [];
+}
+@foreach(var group in bundles.GroupBy(x=>new{x.Product,x.Target})) {
+    <form method="post" action="/owner/models/select" class="report-card">
+        @Html.AntiForgeryToken()
+        <label>@group.Key.Product / @group.Key.Target
+            <select name="version">@foreach(var bundle in group){<option value="@bundle.Id" selected="@(assignments.GetValueOrDefault(bundle.Product+"/"+bundle.Target)==bundle.Id)">@bundle.Version</option>}</select>
+        </label><button>Assign to customers</button>
+    </form>
+}
+@if(bundles.Count==0){<p>No hosted model versions have been staged yet.</p>}
+@if(ViewData["UnavailableModelVersions"] is List<string> unavailable && unavailable.Count>0){
+    <p>These staged versions are unavailable. Inspect their files before assigning: @string.Join(", ",unavailable)</p>
+}
 <form method="post" action="/owner/models/import">
     @Html.AntiForgeryToken()
     <label>Encrypted registration file contents<textarea name="registration" rows="5" maxlength="90000" required></textarea></label>

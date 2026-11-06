@@ -20,6 +20,7 @@
 #include "account_dialog.h"
 #include "updates/controller.h"
 #include "licensing/account_client.h"
+#include "licensing/model_delivery.h"
 #include "devices/device_discovery.h"
 #include "titan/bridge.h"
 #include "titan/native_bridge.h"
@@ -145,6 +146,19 @@ int main(int argc,char** argv) {
     apollo::app::NetworkTimingPanel networkTiming(dataDirectory,&window);
     apollo::app::ResourceLibrary resources(&window);
     apollo::licensing::AccountClient account(dataDirectory);
+#ifdef APOLLO_MANAGED_MODELS
+    apollo::licensing::ModelDelivery models(dataDirectory+"/managed-models",account.serverUrl());
+    cvWindow.useManagedModels();
+    cvWindow.onBeginVisionStart=[&]{models.cancel();};
+    QTimer modelLoaded;
+    modelLoaded.setInterval(500);
+    QObject::connect(&modelLoaded,&QTimer::timeout,&window,[&]{
+        const auto state=cvWindow.workerHost().status();
+        const auto config=cvWindow.workerHost().configuration();
+        const auto product=account.currentProduct();const auto field=product=="auto-swing"?"swing_model":product=="aim-engine"?"aim_model":"meter_model";
+        if(state.visionRunning&&!state.visionPending&&state.fresh&&models.ready())models.confirmLoaded(config.settings[field].toString());
+    });modelLoaded.start();
+#endif
     apollo::app::AccountDialog accountDialog(account,&window);
     apollo::app::PinpointControls pinpoint(dataDirectory,account,nativeBridge,&window);
     const auto scriptProduct=[](const QString& path){const auto name=QFileInfo(path).completeBaseName().toLower();return name=="mlb_auto_swing"?QString("auto-swing"):name=="aim_engine"?QString("aim-engine"):name=="green_meter"?QString("auto-green"):QString{};};
@@ -393,6 +407,9 @@ int main(int argc,char** argv) {
         window.appendEvent("titan.meter_output",enabled?"Vision-assisted Square / X release enabled.":"Vision-assisted Square / X release disabled.");
     };
     account.authorizationLost=[&]{
+#ifdef APOLLO_MANAGED_MODELS
+        models.cancel();
+#endif
         if(pinpoint.ownsOutput())pinpoint.disarm("MLB access ended. Pitching stopped.");
         if(cvWindow.paidProduct().isEmpty())return;
         if(cvWindow.paidProduct()!=account.currentProduct())return;
@@ -826,6 +843,21 @@ int main(int argc,char** argv) {
             if(!error.isEmpty())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,error};
         }
 #endif
+#ifdef APOLLO_MANAGED_MODELS
+        // Auto Green's color/meter tracker has no neural weights. Only model-
+        // based products use delivery; inference and licensed output stay local.
+        if(product=="auto-swing"||product=="aim-engine"){
+            models.prepare(product,"default",APOLLO_VERSION,[&](const QString& p,const QString& target,apollo::licensing::ModelDelivery::Done done){account.requestModelAssignment(p,target,std::move(done));});
+            if(!models.error().isEmpty())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,models.error()};
+            if(!models.ready())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,models.detail()};
+            QJsonObject calibrations;
+            for(const auto& camera:{"retro","strike-zone-2"})for(const auto& transport:{"titan","remote-play"})for(int button=1;button<=3;++button){
+                const auto context=QString(camera)+"-"+transport+"-"+QString::number(button);const auto file=models.calibration(context);
+                if(!file.isEmpty())calibrations.insert(context,file);
+            }
+            if(!cvWindow.installManagedModel(product,models.manifest(),calibrations))return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"The approved model or calibration is incompatible. Stop vision and retry."};
+        }
+#endif
         if(nativeBridge.remoteSelected()){
             if(!nativeBridge.selectRemoteScript(path))return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"This script currently requires Titan Two."};
             const auto status=nativeBridge.status();
@@ -835,7 +867,12 @@ int main(int argc,char** argv) {
         }
         return scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
     };
-    cvWindow.onCancelVisionStart=[&]{scriptStart.cancel();if(remoteVisionStart.cancel())disconnect();};
+    cvWindow.onCancelVisionStart=[&]{
+#ifdef APOLLO_MANAGED_MODELS
+        models.cancel();
+#endif
+        scriptStart.cancel();if(remoteVisionStart.cancel())disconnect();
+    };
     cvWindow.outputPreparation=[&]() -> apollo::app::VisionPreparation {
         using Preparation=apollo::app::VisionPreparation;
         if(!cvWindow.isSwingScript()&&!cvWindow.isAimScript()&&!cvWindow.isMeterScript()&&!cvWindow.isFishingScript())return {};
@@ -1062,7 +1099,7 @@ int main(int argc,char** argv) {
         window.close(); app.exit(passed?0:1);
     });
     const int result=app.exec(); scriptStart.cancel();
-    cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={}; cvWindow.outputPreparation={};
+    cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={}; cvWindow.onBeginVisionStart={}; cvWindow.outputPreparation={};
     cvWindow.setPitchingControls(nullptr,{});pinpoint.leavePractice();pinpoint.cancelSetup={};pinpoint.prepareTitan={};pinpoint.returnOutput={};
     disconnect(); return result;
 }

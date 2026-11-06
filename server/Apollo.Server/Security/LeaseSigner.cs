@@ -48,5 +48,17 @@ public sealed class LeaseSigner : IDisposable
         lock (key) signature = key.SignData(System.Text.Encoding.ASCII.GetBytes(unsigned), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         return unsigned + "." + Base64UrlEncoder.Encode(signature);
     }
+    // Model selection is not an execution capability: separate type/audience.
+    public string SignModel(Guid account,Guid device,string deviceKey,Guid nonce,Apollo.Server.Licensing.ModelBundle bundle,
+        DateTimeOffset issued,DateTimeOffset expires,string issuer)
+    {
+        var header=Base64UrlEncoder.Encode(JsonSerializer.SerializeToUtf8Bytes(new{alg="ES256",typ="apollo-model+jwt",kid=KeyId}));
+        var payload=Base64UrlEncoder.Encode(JsonSerializer.SerializeToUtf8Bytes(new{iss=issuer,aud="apollo-model-cache",sub=account,device,device_key=deviceKey,
+            nonce,iat=issued.ToUnixTimeSeconds(),exp=Math.Min(expires.ToUnixTimeSeconds(),issued.AddMinutes(5).ToUnixTimeSeconds()),
+            bundle=JsonSerializer.SerializeToElement(bundle,DeviceProof.Json)}));
+        var unsigned=header+"."+payload;byte[] signature;
+        lock(key)signature=key.SignData(System.Text.Encoding.ASCII.GetBytes(unsigned),HashAlgorithmName.SHA256,DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        return unsigned+"."+Base64UrlEncoder.Encode(signature);
+    }
     public void Dispose() => key.Dispose();
 }

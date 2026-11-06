@@ -1,0 +1,107 @@
+# Server-assigned customer models
+
+Implemented locally for candidate 0.4.15. This document is not a claim that the
+backend or customer update has been deployed. Existing 0.4.14 clients continue
+using their bundled encrypted model and the unchanged model-key endpoint.
+
+The host stores immutable model versions in
+`Storage:ArtifactRoot/model-delivery/versions/<id>`. Its private
+`assignments.json` maps each `product/target` to one version. The private owner
+Models dashboard selects a staged version after validating every file hash and
+the existing unrevoked model-key registration; it records the requested owner
+selection in the audit log. No database migration or new signing key is needed.
+Assignment changes are atomic and require no backend restart. Install the new
+backend once before distributing a managed-model customer build.
+
+At each explicit Start vision, the current licensed device asks
+`POST /api/models/assignment` for the product's `default` target. The API uses
+one-use device proof and the same policy acceptance, active assignment,
+entitlement, package and unrevoked run-lease checks as model-key retrieval.
+The signed ES256 `apollo-model+jwt` response binds the issuer, device/key,
+request nonce, short expiry, full file inventory and minimum client version.
+Its distinct audience/type cannot authorize script execution. There is no
+offline fallback to an old cached assignment when the server denies a load.
+
+The Qt client downloads only inventory-listed `.ennx` and public `.json` files
+over the compiled licensing issuer's HTTPS origin; it does not accept alternate
+URLs, follow redirects, send account tokens on downloads, or disable TLS checks.
+Files are streamed to atomic temporary outputs with exact lengths and SHA-256.
+Cache paths reject links/junctions/traversal, duplicate names and unbounded
+inventories. Ciphertext/header/manifest identity is checked before equipping.
+Downloads show file/percentage progress in the existing cancellable startup UI.
+Each transfer has an inactivity timeout and preparation has a ten-minute bound.
+Inference and native timing/output remain on the customer's PC.
+
+Cache replacement waits until vision was stopped and the newly selected model
+actually reports loaded with a fresh frame. Only then does Apollo prune old,
+owned content-addressed directories for that product/target. It deliberately
+keeps no local rollback library. An interrupted/corrupt/denied replacement does
+not delete the previous working files. Unknown files or redirected directories
+are not recursively removed; OS/file-sharing failures can also prevent cleanup.
+This is normal file cleanup, not secure erasure or a guarantee that an authorized
+user cannot copy a model/key from memory. Host release history remains available
+for owner-directed reassignment/redownload.
+
+Models and per-camera/transport/button calibration files travel as one signed
+inventory. Hosted timing baselines apply only to an exact matching model and
+context without replacing compatible user tuning or arming output. Apollo-owned
+calibration copies/settings remain separate from encrypted-weight cleanup.
+Customer model selection is automatic; owner Dataset Studio/development model
+selection remains available. Customer builds default to
+`APOLLO_MANAGED_MODELS=ON`; internal/owner development builds retain local models.
+The distribution policy records the mode. Release staging still verifies reviewed
+MLB inputs but does not copy weights into managed customer installers.
+
+Current customer integration handles Auto Swing and Aim Engine, one owner-selected
+`default` target per script. The catalog/storage supports named targets for future
+game selectors, but no new customer game selector is claimed here. The current
+Auto Green color/meter tracker needs no neural model and has no download step.
+Register a reviewed encrypted Aim Engine model before distributing a managed
+client for that script; an unassigned script reports an explicit error.
+
+## Preparing and assigning a version
+
+On PROX, use `tools/prepare-model-delivery.py` with the public inference manifest,
+its encrypted sibling, script product, target, unique ID/version and minimum
+client. Add matching public calibrations as `--calibration context=file` and
+their default adjustments with `--timing context=milliseconds`, for example
+`strike-zone-2-titan-1=-35`. The tool refuses private training paths, plaintext
+weight delivery, cross-product headers and cross-model calibrations. It copies
+an explicit inventory, never an owner vault or source-directory contents.
+
+Transfer that prepared folder through private SSH. On the host, run
+`server/scripts/Install-ModelVersion.ps1 -PreparedVersion <absolute-folder>
+-ArtifactRoot <existing-storage-folder>`. It checks hashes, stages an immutable
+version atomically and never activates it or restarts a service. Use the private
+owner dashboard at `/owner/models` to select the version after the updated backend
+is installed. Existing wrapped-key registration is a separate prerequisite;
+neither staging nor assignment issues licenses or changes customer entitlements.
+The encrypted downloads use `/api/models/files/<id>/<name>` on the existing API
+hostname, so no R2, new DNS hostname or public owner route is required.
+
+Preserve the host's protected database and ASP.NET key-ring backups. Model-key
+revocation blocks future key requests, not an already extracted/loaded model;
+existing lease checks continue to stop controller output on lost authorization.
+
+## Validation
+
+Focused local checks cover real disposable-PostgreSQL API authorization,
+cross-product denial, proof replay, revocation, owner/CSRF checks, registration,
+file corruption, inventory-only GET/ranges, real ES256 signatures and the native
+cache's corrupt/redirect/cancel/reuse/replacement behavior. Startup fixtures check
+that the post-preparation model path reaches the worker; calibration fixtures
+check defaults, preserved tuning and idempotent startup polling. Preparation
+fixtures check private/plaintext exclusions and exact hashes. Full clean local
+Release verification, host installation and real customer loading remain
+separate gates; report their receipts rather than assuming a focused pass proves
+deployment or gameplay.
+
+November 6 preparation: the 10,782,106-byte MLB ciphertext/public metadata bundle
+`mlb-retro-v4-20261106` was staged and checksum-verified on the existing host.
+It includes Retro Titan/Cross and Remote Play/Cross baselines and the separate
+experimental Strike Zone 2 Titan/Cross baseline. Assignment was not activated;
+the existing backend, licenses and service processes were unchanged. Focused
+checks passed 21 backend/model-key cases, four native suites, six preparation and
+host-staging fixtures, six legacy/managed distribution fixtures and 17 local-plan
+fixtures. A real ASP.NET assignment signature also passed the C++ verifier.
+These are development checks; fresh complete release verification is still needed.

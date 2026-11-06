@@ -56,6 +56,7 @@ builder.Services.AddSingleton<LeaseSigner>();
 builder.Services.AddScoped<DeviceProof>();
 builder.Services.AddScoped<LicenseService>();
 builder.Services.AddScoped<ModelKeys>();
+builder.Services.AddScoped<ModelDelivery>();
 builder.Services.AddScoped<SupportService>();
 builder.Services.AddScoped<ActivityService>();
 builder.Services.AddHostedService<RetentionWorker>();
@@ -177,6 +178,7 @@ api.MapPost("/devices/activate", (HttpContext http, SignedOperation body, Licens
 api.MapPost("/devices/transfer", (HttpContext http, SignedOperation body, LicenseService service) => service.Assign(http, body, true));
 api.MapPost("/leases", (HttpContext http, SignedOperation body, LicenseService service) => service.Lease(http, body));
 api.MapPost("/models/key", (HttpContext http, SignedOperation body, ModelKeys models) => models.Release(http, body));
+api.MapPost("/models/assignment", (HttpContext http, SignedOperation body, ModelDelivery models) => models.Resolve(http, body));
 api.MapPost("/menus/authorize", (HttpContext http, SignedOperation body, LicenseService service) => service.Menu(http, body));
 api.MapPost("/keys/redeem", (HttpContext http, SignedOperation body, RedemptionService service) => service.Redeem(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/keys/activate", (HttpContext http, SignedOperation body, RedemptionService service) => service.Activate(http, body)).RequireRateLimiting("redeem");

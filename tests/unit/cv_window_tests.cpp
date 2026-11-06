@@ -340,13 +340,18 @@ int main(int argc,char** argv) {
             check(productSelected&&QFileInfo(path).fileName()=="mlb_auto_swing.py","Product selection completes before MLB access is checked");
             return apollo::app::VisionPreparation{};
         };
+        const auto assignedModel=startupDirectory.filePath("assigned-ball.json");
+        {QFile model(assignedModel);check(model.open(QIODevice::WriteOnly),"create managed startup manifest");model.write("{\"schema\":\"apollo.aim-model/1\",\"model\":\"assigned-ball.onnx\",\"classes\":[\"ball\"]}");}
+        {QFile model(startupDirectory.filePath("assigned-ball.onnx"));check(model.open(QIODevice::WriteOnly),"create inert model fixture");model.write("inert");}
         window.prepareVisionStart=[&](const QString& path){
             check(window.isSwingScript()&&path==window.selectedScriptPath()&&host.status().fresh,"MLB startup equips its script and capture before receiver preparation");
+            check(window.installManagedModel("auto-swing",assignedModel,{}),"approved model is installed while vision is stopped");
             return apollo::app::VisionPreparation{};
         };
         window.swingMenuAccessValid=[]{return true;};window.startSwingVision();
         check(waitFor([&]{return host.status().visionRunning&&!host.status().visionPending;}),"Dedicated MLB Start handles product-switch cancellation and loads the correct script");
         check(window.isSwingScript()&&captures==2&&!window.swingControls().enabled(),"MLB handoff starts one capture and keeps Auto Swing off");
+        check(host.configuration().settings["swing_model"].toString()==assignedModel,"worker receives the assigned model after preparation, never the previous path");
         outputReadiness={apollo::app::VisionPreparation::Pending,"Waiting for Titan controller input..."};
         auto* swingProgress=window.findChild<QWidget*>("swingStartupProgress");
         check(waitFor([&]{return !swingProgress->isHidden();}),"The dedicated Auto Swing menu also shows post-model controller loading");

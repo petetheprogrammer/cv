@@ -29,7 +29,7 @@ public sealed class DeviceProof(ApolloDbContext db, TimeProvider clock)
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 8
     };
-    public static readonly HashSet<string> Purposes = ["register", "resume", "model-key", "activate", "transfer", "lease", "menu-access", "profile", "activity", "ticket", "revoke-sharing", "delete-reports", "accept-sharing", "redeem", "redeem-activate"];
+    public static readonly HashSet<string> Purposes = ["register", "resume", "model-key", "model-assignment", "activate", "transfer", "lease", "menu-access", "profile", "activity", "ticket", "revoke-sharing", "delete-reports", "accept-sharing", "redeem", "redeem-activate"];
     public static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     public static string KeyId(byte[] spki) => Convert.ToHexStringLower(SHA256.HashData(spki));
     public static Guid AccountId(ClaimsPrincipal principal) => Guid.TryParse(principal.FindFirstValue("sub"), out var id) ? id : throw new ApiFault(401, "sign_in_required");

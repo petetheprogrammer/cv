@@ -65,6 +65,8 @@ public:
     void clearPitchingPreview();
     bool selectDetectionModel(const QString& path);
     bool selectSwingModel(const QString& path);
+    bool installManagedModel(const QString& product,const QString& path,const QJsonObject& calibrations);
+    void useManagedModels();
     std::function<QString()> visionStartBlockReason;
     std::function<QString()> captureStartBlockReason;
     // UI permission only. No callback means deny; it is never execution authority.
@@ -82,6 +84,7 @@ public:
     std::function<VisionPreparation(const QString&)> authorizeVisionStart;
     std::function<void(const QString&)> selectVisionProduct;
     std::function<void()> onCancelVisionStart;
+    std::function<void()> onBeginVisionStart;
     // These remain child widgets for standalone use; the workspace docks them
     // separately without creating another worker or changing its lifecycle.
     QWidget* videoPanel() const { return videoPanel_; }

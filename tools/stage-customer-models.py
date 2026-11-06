@@ -70,6 +70,10 @@ def stage(source, bundle, root=ROOT):
     policy = json.loads((bundle / 'distribution-policy.json').read_text(encoding='utf-8'))
     require(policy.get('ownerDevelopment') is False and policy.get('commercialEngineAvailable') is True
             and policy.get('customerReleaseReady') is False, 'Use an isolated licensed customer bundle.')
+    if policy.get('managedModels') is True:
+        verified_files(source, root)  # Retain reviewed external input evidence.
+        require(not any((bundle/'models').glob('*.ennx')), 'Managed models must not be bundled as a second copy.')
+        return {}  # The signed server assignment selects/downloads weights.
     return copy_verified(source, bundle / 'models', root)
 
 

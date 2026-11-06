@@ -53,6 +53,7 @@ public:
     bool protectedExecutionRunning() const{return native_ && native_->running();}
     void requestSwingExecution();
     void requestModelKey(const QJsonObject& request,std::function<void(QByteArray,QString)> done);
+    void requestModelAssignment(const QString& product,const QString& target,std::function<void(QJsonObject,QString)> done);
     void configureSwing(const QJsonObject& settings);
     void stopPackage();
     void recordSwingTrigger(std::span<const std::uint8_t> packet);

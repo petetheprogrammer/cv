@@ -122,7 +122,12 @@ def plan(root, customer_models=False):
 python tools/stage-customer-models.py --source $env:APOLLO_CUSTOMER_MODELS --bundle dist/Apollo
 if ($LASTEXITCODE) { throw 'Customer model staging failed.' }
 $env:PATH = "$PWD/.deps/Qt/6.11.3/mingw_64/bin;$PWD/.deps/Qt/Tools/mingw1310_64/bin;$env:PATH"
-& ./build/swing_controls_tests.exe --customer-bundle "$PWD/dist/Apollo"
+$policy = Get-Content dist/Apollo/distribution-policy.json -Raw | ConvertFrom-Json
+if ($policy.managedModels) {
+    & ./build/model_delivery_tests.exe --customer-bundle "$PWD/dist/Apollo"
+} else {
+    & ./build/swing_controls_tests.exe --customer-bundle "$PWD/dist/Apollo"
+}
 if ($LASTEXITCODE) { throw 'Fresh customer model/calibration acceptance failed.' }
 '''.strip()})
     require(SKIP_WINDOWS.issubset(seen) and NATIVE_STEP in seen, 'Verification workflow changed; review local stage mapping.')
@@ -145,6 +150,8 @@ foreach ($name in @('lease-contract.json','menu-contract.json')) {
 }
 & ./artifacts/contract-runner/licensing_tests.exe --contract "$contracts/lease-contract.json"
 if ($LASTEXITCODE) { throw 'Backend / desktop licensing compatibility failed.' }
+& ./build/model_delivery_tests.exe --contract "$contracts/model-contract.json"
+if ($LASTEXITCODE) { throw 'Backend / desktop model assignment compatibility failed.' }
 '''.strip()},
         {'name': 'Package exact tested Windows backend and record its inventory', 'shell': 'pwsh', 'command': '''
 $commit = $env:APOLLO_TESTED_COMMIT

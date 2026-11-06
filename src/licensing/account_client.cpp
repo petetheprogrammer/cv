@@ -4,6 +4,7 @@
 #include "products.h"
 #include "profile_snapshot.h"
 #include "signin_callback_page.h"
+#include "model_delivery.h"
 #include "cv/worker_host.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -217,6 +218,19 @@ void AccountClient::requestModelKey(const QJsonObject& request,std::function<voi
             key.decoded.fill('\0');done({},"The model authorization response was invalid.");return;
         }
         done(std::move(key.decoded),{});
+    });
+}
+void AccountClient::requestModelAssignment(const QString& product,const QString& target,std::function<void(QJsonObject,QString)> done){
+    if(!signedIn()||!executionAllowed()||leaseToken_.isEmpty()||product!=product_){done({},"A current license for this script is required to prepare its model.");return;}
+    const auto generation=productEpoch_,session=epoch_;const auto nonce=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    signedPost("model-assignment","api/models/assignment",{{"product",product},{"target",target},{"deviceId",device_},{"nonce",nonce},
+        {"leaseDigest",QString::fromLatin1(QCryptographicHash::hash(leaseToken_,QCryptographicHash::Sha256).toHex())}},
+        [this,generation,session,product,target,nonce,done=std::move(done)](int status,const QJsonObject& reply){
+        if(generation!=productEpoch_||session!=epoch_||!executionAllowed()){done({},"Authorization changed. Retry Start vision.");return;}
+        if(status!=200){done({},status==404?"No approved model is assigned for this game yet.":"Could not check the approved model. Check your license and connection, then retry Start vision.");return;}
+        const auto bundle=verifyModelAssignment(reply["token"].toString().toLatin1(),authority,issuer_,device_,keyId_,product,target,nonce,utc());
+        if(bundle.isEmpty()){done({},"The model assignment signature or identity could not be verified.");return;}
+        done(bundle,{});
     });
 }
 void AccountClient::request(const QString& path,const QJsonObject& value,Done done,bool get){

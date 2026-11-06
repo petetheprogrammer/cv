@@ -24,6 +24,7 @@ public:
     void disarm();
     bool acceptsModel(const QString& path) const;
     bool selectModel(const QString& path);
+    void useManagedModels();
     void setAvailability(bool running, bool available, const QString& reason);
     void setStatus(const QString& status);
     std::function<void()> onSettingsChanged;

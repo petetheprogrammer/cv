@@ -42,7 +42,7 @@ try {
     & $Dotnet test $testProject -c Release --no-build --no-restore "-maxcpucount:$MaxBuildJobs" --logger 'trx;LogFileName=backend.trx' --results-directory $Results @selection
     $testExit = $LASTEXITCODE
     if ($testExit -eq 0 -and !$Filter) {
-        foreach ($fixture in @('lease-contract.json', 'menu-contract.json')) {
+        foreach ($fixture in @('lease-contract.json', 'menu-contract.json', 'model-contract.json')) {
             if (!(Test-Path -LiteralPath (Join-Path $Results $fixture) -PathType Leaf) -or (Get-Item -LiteralPath (Join-Path $Results $fixture)).Length -eq 0) { throw "Missing contract evidence: $fixture" }
         }
     }

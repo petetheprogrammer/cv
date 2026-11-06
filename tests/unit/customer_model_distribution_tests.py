@@ -77,6 +77,15 @@ class CustomerModelsTests(unittest.TestCase):
             models.stage(self.source,self.bundle,self.root)
         self.assertFalse((self.bundle/'models').exists())
 
+    def test_managed_customer_bundle_retains_input_checks_without_shipping_weights(self):
+        path=self.bundle/'distribution-policy.json'
+        policy=json.loads(path.read_text());policy['managedModels']=True;path.write_text(json.dumps(policy))
+        self.assertEqual(models.stage(self.source,self.bundle,self.root),{})
+        self.assertFalse((self.bundle/'models').exists())
+        (self.source/'mlb-retro-v4.ennx').write_bytes(b'corrupt')
+        with self.assertRaisesRegex(ValueError,'reviewed inventory'):
+            models.stage(self.source,self.bundle,self.root)
+
     def test_public_calibration_changes_only_manifest_identity(self):
         old=json.loads((ROOT/'assets/calibrations/mlb-retro-v4.json').read_text())
         new=json.loads((ROOT/'assets/calibrations/mlb-retro-v4-customer.json').read_text())

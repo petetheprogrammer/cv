@@ -28,6 +28,8 @@ public:
     void lockMenu() { finishEdit(); disarm(); }
     bool acceptsModel(const QString& path) const { return validateModel(path); }
     bool selectModel(const QString& path);
+    bool selectManagedModel(const QString& path,const QJsonObject& calibrations);
+    void useManagedModels(){managedModels_=true;updateAvailability();}
     bool selectCamera(const QString& camera);
     bool selectContactCalibration(const QString& path);
     void setAvailability(bool running, bool available, const QString& reason);
@@ -74,6 +76,8 @@ private:
 
     QSettings& store_;
     QString modelPath_;
+    QJsonObject managedCalibrations_;
+    bool managedModels_{};
     QPushButton *editPitch_{}, *editZone_{}, *done_{};
     QSpinBox *timing_{}, *lead_{}, *pulse_{}, *cooldown_{}, *lateGrace_{};
     int pciXRange_{85}, pciYRange_{86};

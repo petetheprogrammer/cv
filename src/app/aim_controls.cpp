@@ -30,8 +30,8 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     setObjectName("aimControls");
     auto* layout=new QVBoxLayout(this); layout->setContentsMargins(0,0,0,0); layout->setSpacing(16);
     layout->setSizeConstraint(QLayout::SetMinimumSize);
-    layout->addWidget(scriptHeading("TARGETING", "Aim Engine", "Set your model, activation button and assistance strength."));
-    auto* modelGroup=new QGroupBox("Detection model");
+    layout->addWidget(scriptHeading("TARGETING", "Aim Engine", "Choose your activation button and assistance strength."));
+    auto* modelGroup=new QGroupBox("Detection model");modelGroup->setObjectName("aimModelGroup");
     auto* modelLayout=new QVBoxLayout(modelGroup);
     auto* modelRow=new QHBoxLayout;
     model_=new QLineEdit(store_.value("aim/model").toString()); model_->setObjectName("aimModel");
@@ -198,4 +198,5 @@ void AimControls::setAvailability(bool running,bool available,const QString& rea
     else if(!enabled()) setStatus("Aiming is off. Enable it with the hold button released.");
 }
 void AimControls::setStatus(const QString& status) { if(status_->text()!=status) status_->setText(status); }
+void AimControls::useManagedModels(){findChild<QGroupBox*>("aimModelGroup")->hide();}
 }

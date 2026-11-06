@@ -553,6 +553,16 @@ bool SwingControls::selectContactCalibration(const QString& path) {
     return true;
 }
 
+bool SwingControls::selectManagedModel(const QString& path,const QJsonObject& calibrations){
+    if(running_||editBox_||!validateModel(path))return false;
+    if(modelPath_==QFileInfo(path).absoluteFilePath()&&managedCalibrations_==calibrations)return true;
+    managedCalibrations_=calibrations;
+    if(modelPath_!=QFileInfo(path).absoluteFilePath()){
+        persist();disarm();modelPath_=QFileInfo(path).absoluteFilePath();modelValid_=validateModel(modelPath_,&onnxPath_);
+    }
+    restoreContactCalibration();changed(true);updateAvailability();return true;
+}
+
 bool SwingControls::hasContactCalibration() const {
     return contactTargetButton_==button_->currentData().toInt() &&
         !contactProfile_.isEmpty() && QFileInfo(contactProfile_).isFile();
@@ -668,6 +678,16 @@ void SwingControls::restoreContactCalibration() {
                 for(const auto& [source,legacy]:sources)
                     if(restore(source,baseline,legacy))break;
                 if(!contactProfile_.isEmpty())break;
+            }
+        }
+        // Hosted baselines are selected by camera/transport/button and do not
+        // replace a user's compatible saved timing adjustment.
+        const auto context=cameraId_+(remotePlay_?"-remote-play-":"-titan-")+QString::number(button_->currentData().toInt());
+        const auto assigned=managedCalibrations_[context].toString();
+        if(contactProfile_.isEmpty()&&!assigned.isEmpty()&&loadContactCalibration(assigned)){
+            QFile file(assigned);if(file.open(QIODevice::ReadOnly)&&file.size()<=65536){
+                const auto doc=QJsonDocument::fromJson(file.readAll()).object();
+                contactTiming_->setValue(std::clamp(doc["default_timing_adjustment_ms"].toInt(),-350,350));
             }
         }
         // Equip the reviewed product default on fresh profiles, or recover a
@@ -810,7 +830,7 @@ void SwingControls::updateAvailability() {
     enable_->setEnabled(available_ && editBox_ == 0);
     if (!executionAvailable_) setStatus(executionReason_);
     else if (editBox_) setStatus("Box setup active. Auto Swing is off until you finish and enable it again.");
-    else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus("The equipped ball model is missing or invalid. Restore its files before enabling Auto Swing. You can set up the boxes now.");
+    else if (!modelValid_ || !QFileInfo(onnxPath_).isFile()) setStatus(managedModels_?"Press Start MLB vision to prepare the approved ball model automatically.":"The equipped ball model is missing or invalid. Restore its files before enabling Auto Swing. You can set up the boxes now.");
     else if (!hasContactCalibration()) setStatus(cameraId_=="strike-zone-2"
         ? "Strike Zone 2 needs a reviewed timing calibration for this camera, model and connection. Start vision to test detection and set the boxes; Auto Swing remains off."
         : "Equipped calibration unavailable for this model or connection. Restore the matching model and calibration in an Apollo update. Detection and box setup are still available.");

@@ -1,5 +1,14 @@
 # Changelog
 
+- Stage 0.4.15 server-assigned encrypted model delivery: owner-managed immutable
+  versions and assignments on the existing host, device-bound signed inventories,
+  automatic verified downloads with progress, and old cache cleanup only after a
+  successful replacement load. Preserve per-script licensing, local inference,
+  compatible calibration tuning and owner Studio workflows. Managed customer
+  packages omit encrypted weights; Auto Green's color tracker needs no download.
+  Initial integration uses one default model per script; named game selectors,
+  production deployment and customer acceptance are separate.
+
 - Publish Beta 0.4.14 with the staged NetX layout, isolated batting camera
   profiles, compact pitching box and Strike Zone 2 HUD fixes, and pitching video
   only in the main Live view. Include path-free reviewed SZ2 Titan/Cross timing

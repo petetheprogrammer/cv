@@ -73,24 +73,34 @@ public sealed class ModelKeys(ApolloDbContext db, DeviceProof proof, IDataProtec
     public Task<object> Release(HttpContext http,SignedOperation operation)=>proof.Execute<object>(http,"model-key",operation,async account=>
     {
         ProfilePolicy.RequireAcceptance(account);
-        var value=DeviceProof.Read<ModelKeyRequest>(operation.Payload);var now=clock.GetUtcNow();
+        var value=DeviceProof.Read<ModelKeyRequest>(operation.Payload);
         if(!Guid.TryParseExact(value.KeyId,"N",out var id) || !DeviceProof.IsDigest(value.ContainerSha256) ||
            !DeviceProof.IsDigest(value.ManifestSha256) || !DeviceProof.IsDigest(value.LeaseDigest))throw new ApiFault(400,"invalid_model_request");
         var model=await db.ProtectedModels.Include(x=>x.Product).SingleOrDefaultAsync(x=>x.Id==id && x.RevokedAt==null);
         if(model is null || !model.Product.IsActive || model.Product.Key!=value.Product || model.ContainerSha256!=value.ContainerSha256 ||
            !(JsonSerializer.Deserialize<string[]>(model.ManifestHashesJson) ?? []).Contains(value.ManifestSha256))throw new ApiFault(403,"model_unavailable_for_script");
-        var key=DeviceProof.KeyClaim(http.User);
-        var device=await db.DeviceRegistrations.SingleOrDefaultAsync(x=>x.Id==value.DeviceId && x.AccountId==account.Id && x.KeyThumbprint==key && x.RevokedAt==null);
-        var assignment=await db.DeviceAssignments.SingleOrDefaultAsync(x=>x.AccountId==account.Id);
-        if(device is null || assignment?.DeviceRegistrationId!=device.Id || assignment.ExecutableAfter>now)throw new ApiFault(403,"inactive_device");
-        var lease=await db.RunLeases.SingleOrDefaultAsync(x=>x.TokenDigest==value.LeaseDigest && x.AccountId==account.Id && x.DeviceRegistrationId==device.Id &&
-            x.ProductId==model.ProductId && x.AssignmentGeneration==assignment.Generation && x.RevokedAt==null && x.ExpiresAt>now);
-        if(lease is null || !await db.ResourceReleases.AnyAsync(x=>x.ProductId==model.ProductId && x.Sha256==lease.PackageSha256 && x.RetiredAt==null) ||
-            !await db.Entitlements.AnyAsync(x=>x.AccountId==account.Id && x.ProductId==model.ProductId && x.RevokedAt==null && x.StartsAt<=now && (x.ExpiresAt==null || x.ExpiresAt>now)))
-            throw new ApiFault(403,"model_license_required");
+        var lease=await RequireLicense(http,account.Id,value.Product,value.DeviceId,value.LeaseDigest);
         // No entitlement, activation, transfer or lease is created by key access.
         http.Response.Headers.CacheControl="no-store";
         return new {keyId=id.ToString("N"),product=value.Product,containerSha256=value.ContainerSha256,manifestSha256=value.ManifestSha256,
             key=Protector(id).Unprotect(model.ProtectedKey),expiresAt=lease.ExpiresAt.ToUnixTimeSeconds()};
     });
+
+    public async Task<RunLease> RequireLicense(HttpContext http,Guid account,string product,Guid deviceId,string digest)
+    {
+        var now=clock.GetUtcNow();
+        if(!PaidProducts.All.ContainsKey(product ?? "") || !DeviceProof.IsDigest(digest))throw new ApiFault(400,"invalid_model_request");
+        var productId=await db.Products.Where(x=>x.Key==product && x.IsActive).Select(x=>(Guid?)x.Id).SingleOrDefaultAsync()
+            ?? throw new ApiFault(403,"model_license_required");
+        var key=DeviceProof.KeyClaim(http.User);
+        var device=await db.DeviceRegistrations.SingleOrDefaultAsync(x=>x.Id==deviceId && x.AccountId==account && x.KeyThumbprint==key && x.RevokedAt==null);
+        var assignment=await db.DeviceAssignments.SingleOrDefaultAsync(x=>x.AccountId==account);
+        if(device is null || assignment?.DeviceRegistrationId!=device.Id || assignment.ExecutableAfter>now)throw new ApiFault(403,"inactive_device");
+        var lease=await db.RunLeases.SingleOrDefaultAsync(x=>x.TokenDigest==digest && x.AccountId==account && x.DeviceRegistrationId==device.Id &&
+            x.ProductId==productId && x.AssignmentGeneration==assignment.Generation && x.RevokedAt==null && x.ExpiresAt>now);
+        if(lease is null || !await db.ResourceReleases.AnyAsync(x=>x.ProductId==productId && x.Sha256==lease.PackageSha256 && x.RetiredAt==null) ||
+            !await db.Entitlements.AnyAsync(x=>x.AccountId==account && x.ProductId==productId && x.RevokedAt==null && x.StartsAt<=now && (x.ExpiresAt==null || x.ExpiresAt>now)))
+            throw new ApiFault(403,"model_license_required");
+        return lease;
+    }
 }

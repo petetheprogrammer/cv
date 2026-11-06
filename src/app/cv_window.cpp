@@ -727,6 +727,18 @@ bool CvWindow::selectSwingModel(const QString& path) {
     return selectModelForScript(path,true);
 }
 
+void CvWindow::useManagedModels(){aimControls_->useManagedModels();swingControls_->useManagedModels();}
+bool CvWindow::installManagedModel(const QString& product,const QString& path,const QJsonObject& calibrations){
+    if(host_.status().visionRunning||host_.status().visionPending||!pendingScript_.isEmpty())return false;
+    if(product=="auto-swing"&&isSwingScript())return swingControls_->selectManagedModel(path,calibrations);
+    if(product=="aim-engine"&&isAimScript())return aimControls_->settings()["aim_model"].toString()==path||aimControls_->selectModel(path);
+    if(product=="auto-green"&&isMeterScript()){
+        auto value=QJsonDocument::fromJson(scriptSettings_->toPlainText().toUtf8()).object();value.insert("meter_model",path);
+        scriptSettings_->setPlainText(QString::fromUtf8(QJsonDocument(value).toJson(QJsonDocument::Compact)));return true;
+    }
+    return false;
+}
+
 bool CvWindow::selectModelForScript(const QString& path,bool swing) {
     const auto status=host_.status();
     if(status.visionPending||!pendingScript_.isEmpty()||captureRestartConfig_||resumeVisionAfterCapture_||
@@ -839,6 +851,7 @@ void CvWindow::requestVisionStart(const QString& path) {
     // Finish that operation before creating the new explicit startup intent.
     if(selectVisionProduct)selectVisionProduct(target);
     cancelVisionStart();closing_=false;localError_.clear();
+    if(onBeginVisionStart)onBeginVisionStart();
     resumeVisionAfterCapture_=false;resumeVisionAfterScript_=false;
     aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();feedbackEnabled_->setChecked(false);
     requestedVisionScript_=target;visionRequestedAt_=cv::WorkerHost::monotonicMs();
@@ -910,6 +923,17 @@ void CvWindow::startVision(bool prepared) {
        host_.status().visionRunning || host_.status().visionPending) return;
     const auto reason=visionStartError();
     if(!reason.isEmpty()){localError_=reason;refreshStatus();return;}
+    // Model preparation can change model/calibration settings. Assemble the
+    // worker configuration after it completes, not before the asynchronous wait.
+    if(!prepared && prepareVisionStart) {
+        preparingVision_=true;
+        const auto result=prepareVisionStart(script_->text());
+        if(result.state==VisionPreparation::Pending) {
+            visionPreparationDetail_=result.detail; visionStartTimer_.start(); refreshStatus(); return;
+        }
+        preparingVision_=false;
+        if(result.state==VisionPreparation::Failed) {localError_=result.detail;refreshStatus();return;}
+    }
     aimControls_->disarm(); fishingControls_->disarm(); swingControls_->disarm(); feedbackEnabled_->setChecked(false); localError_.clear();
     QJsonParseError error;
     const auto text=scriptSettings_->toPlainText().trimmed();
@@ -933,15 +957,6 @@ void CvWindow::startVision(bool prepared) {
     if(isSwingScript()) {
         const auto swing=swingControls_->settings();
         for(auto i=swing.begin();i!=swing.end();++i) settings.insert(i.key(),i.value());
-    }
-    if(!prepared && prepareVisionStart) {
-        preparingVision_=true;
-        const auto result=prepareVisionStart(script_->text());
-        if(result.state==VisionPreparation::Pending) {
-            visionPreparationDetail_=result.detail; visionStartTimer_.start(); refreshStatus(); return;
-        }
-        preparingVision_=false;
-        if(result.state==VisionPreparation::Failed) {localError_=result.detail;refreshStatus();return;}
     }
     settings_->setValue("scriptPath",script_->text()); settings_->setValue("scriptSettings",text); settings_->sync();
     if(onPaidSettings)onPaidSettings(script_->text(),settings);
