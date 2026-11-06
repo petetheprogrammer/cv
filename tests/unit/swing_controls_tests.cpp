@@ -656,7 +656,7 @@ int main(int argc, char** argv) {
         profile.findChild<QPushButton*>("swingEditPitch")->click();
         check(!camera->isEnabled() && !profile.selectCamera("retro"),"camera switching cannot discard an active box edit");
         profile.adjustFromController(.8,.4,0,0,.05);profile.findChild<QPushButton*>("swingEditDone")->click();
-        const auto sz2Box=profile.settings()["swing_pitch_box"];
+        const auto sz2Box=profile.settings().value("swing_pitch_box");
         auto* difficulty=profile.findChild<QComboBox*>("swingDifficulty");
         difficulty->setCurrentIndex(difficulty->findData("legend"));fine->setValue(23);
         profile.setRemotePlay(true);
