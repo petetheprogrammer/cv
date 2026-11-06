@@ -1,5 +1,10 @@
 # Changelog
 
+- Package the native model-assignment compatibility tester with its Qt runtime
+  and launch it beside the existing licensing tester. Require all server contract
+  files before launch. Cover standalone execution without developer DLL paths
+  and rejection of missing test executables/contracts; retain signature checks.
+
 - Fix model-staging verification when Windows PowerShell inherits a different
   PowerShell engine's module path: import its own inbox hash/file/JSON commands.
   Add a real foreign-module-path fixture and verify corruption/immutable-version

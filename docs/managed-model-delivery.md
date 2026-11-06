@@ -122,3 +122,14 @@ foreign-module-path fixture and specific corruption/immutability denials. This
 focused rerun is recorded separately at
 `artifacts/verification/model-staging-module-fix`; it does not relabel the failed
 release run or replace a fresh complete release verification.
+
+The next complete run (`261106142623-51691c`, source `313d94c`) passed 2,109
+Python tests (five optional skips), all 96 CTests, all 300 backend tests, installed
+updater acceptance and the existing lease/menu signature contracts. The final
+model-contract executable was launched from `build/` without its Qt DLLs and
+exited before main with `0xC0000135`; this was a runtime-packaging failure rather
+than a model-signature denial. Both contract executables are now packaged with
+their runtimes and launched from that package. The fixed boundary passed 24
+focused packaging/plan checks, plus both real ASP.NET contract verifiers launched
+from an unrelated directory with a system-only PATH. The failed run remains
+failed; full release verification and production activation remain separate.

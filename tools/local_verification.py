@@ -145,12 +145,12 @@ try {
 '''.strip()},
         {'name': 'Verify real backend leases and menu permissions in the C++ client', 'shell': 'pwsh', 'command': '''
 $contracts = 'artifacts/verification/native-signin'
-foreach ($name in @('lease-contract.json','menu-contract.json')) {
+foreach ($name in @('lease-contract.json','menu-contract.json','model-contract.json')) {
     if (!(Test-Path -LiteralPath "$contracts/$name" -PathType Leaf)) { throw "Missing backend contract: $name" }
 }
 & ./artifacts/contract-runner/licensing_tests.exe --contract "$contracts/lease-contract.json"
 if ($LASTEXITCODE) { throw 'Backend / desktop licensing compatibility failed.' }
-& ./build/model_delivery_tests.exe --contract "$contracts/model-contract.json"
+& ./artifacts/contract-runner/model_delivery_tests.exe --contract "$contracts/model-contract.json"
 if ($LASTEXITCODE) { throw 'Backend / desktop model assignment compatibility failed.' }
 '''.strip()},
         {'name': 'Package exact tested Windows backend and record its inventory', 'shell': 'pwsh', 'command': '''

@@ -2,6 +2,18 @@
 
 ## Development checks and release verification (no GitHub Actions job)
 
+November 6 correction: the final backend/native model-assignment check now runs
+from the packaged contract-runner directory, beside the Qt/compiler runtime it
+requires. The contract package includes both licensing and model-delivery test
+executables and deploys each executable's dependencies. Missing executables stop
+packaging before outputs are created, and all three server contract files must
+exist before a tester launches. A real Qt fixture exercises the complete package
+and launch commands from an unrelated directory with no Qt/compiler PATH entries.
+Run `261106142623-51691c` remains failed: its Python, CTest, backend, installer and
+licensing checks passed, but the unpackaged model tester exited before main with
+Windows `0xC0000135` (missing runtime DLL). Its status was not relabeled and no
+release was published. A fresh release run is required after this launcher fix.
+
 November 2 correction: atomic status and HTML report replacement retries a brief
 Windows reader/antivirus sharing denial for up to two seconds. Readers continue
 to see the previous complete report. Persistent denials and other I/O failures
