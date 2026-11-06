@@ -1,5 +1,10 @@
 # Changelog
 
+- Fix model-staging verification when Windows PowerShell inherits a different
+  PowerShell engine's module path: import its own inbox hash/file/JSON commands.
+  Add a real foreign-module-path fixture and verify corruption/immutable-version
+  failures report their intended cause. Preserve all model integrity checks.
+
 - Stage 0.4.15 server-assigned encrypted model delivery: owner-managed immutable
   versions and assignments on the existing host, device-bound signed inventories,
   automatic verified downloads with progress, and old cache cleanup only after a

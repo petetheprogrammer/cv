@@ -105,3 +105,20 @@ checks passed 21 backend/model-key cases, four native suites, six preparation an
 host-staging fixtures, six legacy/managed distribution fixtures and 17 local-plan
 fixtures. A real ASP.NET assignment signature also passed the C++ verifier.
 These are development checks; fresh complete release verification is still needed.
+
+The first complete local release run (`261106134201-717a50`, source `e7088f6`)
+stopped in the Python stage: Windows PowerShell inherited the parent's module
+search path and could not find `Get-FileHash` in the model-staging fixture. The
+staging script now explicitly imports its own engine's built-in Management and
+Utility modules. A foreign-module-path regression checks real staging, while
+corruption and immutable-version fixtures require their specific rejection
+messages instead of accepting any nonzero exit. Global PowerShell settings and
+all integrity checks remain unchanged. The failed run remains failed; it produced
+no releasable candidate and did not deploy or activate anything on the host.
+
+The corrected staging/distribution checks passed all 15 cases under the same
+PowerShell 7 → isolated Python → Windows PowerShell launch chain, including the
+foreign-module-path fixture and specific corruption/immutability denials. This
+focused rerun is recorded separately at
+`artifacts/verification/model-staging-module-fix`; it does not relabel the failed
+release run or replace a fresh complete release verification.

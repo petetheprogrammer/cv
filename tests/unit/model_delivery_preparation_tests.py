@@ -77,15 +77,31 @@ class PreparationTests(unittest.TestCase):
         target=artifacts/'model-delivery'/'versions'/bundle['id']
         self.assertEqual({f.name for f in target.iterdir()},{'bundle.json','ball.json','ball.ennx'})
         self.assertFalse((artifacts/'model-delivery'/'assignments.json').exists())
-        self.assertNotEqual(subprocess.run(command,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW).returncode,0)
+        repeated=subprocess.run(command,capture_output=True,text=True,creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertNotEqual(repeated.returncode,0)
+        self.assertIn('Model versions are immutable',repeated.stderr)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows host staging script')
+    def test_host_installer_uses_its_own_inbox_modules_with_foreign_module_path(self):
+        self.prepare()
+        artifacts=self.root/'artifacts';artifacts.mkdir()
+        foreign=self.root/'foreign-modules';foreign.mkdir()
+        environment=dict(os.environ,PSModulePath=str(foreign))
+        result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(ROOT/'server/scripts/Install-ModelVersion.ps1'),
+                               '-PreparedVersion',str(self.root/'out'),'-ArtifactRoot',str(artifacts)],env=environment,
+                              capture_output=True,text=True,creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(json.loads(result.stdout)['result'],'staged-not-assigned')
+        self.assertFalse((artifacts/'model-delivery'/'assignments.json').exists())
 
     @unittest.skipUnless(os.name == 'nt', 'Windows host staging script')
     def test_host_installer_refuses_corrupt_bytes_before_creating_version(self):
         self.prepare();(self.root/'out'/'ball.ennx').write_bytes(b'corrupt')
         artifacts=self.root/'artifacts';artifacts.mkdir()
         result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(ROOT/'server/scripts/Install-ModelVersion.ps1'),
-                               '-PreparedVersion',str(self.root/'out'),'-ArtifactRoot',str(artifacts)],capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+                               '-PreparedVersion',str(self.root/'out'),'-ArtifactRoot',str(artifacts)],capture_output=True,text=True,creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertNotEqual(result.returncode,0)
+        self.assertIn('Prepared model bytes do not match the approved inventory',result.stderr)
         self.assertFalse((artifacts/'model-delivery').exists())
 
 

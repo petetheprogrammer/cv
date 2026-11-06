@@ -4,6 +4,13 @@ param([Parameter(Mandatory=$true)][string]$PreparedVersion,
       [Parameter(Mandatory=$true)][string]$ArtifactRoot)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+# A PowerShell 7 parent can pass its PSModulePath to Windows PowerShell through
+# Python. Load this engine's own inbox modules instead of depending on autoload
+# resolving the parent's incompatible module inventory. Do not change global
+# module paths or relax any hash, path or immutable-version checks.
+foreach($module in @('Microsoft.PowerShell.Management','Microsoft.PowerShell.Utility')){
+    Import-Module (Join-Path $PSHOME "Modules/$module/$module.psd1") -ErrorAction Stop
+}
 function Assert-Ordinary([string]$Path){
     if(![IO.Path]::IsPathRooted($Path)){throw 'Model paths must be absolute.'}
     for($part=[IO.Path]::GetFullPath($Path);$part;$part=Split-Path -Parent $part){
