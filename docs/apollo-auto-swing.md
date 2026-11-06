@@ -27,7 +27,21 @@ detector found no zone in that recording; the revised detector and corrected gui
 found 59 candidates. The HUD disappears during pitches, so this is a candidate
 count, not a 59/136 accuracy score or gameplay result. New synthetic split-border
 and existing real/hidden/ambiguous HUD fixtures cover recovery and rejection.
-Focused native/Python and compiled-runtime checks are pending; no publication.
+Code commit `4a36429` passed seven focused native/GUI/licensing/startup suites,
+149 Python tests and 15 encrypted-model checks. All 24 embedded modules passed
+integrity/import/worker-boundary checks, and the staged installed desktop passed
+its isolated smoke check. The first smoke wrapper had a command-line quoting
+error before Apollo launched; the guarded installer restored its backup. The
+corrected file-based wrapper passed on retry; earlier evidence is retained.
+
+The separate local camera preview was updated with the exact tested native
+executable and rebuilt embedded runtime. Automatic alignment was enabled for
+the owner's live Strike Zone 2 profile and a confirmed cyan zone plus the compact
+yellow pitching box were observed at approximately 60 script FPS. The cyan box
+retains the existing 20% strike allowance; it is larger than the HUD rectangle.
+The registered native implementation identity, installed public app and public
+release remain unchanged. Auto Swing output stayed off pending matching-camera
+timing calibration. Broader camera/model accuracy and gameplay remain unverified.
 
 ### Camera profiles staged locally - November 6, 2026
 

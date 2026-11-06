@@ -7,7 +7,10 @@
   right-stick resizing remains available for the strike zone. Preserve adjusted
   camera guides and saved alignment choices. Local replay improves from zero
   to 59 raw candidates over 136 sampled frames; this is not an accuracy score.
-  Focused checks and compiled-runtime update are pending. No public release.
+  Seven focused desktop suites, 149 Python tests, 15 model-crypto tests and
+  24-module embedded-runtime checks passed. Update the separate local preview
+  and verify a confirmed live zone plus the compact box at about 60 FPS.
+  Automatic swings remain off pending SZ2 calibration. No public release.
 
 - Stage Retro / Strike Zone 2 camera profiles in Auto Swing. Retain existing
   Retro settings and separate new-camera boxes, detector selection, crop, PCI
