@@ -1,12 +1,21 @@
 # Changelog
 
+- Publish Beta 0.4.15 with server-managed encrypted model delivery and the
+  Aim Engine Game selector. Deploy the exact-tested backend, register/assign
+  the selected Overwatch 30k model and assign MLB Retro v4. Preserve separate
+  script licenses, local inference and compatible tuning. Repair the private
+  PROX Apollo Admin shortcut with guarded relay recovery. Full local release
+  verification passed: 2,113 Python tests (5 optional skips), 96 CTests and
+  303 backend tests. Host and PROX publication/model checks passed; real customer
+  upgrade, licensed loading and gameplay remain unverified. No GitHub Actions.
+
 - Add a server-driven Game dropdown to managed Aim Engine controls. Selecting a
   game checks its owner assignment and prepares verified cached/downloaded
   ciphertext; Start vision rechecks the assignment. Save aim settings per game,
   migrate existing Overwatch tuning once, preserve separate transport timing,
   and lock game switching during vision. Catalog discovery does not unlock any
   script; device-bound Aim Engine licensing still gates model/key access.
-  Local candidate only; backend rollout and actual game assignments are required.
+  Included in the verified 0.4.15 rollout documented above.
 
 - Package the native model-assignment compatibility tester with its Qt runtime
   and launch it beside the existing licensing tester. Require all server contract
@@ -18,14 +27,14 @@
   Add a real foreign-module-path fixture and verify corruption/immutable-version
   failures report their intended cause. Preserve all model integrity checks.
 
-- Stage 0.4.15 server-assigned encrypted model delivery: owner-managed immutable
+- Implement 0.4.15 server-assigned encrypted model delivery: owner-managed immutable
   versions and assignments on the existing host, device-bound signed inventories,
   automatic verified downloads with progress, and old cache cleanup only after a
   successful replacement load. Preserve per-script licensing, local inference,
   compatible calibration tuning and owner Studio workflows. Managed customer
   packages omit encrypted weights; Auto Green's color tracker needs no download.
   Auto Swing uses its default target; Aim Engine now selects named games.
-  Production deployment and customer acceptance are separate.
+  Deployed in the 0.4.15 rollout above; real customer acceptance remains separate.
 
 - Publish Beta 0.4.14 with the staged NetX layout, isolated batting camera
   profiles, compact pitching box and Strike Zone 2 HUD fixes, and pitching video

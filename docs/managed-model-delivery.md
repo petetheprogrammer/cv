@@ -1,8 +1,10 @@
 # Server-assigned customer models
 
-Implemented locally for candidate 0.4.15. This document is not a claim that the
-backend or customer update has been deployed. Existing 0.4.14 clients continue
-using their bundled encrypted model and the unchanged model-key endpoint.
+The managed-model backend at `0f99a5d465a72f2aa60bdc5bcb68ed066a59de86`
+was deployed November 6, 2026, and the owner assignments below were activated
+through the authenticated private Models dashboard. Existing 0.4.14 clients
+continue using their bundled encrypted model and unchanged model-key endpoint.
+See [desktop delivery](desktop-delivery.md) for the desktop publication status.
 
 The host stores immutable model versions in
 `Storage:ArtifactRoot/model-delivery/versions/<id>`. Its private
@@ -98,9 +100,29 @@ replacing the model so customers retain their settings. The optional
 `displayName` is public metadata in the signed bundle; old MLB bundles without
 it remain valid. The dashboard shows the friendly name and target.
 
-This selector is implemented locally; there are no live Aim game assignments
-claimed by this change. The earlier staged MLB bundle remains unassigned and
-production is still on its existing backend/client version.
+Live assignments verified November 6 at `2026-11-06T19:40:46.9162236Z`:
+
+| Product / target | Host version | Customer label | Minimum client |
+| --- | --- | --- | --- |
+| `aim-engine/overwatch` | `overwatch-30k-20261106` | Overwatch | 0.4.15 |
+| `auto-swing/default` | `mlb-retro-v4-20261106` | Default MLB model | 0.4.15 |
+
+The Overwatch assignment uses the owner's selected 30k detector (original ONNX
+SHA-256 `56b5cc57e98f2a19c95c33390dc925ede8232577e095ba834b8a089b470496bd`).
+Its public inference metadata excludes private training paths/provenance; the
+original record is retained privately. That record lists the training dataset
+as BY-NC-SA 4.0. Separate commercial permission was not established by this
+technical rollout; registration/assignment is not a rights-clearance claim.
+
+The backend update used exact tested artifacts after a protected backup and
+isolated restore with 32 table snapshots verified. No database migration,
+authority rotation, license grant or account change was required. The Overwatch
+wrapped key was registered separately; MLB reused its existing model key.
+Host read-only verification checked both active registrations, product bindings,
+assignments and every inventory hash. PROX independently downloaded and hashed
+all public model files (12 checks including route boundaries). Real customer
+licensed loading and gameplay remain acceptance checks, not claimed by these
+server/download checks.
 
 ## Preparing and assigning a version
 
@@ -189,3 +211,14 @@ owner replacement, per-game/transport settings migration, stale/invalid catalog
 responses, real two-game cache reuse and per-game replacement cleanup. Full
 release verification, host installation, live game registration and gameplay
 acceptance remain separate.
+
+
+November 6 final rollout: source `0f99a5d` passed every stage in clean local
+release run `261106183413-715737`: 2,113 Python tests (5 optional skips), 96 CTests
+and 303 backend tests, including installed updater and native signature contracts.
+The exact tested backend and signed desktop 0.4.15 were deployed/published;
+the active assignments and public file hashes were independently verified.
+Earlier failed runs remain failed. No additional GitHub Actions run or rebuild
+was used. Live customer upgrade, device-licensed managed loading and gameplay
+remain separate acceptance checks. Operational receipts are retained privately
+under `HostAccess/ModelDelivery20261106` and `HostAccess/Release0415`.

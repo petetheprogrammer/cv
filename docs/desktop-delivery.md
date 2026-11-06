@@ -1,6 +1,45 @@
 # Apollo Beta delivery from PROX
 
-## Current public release: Beta 0.4.14
+## Current public release: Beta 0.4.15
+
+Published at `2026-11-06T19:44:37.6260464+00:00` from exact source `0f99a5d465a72f2aa60bdc5bcb68ed066a59de86` after full local
+release run `261106183413-715737`: 2,113 Python passes (5 optional skips), 96 CTests
+and 303 backend passes. Reused exact tested artifacts, without rebuilding.
+Signed sequence **16**, manifest SHA-256 `54c763ddbb68b946d5fa2c10b3257e9e87f8bc4cf7415c98bf838c0d4744ca73`.
+Manifest expires `2026-11-20T19:32:58.0000000+00:00`; renew through the approved process.
+
+Includes the server-managed encrypted model cache and Aim Engine Game selector.
+The backend at the same source is deployed; the private Admin dashboard assigns
+Overwatch's selected 30k model and MLB's Retro v4 model/calibrations. Customers
+download missing verified ciphertext, reuse matching cached files and replace
+old versions after a successful load. The server remains authoritative, while
+inference stays local and each script retains its own license/device lease.
+See [managed models](managed-model-delivery.md) for assignments and compatibility.
+
+The manifest and packages retain the existing release-signing authority; Beta
+executables remain without Windows Authenticode signing. Package SHA-256:
+
+- Installer: `fd5761bf5f4289cb5bd00225562f488a275f3c357623bd7cb2d20073eb719440`
+  (2,135,630,692 bytes).
+- Full package: `649020423cf6682549c9c8cea332ae59ae3e1001033a7f12c2a412ef5a3ae874`
+  (2,127,945,572 bytes).
+
+Host passed 57 HTTP assertions. PROX independently verified normal HTTPS,
+the actual signed manifest, exact lengths and first/last download ranges.
+All public model files were separately downloaded and SHA-256 verified.
+The desktop switch preserved backend/database/Cloudflare/private updater/Plex
+processes and protected configuration. The publication queue remains paused;
+both scheduled tasks are enabled and there is no unresolved transaction.
+The earlier backend rollout preserved schema, existing accounts/grants and
+signing authorities after isolated backup/restore verification.
+
+No GitHub Actions or main merge. Source backup: `releases/local-models-0.4.15-0f99a5d`.
+Receipts/progress: `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0415`.
+Full public installer GET, real customer upgrade, licensed managed-model load
+and gameplay acceptance remain unverified. The selected Overwatch training
+record lists BY-NC-SA 4.0; separate commercial permission is not established.
+
+## Previous public release: Beta 0.4.14
 
 Published at `2026-11-06T12:49:32.7818046+00:00` from exact source `d20bcc760d35ff146fa24d91e87a1c2936aaabb6` after full local
 release run `261106120550-0a2d8e`: 2101 Python passes

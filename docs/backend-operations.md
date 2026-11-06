@@ -205,6 +205,25 @@ uses the automatic services below; do not start a second manual copy beside them
 
 ## Automatic staging startup and desktop shortcuts
 
+### PROX private Admin shortcut
+
+On November 6, PROX's **Apollo Admin** shortcut was repaired to open
+`https://localhost:7443/owner/models`. This is the private host dashboard through
+the existing Tailscale/TCP relay, not a public owner route. The host's relay rule
+existed after boot but had no listener; refreshing that exact existing mapping
+restored it without changing the firewall, TLS trust or service processes.
+
+The PROX launcher first checks normal HTTPS. If unavailable, it uses PROX's
+existing pinned SSH connection and a guarded helper to restore only the reviewed
+relay mapping, then checks HTTPS again before opening the browser. Unexpected
+addresses/rules fail with a visible error instead of changing access. Owner
+sign-in and MFA still apply. The launcher is under
+`%LOCALAPPDATA%/ApolloProject/HostAccess/Open-ApolloAdmin.ps1`; the previous
+shortcut and repair evidence are retained privately beside it. This is separate
+from the host-side service shortcuts below.
+
+### Host service shortcuts
+
 The hosting PC now has two automatic Windows services:
 
 - `ApolloLicensingStagingDb`: the existing PostgreSQL 17 cluster, loopback 15432.
