@@ -11,6 +11,13 @@ after one second without a fresh image and immediately on stop or mode exit;
 controller freshness deadlines are unchanged. Batting-only box overlays are not
 drawn over the pitching preview.
 
+November 6 local verification: the four selected `pinpoint_controls`, `cv_window`,
+`desktop_smoke` and `layout_restart` suites passed. The exact tested EXE was
+installed in the separate camera preview. A live reader/display check confirmed
+the controls have no video and Stop clears the main preview; no pitch was sent.
+Saved pitching tuning and the owner's timing/PCI calibration were preserved.
+No GitHub CI, push, backend change or public release occurred.
+
 Select a pitch in MLB The Show 26 and aim. Apollo reads one timed preview pass while aiming. R1/RB locks the left-stick position and validates the live cyan target; the final straight flick follows that target. Releasing or moving the left stick after locking does not redirect the pitch. R1 again, Circle/B, right-stick movement or Stop cancels. After each completed pitch, a new pitch selection and fresh R1 press are required.
 
 Drawing duration defaults to 1.20 and release correction to -50 ms, as in the tested private preview. Both remain local tuning options. The old fixed four-seam cue editor is replaced. Remote Play pitching is not supported. Leaving the Pitching tab or closing Auto Swing stops pitching and releases capture. Start MLB vision selects Batting and waits for the pitching reader to close. Both modes reuse Apollo Universal in slot 1 without reprogramming or reloading it. The normal capture worker and pitching reader never intentionally open the same card together.
