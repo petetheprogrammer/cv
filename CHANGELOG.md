@@ -7,8 +7,11 @@
   Require matching-camera calibration rather than silently reusing Retro
   measurements; the current detector can still preview the new camera. Supply
   equipped settings when opening the licensed MLB menu after a product switch.
-  Focused local desktop verification is pending; new-camera accuracy/calibration
-  and gameplay remain unverified. No installed or public update yet.
+  Six focused checks passed on the configured licensed preview after correcting
+  a temporary JSON reference in the new test; the initial failed run is retained.
+  Open the separate preview with live 1080p60 detection and output off pending
+  new-camera calibration. Accuracy/calibration and gameplay remain unverified.
+  The installed executable and public release are unchanged; no GitHub CI.
 
 - Restyle NetX locally with Overview, Network and Timing tabs, compact metric
   cards, connection-state badges and a live 60-second PC RTT chart. Plot only

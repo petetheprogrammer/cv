@@ -32,9 +32,25 @@ Opening the licensed MLB menu now supplies its current equipped settings after
 product selection, before engine preparation; switching from another paid
 script no longer leaves an empty model configuration at this entry point.
 
-Focused desktop regression verification is pending. This is local development;
-no customer update, package registration, push or GitHub CI is requested. Camera
-accuracy, reviewed timing and live Strike Zone 2 gameplay remain unverified.
+The production-configured preview of code commit `ec6e7b7` passed six focused
+checks: `swing_controls`, `cv_window`, `licensing`, `account_dialog`,
+`desktop_smoke` and `layout_restart`. The first standard local run
+`261106052526-d0cb7c` remains failed: the new test retained a reference into a
+temporary JSON object. Correcting that fixture and checking the configured
+preview produced the separate passing evidence; the failed run was not relabeled.
+
+The separate preview is open at
+`%LOCALAPPDATA%/ApolloCameraPreview/Apollo/Apollo.exe`, using the normal Apollo
+profile after the previous session exited. Saved sign-in restored, Titan
+connected, and Start MLB vision loaded the current model with Strike Zone 2
+selected at 1920 x 1080 and approximately 60 script FPS. Output remained off
+because this camera has no reviewed calibration. The selector and the
+missing-calibration output gate were visually checked. The native implementation
+identity still matches the registered public engine; no package registration,
+customer publication, push or GitHub CI was performed. The installed customer
+executable is unchanged. Model accuracy across pitches, reviewed timing and
+automatic Strike Zone 2 gameplay remain unverified. Private build/test/preview
+receipts are under `artifacts/mlb-camera-20261106` and are not committed.
 
 ### Fixed customer confidence in Beta 0.4.9 - October 21, 2026
 
