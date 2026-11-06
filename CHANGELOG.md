@@ -1,5 +1,15 @@
 # Changelog
 
+- Stage Retro / Strike Zone 2 camera profiles in Auto Swing. Retain existing
+  Retro settings and separate new-camera boxes, detector selection, crop, PCI
+  corrections and timing by connection/model/button/difficulty. Keep switching
+  unavailable during vision or box editing and output disarmed afterward.
+  Require matching-camera calibration rather than silently reusing Retro
+  measurements; the current detector can still preview the new camera. Supply
+  equipped settings when opening the licensed MLB menu after a product switch.
+  Focused local desktop verification is pending; new-camera accuracy/calibration
+  and gameplay remain unverified. No installed or public update yet.
+
 - Restyle NetX locally with Overview, Network and Timing tabs, compact metric
   cards, connection-state badges and a live 60-second PC RTT chart. Plot only
   valid measured replies, leaving gaps for timeouts, invalid values and sampling

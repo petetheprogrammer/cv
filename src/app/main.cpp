@@ -151,6 +151,7 @@ int main(int argc,char** argv) {
     cvWindow.swingMenuAccessValid=[&]{return account.currentProduct()=="auto-swing"&&account.swingMenuAllowed();};
     cvWindow.onSwingMenuRequested=[&]{
         account.selectProduct("auto-swing");
+        account.configureSwing(cvWindow.swingControls().settings());
         account.requestSwingMenu();
         accountDialog.showIfSignInRequired();
     };

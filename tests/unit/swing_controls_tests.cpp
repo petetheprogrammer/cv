@@ -621,6 +621,82 @@ int main(int argc, char** argv) {
         check(invalid.settings()["swing_difficulty"]=="all-star"&&!invalid.enabled(),"damaged saved level falls back to baseline while disarmed");
     }
     {
+        QSettings cameras(temporary.path()+"/cameras.ini",QSettings::IniFormat);
+        cameras.setValue("swing/model",model);cameras.setValue("swing/button",2);
+        cameras.setValue("swing/contactProfile",ownedContact);cameras.setValue("swing/contactTimingMs",-8);
+        cameras.setValue("swing/focusDetection",true);cameras.setValue("swing/pciXOffset",17);
+        cameras.setValue("swing/pitchBox",QVariantList{.4,.2,.1,.15});
+        cameras.setValue("swing/zoneBox",QVariantList{.3,.4,.3,.4});
+        apollo::app::SwingControls profile(cameras);
+        auto* camera=profile.findChild<QComboBox*>("swingCamera");
+        auto* fine=profile.findChild<QSpinBox*>("swingContactTiming");
+        auto* button=profile.findChild<QComboBox*>("swingButton");
+        const auto retro=profile.settings();
+        check(camera && camera->currentData()=="retro" && retro["swing_contact_timing_ms"]==-8,
+            "existing settings remain the Retro camera profile without changing timing");
+        profile.setAvailability(true,true,{});profile.setOutputEnabled(true);
+        check(!camera->isEnabled() && !profile.selectCamera("strike-zone-2") && profile.enabled(),
+            "a camera cannot change during live output or vision");
+        profile.setAvailability(false,false,{});const auto revision=profile.revision();
+        camera->setCurrentIndex(camera->findData("strike-zone-2"));
+        check(profile.settings()["swing_camera"]=="strike-zone-2" && profile.revision()!=revision && !profile.enabled() &&
+            !profile.settings()["swing_contact_enabled"].toBool() && fine->value()==0 &&
+            profile.settings()["swing_model"]==retro["swing_model"] && !profile.settings()["swing_focus_detection"].toBool() &&
+            profile.settings()["swing_pci_x_offset"]==0 && profile.statusText().contains("Strike Zone 2 needs"),
+            "new camera can preview the equipped detector without borrowing Retro timing, crop or PCI tuning");
+        check(!profile.selectContactCalibration(ownedContact),"Strike Zone 2 refuses Retro measurements for the same model");
+        profile.setAvailability(true,true,{});profile.setOutputEnabled(true);
+        check(!profile.outputAvailable() && !profile.enabled(),"a detector alone never arms an uncalibrated new camera");
+        profile.setAvailability(false,false,{});
+        auto sz2=calibration;sz2["camera"]="Strike Zone 2";sz2["camera_id"]="strike-zone-2";sz2["button"]=1;
+        const auto sz2Path=temporary.path()+"/strike-zone-2.json";write(sz2Path,QJsonDocument(sz2).toJson());
+        check(profile.selectContactCalibration(sz2Path),"matching reviewed Strike Zone 2 measurements load");
+        fine->setValue(31);profile.findChild<QSpinBox*>("swingPciXOffset")->setValue(-13);
+        profile.findChild<QCheckBox*>("swingAutoZone")->setChecked(true);
+        profile.findChild<QPushButton*>("swingEditPitch")->click();
+        check(!camera->isEnabled() && !profile.selectCamera("retro"),"camera switching cannot discard an active box edit");
+        profile.adjustFromController(.8,.4,0,0,.05);profile.findChild<QPushButton*>("swingEditDone")->click();
+        const auto sz2Box=profile.settings()["swing_pitch_box"];
+        auto* difficulty=profile.findChild<QComboBox*>("swingDifficulty");
+        difficulty->setCurrentIndex(difficulty->findData("legend"));fine->setValue(23);
+        profile.setRemotePlay(true);
+        check(!profile.settings()["swing_contact_enabled"].toBool(),"new-camera Remote Play cannot borrow Titan measurements");
+        profile.setRemotePlay(false);check(fine->value()==23,"new-camera Titan difficulty timing restores");
+        difficulty->setCurrentIndex(difficulty->findData("all-star"));check(fine->value()==31,"new-camera baseline timing is independent of Legend");
+        check(profile.selectCamera("retro") && !profile.enabled() && fine->value()==-8 && button->currentData()==2 &&
+            profile.settings()["swing_pitch_box"]==retro["swing_pitch_box"] &&
+            profile.settings()["swing_zone_box"]==retro["swing_zone_box"] &&
+            profile.settings()["swing_focus_detection"]==retro["swing_focus_detection"] &&
+            profile.settings()["swing_pci_x_offset"]==17,
+            "returning to Retro restores its original boxes, button, calibration and tuning");
+        check(!profile.selectContactCalibration(sz2Path),"Retro refuses a declared Strike Zone 2 calibration");
+        check(profile.selectCamera("strike-zone-2") && fine->value()==31 &&
+            profile.settings()["swing_pitch_box"]==sz2Box && profile.settings()["swing_auto_zone"].toBool() &&
+            profile.settings()["swing_pci_x_offset"]==-13,"new-camera geometry and tuning survive a round trip");
+        apollo::app::SwingControls restarted(cameras);
+        check(restarted.settings()["swing_camera"]=="strike-zone-2" && restarted.settings()["swing_contact_timing_ms"]==31 &&
+            restarted.settings()["swing_pitch_box"]==sz2Box && !restarted.enabled(),"restart restores selected camera while disarmed");
+        check(!profile.selectCamera("unknown") && cameras.value("swing/model")==retro["swing_model"].toVariant() &&
+            cameras.value("swing/titan/contactTimingMs").toInt()==-8,"camera operations preserve original Retro keys and reject unknown cameras");
+        auto invalidCamera=sz2;invalidCamera["camera_id"]="unknown";
+        const auto invalidCameraPath=temporary.path()+"/unknown-camera.json";
+        write(invalidCameraPath,QJsonDocument(invalidCamera).toJson());
+        check(!profile.selectContactCalibration(invalidCameraPath),"unknown declared calibration camera cannot unlock output");
+        auto legacyCamera=sz2;legacyCamera.remove("camera_id");legacyCamera["camera"]="Strike Zone 2 - practice";
+        write(invalidCameraPath,QJsonDocument(legacyCamera).toJson());
+        check(profile.selectContactCalibration(invalidCameraPath),"legacy descriptive Strike Zone 2 calibration is recognized");
+        QFile originalModel(model);check(originalModel.open(QIODevice::ReadOnly),"read original model for camera fixture");
+        auto distinctModel=QJsonDocument::fromJson(originalModel.readAll()).object();distinctModel["name"]="Strike Zone 2 fixture";
+        const auto distinctPath=temporary.path()+"/sz2-model.json";write(distinctPath,QJsonDocument(distinctModel).toJson());
+        check(profile.selectModel(distinctPath) && !profile.settings()["swing_contact_enabled"].toBool(),
+            "another camera model cannot borrow timing from the old detector");
+        check(profile.selectCamera("retro") && profile.settings()["swing_model"]==retro["swing_model"] &&
+            profile.selectCamera("strike-zone-2") && profile.settings()["swing_model"]==distinctPath && !profile.enabled(),
+            "each camera restores its own detector without changing the Retro selection");
+        cameras.setValue("swing/camera","damaged");apollo::app::SwingControls invalid(cameras);
+        check(invalid.settings()["swing_camera"]=="retro" && !invalid.enabled(),"unknown saved camera recovers to Retro without arming");
+    }
+    {
         QSettings consoles(temporary.path()+"/consoles.ini",QSettings::IniFormat);
         consoles.setValue("swing/model",model);consoles.setValue("swing/button",2);
         consoles.setValue("swing/contactProfile",ownedContact);consoles.setValue("swing/contactTimingMs",-8);

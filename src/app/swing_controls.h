@@ -28,6 +28,7 @@ public:
     void lockMenu() { finishEdit(); disarm(); }
     bool acceptsModel(const QString& path) const { return validateModel(path); }
     bool selectModel(const QString& path);
+    bool selectCamera(const QString& camera);
     bool selectContactCalibration(const QString& path);
     void setAvailability(bool running, bool available, const QString& reason);
     void setExecutionAvailability(bool available,const QString& reason);
@@ -58,6 +59,9 @@ private:
     void updateContactControls();
     void updateConsoleLabels();
     QString calibrationRoot() const;
+    QString cameraRoot() const;
+    void restoreCamera();
+    void restoreModel();
     void restoreContactCalibration();
     void persistContactCalibration();
     bool loadContactCalibration(const QString& path, bool allowButtonBaseline = false);
@@ -74,7 +78,9 @@ private:
     int pciXRange_{85}, pciYRange_{86};
     QSpinBox *pciLead_{}, *pciSmoothing_{}, *pciCaptureDelay_{};
     QSpinBox *pciXOffset_{}, *pciYOffset_{};
-    QComboBox *button_{}, *pciMode_{}, *difficulty_{};
+    QComboBox *button_{}, *pciMode_{}, *difficulty_{}, *camera_{};
+    QString cameraId_{"retro"};
+    QString bundleRoot_;
     QString difficultyId_{"all-star"};
     QString console_{"playstation"};
     bool remotePlay_{};

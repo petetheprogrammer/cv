@@ -1,5 +1,41 @@
 # Apollo MLB Auto Swing
 
+### Camera profiles staged locally - November 6, 2026
+
+**General > Batting camera** selects Retro or **Strike Zone 2 (testing)**.
+Select the same camera in MLB itself; Apollo does not change the game camera.
+Stop MLB vision before switching. Camera selection is disabled during vision
+and box editing, and a switch never arms swing or PCI output.
+
+Existing installations default to Retro and retain their original settings in
+place. Strike Zone 2 stores its own model selection, pitching/strike-zone guides,
+automatic-alignment preference, detection crop and PCI ranges/corrections under
+`swing/cameras/strike-zone-2`. Timing is additionally separated by connection,
+model, swing button and difficulty. PS5 and Xbox labels still share Titan timing
+within each camera; Remote Play remains separate. Returning to a camera restores
+its saved values; restarting never restores enabled output.
+
+No Strike Zone 2 weights or measured calibration are supplied by this change.
+A new profile can preview the existing equipped ball detector at the fixed 4%
+threshold with generic box guides and an uncropped image. These are setup aids,
+not measured Strike Zone 2 defaults. Detection must be checked on real pitches.
+The Retro contact radius, PCI plane and timing are not copied into the new
+camera. Auto Swing stays unavailable until a reviewed matching-camera/model
+calibration is equipped through the existing owner calibration loader. Model and
+calibration pickers remain hidden from the customer controls.
+
+New calibration files should identify `camera_id: "strike-zone-2"` (or `"retro"`).
+Legacy Retro files continue to load; a legacy file whose `camera` is
+`Strike Zone 2` (optionally followed by ` -` or ` /` notes) is also recognized.
+Opposite-camera measurements and unknown explicit camera IDs are rejected.
+Opening the licensed MLB menu now supplies its current equipped settings after
+product selection, before engine preparation; switching from another paid
+script no longer leaves an empty model configuration at this entry point.
+
+Focused desktop regression verification is pending. This is local development;
+no customer update, package registration, push or GitHub CI is requested. Camera
+accuracy, reviewed timing and live Strike Zone 2 gameplay remain unverified.
+
 ### Fixed customer confidence in Beta 0.4.9 - October 21, 2026
 
 Auto Swing always sends **4% confidence** to the detector and licensed native
