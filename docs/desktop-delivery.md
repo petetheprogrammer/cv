@@ -1,26 +1,35 @@
 # Apollo Beta delivery from PROX
 
-## Candidate: Beta 0.4.14
+## Current public release: Beta 0.4.14
 
-Owner requested publication of all staged changes on November 6. Includes the
-NetX tabbed layout, separate Retro/Strike Zone 2 camera settings, compact fixed
-pitching box and improved HUD alignment, and Assisted Pitching video in the main
-Live view without a duplicate controls preview.
+Published at `2026-11-06T12:49:32.7818046+00:00` from exact source `d20bcc760d35ff146fa24d91e87a1c2936aaabb6` after full local
+release run `261106120550-0a2d8e`: 2101 Python passes
+(5 optional skips), 95 CTests and
+293 backend passes. Exact retained artifacts; no rebuild.
+Signed sequence **15**, manifest SHA-256 `0996534a56a89f3631809f8687cc62b00fb4d2bfe1c6a8fcc4b1880ae23963f0`.
 
-The exact v4 model gets a separate experimental Strike Zone 2 Titan/Cross
-reference, including its reviewed PCI placement depth and -35 ms baseline.
-Only nonidentifying product measurements are embedded; account data, local paths,
-captures and private profile history are excluded. Existing saved tuning is
-preserved. SZ2 Remote Play does not borrow this Titan reference. Short owner
-practice results do not establish universal pitch/hitter/difficulty accuracy.
+Includes the NetX tabbed layout, isolated Retro/Strike Zone 2 camera settings,
+compact fixed pitching box and improved HUD alignment, and Assisted Pitching
+video only in the main Live view. The exact v4 model has a separate experimental
+SZ2 Titan/Cross timing/PCI reference and -35 ms default. Saved tuning and Retro
+defaults are preserved; SZ2 Remote Play does not borrow Titan calibration.
+Private account/profile metadata and captures are excluded. Short owner practice
+results do not establish universal pitch/hitter/difficulty accuracy.
 
-Requires full local release verification with the pinned encrypted model inputs,
-exact-tested-byte packaging/signing and the guarded host publication. Reuses
-existing native descriptors and model-key registration; no backend/schema,
-account, grant or key changes are planned. No GitHub Actions or main merge.
-Public 0.4.13 remains live until the reviewed 0.4.14 publication succeeds.
+Reuses registered Auto Swing `native-universal-20261102.1`, signed Aim/Green
+`meter-local-20261103.1` descriptor bytes and the encrypted Retro v4 model.
+No schema, accounts, grants or signing keys changed. Only the Beta download
+origin switched; backend, database, Cloudflare, private updater and Plex were
+checked against their existing identities/configuration.
 
-## Current public release: Beta 0.4.13
+Host passed 57 HTTP assertions; PROX verified HTTPS,
+manifest signature, exact lengths and first/last download ranges. Full public
+GET, a real customer upgrade and broader gameplay remain separate acceptance.
+
+No GitHub Actions or main merge. Source backup: `releases/local-cameras-0.4.14-d20bcc7`.
+Receipts/progress: `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0414`.
+
+## Previous public release: Beta 0.4.13
 
 Published at `2026-11-03T19:26:07.1352881+00:00` from exact source `c528b68cd97b277ceaa19f2aab0596f618638599` after full local
 release run `261103190558-c786d3`: 2087 Python passes
