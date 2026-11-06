@@ -54,33 +54,76 @@ def find_rectangle(frame, hint):
     # geometry from the two upright borders, still requiring all four sides.
     lines=cv2.HoughLinesP(edges,1,np.pi/180,threshold=45,
         minLineLength=max(25,round(height*.075*scale)),maxLineGap=max(4,round(height*.008*scale)))
-    verticals=[]
+    verticals=[];horizontals=[]
     if lines is not None:
         for ax,ay,bx,by in lines[:,0]:
             if abs(ax-bx)<=2 and abs(ay-by)>=height*.075*scale:
                 verticals.append((int(round((ax+bx)/2)),int(min(ay,by)),int(max(ay,by))))
-    merged=[]
-    for x,top,bottom in sorted(verticals):
-        match=next((i for i,(mx,mt,mb) in enumerate(merged)
-                    if abs(mx-x)<=3 and max(mt,top)<=min(mb,bottom)+12),None)
-        if match is None:
-            merged.append((x,top,bottom))
-        else:
-            mx,mt,mb=merged[match]
-            merged[match]=(min(mx,x) if x<crop.shape[1]/2 else max(mx,x),min(mt,top),max(mb,bottom))
-    verticals=sorted(merged,key=lambda v:-(v[2]-v[1]))[:20]
+            if abs(ay-by)<=2 and abs(ax-bx)>=height*.075*scale:
+                horizontals.append((int(round((ay+by)/2)),int(min(ax,bx)),int(max(ax,bx))))
+    def merge_uprights(gap):
+        merged=[]
+        for at,top,bottom in sorted(verticals):
+            match=next((i for i,(mx,mt,mb) in enumerate(merged)
+                        if abs(mx-at)<=3 and max(mt,top)<=min(mb,bottom)+gap),None)
+            if match is None:merged.append((at,top,bottom))
+            else:
+                mx,mt,mb=merged[match]
+                merged[match]=(min(mx,at) if at<crop.shape[1]/2 else max(mx,at),min(mt,top),max(mb,bottom))
+        return sorted(merged,key=lambda v:-(v[2]-v[1]))[:20]
     tolerance=max(4,round(height*.005*scale))
-    for index,(a,at,ab) in enumerate(verticals):
-        for b,bt,bb in verticals[index+1:]:
-            if abs(at-bt)>tolerance or abs(ab-bb)>tolerance:
-                continue
+    original=merge_uprights(12)
+    for index,(a,at,ab) in enumerate(original):
+        for b,bt,bb in original[index+1:]:
+            if abs(at-bt)>tolerance or abs(ab-bb)>tolerance:continue
             left,right=sorted((a,b));top,bottom=round((at+bt)/2),round((ab+bb)/2)
             bw,bh=right-left+1,bottom-top+1
-            nw,nh=bw/scale/width,bh/scale/height
-            if .035<=nw<=.23 and .07<=nh<=.45 and .4<=bw/bh<=1.2:
+            if .035<=bw/scale/width<=.23 and .07<=bh/scale/height<=.45 and .4<=bw/bh<=1.2:
                 rectangles.append((left,top,bw,bh))
+    original_count=len(rectangles)
+    # Field/grass transitions can split a translucent HUD border into several
+    # Hough segments. Join aligned pieces; the four-side support check below
+    # still rejects a missing side or an invented rectangle through a large gap.
+    join_gap=max(12,round(height*.075*scale))
+    recovered=merge_uprights(join_gap)
+    caps=[]
+    for cap_y,left,right in sorted(horizontals):
+        match=next((i for i,(my,ml,mr) in enumerate(caps)
+                    if abs(my-cap_y)<=3 and max(ml,left)<=min(mr,right)+join_gap),None)
+        if match is None:caps.append((cap_y,left,right))
+        else:
+            my,ml,mr=caps[match];caps[match]=(my,min(ml,left),max(mr,right))
+    guide_top=(y*height-y0)*scale
+    guide_bottom=((y+h)*height-y0)*scale
+    cap_tolerance=max(tolerance,height*.06*scale)
+    for index,(a,at,ab) in enumerate(recovered):
+        for b,bt,bb in recovered[index+1:]:
+            if min(ab,bb)-max(at,bt)<min(ab-at,bb-bt)*.5:
+                continue
+            # A partially obscured side need not end at the same pixel as the
+            # opposite side. Measure the outer bounds, then verify every edge.
+            left,right=sorted((a,b));top,bottom=min(at,bt),max(ab,bb)
+            bw=right-left+1
+            if not .035<=bw/scale/width<=.23:continue
+            ends=[(top,bottom)]
+            # A border may exist in pixels even when Hough omits its upper or
+            # lower piece. Recover endpoints from independently measured caps,
+            # near both the upright and the saved guide, never from the hint alone.
+            spanning=[cy for cy,cl,cr in caps if cl<=left+tolerance and cr>=right-tolerance]
+            tops=sorted((cy for cy in spanning if abs(cy-top)<=cap_tolerance and
+                         abs(cy-guide_top)<=h*height*scale*.25),key=lambda cy:abs(cy-top))[:3]
+            bottoms=sorted((cy for cy in spanning if abs(cy-bottom)<=cap_tolerance and
+                            abs(cy-guide_bottom)<=h*height*scale*.25),key=lambda cy:abs(cy-bottom))[:3]
+            ends.extend((ct,cb) for ct in tops for cb in bottoms)
+            for top,bottom in ends:
+                bh=bottom-top+1
+                if .07<=bh/scale/height<=.45 and .4<=bw/bh<=1.2:
+                    rectangles.append((left,top,bw,bh))
     candidates=[]
-    for left,top,bw,bh in rectangles:
+    for index,(left,top,bw,bh) in enumerate(rectangles):
+        # Preserve existing confident measurements (and ambiguity decisions).
+        # Fragment recovery supplies candidates only when that path found none.
+        if index==original_count and candidates:break
         right,bottom=left+bw-1,top+bh-1
         # Require continuous support on each side, not a rectangular extent
         # around a player, a ball marker, or disconnected field markings.

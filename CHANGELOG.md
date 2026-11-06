@@ -1,5 +1,14 @@
 # Changelog
 
+- Fix the local Strike Zone 2 search guide and recover translucent HUD borders
+  split by field lines while retaining four-side checks and ambiguity rejection.
+  Keep native confirmation/held-zone behavior unchanged. Make the pitching box a
+  fixed 8% x 10%, preserve its saved center and keep left-stick positioning;
+  right-stick resizing remains available for the strike zone. Preserve adjusted
+  camera guides and saved alignment choices. Local replay improves from zero
+  to 59 raw candidates over 136 sampled frames; this is not an accuracy score.
+  Focused checks and compiled-runtime update are pending. No public release.
+
 - Stage Retro / Strike Zone 2 camera profiles in Auto Swing. Retain existing
   Retro settings and separate new-camera boxes, detector selection, crop, PCI
   corrections and timing by connection/model/button/difficulty. Keep switching

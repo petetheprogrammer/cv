@@ -66,8 +66,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
         store_.setValue("swing/titan/button",store_.value(xbox?"swing/xbox/button":"swing/button",
             store_.value(xbox?"swing/button":"swing/xbox/button",1)));
     }
-    pitchBox_ = loadBox(cameraRoot()+"/pitchBox", pitchBox_);
-    zoneBox_ = loadBox(cameraRoot()+"/zoneBox", zoneBox_);
+    restoreBoxes();
     // Retain existing tuning without exposing range sliders in the controls.
     pciXRange_ = std::clamp(store_.value(cameraRoot()+"/pciXRange", pciXRange_).toInt(), 10, 150);
     pciYRange_ = std::clamp(store_.value(cameraRoot()+"/pciYRange", pciYRange_).toInt(), 10, 150);
@@ -111,7 +110,7 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     layout = detection;
     layout->addWidget(label("Set the tracking areas", "section"));
     auto* areas = new QHBoxLayout;
-    editPitch_ = new QPushButton("Adjust pitching box");
+    editPitch_ = new QPushButton("Move pitching box");
     editPitch_->setObjectName("swingEditPitch");
     editPitch_->setToolTip("Hold R2 and press D-pad Right to adjust the pitching box. Press again to save and finish.");
     editPitch_->setCheckable(true);
@@ -128,10 +127,10 @@ SwingControls::SwingControls(QSettings& store, QWidget* parent, const QString& b
     layout->addLayout(areas);
     autoZone_ = new QCheckBox("Automatically align strike zone before each pitch");
     autoZone_->setObjectName("swingAutoZone");
-    autoZone_->setChecked(store_.value(cameraRoot()+"/autoZone", false).toBool());
+    autoZone_->setChecked(store_.value(cameraRoot()+"/autoZone", cameraId_=="strike-zone-2").toBool());
     autoZone_->setToolTip("Find the game's rectangle near your saved strike-zone area. Confirm it across several frames and hold it during the pitch. The cyan preview box, strike checks and PCI follow the detected zone when hitters change. Waits for the first visible rectangle before automatic output. Turn this off to use your manual box.");
     layout->addWidget(autoZone_);
-    editHelp_ = label("Choose an area. Move it with the left stick; resize with the right stick. Select Done to save. Editing turns Auto Swing off.", "hint");
+    editHelp_ = label("Choose an area. The left stick moves it; the right stick resizes only the strike zone. The pitching box has a fixed compact size. Select Done to save. Editing turns Auto Swing off.", "hint");
     editHelp_->setObjectName("swingEditHelp");
     layout->addWidget(editHelp_);
     boxSummary_ = label({}, "hint");
@@ -352,6 +351,22 @@ SwingControls::Box SwingControls::loadBox(const QString& key, const Box& fallbac
     return box;
 }
 
+void SwingControls::restoreBoxes() {
+    const auto saved=loadBox(cameraRoot()+"/pitchBox",{.46,.30,.08,.10});
+    // Preserve the selected release point, replacing only the acquisition size.
+    // Normalized dimensions keep the same framing at 720p and 1080p.
+    pitchBox_={std::clamp(saved[0]+saved[2]/2,.04,.96)-.04,
+        std::clamp(saved[1]+saved[3]/2,.05,.95)-.05,.08,.10};
+    const Box legacyZone{.40,.52,.20,.32},sz2Zone{.42,.36,.16,.36};
+    zoneBox_=loadBox(cameraRoot()+"/zoneBox",cameraId_=="strike-zone-2"?sz2Zone:legacyZone);
+    // Recover only the first preview's untouched generic guide. Keep manually
+    // positioned guides and every Retro setting intact.
+    if(cameraId_=="strike-zone-2" && zoneBox_==legacyZone && !store_.contains(cameraRoot()+"/zoneGuideVersion")) {
+        zoneBox_=sz2Zone;store_.setValue(cameraRoot()+"/zoneBox",jsonBox(zoneBox_).toVariantList());
+    }
+    if(cameraId_=="strike-zone-2")store_.setValue(cameraRoot()+"/zoneGuideVersion",1);
+}
+
 QJsonObject SwingControls::settings() const {
     return {{"swing_camera",cameraId_},{"swing_console",console_},{"swing_difficulty",difficultyId_},{"swing_model", modelPath_}, {"swing_confidence", swingConfidencePercent / 100.0},
         {"swing_enabled", enabled()}, {"swing_revision", qint64(revision_)}, {"swing_button", button_->currentData().toInt()},
@@ -493,10 +508,9 @@ void SwingControls::restoreCamera() {
     const QSignalBlocker blockButton(button_),blockFocus(focusDetection_),blockAuto(autoZone_),
         blockX(pciXOffset_),blockY(pciYOffset_);
     restoreModel();
-    pitchBox_=loadBox(cameraRoot()+"/pitchBox",{.35,.15,.30,.40});
-    zoneBox_=loadBox(cameraRoot()+"/zoneBox",{.40,.52,.20,.32});
+    restoreBoxes();
     focusDetection_->setChecked(store_.value(cameraRoot()+"/focusDetection",false).toBool());
-    autoZone_->setChecked(store_.value(cameraRoot()+"/autoZone",false).toBool());
+    autoZone_->setChecked(store_.value(cameraRoot()+"/autoZone",cameraId_=="strike-zone-2").toBool());
     pciXRange_=std::clamp(store_.value(cameraRoot()+"/pciXRange",85).toInt(),10,150);
     pciYRange_=std::clamp(store_.value(cameraRoot()+"/pciYRange",86).toInt(),10,150);
     pciXOffset_->setValue(store_.value(cameraRoot()+"/pciXOffset",0).toInt());
@@ -574,7 +588,7 @@ void SwingControls::updateConsoleLabels() {
     button_->setItemText(2,xbox?"B":"Circle");
     const auto trigger=xbox?QString("RT"):QString("R2");
     const auto stop=xbox?QString("B"):QString("Circle");
-    editPitch_->setToolTip(QString("Hold %1 and press D-pad Right to adjust the pitching box. Press again to save and finish.").arg(trigger));
+    editPitch_->setToolTip(QString("Hold %1 and press D-pad Right to move the fixed 8% x 10% pitching box onto the pitcher's release point with the left stick. Press again to save and finish.").arg(trigger));
     button_->setToolTip(QString("The swing button Apollo will press. Restores its saved timing, or a matching-model timing baseline. Changing it turns Auto Swing off; press %1 + D-pad Left to enable again.").arg(trigger));
     enable_->setToolTip(QString("Hold %1 and press D-pad Left to toggle Auto Swing. Release D-pad Left before toggling again. %2 stops swing and PCI output.").arg(trigger,stop));
     findChild<QLabel*>("swingShortcutHelp")->setText(QString("Hold %1 + D-pad Left: Auto Swing on/off.\nHold %1 + D-pad Right: adjust pitching box / save and finish.\n%2: stop Auto Swing and PCI.").arg(trigger,stop));
@@ -819,9 +833,9 @@ void SwingControls::beginEdit(int box) {
     editPitch_->setChecked(box == 1);
     editZone_->setChecked(box == 2);
     done_->setEnabled(true);
-    editHelp_->setText((box == 1 ? QString("Editing pitching box. ") : QString("Editing strike zone. ")) +
-        "Left stick: move. Right stick: resize (right/down grows, left/up shrinks). " +
-        (box==1 ? "The last aligned strike zone is kept. Press R2 / RT + D-pad Right again or Done to save." : "Done saves the boxes."));
+    editHelp_->setText(box==1
+        ? "Move the fixed pitching box onto the pitcher's release point with the left stick. Its size stays 8% x 10%; the right stick does not resize it. The last aligned strike zone is kept. Press R2 / RT + D-pad Right again or Done to save."
+        : "Editing strike zone. Left stick: move. Right stick: resize (right/down grows, left/up shrinks). Done saves the boxes.");
     pendingBoxUpdate_ = false;
     boxUpdateTimer_.invalidate();
     updateAvailability();
@@ -864,7 +878,7 @@ void SwingControls::flushBoxUpdate() {
 void SwingControls::adjustFromController(float lx, float ly, float rx, float ry, double dtSeconds) {
     if (!editBox_ || !std::isfinite(dtSeconds) || dtSeconds <= 0) return;
     const double dt = std::min(dtSeconds, .05);
-    const double moveX = axis(lx), moveY = axis(ly), sizeX = axis(rx), sizeY = axis(ry);
+    const double moveX = axis(lx), moveY = axis(ly), sizeX = editBox_==2?axis(rx):0, sizeY = editBox_==2?axis(ry):0;
     if (moveX == 0 && moveY == 0 && sizeX == 0 && sizeY == 0) { flushBoxUpdate(); return; }
     auto& box = editBox_ == 1 ? pitchBox_ : zoneBox_;
     const auto before = box;
@@ -874,8 +888,8 @@ void SwingControls::adjustFromController(float lx, float ly, float rx, float ry,
     box[3] = std::clamp(box[3] + sizeY * .40 * dt, .03, 1.0);
     centerX = std::clamp(centerX, box[2] / 2, 1.0 - box[2] / 2);
     centerY = std::clamp(centerY, box[3] / 2, 1.0 - box[3] / 2);
-    box[0] = centerX - box[2] / 2;
-    box[1] = centerY - box[3] / 2;
+    if(moveX!=0 || sizeX!=0)box[0] = centerX - box[2] / 2;
+    if(moveY!=0 || sizeY!=0)box[1] = centerY - box[3] / 2;
     pendingBoxUpdate_ |= before != box;
     flushBoxUpdate();
 }

@@ -70,6 +70,7 @@ private:
     void flushBoxUpdate();
     bool validateModel(const QString& path, QString* onnx = nullptr) const;
     Box loadBox(const QString& key, const Box& fallback) const;
+    void restoreBoxes();
 
     QSettings& store_;
     QString modelPath_;
@@ -91,7 +92,7 @@ private:
     QString contactProfile_, contactKey_;
     int contactSourceButton_{}, contactTargetButton_{};
     QLabel *status_{}, *boxSummary_{}, *editHelp_{};
-    Box pitchBox_{.35, .15, .30, .40};
+    Box pitchBox_{.46, .30, .08, .10};
     Box zoneBox_{.40, .52, .20, .32};
     QString onnxPath_, availabilityReason_;
     bool executionAvailable_{true};

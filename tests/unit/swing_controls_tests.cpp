@@ -207,8 +207,25 @@ int main(int argc, char** argv) {
         defaults["swing_lead_ms"].toInt() == 120 && defaults["swing_pulse_ms"].toInt() == 350 && defaults["swing_late_grace_ms"].toInt() == 75 &&
         defaults["swing_cooldown_ms"].toInt() == 2500 && defaults["swing_strikes_only"].toBool() &&
         defaults["swing_pitch_window"].toBool(), "worker contract defaults");
-    check(box(controls, "swing_pitch_box") == QJsonArray{.35, .15, .30, .40} &&
+    check(box(controls, "swing_pitch_box") == QJsonArray{.46, .30, .08, .10} &&
         box(controls, "swing_zone_box") == QJsonArray{.40, .52, .20, .32}, "default calibration boxes");
+    {
+        QSettings legacy(temporary.path()+"/fixed-box.ini",QSettings::IniFormat);
+        legacy.setValue("swing/pitchBox",QVariantList{.30,.20,.30,.40});
+        apollo::app::SwingControls fixed(legacy);
+        const auto normalized=box(fixed,"swing_pitch_box");
+        check(std::abs(normalized[0].toDouble()+.04-.45)<1e-12 &&
+            std::abs(normalized[1].toDouble()+.05-.40)<1e-12 && normalized[2]==.08 && normalized[3]==.10,
+            "legacy pitching box keeps its release-point center while adopting the fixed compact dimensions");
+        legacy.setValue("swing/camera","strike-zone-2");
+        legacy.setValue("swing/cameras/strike-zone-2/zoneBox",QVariantList{.40,.52,.20,.32});
+        apollo::app::SwingControls migrated(legacy);
+        check(box(migrated,"swing_zone_box")==QJsonArray{.42,.36,.16,.36},
+            "untouched first-preview SZ2 guide moves up to include the real HUD top border");
+        legacy.setValue("swing/cameras/strike-zone-2/zoneBox",QVariantList{.3,.2,.2,.4});
+        apollo::app::SwingControls customized(legacy);
+        check(box(customized,"swing_zone_box")==QJsonArray{.3,.2,.2,.4},"manually positioned new-camera guide is preserved");
+    }
     controls.setAvailability(true, true, {});
     enabled->setChecked(true);
     check(!controls.enabled() && !enabled->isChecked(), "model-less calibration cannot enable swing output");
@@ -222,8 +239,7 @@ int main(int argc, char** argv) {
     check(shifted[0].toDouble() > before[0].toDouble() && shifted[0].toDouble() - before[0].toDouble() <= .015001,
         "large frame gap is bounded instead of jumping box");
     controls.adjustFromController(0, 0, 1, 1, .05);
-    check(box(controls, "swing_pitch_box")[2].toDouble() > shifted[2].toDouble() &&
-        box(controls, "swing_pitch_box")[3].toDouble() > shifted[3].toDouble(), "right stick resizes independently");
+    check(box(controls, "swing_pitch_box")==shifted, "right stick cannot resize or drift the fixed pitching box");
     const auto valid = box(controls, "swing_pitch_box");
     controls.adjustFromController(1, 1, 1, 1, std::numeric_limits<double>::infinity());
     controls.adjustFromController(1, 1, 1, 1, -1);
@@ -410,7 +426,7 @@ int main(int argc, char** argv) {
         shortcut.adjustFromController(.8f,-.6f,.4f,.7f,.05);
         const auto editedPitch=box(shortcut,"swing_pitch_box");
         check(editedPitch!=pitchBefore && box(shortcut,"swing_zone_box")==zoneBefore,
-            "shortcut editor moves/resizes the pitching box without changing the strike zone");
+            "shortcut editor moves the fixed pitching box without changing the strike zone");
         for(int i=0;i<100;++i)shortcut.togglePitchBoxFromController(true,true,true);
         shortcut.togglePitchBoxFromController(false,true,true);shortcut.togglePitchBoxFromController(true,true,true);
         check(shortcut.editBox()==1,"held Right and trigger jitter cannot repeatedly finish/reopen the editor");

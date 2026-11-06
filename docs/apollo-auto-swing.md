@@ -1,5 +1,34 @@
 # Apollo MLB Auto Swing
 
+### Compact acquisition box and Strike Zone 2 alignment - November 6, local preview
+
+The yellow pitching box is fixed at **8% of capture width by 10% of capture
+height** (about 154 x 108 pixels at 1080p). **Move pitching box** and R2/RT +
+D-pad Right still enter its editor: move the box onto the release point with
+the left stick, then save with the shortcut or Done. The right stick cannot
+resize it. Existing camera profiles retain the center of their saved box while
+adopting the fixed size. The strike-zone editor still supports right-stick sizing.
+Editing cancels automatic output and cannot re-enable it afterward.
+
+Strike Zone 2 starts with a search guide covering its higher, larger HUD zone;
+the untouched generic guide from the first local preview migrates once. Manually
+adjusted guides and Retro geometry are preserved. Fresh Strike Zone 2 profiles
+default to automatic alignment; saved on/off choices remain authoritative.
+
+The raw rectangle detector can recover field-split upright segments and infer
+their endpoints from separately measured horizontal borders near the guide.
+It still requires measured support on all four sides, rejects competing boxes,
+and prefers the existing detector's confident/ambiguous result over recovery.
+The native confirmation, between-pitch update and held-zone behavior are unchanged,
+as are its existing strike allowance, licensing and calibration requirements.
+
+An owner-local 15-second recording contained 136 sampled raw frames. The previous
+detector found no zone in that recording; the revised detector and corrected guide
+found 59 candidates. The HUD disappears during pitches, so this is a candidate
+count, not a 59/136 accuracy score or gameplay result. New synthetic split-border
+and existing real/hidden/ambiguous HUD fixtures cover recovery and rejection.
+Focused native/Python and compiled-runtime checks are pending; no publication.
+
 ### Camera profiles staged locally - November 6, 2026
 
 **General > Batting camera** selects Retro or **Strike Zone 2 (testing)**.
@@ -17,7 +46,7 @@ its saved values; restarting never restores enabled output.
 
 No Strike Zone 2 weights or measured calibration are supplied by this change.
 A new profile can preview the existing equipped ball detector at the fixed 4%
-threshold with generic box guides and an uncropped image. These are setup aids,
+threshold with camera-specific box guides and an uncropped image. These are setup aids,
 not measured Strike Zone 2 defaults. Detection must be checked on real pitches.
 The Retro contact radius, PCI plane and timing are not copied into the new
 camera. Auto Swing stays unavailable until a reviewed matching-camera/model
