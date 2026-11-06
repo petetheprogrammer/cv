@@ -182,6 +182,39 @@ int main(int argc,char** argv) {
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication application(argc,argv);
     {
+        QTemporaryDir directory;QSettings saved(directory.filePath("cv.ini"),QSettings::IniFormat);
+        saved.setValue("aim/strength",37);saved.setValue("aim/teamFilter","red_blue");
+        saved.setValue("aim/lead",17);saved.setValue("remotePlay/aim/lead",23);
+        apollo::app::AimControls controls(saved);controls.useManagedModels();
+        auto* game=controls.findChild<QComboBox*>("aimGame");auto* strength=controls.findChild<QSpinBox*>("aimstrength");
+        auto* lead=controls.findChild<QSpinBox*>("aimlead");
+        const QJsonArray games{QJsonObject{{"target","overwatch"},{"name","Overwatch"}},QJsonObject{{"target","bo7"},{"name","Call of Duty: Black Ops 7"}}};
+        controls.setGames(games);
+        check(controls.findChild<QWidget*>("aimModelGroup")->isHidden()&&!controls.findChild<QWidget*>("aimGameGroup")->isHidden(),"Managed Aim replaces file picker with game selector");
+        check(controls.gameTarget()=="overwatch"&&strength->value()==37&&lead->value()==17&&controls.settings()["aim_team_filter"]=="red_blue","Existing tuning migrates once into Overwatch");
+        check(controls.settings()["aim_model"].toString().isEmpty()&&!controls.enabled(),"Legacy model and enabled state are never trusted as a managed assignment");
+        controls.setRemotePlay(true);check(lead->value()==23,"Migrated Remote Play timing stays separate");lead->setValue(31);
+        game->setCurrentIndex(game->findData("bo7"));
+        check(controls.gameTarget()=="bo7"&&strength->value()==20&&lead->value()==0&&controls.settings()["aim_team_filter"]=="off","New game starts with independent defaults and no Overwatch team filter");
+        strength->setValue(62);lead->setValue(8);controls.setRemotePlay(false);check(lead->value()==0,"New game also separates Titan timing");lead->setValue(9);
+        game->setCurrentIndex(game->findData("overwatch"));check(strength->value()==37&&lead->value()==17,"Switching back restores Overwatch Titan tuning");
+        controls.setRemotePlay(true);check(lead->value()==31,"Switching back restores per-game Remote Play tuning");
+        controls.setGameSelectionLocked(true);controls.setGames(QJsonArray{games[1]});
+        check(!game->isEnabled()&&controls.gameTarget()=="overwatch","Late catalog cannot switch games during startup or running vision");
+        controls.setGameSelectionLocked(false);controls.setGames(QJsonArray{QJsonObject{{"target","../private"},{"name","Invalid"}}});
+        check(controls.gameTarget()=="overwatch"&&game->findData("../private")<0,"Malformed game identities cannot become settings paths");
+        controls.setGames(QJsonArray{games[1]});check(controls.gameTarget().isEmpty()&&controls.settings()["aim_model"].toString().isEmpty(),"Removed assignment clears game without silently selecting a different game");
+        game->setCurrentIndex(game->findData("bo7"));check(strength->value()==62&&lead->value()==8,"Existing BO7 settings survive catalog removal of another game");
+        saved.sync();apollo::app::AimControls reopened(saved);reopened.useManagedModels();reopened.setGames(games);
+        check(reopened.gameTarget()=="bo7"&&reopened.settings()["aim_strength"].toInt()==62&&reopened.settings()["aim_lead_ms"].toInt()==9&&!reopened.enabled(),"Reopening restores last game and its Titan profile without arming");
+        check(saved.value("aim/strength").toInt()==37&&saved.value("remotePlay/aim/lead").toInt()==23,"Owner local settings remain untouched by customer game profiles");
+        apollo::app::AimControls starting(saved);starting.useManagedModels();starting.onGamesRequested=[]{};
+        starting.setGameSelectionLocked(true,true);starting.requestGames();
+        check(starting.gamesPending(),"initial game request has a visible pending state");
+        starting.setGameSelectionLocked(true,true);starting.setGames(games);
+        check(!starting.gamesPending()&&starting.gameTarget()=="bo7"&&!starting.findChild<QComboBox*>("aimGame")->isEnabled(),"Start vision can finish initial game discovery while user switching stays locked");
+    }
+    {
         QTemporaryDir directory;bool owns=false;int entries=0;
         CvWindow window(directory.path(),nullptr,[]{return CaptureDevices{};});
         window.swingMenuAccessValid=[]{return true;};

@@ -179,6 +179,7 @@ api.MapPost("/devices/transfer", (HttpContext http, SignedOperation body, Licens
 api.MapPost("/leases", (HttpContext http, SignedOperation body, LicenseService service) => service.Lease(http, body));
 api.MapPost("/models/key", (HttpContext http, SignedOperation body, ModelKeys models) => models.Release(http, body));
 api.MapPost("/models/assignment", (HttpContext http, SignedOperation body, ModelDelivery models) => models.Resolve(http, body));
+api.MapGet("/models/games", (HttpContext http, string clientVersion, ModelDelivery models) => models.Games(http, clientVersion));
 api.MapPost("/menus/authorize", (HttpContext http, SignedOperation body, LicenseService service) => service.Menu(http, body));
 api.MapPost("/keys/redeem", (HttpContext http, SignedOperation body, RedemptionService service) => service.Redeem(http, body)).RequireRateLimiting("redeem");
 api.MapPost("/keys/activate", (HttpContext http, SignedOperation body, RedemptionService service) => service.Activate(http, body)).RequireRateLimiting("redeem");

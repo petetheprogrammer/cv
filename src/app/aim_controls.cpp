@@ -20,6 +20,9 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QShowEvent>
+#include <QRegularExpression>
+#include <QSet>
 #include <QSpinBox>
 #include <QStringList>
 #include <QToolButton>
@@ -46,6 +49,23 @@ AimControls::AimControls(QSettings& settings, QWidget* parent):QWidget(parent),s
     modelSummary_->setTextFormat(Qt::PlainText); modelSummary_->setProperty("role","hint"); modelLayout->addWidget(modelSummary_);
     updateModelSummary();
     layout->addWidget(modelGroup);
+    auto* gameGroup=new QGroupBox("Game");gameGroup->setObjectName("aimGameGroup");
+    auto* gameLayout=new QVBoxLayout(gameGroup);auto* gameRow=new QHBoxLayout;
+    game_=new ValueComboBox;game_->setObjectName("aimGame");game_->setAccessibleName("Game");
+    game_->setMinimumWidth(0);game_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    game_->addItem("Sign in to load games",QString{});game_->setEnabled(false);
+    refreshGames_=new QPushButton("Refresh");refreshGames_->setObjectName("aimRefreshGames");
+    gameRow->addWidget(game_,1);gameRow->addWidget(refreshGames_);gameLayout->addLayout(gameRow);
+    gameStatus_=new QLabel("Apollo prepares the approved model automatically.");gameStatus_->setObjectName("aimGameStatus");
+    gameStatus_->setTextFormat(Qt::PlainText);gameStatus_->setWordWrap(true);gameStatus_->setProperty("role","hint");
+    gameLayout->addWidget(gameStatus_);layout->addWidget(gameGroup);gameGroup->hide();
+    connect(refreshGames_,&QPushButton::clicked,this,&AimControls::requestGames);
+    connect(game_,&QComboBox::currentIndexChanged,this,[this]{
+        if(!managed_||loadingProfile_||gameLocked_)return;
+        const auto target=game_->currentData().toString();if(target==selectedGame_)return;
+        disarm();selectedGame_=target;store_.setValue("aim/selectedGame",selectedGame_);loadGame();changed();
+        if(onGameChanged)onGameChanged();
+    });
     enable_=new QCheckBox("Enable aiming"); enable_->setObjectName("aimEnabled"); enable_->setEnabled(false); layout->addWidget(enable_);
     enable_->setProperty("role","output");
     enable_->setToolTip("Hold the selected button for aim assistance. Your right stick passes through: moving away takes priority, and larger movements fade out assistance.");
@@ -128,7 +148,7 @@ void AimControls::setRemotePlay(bool remote) {
     disarm();remotePlay_=remote;
     for(auto* control:{lead_,smoothing_}) {
         const QSignalBlocker blocker(control);
-        control->setValue(store_.value((remote?"remotePlay/aim/":"aim/")+control->objectName().mid(3),control==lead_?0:35).toInt());
+        control->setValue(store_.value(settingKey(control->objectName().mid(3),true),control==lead_?0:35).toInt());
         if(auto* slider=findChild<QSlider*>(control->objectName()+"Slider")){const QSignalBlocker blockSlider(slider);slider->setValue(control->value());}
     }
     changed();
@@ -141,13 +161,16 @@ QJsonObject AimControls::settings() const {
         {"aim_recoil_enabled",recoilEnabled()},{"aim_recoil_x",recoilX()},{"aim_recoil_y",recoilY()}};
 }
 void AimControls::changed() {
+    if(loadingProfile_)return;
     if(revision_==UINT32_MAX) { disarm(); setStatus("Restart Apollo to reset the settings counter."); return; }
     ++revision_;
-    store_.setValue("aim/model",model_->text()); store_.setValue("aim/button",button_->currentIndex());
-    store_.setValue("aim/teamFilter",teamFilter_->currentData().toString());
-    store_.setValue("aim/recoilEnabled",recoilEnabled());
+    if(!managed_)store_.setValue("aim/model",model_->text());
+    if(managed_&&selectedGame_.isEmpty()){if(onSettingsChanged)onSettingsChanged();return;}
+    store_.setValue(settingKey("button"),button_->currentIndex());
+    store_.setValue(settingKey("teamFilter"),teamFilter_->currentData().toString());
+    store_.setValue(settingKey("recoilEnabled"),recoilEnabled());
     for(auto* control:{point_,strength_,radius_,smoothing_,confidence_,lead_,deadzone_,settle_,recoilX_,recoilY_}) if(control)
-        store_.setValue((remotePlay_&&(control==lead_||control==smoothing_)?"remotePlay/aim/":"aim/")+control->objectName().mid(3),control->value());
+        store_.setValue(settingKey(control->objectName().mid(3),control==lead_||control==smoothing_),control->value());
     if(onSettingsChanged) onSettingsChanged();
 }
 bool AimControls::enabled() const { return available_ && enable_->isChecked(); }
@@ -193,10 +216,76 @@ void AimControls::setAvailability(bool running,bool available,const QString& rea
     browse_->setToolTip(running?"Stop vision to choose another model.":"Choose the Apollo .json file saved with your trained model.");
     if(!available_) disarm();
     enable_->setEnabled(available_);
-    if(!running) setStatus("Choose a model, then start vision.");
+    if(!running) setStatus(managed_?"Choose a game, then start vision.":"Choose a model, then start vision.");
     else if(!available) setStatus(reason);
     else if(!enabled()) setStatus("Aiming is off. Enable it with the hold button released.");
 }
 void AimControls::setStatus(const QString& status) { if(status_->text()!=status) status_->setText(status); }
-void AimControls::useManagedModels(){findChild<QGroupBox*>("aimModelGroup")->hide();}
+QString AimControls::settingKey(const QString& key,bool transport) const {
+    if(managed_)return "aim/games/"+selectedGame_+"/"+(transport&&remotePlay_?"remotePlay/":"")+key;
+    return (transport&&remotePlay_?"remotePlay/aim/":"aim/")+key;
+}
+void AimControls::loadGame(){
+    loadingProfile_=true;disarm();available_=false;enable_->setEnabled(false);model_->clear();updateModelSummary();
+    button_->setCurrentIndex(std::clamp(store_.value(settingKey("button"),16).toInt(),0,17));
+    const auto filter=teamFilter_->findData(store_.value(settingKey("teamFilter"),"off"));teamFilter_->setCurrentIndex(filter<0?0:filter);
+    recoil_->setChecked(store_.value(settingKey("recoilEnabled"),false).toBool());
+    const std::pair<QSpinBox*,int> defaults[]={{point_,50},{strength_,20},{radius_,240},{smoothing_,35},{confidence_,50},
+        {lead_,0},{deadzone_,15},{settle_,3},{recoilX_,0},{recoilY_,10}};
+    for(const auto& [control,value]:defaults)control->setValue(store_.value(settingKey(control->objectName().mid(3),control==lead_||control==smoothing_),value).toInt());
+    loadingProfile_=false;
+}
+void AimControls::useManagedModels(){
+    if(managed_)return;
+    // Existing live Aim users used Overwatch. Copy tuning once, retaining the
+    // original owner profile and keeping transport timing separate.
+    if(!store_.value("aim/gamesMigrated",false).toBool()){
+        for(const auto& key:store_.allKeys()){
+            QString destination;
+            if(key.startsWith("aim/")&&key.count('/')==1&&key!="aim/model"&&key!="aim/selectedGame")destination="aim/games/overwatch/"+key.mid(4);
+            if(key.startsWith("remotePlay/aim/"))destination="aim/games/overwatch/remotePlay/"+key.mid(15);
+            if(!destination.isEmpty()&&!store_.contains(destination))store_.setValue(destination,store_.value(key));
+        }
+        store_.setValue("aim/gamesMigrated",true);
+    }
+    managed_=true;findChild<QGroupBox*>("aimModelGroup")->hide();findChild<QGroupBox*>("aimGameGroup")->show();
+    loadGame();setStatus("Choose a game, then start vision.");
+}
+void AimControls::requestGames(){
+    if(!managed_||(gameLocked_&&!(allowInitialCatalog_&&selectedGame_.isEmpty()))||catalogPending_)return;
+    catalogPending_=true;
+    refreshGames_->setEnabled(false);gameStatus_->setText("Loading available games...");
+    if(onGamesRequested)onGamesRequested();
+    else setGames({},"Sign in to load available games.");
+}
+void AimControls::showEvent(QShowEvent* event){QWidget::showEvent(event);if(managed_)requestGames();}
+void AimControls::setGameSelectionLocked(bool locked,bool allowInitialCatalog){
+    gameLocked_=locked;allowInitialCatalog_=allowInitialCatalog;game_->setEnabled(!locked&&game_->count()>1);
+    refreshGames_->setEnabled(!locked&&!catalogPending_);
+    game_->setToolTip(locked?"Stop vision before choosing another game.":"Apollo downloads this game's approved model when needed.");
+}
+void AimControls::setGames(const QJsonArray& games,const QString& error){
+    catalogPending_=false;refreshGames_->setEnabled(!gameLocked_);
+    if(gameLocked_&&!(allowInitialCatalog_&&selectedGame_.isEmpty()))return;
+    // Initial startup can receive its first list before any model is chosen.
+    // A late refresh cannot switch an already selected/running game.
+    QString problem=error;QSet<QString> targets;
+    static const QRegularExpression slug("^[a-z0-9][a-z0-9._-]{0,99}$");
+    if(games.size()>64)problem="The game list is invalid. Retry Refresh.";
+    for(const auto& value:games){const auto g=value.toObject();const auto target=g["target"].toString(),name=g["name"].toString();
+        if(!slug.match(target).hasMatch()||target.contains("..")||target=="default"||name.trimmed().isEmpty()||name.size()>80||targets.contains(target)||
+           std::any_of(name.begin(),name.end(),[](QChar c){return c.category()==QChar::Other_Control;}))problem="The game list is invalid. Retry Refresh.";
+        targets.insert(target);
+    }
+    if(!problem.isEmpty()){gameStatus_->setText(problem);return;}
+    const auto previous=selectedGame_;auto wanted=previous.isEmpty()?store_.value("aim/selectedGame","overwatch").toString():previous;
+    {QSignalBlocker blocker(game_);game_->clear();game_->addItem("Choose a game",QString{});
+        for(const auto& value:games){const auto g=value.toObject();game_->addItem(g["name"].toString(),g["target"].toString());}
+        const auto index=game_->findData(wanted);game_->setCurrentIndex(index<0?0:index);selectedGame_=game_->currentData().toString();}
+    game_->setEnabled(!gameLocked_&&!games.isEmpty());
+    gameStatus_->setText(games.isEmpty()?"No games are available yet. Your provider needs to assign a model.":"Apollo prepares the approved model automatically.");
+    if(selectedGame_!=previous){loadGame();changed();if(!selectedGame_.isEmpty())store_.setValue("aim/selectedGame",selectedGame_);}
+    if(onGameChanged)onGameChanged(); // Refresh also rechecks the host assignment.
+}
+void AimControls::setGameModelStatus(const QString& text){if(managed_&&!catalogPending_)gameStatus_->setText(text);}
 }

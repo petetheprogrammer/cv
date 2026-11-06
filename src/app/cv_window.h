@@ -67,6 +67,7 @@ public:
     bool selectSwingModel(const QString& path);
     bool installManagedModel(const QString& product,const QString& path,const QJsonObject& calibrations);
     void useManagedModels();
+    bool preparingVision() const { return preparingVision_ || !requestedVisionScript_.isEmpty(); }
     std::function<QString()> visionStartBlockReason;
     std::function<QString()> captureStartBlockReason;
     // UI permission only. No callback means deny; it is never execution authority.

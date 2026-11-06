@@ -1,6 +1,7 @@
 #pragma once
 #include <QWidget>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <functional>
 class QSettings;
 class QLineEdit;
@@ -25,6 +26,14 @@ public:
     bool acceptsModel(const QString& path) const;
     bool selectModel(const QString& path);
     void useManagedModels();
+    QString gameTarget() const { return managed_?selectedGame_:QString{}; }
+    void setGames(const QJsonArray& games,const QString& error={});
+    void requestGames();
+    void setGameSelectionLocked(bool locked,bool allowInitialCatalog=false);
+    bool gamesPending() const { return catalogPending_; }
+    void setGameModelStatus(const QString& text);
+    std::function<void()> onGamesRequested;
+    std::function<void()> onGameChanged;
     void setAvailability(bool running, bool available, const QString& reason);
     void setStatus(const QString& status);
     std::function<void()> onSettingsChanged;
@@ -32,6 +41,9 @@ public:
     std::function<void()> onRecoilToggled;
     std::function<void(bool)> onEnabledChanged;
 private:
+    void showEvent(QShowEvent* event) override;
+    void loadGame();
+    QString settingKey(const QString& key,bool transport=false) const;
     void changed();
     void updateModelSummary();
     QSettings& store_;
@@ -39,6 +51,11 @@ private:
     QPushButton* browse_{};
     QComboBox* button_{};
     QComboBox* teamFilter_{};
+    QComboBox* game_{};
+    QPushButton* refreshGames_{};
+    QLabel* gameStatus_{};
+    QString selectedGame_;
+    bool managed_{},loadingProfile_{},gameLocked_{},catalogPending_{},allowInitialCatalog_{};
     QSpinBox *point_{}, *strength_{}, *radius_{}, *smoothing_{}, *confidence_{}, *lead_{}, *deadzone_{}, *settle_{};
     QCheckBox* enable_{};
     QCheckBox* recoil_{};

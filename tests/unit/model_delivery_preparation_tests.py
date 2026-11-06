@@ -64,6 +64,16 @@ class PreparationTests(unittest.TestCase):
         m = json.loads(self.manifest.read_text()); m['model'] = '../ball.onnx'; self.manifest.write_text(json.dumps(m))
         with self.assertRaises(ValueError): self.prepare()
 
+    def test_game_name_is_public_metadata_and_invalid_labels_do_not_stage(self):
+        for name in ('', '  ', 'a'*81, 'bad\nlabel'):
+            with self.assertRaisesRegex(ValueError, 'display name'):
+                self.prepare(display_name=name)
+            self.assertFalse((self.root/'out').exists())
+        self.header['product']='aim-engine';self.cipher()
+        b=delivery.prepare(self.manifest,self.root/'out','aim-engine','overwatch','v1','ow-v1',display_name='Overwatch')
+        self.assertEqual(b['target'],'overwatch');self.assertEqual(b['displayName'],'Overwatch')
+        self.assertEqual(json.loads((self.root/'out'/'bundle.json').read_text())['displayName'],'Overwatch')
+
     @unittest.skipUnless(os.name == 'nt', 'Windows host staging script')
     def test_host_installer_copies_only_inventory_and_never_assigns_or_overwrites(self):
         bundle=self.prepare()

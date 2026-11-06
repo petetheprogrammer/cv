@@ -149,7 +149,27 @@ int main(int argc,char** argv) {
 #ifdef APOLLO_MANAGED_MODELS
     apollo::licensing::ModelDelivery models(dataDirectory+"/managed-models",account.serverUrl());
     cvWindow.useManagedModels();
-    cvWindow.onBeginVisionStart=[&]{models.cancel();};
+    bool prepareSelectedAim=false;quint64 gameCatalogRequest=0;
+    cvWindow.aimControls().onGameChanged=[&]{
+        if(cvWindow.isAimScript()&&account.currentProduct()=="aim-engine"){
+            models.cancel();prepareSelectedAim=!cvWindow.preparingVision()&&!cvWindow.aimControls().gameTarget().isEmpty();
+        }
+    };
+    cvWindow.aimControls().onGamesRequested=[&]{
+        const auto request=++gameCatalogRequest;
+        account.requestAimGames([&,request](QJsonArray games,QString error){
+            if(request!=gameCatalogRequest)return;
+            ++gameCatalogRequest;cvWindow.aimControls().setGames(games,error);
+        });
+        QTimer::singleShot(20000,&models,[&,request]{
+            if(request!=gameCatalogRequest)return;
+            ++gameCatalogRequest;cvWindow.aimControls().setGames({},"Could not load games. Sign in and click Refresh to retry.");
+        });
+    };
+    cvWindow.onBeginVisionStart=[&]{
+        prepareSelectedAim=false;models.cancel();
+        if(cvWindow.isAimScript()&&cvWindow.aimControls().gameTarget().isEmpty())cvWindow.aimControls().requestGames();
+    };
     QTimer modelLoaded;
     modelLoaded.setInterval(500);
     QObject::connect(&modelLoaded,&QTimer::timeout,&window,[&]{
@@ -157,6 +177,23 @@ int main(int argc,char** argv) {
         const auto config=cvWindow.workerHost().configuration();
         const auto product=account.currentProduct();const auto field=product=="auto-swing"?"swing_model":product=="aim-engine"?"aim_model":"meter_model";
         if(state.visionRunning&&!state.visionPending&&state.fresh&&models.ready())models.confirmLoaded(config.settings[field].toString());
+        // Selecting a game prepares data only: no capture, controller output or
+        // decrypted weights. Start vision still rechecks the host assignment.
+        auto& aim=cvWindow.aimControls();
+        if(prepareSelectedAim&&product=="aim-engine"&&cvWindow.isAimScript()&&aim.isVisible()&&
+           !state.visionRunning&&!state.visionPending&&!cvWindow.preparingVision()&&!aim.gameTarget().isEmpty()){
+            account.requestSwingExecution();
+            if(account.executionPreparing()){aim.setGameModelStatus("Checking Aim Engine access...");return;}
+            const auto error=account.swingExecutionError();
+            if(!error.isEmpty()){aim.setGameModelStatus(error);prepareSelectedAim=false;return;}
+            models.prepare(product,aim.gameTarget(),APOLLO_VERSION,[&](const QString& p,const QString& target,apollo::licensing::ModelDelivery::Done done){account.requestModelAssignment(p,target,std::move(done));});
+            aim.setGameModelStatus(models.error().isEmpty()?models.detail():models.error());
+            if(!models.error().isEmpty()){prepareSelectedAim=false;return;}
+            if(models.ready()){
+                if(!cvWindow.installManagedModel(product,models.manifest(),{}))aim.setGameModelStatus("The approved model is incompatible. Click Refresh to retry.");
+                prepareSelectedAim=false;
+            }
+        }
     });modelLoaded.start();
 #endif
     apollo::app::AccountDialog accountDialog(account,&window);
@@ -847,7 +884,11 @@ int main(int argc,char** argv) {
         // Auto Green's color/meter tracker has no neural weights. Only model-
         // based products use delivery; inference and licensed output stay local.
         if(product=="auto-swing"||product=="aim-engine"){
-            models.prepare(product,"default",APOLLO_VERSION,[&](const QString& p,const QString& target,apollo::licensing::ModelDelivery::Done done){account.requestModelAssignment(p,target,std::move(done));});
+            const auto target=product=="aim-engine"?cvWindow.aimControls().gameTarget():QString("default");
+            if(target.isEmpty()&&cvWindow.aimControls().gamesPending())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Loading available games..."};
+            if(target.isEmpty())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"Choose a game in Aim Engine controls before starting vision."};
+            models.prepare(product,target,APOLLO_VERSION,[&](const QString& p,const QString& target,apollo::licensing::ModelDelivery::Done done){account.requestModelAssignment(p,target,std::move(done));});
+            if(product=="aim-engine")cvWindow.aimControls().setGameModelStatus(models.error().isEmpty()?models.detail():models.error());
             if(!models.error().isEmpty())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,models.error()};
             if(!models.ready())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,models.detail()};
             QJsonObject calibrations;
@@ -1099,6 +1140,9 @@ int main(int argc,char** argv) {
         window.close(); app.exit(passed?0:1);
     });
     const int result=app.exec(); scriptStart.cancel();
+#ifdef APOLLO_MANAGED_MODELS
+    modelLoaded.stop();models.cancel();cvWindow.aimControls().onGameChanged={};cvWindow.aimControls().onGamesRequested={};
+#endif
     cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={}; cvWindow.onBeginVisionStart={}; cvWindow.outputPreparation={};
     cvWindow.setPitchingControls(nullptr,{});pinpoint.leavePractice();pinpoint.cancelSetup={};pinpoint.prepareTitan={};pinpoint.returnOutput={};
     disconnect(); return result;

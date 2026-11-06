@@ -31,11 +31,13 @@ def safe(value):
     return isinstance(value, str) and len(value) <= 100 and re.fullmatch(r'[a-z0-9][a-z0-9._-]*', value) and '..' not in value
 
 
-def prepare(manifest, output, product, target, version, identity, minimum='0.4.15', calibrations=None, timings=None):
+def prepare(manifest, output, product, target, version, identity, minimum='0.4.15', calibrations=None, timings=None, display_name=None):
     manifest, output = Path(manifest).absolute(), Path(output).absolute()
     ordinary(manifest); ordinary(output)
     require(product in ('auto-swing', 'aim-engine', 'auto-green'), 'Unknown script product.')
     require(all(safe(v) for v in (target, version, identity, manifest.name)), 'Invalid public model identity.')
+    require(display_name is None or isinstance(display_name, str) and 0 < len(display_name.strip()) <= 80 and
+            len(display_name) <= 80 and not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in display_name), 'Invalid game display name.')
     require(re.fullmatch(r'\d+\.\d+\.\d+', minimum), 'Use a numeric minimum client version.')
     require(not output.exists(), 'Hosted versions are immutable; use a new output directory.')
     data = manifest.read_bytes()
@@ -72,6 +74,8 @@ def prepare(manifest, output, product, target, version, identity, minimum='0.4.1
     bundle = dict(schema=1, id=identity, product=product, target=target, version=version, minimumClient=minimum,
                   keyId=header['keyId'], manifest=manifest.name, container=container.name,
                   files=[dict(name=n, sha256=hashlib.sha256(b).hexdigest(), bytes=len(b)) for n, b in files.items()], calibrations=mapping)
+    if display_name is not None:
+        bundle['displayName'] = display_name.strip()
     output.mkdir(parents=True)
     for name, contents in files.items():
         with (output / name).open('xb') as stream:
@@ -86,11 +90,12 @@ def main():
     for name in ('manifest', 'output', 'product', 'target', 'version', 'id'):
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--minimum-client', default='0.4.15')
+    parser.add_argument('--game-name', help='Customer-facing game name, for example Overwatch or Call of Duty: Black Ops 7')
     parser.add_argument('--calibration', action='append', default=[], help='camera-transport-button=public-calibration.json')
     parser.add_argument('--timing', action='append', default=[], help='camera-transport-button=default-adjustment-ms')
     args = parser.parse_args()
     result = prepare(args.manifest, args.output, args.product, args.target, args.version, args.id, args.minimum_client,
-                     dict(v.split('=', 1) for v in args.calibration), {k: int(v) for k, v in (s.split('=', 1) for s in args.timing)})
+                     dict(v.split('=', 1) for v in args.calibration), {k: int(v) for k, v in (s.split('=', 1) for s in args.timing)}, args.game_name)
     print(json.dumps(result, indent=2))
 
 

@@ -220,6 +220,14 @@ void AccountClient::requestModelKey(const QJsonObject& request,std::function<voi
         done(std::move(key.decoded),{});
     });
 }
+void AccountClient::requestAimGames(std::function<void(QJsonArray,QString)> done){
+    if(!signedIn()){done({},"Sign in to load available games.");return;}
+    request("api/models/games?clientVersion="+QString::fromLatin1(QUrl::toPercentEncoding(QCoreApplication::applicationVersion())),{},[done=std::move(done)](int status,const QJsonObject& reply){
+        if(status!=200){done({},"Could not load games. Check your connection, then click Refresh.");return;}
+        if(!reply["games"].isArray()||reply["games"].toArray().size()>64){done({},"The game list is invalid. Retry Refresh.");return;}
+        done(reply["games"].toArray(),{});
+    },true);
+}
 void AccountClient::requestModelAssignment(const QString& product,const QString& target,std::function<void(QJsonObject,QString)> done){
     if(!signedIn()||!executionAllowed()||leaseToken_.isEmpty()||product!=product_){done({},"A current license for this script is required to prepare its model.");return;}
     const auto generation=productEpoch_,session=epoch_;const auto nonce=QUuid::createUuid().toString(QUuid::WithoutBraces);

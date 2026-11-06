@@ -14,7 +14,8 @@ Assignment changes are atomic and require no backend restart. Install the new
 backend once before distributing a managed-model customer build.
 
 At each explicit Start vision, the current licensed device asks
-`POST /api/models/assignment` for the product's `default` target. The API uses
+`POST /api/models/assignment` for Auto Swing's `default` target or Aim Engine's
+selected game target. The API uses
 one-use device proof and the same policy acceptance, active assignment,
 entitlement, package and unrevoked run-lease checks as model-key retrieval.
 The signed ES256 `apollo-model+jwt` response binds the issuer, device/key,
@@ -52,12 +53,54 @@ selection remains available. Customer builds default to
 The distribution policy records the mode. Release staging still verifies reviewed
 MLB inputs but does not copy weights into managed customer installers.
 
-Current customer integration handles Auto Swing and Aim Engine, one owner-selected
-`default` target per script. The catalog/storage supports named targets for future
-game selectors, but no new customer game selector is claimed here. The current
+Current customer integration handles Auto Swing's owner-selected `default` and
+Aim Engine's named game targets. The current
 Auto Green color/meter tracker needs no neural model and has no download step.
 Register a reviewed encrypted Aim Engine model before distributing a managed
 client for that script; an unassigned script reports an explicit error.
+
+## Aim Engine game selection
+
+Managed customer controls replace **Detection model** with **Game**. Opening the
+controls or pressing Refresh obtains `GET /api/models/games?clientVersion=...`
+over the compiled issuer with the existing bearer authentication. This bounded
+list contains only the names/targets of assigned, registered, unrevoked Aim
+Engine versions compatible with that client. Staged but unassigned versions,
+the old `default` target, other scripts, keys, file paths and inventories are
+not exposed by discovery. One unavailable game does not hide healthy games.
+The list is metadata, never a license or model-key authorization.
+
+Selecting a game restores its saved tuning and, while the controls are open,
+requests the normal Aim Engine run lease and signed assignment to prepare its
+encrypted files. This does not start capture, decrypt the weights or arm aiming.
+Matching cached files are hash-verified and reused; missing/corrupt files are
+downloaded with progress. Start vision rechecks the current host assignment so
+an owner model update is not missed because a game was prepared earlier. A failed
+check never silently falls back to another game or an old assignment. Switching
+games during preparation cancels stale work; switching is locked during vision
+startup/running, and a late catalog reply cannot change the running game.
+
+Settings live under `aim/games/<target>/`; lead/smoothing retain distinct Titan
+and Remote Play values within each game. Existing global tuning is copied once
+into `overwatch`, leaving the original owner/local settings intact. A new game
+gets independent defaults (including team-color filtering off), and output always
+starts disarmed. The last selected game is restored when still available. A
+removed game clears selection instead of silently choosing a different game.
+Cache cleanup removes older versions of that game after successful load; the
+current version of another game remains cached for quick switching. There is
+no customer version picker or deliberate rollback library.
+
+Add games without a desktop update by preparing an `aim-engine` version with a
+stable target such as `overwatch` or `bo7`, and `--game-name "Overwatch"` or
+`--game-name "Call of Duty: Black Ops 7"`. Register/stage it, then assign its
+version through the private Models dashboard. Keep the target stable when
+replacing the model so customers retain their settings. The optional
+`displayName` is public metadata in the signed bundle; old MLB bundles without
+it remain valid. The dashboard shows the friendly name and target.
+
+This selector is implemented locally; there are no live Aim game assignments
+claimed by this change. The earlier staged MLB bundle remains unassigned and
+production is still on its existing backend/client version.
 
 ## Preparing and assigning a version
 
@@ -133,3 +176,16 @@ their runtimes and launched from that package. The fixed boundary passed 24
 focused packaging/plan checks, plus both real ASP.NET contract verifiers launched
 from an unrelated directory with a system-only PATH. The failed run remains
 failed; full release verification and production activation remain separate.
+
+The corrected pre-selector candidate `02446be` passed complete local Release
+verification (`261106144322-d132ea`): 2,112 Python passes/five optional skips,
+96 CTests and 300 backend tests. Those artifacts predate the game selector and
+are not verification of this new change.
+
+Game-selector focused validation passed 24 real PostgreSQL backend/model-key
+checks, four native suites and 14 preparation/distribution fixtures. Coverage
+includes named assignment discovery, cross-script license denial, revocation,
+owner replacement, per-game/transport settings migration, stale/invalid catalog
+responses, real two-game cache reuse and per-game replacement cleanup. Full
+release verification, host installation, live game registration and gameplay
+acceptance remain separate.

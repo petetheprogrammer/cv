@@ -12,7 +12,8 @@ namespace Apollo.Server.Licensing;
 
 public sealed record ModelFile(string Name,string Sha256,long Bytes);
 public sealed record ModelBundle(int Schema,string Id,string Product,string Target,string Version,string MinimumClient,
-    string KeyId,string Manifest,string Container,ModelFile[] Files,Dictionary<string,string> Calibrations);
+    string KeyId,string Manifest,string Container,ModelFile[] Files,Dictionary<string,string> Calibrations,string? DisplayName=null);
+public sealed record ModelGame(string Target,string Name);
 public sealed record ModelAssignmentRequest(string Product,string Target,Guid DeviceId,string LeaseDigest,Guid Nonce);
 
 // Ciphertext/public inference metadata only. No keys, arbitrary paths, uploads,
@@ -42,6 +43,7 @@ public sealed class ModelDelivery(IOptions<ServerStorageOptions> storage,ApolloD
         if(new FileInfo(path).Length>32768)throw new ApiFault(503,"invalid_model_bundle");
         var b=JsonSerializer.Deserialize<ModelBundle>(File.ReadAllText(path),Json) ?? throw new ApiFault(503,"invalid_model_bundle");
         if(b.Schema!=1 || b.Id!=id || !PaidProducts.All.ContainsKey(b.Product??"") || !Name(b.Target) || !Name(b.Version) ||
+           b.DisplayName is not null && (string.IsNullOrWhiteSpace(b.DisplayName)||b.DisplayName.Length>80||b.DisplayName.Any(char.IsControl)) ||
            !Version.TryParse(b.MinimumClient,out _) || !Guid.TryParseExact(b.KeyId,"N",out var key) || key==Guid.Empty ||
            !Name(b.Manifest)||!b.Manifest.EndsWith(".json")||!Name(b.Container)||!b.Container.EndsWith(".ennx")||
            b.Files is not {Length: >=2 and <=16} || b.Files.Any(x=>x is null || !Name(x.Name)||!DeviceProof.IsDigest(x.Sha256)||x.Bytes<=0||x.Bytes>256L*1024*1024||
@@ -93,6 +95,26 @@ public sealed class ModelDelivery(IOptions<ServerStorageOptions> storage,ApolloD
         var model=await db.ProtectedModels.Include(x=>x.Product).SingleOrDefaultAsync(x=>x.Id==Guid.ParseExact(b.KeyId,"N")&&x.RevokedAt==null);
         if(model is null||!model.Product.IsActive||model.Product.Key!=b.Product||model.ContainerSha256!=container.Sha256||
            !(JsonSerializer.Deserialize<string[]>(model.ManifestHashesJson)??[]).Contains(manifest.Sha256))throw new ApiFault(409,"model_registration_required");
+    }
+    // Discovery is metadata only. Resolving/decrypting any selected model still
+    // requires the matching script's current device-bound run lease.
+    public async Task<object> Games(HttpContext http,string clientVersion)
+    {
+        if(!Version.TryParse(clientVersion,out var client))throw new ApiFault(400,"invalid_client_version");
+        var games=new List<ModelGame>();
+        var assigned=Assignments().Where(x=>x.Key.StartsWith("aim-engine/",StringComparison.Ordinal)).ToArray();
+        if(assigned.Length>64)throw new ApiFault(503,"model_catalog_too_large");
+        foreach(var item in assigned){
+            try{
+                var b=Read(item.Value);
+                if(b.Product!="aim-engine"||b.Target=="default"||item.Key!=b.Product+"/"+b.Target||Version.Parse(b.MinimumClient)>client)continue;
+                await Registered(b);games.Add(new(b.Target,b.DisplayName??b.Target));
+            }catch(Exception e) when(e is ApiFault or JsonException or IOException or InvalidOperationException or KeyNotFoundException){
+                // A broken/unregistered game must not hide other working games.
+            }
+        }
+        http.Response.Headers.CacheControl="no-store";
+        return new{games=games.OrderBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).ThenBy(x=>x.Target).ToArray()};
     }
     public async Task Select(string id,Guid owner)
     {

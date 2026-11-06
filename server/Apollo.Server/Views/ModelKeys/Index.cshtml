@@ -2,7 +2,7 @@
 <h1>Encrypted models</h1>
 <p>Model access requires the matching script license and a valid run lease on the active PC. Keys are never displayed here.</p>
 <h2>Customer model assignments</h2>
-<p>Choose the approved version for each game target. Apollo downloads it when vision starts and removes the previous cached version after a successful load. Model changes do not interrupt a running script.</p>
+<p>Choose the approved version for each game. Assigned Aim Engine games appear in the customer's Game dropdown. Apollo reuses matching cached files or downloads the selected version, then removes its previous cached version after a successful load. Model changes do not interrupt a running script.</p>
 @{
     var assignments=ViewData["ModelAssignments"] as Dictionary<string,string> ?? new();
     var bundles=ViewData["ModelBundles"] as IReadOnlyList<Apollo.Server.Licensing.ModelBundle> ?? [];
@@ -10,7 +10,7 @@
 @foreach(var group in bundles.GroupBy(x=>new{x.Product,x.Target})) {
     <form method="post" action="/owner/models/select" class="report-card">
         @Html.AntiForgeryToken()
-        <label>@group.Key.Product / @group.Key.Target
+        <label>@group.Key.Product / @(group.First().DisplayName??group.Key.Target) <small>(@group.Key.Target)</small>
             <select name="version">@foreach(var bundle in group){<option value="@bundle.Id" selected="@(assignments.GetValueOrDefault(bundle.Product+"/"+bundle.Target)==bundle.Id)">@bundle.Version</option>}</select>
         </label><button>Assign to customers</button>
     </form>

@@ -38,9 +38,9 @@ int main(int argc,char** argv){
     }
     const auto payload=QString(64,'a');
     const auto metadata=json({{"schema","apollo.aim-model/1"},{"model","ball.onnx"},{"sha256",payload},{"classes",QJsonArray{"ball"}}});
-    const auto header=json({{"version",1},{"keyId",QString(32,'1')},{"product","auto-swing"},{"kind","onnx"},{"sha256",payload},{"size",4}});
+    auto header=json({{"version",1},{"keyId",QString(32,'1')},{"product","auto-swing"},{"kind","onnx"},{"sha256",payload},{"size",4}});
     const auto n=quint32(header.size());QByteArray length;for(int i=0;i<4;++i)length.append(char(n>>(8*i)));
-    const auto cipher=QByteArray("APENNX01")+length+header+QByteArray(32,'x');
+    auto cipher=QByteArray("APENNX01")+length+header+QByteArray(32,'x');
     QJsonArray files;for(const auto& pair:std::vector<std::pair<QString,QByteArray>>{{"ball.json",metadata},{"ball.ennx",cipher}})
         files.append(QJsonObject{{"name",pair.first},{"bytes",pair.second.size()},{"sha256",QString::fromLatin1(QCryptographicHash::hash(pair.second,QCryptographicHash::Sha256).toHex())}});
     QJsonObject bundle{{"schema",1},{"id","mlb-v1"},{"product","auto-swing"},{"target","default"},{"version","v1"},{"minimumClient","0.4.15"},
@@ -60,6 +60,7 @@ int main(int argc,char** argv){
     };
     const auto verify=[&](QByteArray value,QString device="device"){return verifyModelAssignment(value,key.publicSpki(),"https://test/",device,key.id(),"auto-swing","default","nonce",1000);};
     check(!verify(makeToken()).isEmpty(),"pinned assignment signature verifies");
+    check(verifyModelAssignment(makeToken(),key.publicSpki(),"https://test/","device",key.id(),"auto-swing","another-game","nonce",1000).isEmpty(),"a valid assignment cannot substitute another selected game");
     check(verify(makeToken(),"other-device").isEmpty(),"device binding enforced");
     check(verify(makeToken("apollo-model+jwt","replayed")).isEmpty(),"request nonce enforced");
     check(verify(makeToken("apollo-lease+jwt")).isEmpty(),"lease cannot substitute assignment");
@@ -93,5 +94,29 @@ int main(int argc,char** argv){
     cache.cancel();bundle["id"]="mlb-v4";bundle["version"]="v4";corrupt=false;redirect=true;prepare();check(!cache.ready(),"redirect not followed");
     redirect=false;cache.cancel();bundle["id"]="mlb-v5";bundle["version"]="v5";cache.prepare("auto-swing","default","0.4.15",fetch);cache.cancel();
     QCoreApplication::processEvents();check(!cache.ready()&&!cache.busy(),"stop cancels pending transfer");
+    // Different Aim games share a script license, never a model selection or
+    // cache directory. Returning to a game reuses verified bytes after a check.
+    header=json({{"version",1},{"keyId",QString(32,'1')},{"product","aim-engine"},{"kind","onnx"},{"sha256",payload},{"size",4}});
+    length.clear();for(int i=0;i<4;++i)length.append(char(quint32(header.size())>>(8*i)));
+    cipher=QByteArray("APENNX01")+length+header+QByteArray(32,'x');
+    auto encryptedFile=files[1].toObject();encryptedFile["bytes"]=cipher.size();encryptedFile["sha256"]=QString::fromLatin1(QCryptographicHash::hash(cipher,QCryptographicHash::Sha256).toHex());files[1]=encryptedFile;
+    bundle["files"]=files;bundle["product"]="aim-engine";
+    int assignmentChecks=0;
+    const auto prepareGame=[&](QString game,QString version){
+        cache.cancel();bundle["target"]=game;bundle["id"]=game+"-"+version;bundle["version"]=version;
+        cache.prepare("aim-engine",game,"0.4.15",[&](const QString& product,const QString& target,ModelDelivery::Done done){
+            ++assignmentChecks;check(product=="aim-engine"&&target==game,"selected game goes to assignment API");done(bundle,{});
+        });
+        check(wait([&]{return !cache.busy();})&&cache.ready(),"game model is ready");
+    };
+    prepareGame("overwatch","v1");const auto ow=cache.manifest();check(cache.confirmLoaded(ow),"Overwatch load acknowledged");
+    prepareGame("bo7","v1");const auto bo=cache.manifest();check(cache.confirmLoaded(bo)&&ow!=bo&&QFileInfo(ow).exists(),"BO7 has a separate cache and preserves current Overwatch model");
+    const auto afterDownloads=requests;prepareGame("overwatch","v1");
+    check(cache.manifest()==ow&&requests==afterDownloads&&assignmentChecks==3,"returning to a game checks assignment but downloads no unchanged files");
+    prepareGame("overwatch","v2");check(QFileInfo(ow).exists(),"new assigned version keeps old until real load");
+    check(cache.confirmLoaded(cache.manifest())&&!QFileInfo(ow).exists()&&QFileInfo(bo).exists(),"replacement prunes only older version of that game");
+    cache.cancel();ModelDelivery::Done stale;
+    cache.prepare("aim-engine","overwatch","0.4.15",[&](const QString&,const QString&,ModelDelivery::Done done){stale=std::move(done);});
+    prepareGame("bo7","v1");stale(bundle,{});check(cache.manifest()==bo&&cache.ready(),"late response from previous selection cannot replace current game");
     std::cout<<checks<<" managed model checks passed.\n";return 0;
 }

@@ -11,6 +11,7 @@
 #include <QOAuthHttpServerReplyHandler>
 #include <QTimer>
 #include <QSettings>
+#include <QJsonArray>
 #include <QProcess>
 #include <functional>
 #include <memory>
@@ -54,6 +55,7 @@ public:
     void requestSwingExecution();
     void requestModelKey(const QJsonObject& request,std::function<void(QByteArray,QString)> done);
     void requestModelAssignment(const QString& product,const QString& target,std::function<void(QJsonObject,QString)> done);
+    void requestAimGames(std::function<void(QJsonArray,QString)> done);
     void configureSwing(const QJsonObject& settings);
     void stopPackage();
     void recordSwingTrigger(std::span<const std::uint8_t> packet);

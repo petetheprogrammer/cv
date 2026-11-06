@@ -1083,6 +1083,8 @@ void CvWindow::refreshStatus() {
     selectedScript_->setText(selectedFile.isEmpty()?"Select a script above.":selectedFile);
     selectedScript_->setToolTip(script_->text());
     aimControls_->setVisible(isAimScript());
+    aimControls_->setGameSelectionLocked(status.visionRunning||status.visionPending||preparingVision()||changingMode||changingScript||closing_,
+        preparingVision()&&!status.visionRunning&&!status.visionPending&&!changingMode&&!changingScript&&!closing_);
     fishingControls_->setVisible(isFishingScript());
     // Separate modeless product menu; periodic refresh must not reopen it.
     if(swingSettingsDialog_->isVisible() && (!swingMenuAccessValid || !swingMenuAccessValid()))lockSwingMenu();

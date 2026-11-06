@@ -1,5 +1,13 @@
 # Changelog
 
+- Add a server-driven Game dropdown to managed Aim Engine controls. Selecting a
+  game checks its owner assignment and prepares verified cached/downloaded
+  ciphertext; Start vision rechecks the assignment. Save aim settings per game,
+  migrate existing Overwatch tuning once, preserve separate transport timing,
+  and lock game switching during vision. Catalog discovery does not unlock any
+  script; device-bound Aim Engine licensing still gates model/key access.
+  Local candidate only; backend rollout and actual game assignments are required.
+
 - Package the native model-assignment compatibility tester with its Qt runtime
   and launch it beside the existing licensing tester. Require all server contract
   files before launch. Cover standalone execution without developer DLL paths
@@ -16,8 +24,8 @@
   successful replacement load. Preserve per-script licensing, local inference,
   compatible calibration tuning and owner Studio workflows. Managed customer
   packages omit encrypted weights; Auto Green's color tracker needs no download.
-  Initial integration uses one default model per script; named game selectors,
-  production deployment and customer acceptance are separate.
+  Auto Swing uses its default target; Aim Engine now selects named games.
+  Production deployment and customer acceptance are separate.
 
 - Publish Beta 0.4.14 with the staged NetX layout, isolated batting camera
   profiles, compact pitching box and Strike Zone 2 HUD fixes, and pitching video

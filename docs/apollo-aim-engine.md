@@ -2,6 +2,17 @@
 
 ## Current status
 
+Candidate 0.4.15 managed customer builds use a **Game** dropdown instead of a
+local detection-model picker. The host's private Models dashboard controls the
+assigned version for each game; Apollo checks that assignment and reuses verified
+cached files or downloads the encrypted model. A fresh Start vision always
+rechecks the host. Settings persist per game, with a one-time copy of existing
+Overwatch tuning and separate Titan/Remote Play timing. Selecting a game never
+arms aiming. Stop vision to change games. Owner Dataset Studio/local builds keep
+their existing model picker. See [managed model delivery](managed-model-delivery.md)
+for registration, deployment and verification limits; this is not a live rollout
+claim.
+
 October 10 local customer implementation: Aim Engine requires its own key and
 signed native package. The customer adapter performs detection only; tracking
 and corrections run through the licensed native boundary. Owner reference

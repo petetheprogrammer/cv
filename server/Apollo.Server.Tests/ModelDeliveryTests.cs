@@ -18,7 +18,7 @@ public sealed class ModelDeliveryTests:IAsyncLifetime
     public Task InitializeAsync()=>server.InitializeAsync();
     public Task DisposeAsync()=>((IAsyncLifetime)server).DisposeAsync();
     private string Root=>Path.Combine(server.Root,"model-delivery");
-    private async Task<ModelBundle> Stage(Customer owner,string id="mlb-v1",string product="auto-swing")
+    private async Task<ModelBundle> Stage(Customer owner,string id="mlb-v1",string product="auto-swing",string target="default",string? displayName=null,string minimum="0.4.15")
     {
         var keyId=Guid.NewGuid().ToString("N");
         var manifest=JsonSerializer.SerializeToUtf8Bytes(new{schema="apollo.aim-model/1",model="ball.onnx",sha256=Package});
@@ -32,7 +32,7 @@ public sealed class ModelDeliveryTests:IAsyncLifetime
         var wrapped=rsa.Encrypt(RandomNumberGenerator.GetBytes(32).Concat(SHA256.HashData(Encoding.UTF8.GetBytes(binding))).ToArray(),RSAEncryptionPadding.OaepSHA256);
         var registration=new ModelKeyImport(keyId,product,hashes["ball.ennx"],[hashes["ball.json"]],Convert.ToBase64String(wrapped));
         Assert.Equal(HttpStatusCode.Redirect,(await TestServer.Form(owner.Browser,"/owner/models/import",new(){["registration"]=JsonSerializer.Serialize(new[]{registration},DeviceProof.Json)},"/owner/models")).StatusCode);
-        var bundle=new ModelBundle(1,id,product,"default","v1","0.4.15",keyId,"ball.json","ball.ennx",files.Select(x=>new ModelFile(x.Key,hashes[x.Key],x.Value.Length)).ToArray(),new());
+        var bundle=new ModelBundle(1,id,product,target,"v1",minimum,keyId,"ball.json","ball.ennx",files.Select(x=>new ModelFile(x.Key,hashes[x.Key],x.Value.Length)).ToArray(),new(),displayName);
         var directory=Path.Combine(Root,"versions",id);Directory.CreateDirectory(directory);
         foreach(var file in files)await File.WriteAllBytesAsync(Path.Combine(directory,file.Key),file.Value);
         await File.WriteAllTextAsync(Path.Combine(directory,"bundle.json"),JsonSerializer.Serialize(bundle,DeviceProof.Json));
@@ -68,6 +68,56 @@ public sealed class ModelDeliveryTests:IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden,(await c.Api.PostAsJsonAsync("/api/models/assignment",proof)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("model-assignment","/api/models/assignment",request with{Product="aim-engine"})).StatusCode);
         await server.WithDb(async db=>{Assert.Equal(1,await db.RunLeases.CountAsync());Assert.Equal(1,await db.Entitlements.CountAsync());});
+    }
+    [Fact]
+    public async Task Games_are_authenticated_named_assignments_not_all_staged_versions_or_secrets(){
+        using var owner=new Customer(server);await owner.Create(true);
+        var ow=await Stage(owner,"ow-v1","aim-engine","overwatch","Overwatch");await Select(owner,ow.Id);
+        var bo=await Stage(owner,"bo-v1","aim-engine","bo7","Call of Duty: Black Ops 7");await Select(owner,bo.Id);
+        await Stage(owner,"unassigned","aim-engine","future-game","Future game");
+        var mlb=await Stage(owner);await Select(owner,mlb.Id);
+        using var anonymous=server.Browser();Assert.Equal(HttpStatusCode.Unauthorized,(await anonymous.GetAsync("/api/models/games?clientVersion=0.4.15")).StatusCode);
+        using var c=new Customer(server);await c.Create();await c.Register();
+        var response=await c.Api.GetAsync("/api/models/games?clientVersion=0.4.15");
+        Assert.Equal(HttpStatusCode.OK,response.StatusCode);Assert.True(response.Headers.CacheControl?.NoStore);
+        var text=await response.Content.ReadAsStringAsync();var games=JsonDocument.Parse(text).RootElement.GetProperty("games").EnumerateArray().ToArray();
+        Assert.Equal(new[]{"bo7","overwatch"},games.Select(x=>x.GetProperty("target").GetString()));
+        Assert.Equal("Overwatch",games[1].GetProperty("name").GetString());
+        Assert.DoesNotContain(ow.KeyId,text);Assert.DoesNotContain("container",text);Assert.DoesNotContain("future-game",text);
+        await server.WithDb(async db=>{Assert.Empty(await db.RunLeases.ToListAsync());Assert.Empty(await db.Entitlements.ToListAsync());});
+    }
+    [Fact]
+    public async Task Catalog_omits_revoked_incompatible_and_broken_games_without_hiding_healthy_games(){
+        using var owner=new Customer(server);await owner.Create(true);
+        var good=await Stage(owner,"good","aim-engine","overwatch","Overwatch");await Select(owner,good.Id);
+        var revoked=await Stage(owner,"revoked","aim-engine","revoked","Revoked");await Select(owner,revoked.Id);
+        var future=await Stage(owner,"future","aim-engine","future","Future","99.0.0");await Select(owner,future.Id);
+        var broken=await Stage(owner,"broken","aim-engine","broken","Broken");await Select(owner,broken.Id);
+        await File.WriteAllTextAsync(Path.Combine(Root,"versions",broken.Id,"bundle.json"),"{}");
+        await server.WithDb(async db=>{(await db.ProtectedModels.SingleAsync(x=>x.Id==Guid.Parse(revoked.KeyId))).RevokedAt=server.Clock.Now;await db.SaveChangesAsync();});
+        using var c=new Customer(server);await c.Create();await c.Register();
+        var response=await c.Api.GetFromJsonAsync<JsonElement>("/api/models/games?clientVersion=0.4.15");
+        var game=Assert.Single(response.GetProperty("games").EnumerateArray());Assert.Equal("overwatch",game.GetProperty("target").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest,(await c.Api.GetAsync("/api/models/games?clientVersion=garbage")).StatusCode);
+    }
+    [Fact]
+    public async Task Game_selection_resolves_current_owner_assignment_only_under_aim_license(){
+        using var owner=new Customer(server);await owner.Create(true);
+        var first=await Stage(owner,"ow1","aim-engine","overwatch","Overwatch");await Select(owner,first.Id);
+        var bo=await Stage(owner,"bo1","aim-engine","bo7","Black Ops 7");await Select(owner,bo.Id);
+        using var c=new Customer(server);await c.Create();await c.Register();await c.Activate();
+        var swing=await Lease(owner,c);var request=new ModelAssignmentRequest("aim-engine","overwatch",c.DeviceId,DeviceProof.Digest(swing),Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Forbidden,(await c.Send("model-assignment","/api/models/assignment",request)).StatusCode);
+        var aim=await Lease(owner,c,"aim-engine");request=request with{LeaseDigest=DeviceProof.Digest(aim)};
+        async Task<string> Resolve(string target){
+            var response=await c.Send("model-assignment","/api/models/assignment",request with{Target=target,Nonce=Guid.NewGuid()});
+            Assert.Equal(HttpStatusCode.OK,response.StatusCode);var token=(await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+            return JsonDocument.Parse(Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(token.Split('.')[1])).RootElement.GetProperty("bundle").GetProperty("id").GetString()!;
+        }
+        Assert.Equal(first.Id,await Resolve("overwatch"));Assert.Equal(bo.Id,await Resolve("bo7"));
+        var replacement=await Stage(owner,"ow2","aim-engine","overwatch","Overwatch");await Select(owner,replacement.Id);
+        Assert.Equal(replacement.Id,await Resolve("overwatch"));Assert.Equal(bo.Id,await Resolve("bo7"));
+        Assert.Equal(HttpStatusCode.NotFound,(await c.Send("model-assignment","/api/models/assignment",request with{Target="unassigned",Nonce=Guid.NewGuid()})).StatusCode);
     }
     [Fact]
     public async Task Ciphertext_download_is_inventory_only_and_range_capable(){
