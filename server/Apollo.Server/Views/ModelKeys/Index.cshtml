@@ -51,8 +51,10 @@
 else {
 <div class="registry-list">
 @foreach (var item in Model) {
+    var hosted = bundles.Where(x => x.KeyId == item.Id.ToString("N")).ToArray();
+    var registryName = hosted.Length == 0 ? item.Product.DisplayName : string.Join(" / ", hosted.Select(x => x.DisplayName ?? (x.Target == "default" ? item.Product.DisplayName : x.Target)).Distinct());
     <article class="registry-row">
-        <div class="registry-header"><div><h3>@item.Product.DisplayName</h3><p>Registered @OwnerTime.Format(item.CreatedAt)</p></div><span class="status-badge @(item.RevokedAt is null ? "available" : "revoked")">@(item.RevokedAt is null ? "Available" : "Revoked")</span></div>
+        <div class="registry-header"><div><h3>@registryName</h3><p>@item.Product.DisplayName · @(hosted.Length == 0 ? "No hosted bundle" : string.Join(", ", hosted.Select(x => x.Version).Distinct())) · ID ending @item.Id.ToString("N")[^8..]</p><p>Registered @OwnerTime.Format(item.CreatedAt)</p></div><span class="status-badge @(item.RevokedAt is null ? "available" : "revoked")">@(item.RevokedAt is null ? "Available" : "Revoked")</span></div>
         <details><summary>Model identity and access</summary>
             <p>Key ID<code>@item.Id.ToString("N")</code></p><p>Container SHA-256<code>@item.ContainerSha256</code></p>
             @if (item.RevokedAt is null) {

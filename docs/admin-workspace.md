@@ -17,7 +17,8 @@ sign-out form. Navigation and sign-out remain accessible on small screens.
   the first staged version cannot be mistaken for a customer assignment. Only
   submitting Assign to customers changes the selection on the server.
 - Model registration and identity/revocation details are expandable. No key
-  material is added to the page. Registry counts describe the returned records
+  material is added to the page. Registry rows identify hosted games and versions,
+  with a short public ID ending to distinguish unhosted records. Counts describe the returned records
   (the existing controller limit is 500), not a new unlimited query.
 - Dates still use `OwnerTime` and Eastern daylight-saving rules. Device/version
   reports remain historical observations; the UI does not claim a PC is online.
@@ -38,6 +39,12 @@ The model browser fixture verifies staged-versus-assigned state, an actual mobil
 assignment POST, preservation of another game's assignment and registration-form
 access. Existing key/customer browser tests cover reveal/copy/hide with and
 without JavaScript, filters, reporting and page overflow at 390 px.
+
+Local validation: Razor build passed with no warnings or errors. All 103 focused
+owner, browser, model, public-ingress and account-security tests passed with no
+skips on disposable PostgreSQL. Real Chromium screenshots were reviewed at
+1440 px and 390 px. This is focused development evidence, not full release
+verification; no GitHub Actions were used.
 
 No schema migration, desktop update, account mutation or model reassignment is
 needed to deploy this UI. A tested backend deployment is still needed before
