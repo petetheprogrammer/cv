@@ -1,5 +1,12 @@
 # Changelog
 
+- Add Fortnite to the live server-managed Aim Engine game catalog using the
+  encrypted expanded v2 player model. Apollo 0.4.15 discovers it without an app
+  update; existing script licensing and per-game settings apply. Model integrity,
+  inference, owner registration/assignment and eight public download/boundary
+  checks passed. Live Fortnite gameplay and device-licensed loading remain
+  unverified. Existing Overwatch/MLB assignments and host services are preserved.
+
 - Publish Beta 0.4.15 with server-managed encrypted model delivery and the
   Aim Engine Game selector. Deploy the exact-tested backend, register/assign
   the selected Overwatch 30k model and assign MLB Retro v4. Preserve separate

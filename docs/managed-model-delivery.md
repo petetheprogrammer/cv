@@ -100,12 +100,43 @@ replacing the model so customers retain their settings. The optional
 `displayName` is public metadata in the signed bundle; old MLB bundles without
 it remain valid. The dashboard shows the friendly name and target.
 
-Live assignments verified November 6 at `2026-11-06T19:40:46.9162236Z`:
+Live assignments: Overwatch/MLB verified November 6 at
+`2026-11-06T19:40:46.9162236Z`; Fortnite added November 6 at 10:19 PM EST and
+independently verified at `2026-11-07T03:20:51.4626082Z`:
 
 | Product / target | Host version | Customer label | Minimum client |
 | --- | --- | --- | --- |
 | `aim-engine/overwatch` | `overwatch-30k-20261106` | Overwatch | 0.4.15 |
 | `auto-swing/default` | `mlb-retro-v4-20261106` | Default MLB model | 0.4.15 |
+| `aim-engine/fortnite` | `fortnite-player-v2-20261106` | Fortnite | 0.4.15 |
+
+The Fortnite assignment uses the completed expanded YOLO11s player detector
+(original ONNX SHA-256
+`e99967ee7b18da93c136c59bbc3468a7393fa09292ad51609d3285679dd12da8`).
+Its immutable bundle contains encrypted weights, public inference metadata and
+dataset attribution: 37,891,495 bytes total. Training used 13,795 images, with
+3,733 validation and 957 held-out test images. Test precision was 0.8778, recall
+0.7980, mAP50 0.8426 and mAP50-95 0.4451. Those are dataset measurements, not live
+Fortnite gameplay acceptance or proof of teammate/enemy discrimination.
+
+The existing customer catalog discovers Fortnite after opening/refreshing Aim
+Engine controls; no desktop update or backend deployment was needed. The owner
+registered the RSA-wrapped model key and selected this version through the
+authenticated private Models page. Matching Aim Engine licensing, per-game
+settings, signed assignment verification and local inference remain in force.
+Overwatch/MLB assignments and all observed host service processes were preserved.
+
+Model-specific validation passed ONNX checking, in-memory Windows decryption,
+missing-key/tampered-ciphertext rejection, CPU inference with output shape
+`[1,5,8400]`, import-authority comparison and exact public inventory checks.
+PROX completed full HTTPS downloads of all three inventory files, matching sizes
+and SHA-256, plus five route/authentication boundary checks. Read-only host
+verification confirmed the registration, product/hash bindings, assignment,
+owner audit events and backend health. No GitHub CI, source push, application
+restart or customer entitlement change occurred. Real device-licensed loading
+and Fortnite gameplay remain unverified. Private preparation/verification
+receipts are retained under `HostAccess/Fortnite20261106`; the DPAPI key vault
+and training provenance are excluded from public delivery and Git.
 
 The Overwatch assignment uses the owner's selected 30k detector (original ONNX
 SHA-256 `56b5cc57e98f2a19c95c33390dc925ede8232577e095ba834b8a089b470496bd`).
