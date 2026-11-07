@@ -2,6 +2,7 @@
 param([string]$Source = '', [switch]$NoBrowser, [switch]$Plan, [string]$CustomerModels = '',
       [ValidateSet('Development','Release')][string]$Mode = 'Development',
       [ValidateSet('All','Python','Desktop','Backend')][string]$Scope = 'All',
+      [ValidateSet('Fast','Serial')][string]$Performance = 'Fast',
       [string[]]$PythonTest = @(), [string]$CTestRegex = '')
 $ErrorActionPreference = 'Stop'
 if (!$Source) { $Source = Split-Path -Parent $PSScriptRoot }
@@ -15,6 +16,7 @@ if ($LASTEXITCODE) {
 }
 $arguments = @((Join-Path $repo 'tools\local_verification.py'), '--source', $repo)
 $arguments += @('--mode', $Mode.ToLowerInvariant(), '--scope', $Scope.ToLowerInvariant())
+$arguments += @('--performance', $Performance.ToLowerInvariant())
 foreach ($test in $PythonTest) { $arguments += @('--python-test', $test) }
 if ($CTestRegex) { $arguments += @('--ctest-regex', $CTestRegex) }
 if (!$NoBrowser) { $arguments += '--open' }

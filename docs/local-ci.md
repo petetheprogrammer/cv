@@ -2,6 +2,48 @@
 
 ## Development checks and release verification (no GitHub Actions job)
 
+November 6 concurrency update: local runs default to `-Performance Fast`.
+Compilation (including the embedded Python modules) can use 16 workers, the
+backend test process can see eight processors instead of two, and independent
+Python files retain their eight-worker maximum. On PROX's 24-core CPU, all active
+stages share 20 CPU reservations, with no more than three stages at once.
+These are scheduler/process-pool budgets, not Windows CPU affinity limits.
+Native CTest remains at two; hosted Actions settings are unchanged.
+
+The reviewed stage graph overlaps C++ compilation with Python/operational checks,
+then headless bundle assembly with the backend suite. Tests that share desktop
+windows, backend build outputs, fixture resources or the same CMake build tree
+still take turns. Backend tests require the compiled native sign-in fixture;
+they cannot begin before it exists. New or duplicate workflow stages stop plan
+creation until their dependencies/resource use are reviewed. Every original
+release stage and the final evidence/source/artifact checks remain required.
+
+Windows physical-memory readings govern new work: keep 4 GiB available, reserve
+estimated memory for each active stage, and reduce worker counts to fit. A sudden
+memory increase by another app pauses new admissions; it does not kill or resize
+an already-running compiler. Estimates are not hard memory limits. Persistent
+insufficient memory stops the run after ten idle minutes, retaining failed
+evidence. Close memory-heavy applications before a large build for more workers.
+The progress page and receipt show concurrent stages, assigned workers, available
+RAM, CPU reservations and individual logs. Stage environment exports and summary
+files are separate. On failure, active compilation is cancelled; already-running
+test wrappers finish their PostgreSQL/update-process cleanup before the run lock
+is released. Their completion cannot turn the failed run into a pass. Dependent
+work, cache saves and release approval are not started.
+
+Use `-Performance Serial` to retain the previous stage order, eight-compiler /
+eight-Python / two-backend maxima for a comparison. Fast is an implementation
+change, not a claim of a measured release-time reduction. Measure complete runs
+on equivalent warm caches before quoting a speedup; focused fixtures prove
+overlap, exclusion, cancellation and admission, not full-release throughput.
+
+Focused local validation on November 6: 46 tests and 10 subtests passed in
+23.46 seconds, covering real Windows subprocess overlap/export isolation,
+compiler worker argument binding, cancellation, service-wrapper cleanup, memory
+pressure/recovery, resource exclusion, all plan scopes, existing runner boundaries
+and protected-module inventory. The full release benchmark remains separate;
+these results do not authorize or claim a published customer release.
+
 November 6 correction: the final backend/native model-assignment check now runs
 from the packaged contract-runner directory, beside the Qt/compiler runtime it
 requires. The contract package includes both licensing and model-delivery test
@@ -98,7 +140,7 @@ Keep these caches local; they are not a hostile-code sandbox or release evidence
 Standalone runs suppress bytecode writes and do not share test settings/results.
 The existing GitHub runner still uses its own preparation and cleanup rules.
 
-Compilation uses up to eight jobs. Independent Python test files now run in
+Compilation uses up to 16 jobs within the Fast profile's shared budget. Independent Python test files run in
 separate processes, at most eight at once (approved October 17), each with its own temporary directory,
 YOLO settings, JUnit and log. Missing/malformed evidence, no tests, timeouts and
 failures remain failures. Existing results directories cannot be reused.
@@ -106,9 +148,11 @@ The temporary directories use short Windows temp paths (recorded per file), so
 legacy PowerShell deployment fixtures do not exceed Windows path limits. Nested
 scheduling and loopback-dashboard fixtures run outside the parallel pool.
 CTests
-retain their two-test limit and desktop resource locks. Backend and desktop
-suites are not run concurrently. The standalone local plan selects eight Python
-workers in both Development and Release modes; direct runner invocations still
+retain their two-test limit and desktop resource locks. Backend tests overlap
+headless bundle assembly, while interactive desktop suites remain exclusive.
+The standalone local plan requests up to eight Python
+workers in both Development and Release modes; resource admission records the
+actual allocation. Direct runner invocations still
 default to one unless `--jobs` is supplied, and hosted workflow settings are unchanged.
 Each run starts with fresh source/build/test outputs; previous
 test outcomes and application binaries are never reused as a passing result.

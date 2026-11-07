@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$BundleRoot,[ValidateRange(1,8)][int]$MaxBuildJobs=2,[string]$BuilderPython='')
+param([Parameter(Mandatory=$true)][string]$BundleRoot,[ValidateRange(1,16)][int]$MaxBuildJobs=2,[string]$BuilderPython='')
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
 $builder=if($BuilderPython){$BuilderPython}else{Join-Path $repo '.tools/protected-build/Scripts/python.exe'}

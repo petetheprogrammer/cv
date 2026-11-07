@@ -37,7 +37,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--compiler', type=Path, required=True)
-    parser.add_argument('--jobs', type=int, choices=range(1,9), default=2)
+    parser.add_argument('--jobs', type=int, choices=range(1,17), default=2)
     args = parser.parse_args()
     if sys.platform != 'win32' or sys.version_info[:2] != (3,12) or sys.maxsize <= 2**32:
         raise SystemExit('Customer extensions require 64-bit CPython 3.12.')

@@ -4,7 +4,7 @@ param(
     [string]$ProtectedPythonBuilder='',
     [string]$RuntimeCache='',
     [ValidateSet('All','Build','Test','Bundle')][string]$Stage = 'All',
-    [ValidateRange(1,8)][int]$MaxBuildJobs = 2,
+    [ValidateRange(1,16)][int]$MaxBuildJobs = 2,
     [ValidateRange(1,2)][int]$MaxTestJobs = 2,
     [string]$CTestRegex = ''
 )

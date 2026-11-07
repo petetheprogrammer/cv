@@ -146,9 +146,10 @@ class LocalVerificationTests(unittest.TestCase):
     def test_python_filters_and_workers_stay_on_the_invocation_line(self):
         stage={'name':'Python regression suite','shell':'pwsh',
                'command':'python tools/run-python-tests.py\r\n  '}
-        with patch.object(local,'plan',return_value=[stage]):
+        tools={'name':'Install pinned test/build tools and Qt','shell':'pwsh','command':'prepare'}
+        with patch.object(local,'plan',return_value=[tools,stage]):
             selected=local.selected_plan(ROOT,scope='python',python_tests=['local_verification_tests.py'])
-        self.assertEqual(selected[0]['command'],
+        self.assertEqual(selected[1]['command'],
                          "python tools/run-python-tests.py --jobs 8 --test 'local_verification_tests.py'")
 
     def test_all_workflow_test_commands_are_included_without_actions_uploads(self):

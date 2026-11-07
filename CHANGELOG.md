@@ -1,5 +1,13 @@
 # Changelog
 
+- Add a faster local verification scheduler: up to 16 compiler workers and eight
+  backend processors, with independent stages overlapping inside shared CPU/RAM
+  reservations. Preserve desktop/build resource exclusion, every release check,
+  exact-artifact evidence and hosted limits. Show worker allocations and memory
+  in local progress; isolate concurrent logs/exports and stop admitting work on
+  failure while active test wrappers finish cleanup. Retain a Serial comparison profile. See `docs/local-ci.md` for limits
+  and validation; a release speedup requires a full-run measurement.
+
 - Redesign the private Apollo Admin workspace with dedicated navigation, readable
   customer/key tables, consistent forms, Eastern dates and responsive layouts.
   Show the actual assigned model separately from staged version selection;

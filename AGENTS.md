@@ -36,8 +36,12 @@ start GitHub CI only when the owner requests it.
   weights, captures, local diagnostic artifacts, or generated build directories.
 - A code push is not a customer release. Keep the existing tested-artifact and
   owner-promotion workflow; do not mark unfinished commercial packaging ready.
-- On this development PC, the owner approved up to eight compilation jobs on
-  October 12, 2026, and eight independent Python test workers on October 17.
+- On this development PC, the owner approved higher local concurrency on
+  November 6, 2026. Use the local verifier's Fast profile: up to 16 compilation
+  jobs, eight backend processors and eight independent Python test workers,
+  sharing 20 CPU reservations on the 24-core PC, with a 4 GiB memory reserve.
+  Record actual worker allocations; memory pressure can reduce them. Use Serial
+  for comparisons or diagnosing concurrency problems. Do not change hosted caps.
   Keep the nested-scheduler/dashboard Python fixtures outside the worker pool.
   Keep native CTest concurrency and hosted builds at two.
   Preserve its owner

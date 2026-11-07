@@ -26,6 +26,10 @@ import webbrowser
 
 import yaml
 
+_scheduler_spec = importlib.util.spec_from_file_location('local_stage_scheduler', Path(__file__).with_name('local_stage_scheduler.py'))
+scheduler = importlib.util.module_from_spec(_scheduler_spec)
+_scheduler_spec.loader.exec_module(scheduler)
+
 DEFAULT_HOME = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'ApolloProject' / 'LocalVerification'
 CI_HOME = Path(r'C:\ApolloCI')
 WORK_HOME = CI_HOME / 'runner/_local'
@@ -241,6 +245,7 @@ def selected_plan(root, mode='development', scope='all', python_tests=None, ctes
         elif ctest_regex and step['name'].startswith('Run complete CTest'):
             step['command'] = step['command'].rstrip() + ' -CTestRegex ' + ps_quote(ctest_regex)
             step['name'] = 'Selected CTest regression tests (up to 2 at a time)'
+    scheduler.graph(stages)  # New stages need explicit concurrency/coverage review.
     return stages
 
 
@@ -320,12 +325,17 @@ def preflight(source, home):
 def report_html(state):
     esc = html.escape
     rows = ''.join('<tr><td>' + esc(s['status']) + '</td><td>' + esc(s['name']) + '</td><td>'
-                   + str(s.get('seconds', '')) + '</td></tr>' for s in state['steps'])
+                   + str(s.get('workers', '')) + '</td><td>' + str(s.get('seconds', '')) + '</td></tr>' for s in state['steps'])
     completed = sum(s['status'] == 'passed' for s in state['steps'])
     refresh = '<meta http-equiv="refresh" content="5">' if state['status'] == 'running' else ''
     coverage = ('Release verification: complete Windows suite and tested packages.'
                 if state.get('mode', 'release') == 'release' else
                 'Development checks: ' + state.get('scope', 'all') + '. Not full release verification; no release packages.')
+    resources = state.get('scheduler', {})
+    resource_text = (f"{resources.get('profile', '')} profile · CPU reservations {resources.get('reservedCpu', 0)}/{resources.get('cpuBudget', 0)} · "
+                     f"Free RAM {resources.get('availableMiB', 0) / 1024:.1f} GiB · "
+                     f"Keep {resources.get('reserveMiB', 0) / 1024:.0f} GiB free. "
+                     + resources.get('message', '')) if resources else ''
     return f'''<!doctype html><html lang="en"><meta charset="utf-8">{refresh}
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Apollo local tests</title>
 <style>body{{font:16px system-ui;background:#10151d;color:#edf0f4;max-width:1000px;margin:40px auto;padding:0 24px}}
@@ -335,9 +345,9 @@ pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#19212d;padding:16px
 </style><h1>Apollo local tests · {esc(state['status'])}</h1>
 <p>Commit <code>{esc(state['commit'])}</code> · Windows · {completed}/{len(state['steps'])} stages passed</p>
 <progress value="{completed}" max="{len(state['steps']) or 1}"></progress>
-<p>{esc(coverage)}</p><p>{esc(state.get('message',''))}</p><p>Updated {esc(state['updatedAt'])}. This page refreshes while tests run.
+<p>{esc(coverage)}</p><p>{esc(resource_text)}</p><p>{esc(state.get('message',''))}</p><p>Updated {esc(state['updatedAt'])}. This page refreshes while tests run.
 Closing it does not stop verification. No GitHub Actions job or artifact upload.</p>
-<table><thead><tr><th>Status</th><th>Stage</th><th>Seconds</th></tr></thead><tbody>{rows}</tbody></table>
+<table><thead><tr><th>Status</th><th>Stage</th><th>Workers</th><th>Seconds</th></tr></thead><tbody>{rows}</tbody></table>
 <h2>Current output</h2><pre>{esc(state.get('output',''))}</pre>
 <p>Logs and tested files: <code>{esc(state['directory'])}</code></p>
 <p>Checks run on Windows. Linux compatibility and physical gameplay are separate.
@@ -362,7 +372,7 @@ def tail(path):
         return stream.read(6000).decode('utf-8', errors='replace')
 
 
-def execute_step(index, step, root, run, env, update):
+def execute_step(index, step, root, run, env, update, cancel=None):
     require(step['shell'] in ('powershell', 'pwsh'), 'Unexpected local stage shell.')
     script = run / f'{index:02d}.ps1'
     script.write_text("$ErrorActionPreference='Stop'\n" + step['command'] +
@@ -372,6 +382,8 @@ def execute_step(index, step, root, run, env, update):
     output_env = Path(env['GITHUB_ENV'])
     output_env.write_text('', encoding='utf-8')
     started = time.monotonic()
+    if cancel is not None and cancel.is_set():
+        raise InterruptedError('Verification cancelled before stage launch.')
     with log.open('wb') as output:
         process = subprocess.Popen([executable, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script)],
                                    cwd=root, env=env, stdout=output, stderr=subprocess.STDOUT,
@@ -379,9 +391,14 @@ def execute_step(index, step, root, run, env, update):
         try:
             while process.poll() is None:
                 update(tail(log), round(time.monotonic() - started))
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError('Verification cancelled after another stage failed.')
                 if time.monotonic() - started > 3600:
                     raise TimeoutError('Stage exceeded one hour; see its retained log.')
-                time.sleep(2)
+                if cancel is None:
+                    time.sleep(2)
+                else:
+                    cancel.wait(2)
         finally:
             if process.poll() is None:
                 # Only the process tree created for this stage, never by name.
@@ -390,12 +407,50 @@ def execute_step(index, step, root, run, env, update):
                 process.wait(timeout=30)
     update(tail(log), round(time.monotonic() - started))
     require(process.returncode == 0, f"{step['name']} failed (exit {process.returncode}). Open {log}")
+    exports = {}
     for line in output_env.read_text(encoding='utf-8-sig').splitlines():
         if not line.strip():
             continue
         key, value = line.split('=', 1)
         require(key == 'CMAKE_CXX_COMPILER_LAUNCHER', 'Unexpected stage environment output.')
-        env[key] = value
+        exports[key] = value
+    return exports
+
+
+def execute_stages(stages, root, run_dir, env, state, home, performance):
+    def execute(i, allocation, update, cancel):
+        stage_env = dict(env, **allocation['exports'])
+        # Independent files avoid one process clearing another's exported tools.
+        stage_env.update(GITHUB_ENV=str(run_dir / f'{i + 1:02d}-environment.txt'),
+                         GITHUB_STEP_SUMMARY=str(run_dir / f'{i + 1:02d}-summary.md'))
+        workers = str(allocation['workers'])
+        stage = dict(stages[i])
+        if allocation['kind'] == 'compile':
+            stage_env['APOLLO_BUILD_JOBS'] = workers
+        elif allocation['kind'] == 'backend':
+            stage_env['DOTNET_PROCESSOR_COUNT'] = workers
+        elif allocation['kind'] == 'python':
+            require(stage['command'].count('--jobs 8') == 1, 'Review the Python worker argument.')
+            stage['command'] = stage['command'].replace('--jobs 8', '--jobs ' + workers)
+        # Native math libraries must not start a second all-core pool in each
+        # Python worker. These are functional checks, not GPU/throughput tests.
+        stage_env.update(OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='1',
+                         NUMEXPR_NUM_THREADS='1')
+        # Only compiler subprocess trees have no independent service lifecycle.
+        # Test wrappers own PostgreSQL/update processes and must reach finally
+        # cleanup; on another stage's failure, drain them without accepting a pass.
+        stage_cancel = cancel if allocation['kind'] == 'compile' else None
+        return execute_step(i + 1, stage, root, run_dir, stage_env, update, stage_cancel)
+
+    def notify(records, resources):
+        state['steps'] = [dict(item) for item in records]
+        state['scheduler'] = resources
+        running = [s for s in records if s['status'] == 'running']
+        state['message'] = ' | '.join(s['name'] for s in running) or resources['message']
+        visible = running or [s for s in records if s['status'] == 'failed']
+        state['output'] = '\n\n'.join(s['name'] + '\n' + s.get('output', '') for s in visible)
+        save_state(home, run_dir, state)
+    scheduler.run(stages, execute, notify, profile=performance)
 
 
 def check_evidence(root, mode='release', scope='all', python_tests=None):
@@ -425,7 +480,8 @@ def check_evidence(root, mode='release', scope='all', python_tests=None):
     return result
 
 
-def run(source, home, open_browser, customer_models=None, mode='development', scope='all', python_tests=None, ctest_regex=None):
+def run(source, home, open_browser, customer_models=None, mode='development', scope='all', python_tests=None, ctest_regex=None,
+        performance='fast'):
     selected_plan(source, mode, scope, python_tests, ctest_regex, customer_models is not None)
     ordinary(home)
     home.mkdir(parents=True, exist_ok=True)
@@ -469,22 +525,7 @@ def run(source, home, open_browser, customer_models=None, mode='development', sc
             cache.ordinary(compiler)
             compiler.mkdir(parents=True, exist_ok=True)
             env['CCACHE_DIR'] = str(compiler)
-            for i, stage in enumerate(stages, 1):
-                current = state['steps'][i - 1]
-                current.update(status='running', startedAt=now())
-                state['message'] = stage['name']
-                state['output'] = ''
-                def update(output, elapsed):
-                    state['output'] = output
-                    current['seconds'] = elapsed
-                    save_state(home, run_dir, state)
-                update('', 0)
-                try:
-                    execute_step(i, stage, root, run_dir, env, update)
-                    current.update(status='passed', finishedAt=now())
-                except BaseException:
-                    current.update(status='failed', finishedAt=now())
-                    raise
+            execute_stages(stages, root, run_dir, env, state, home, performance)
             state['message'] = 'Checking test evidence and exact source; saving reusable dependency caches.'
             save_state(home, run_dir, state)
             state['tests'] = check_evidence(root, mode, scope, python_tests)
@@ -528,6 +569,7 @@ def main():
     parser.add_argument('--python-test', action='append')
     parser.add_argument('--ctest-regex')
     parser.add_argument('--customer-models', type=Path, help='Reviewed external encrypted models; snapshot and test them before packaging.')
+    parser.add_argument('--performance', choices=('fast', 'serial'), default='fast')
     args = parser.parse_args()
     source = args.source.absolute()
     if args.plan:
@@ -536,7 +578,7 @@ def main():
         return 0
     try:
         return run(source, args.home.absolute(), args.open, args.customer_models.absolute() if args.customer_models else None,
-                   args.mode, args.scope, args.python_test, args.ctest_regex)
+                   args.mode, args.scope, args.python_test, args.ctest_regex, args.performance)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print('Local verification could not start: ' + str(error), file=sys.stderr)
         return 1

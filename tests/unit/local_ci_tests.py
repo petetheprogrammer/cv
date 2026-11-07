@@ -135,7 +135,7 @@ class LocalRunnerGuardTests(unittest.TestCase):
                 self.assertIn('Windows',result.stderr)
                 self.assertNotIn('Cannot find',result.stderr)
 
-    def test_eight_compiler_jobs_reach_cmake_but_nine_are_rejected(self):
+    def test_sixteen_compiler_jobs_reach_cmake_but_seventeen_are_rejected(self):
         import shutil
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary); (root/'tools').mkdir()
@@ -146,10 +146,10 @@ $ErrorActionPreference='Stop'
 function cmake { Write-Output ('CMAKE: '+($args -join ' ')); $global:LASTEXITCODE=0 }
 & "$PSScriptRoot/tools/build.ps1" -Stage Build -MaxBuildJobs $Jobs
 ''')
-            for jobs, succeeds in [(8,True),(9,False)]:
+            for jobs, succeeds in [(8,True),(16,True),(17,False)]:
                 result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(harness),'-Jobs',str(jobs)],capture_output=True,text=True,timeout=30)
                 self.assertEqual(result.returncode==0,succeeds,result.stdout+result.stderr)
-                if succeeds: self.assertIn('--parallel 8',result.stdout)
+                if succeeds: self.assertIn('--parallel '+str(jobs),result.stdout)
 
     def test_non_ci_invocation_is_rejected_before_any_cleanup(self):
         result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
