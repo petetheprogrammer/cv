@@ -1,1 +1,1 @@
-@{ Layout = "_Layout"; }
+@{ Layout = Context.Request.Path.StartsWithSegments("/owner") ? "_OwnerLayout" : "_Layout"; }

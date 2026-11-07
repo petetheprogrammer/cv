@@ -1,10 +1,6 @@
 @model OwnerReports
-@{ ViewData["MainClass"] = "owner-reports-page"; }
-<h1>Owner dashboard</h1>
-<p><a href="/owner/models">Encrypted models</a></p>
-<p><a href="/owner/keys">License keys</a> &middot; <a href="/owner/users">Users &amp; accounts (@Model.UserCount)</a> &middot; <a href="/owner/sign-in-checks">Sign-in checks</a></p>
-<h2>Customer PCs</h2>
-<p>Latest report per PC by default. Times use Eastern time (EST / EDT). Viewing reports is audited.</p>
+@{ ViewData["MainClass"] = "owner-reports-page"; ViewData["Title"] = "Overview"; }
+<header class="page-heading"><div><span class="eyebrow">Workspace overview</span><h1>Customer PCs</h1><p>Device reports, app versions and connection details, all in one place.</p></div><a class="heading-count" href="/owner/users"><strong>@Model.UserCount</strong> registered accounts</a></header>
 <form method="get" class="report-filters">
     <label>Customer email<input name="q" value="@Model.Search" maxlength="320" placeholder="Search customer email"></label>
     <label>GPU<input name="gpu" value="@Model.Gpu"></label>
@@ -13,9 +9,9 @@
     <label>Apollo version<input name="apolloVersion" value="@Model.ApolloVersion"></label>
     <label>Script<input name="script" value="@Model.Script"></label>
     <label class="report-history"><input type="checkbox" name="history" value="true" checked="@Model.History">Show report history</label>
-    <div><button>Filter reports</button> <a href="/owner">Clear</a></div>
+    <div class="filter-actions"><a href="/owner">Clear</a><button>Filter reports</button></div>
 </form>
-<p>@Model.Reports.Count report(s) shown, up to 100. @(Model.History ? "Report history is on." : "Older snapshots are hidden.")</p>
+<div class="section-heading"><h2>Device reports</h2><p>@Model.Reports.Count report(s) shown, up to 100 · @(Model.History ? "Report history" : "Latest per PC")</p></div>
 @if (Model.Reports.Count == 0) { <p class="key-empty">No matching reports. Try clearing the filters or showing history.</p> }
 <div class="report-list">
 @foreach (var report in Model.Reports) {
@@ -38,10 +34,11 @@
     </article>
 }
 </div>
+<p class="key-list-note">Reports show the last collected details, not live online status. Viewing reports is audited. Dates use Eastern time (EST / EDT).</p>
 <details class="owner-history"><summary>Existing support tickets (@Model.Tickets.Count)</summary>
 <ul>@foreach (var ticket in Model.Tickets) { <li><a href="/support/tickets/@ticket.Id">@ticket.Subject</a> &middot; <a href="/owner/users/@ticket.AccountId">@ticket.Email</a> &middot; @OwnerTime.Format(ticket.CreatedAt)</li> }</ul></details>
 <details class="owner-history"><summary>Advanced test access</summary>
 <p>Test grants record the reviewed package hash and a beta version. They do not upload a package.</p>
-<form action="/owner/revoke" method="post">@Html.AntiForgeryToken()<label>Product<select name="productKey">@foreach (var product in Apollo.Server.Licensing.PaidProducts.All) { <option value="@product.Key">@product.Value</option> }</select></label><label>Revoke grants for email <input name="email" type="email" required></label><button>Revoke future leases</button><p>Offline leases expire within 15 minutes.</p></form>
+<form action="/owner/revoke" method="post">@Html.AntiForgeryToken()<label>Product<select name="productKey">@foreach (var product in Apollo.Server.Licensing.PaidProducts.All) { <option value="@product.Key">@product.Value</option> }</select></label><label>Revoke grants for email <input name="email" type="email" required></label><button class="button-danger">Revoke future leases</button><p>Offline leases expire within 15 minutes.</p></form>
 <form action="/owner/grants" method="post">@Html.AntiForgeryToken()<label>Product<select name="productKey">@foreach (var product in Apollo.Server.Licensing.PaidProducts.All) { <option value="@product.Key">@product.Value</option> }</select></label><label>Customer email <input name="email" type="email" required></label><label>Days <input type="number" name="days" min="1" max="31" value="7" required></label><label>Version <input name="version" maxlength="50" required></label><label>Package SHA-256 <input name="packageSha256" pattern="[a-f0-9]{64}" required></label><button>Grant test access</button></form>
 </details>

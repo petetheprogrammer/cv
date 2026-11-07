@@ -1,9 +1,7 @@
 @model Apollo.Server.Models.OwnerKeyList
 @using System.Globalization
-@{ ViewData["MainClass"] = "owner-keys-page"; }
-<h1>License keys</h1>
-<p><a href="/owner/users">Users &amp; accounts</a> &middot; <a href="/owner">Owner dashboard</a></p>
-<p>See who redeemed each key and when its access ends. Times use Eastern time (EST / EDT).</p>
+@{ ViewData["MainClass"] = "owner-keys-page"; ViewData["Title"] = "License keys"; }
+<header class="page-heading"><div><span class="eyebrow">Access management</span><h1>License keys</h1><p>Create keys, see who redeemed them, and manage each customer's access.</p></div><span class="heading-count"><strong>@Model.Keys.Count</strong> recent keys</span></header>
 <details class="key-generator">
     <summary>Generate a license key</summary>
     <form method="post" action="/owner/keys">@Html.AntiForgeryToken()

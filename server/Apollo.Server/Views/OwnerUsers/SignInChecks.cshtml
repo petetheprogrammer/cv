@@ -1,8 +1,10 @@
 @model Apollo.Server.Diagnostics.NativeSignInChecks.Entry[]
-<h1>Recent native sign-in checks</h1>
+@{ ViewData["Title"] = "Sign-in checks"; }
+<header class="page-heading"><div><span class="eyebrow">Diagnostics</span><h1>Sign-in checks</h1><p>Recent native sign-in request outcomes, with references to help troubleshoot a customer's connection.</p></div><span class="heading-count"><strong>@Model.Length</strong> recent checks</span></header>
 <p>Match the reference under Apollo's Privacy &amp; device details. These are request outcomes, not proof of a signed-in desktop. No entry can also mean the client never reached this server (TLS, callback or network failure).</p>
-<p>Only the latest 128 outcomes for 20 minutes are held in memory; restarting clears them. No accounts, IPs, passwords, codes, tokens, keys, request bodies or full URLs are retained. Viewing this owner-only page is audited. References are diagnostic labels, not authentication.</p>
-<table><thead><tr><th>Time (Eastern)</th><th>Reference</th><th>Stage</th><th>HTTP status</th></tr></thead><tbody>
+
+<div class="table-scroll" role="region" aria-label="Sign-in outcomes" tabindex="0"><table><thead><tr><th>Time (Eastern)</th><th>Reference</th><th>Stage</th><th>HTTP status</th></tr></thead><tbody>
 @foreach(var row in Model){<tr><td>@OwnerTime.Format(row.At)</td><td>@row.Reference</td><td>@row.Stage</td><td>@row.Status</td></tr>}
-</tbody></table>
-<p><a href="/owner">Owner dashboard</a></p>
+</tbody></table></div>
+@if (Model.Length == 0) { <p class="key-empty">No recent sign-in checks. New request outcomes will appear here.</p> }
+<details class="admin-disclosure"><summary>About these results</summary><p>Only the latest 128 outcomes for 20 minutes are held in memory; restarting clears them. No accounts, IPs, passwords, codes, tokens, keys, request bodies or full URLs are retained. Viewing this owner-only page is audited. References are diagnostic labels, not authentication.</p></details>

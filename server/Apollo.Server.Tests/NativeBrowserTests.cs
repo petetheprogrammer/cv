@@ -61,6 +61,8 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to website", Exact = true }).ClickAsync();
         await AssertSignedInSupportPage(page, origin, owner.Email);
         await page.GotoAsync(origin + "/owner");
+        await Assertions.Expect(page.Locator(".account-confirmation")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Admin navigation" }).Locator("[aria-current=page]")).ToHaveTextAsync("Overview");
         await Assertions.Expect(page.Locator(".report-card")).ToHaveCountAsync(1);
         await Assertions.Expect(page.Locator(".report-card h3")).ToHaveTextAsync(customer.Email);
         await Assertions.Expect(page.Locator(".report-collected time")).ToHaveTextAsync("Oct 10, 2026 at 12:46 PM EDT");
@@ -68,6 +70,7 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         var screenshots = Environment.GetEnvironmentVariable("APOLLO_TEST_OWNER_REPORTS_SCREENSHOTS");
         if (!string.IsNullOrEmpty(screenshots)) { Directory.CreateDirectory(screenshots); await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "reports-desktop.png"), FullPage = true }); }
         await page.SetViewportSizeAsync(390, 844);
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true })).ToBeVisibleAsync();
         await page.WaitForFunctionAsync("document.documentElement.scrollWidth <= window.innerWidth", null, new() { Timeout = 5000 });
         if (!string.IsNullOrEmpty(screenshots)) await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "reports-mobile.png"), FullPage = true });
         await page.GetByLabel("Show report history", new() { Exact = true }).CheckAsync();
@@ -90,6 +93,49 @@ public sealed class NativeBrowserTests : IAsyncLifetime
         await page.GetByRole(AriaRole.Link, new() { Name = customer.Email, Exact = true }).ClickAsync();
         await Assertions.Expect(page.Locator("[data-swing-total='235']")).ToContainTextAsync("235 reported");
         await Assertions.Expect(page.Locator("body")).ToContainTextAsync("0.4.6");
+    }
+
+    [Fact]
+    public async Task Owner_model_assignments_distinguish_staged_versions_and_work_on_mobile()
+    {
+        using var owner = new Customer(server) { Email = "owner@example.test" }; await owner.Create(true);
+        var overwatch = await ModelDeliveryTests.StageModel(server, owner, "overwatch-v1", "aim-engine", "overwatch", "Overwatch");
+        var fortnite = await ModelDeliveryTests.StageModel(server, owner, "fortnite-v1", "aim-engine", "fortnite", "Fortnite");
+        var mlb = await ModelDeliveryTests.StageModel(server, owner, "mlb-v1", "auto-swing", "default", "MLB The Show");
+        foreach (var bundle in new[] { overwatch, mlb })
+            Assert.Equal(HttpStatusCode.Redirect, (await TestServer.Form(owner.Browser, "/owner/models/select", new() { ["version"] = bundle.Id }, "/owner/models")).StatusCode);
+        var origin = server.ClientOptions.BaseAddress.GetLeftPart(UriPartial.Authority);
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ServiceWorkers = ServiceWorkerPolicy.Block, ViewportSize = new() { Width = 1440, Height = 1000 } });
+        await context.RouteAsync("**/*", async route => { if (new Uri(route.Request.Url).GetLeftPart(UriPartial.Authority) == origin) await route.ContinueAsync(); else await route.AbortAsync(); });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(origin + "/account/login");
+        await page.GetByLabel("Email", new() { Exact = true }).FillAsync(owner.Email);
+        await page.GetByLabel("Password", new() { Exact = true }).FillAsync(Customer.Password);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in to website", Exact = true }).ClickAsync();
+        await AssertSignedInSupportPage(page, origin, owner.Email);
+        await page.GotoAsync(origin + "/owner/models");
+        var card = page.Locator("[data-model-target='aim-engine/fortnite']");
+        await Assertions.Expect(card.Locator(".model-assignment")).ToContainTextAsync("Not assigned yet");
+        await Assertions.Expect(card.Locator("select")).ToHaveValueAsync("");
+        await Assertions.Expect(page.Locator("[data-model-target='aim-engine/overwatch'] .model-assignment")).ToContainTextAsync("v1");
+        await Assertions.Expect(page.GetByLabel("Encrypted registration file contents")).ToBeHiddenAsync();
+        var screenshots = Environment.GetEnvironmentVariable("APOLLO_TEST_OWNER_REPORTS_SCREENSHOTS");
+        if (!string.IsNullOrEmpty(screenshots)) { Directory.CreateDirectory(screenshots); await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "models-desktop.png"), FullPage = true }); }
+        await page.SetViewportSizeAsync(390, 844);
+        await page.WaitForFunctionAsync("document.documentElement.scrollWidth <= window.innerWidth", null, new() { Timeout = 5000 });
+        if (!string.IsNullOrEmpty(screenshots)) await page.ScreenshotAsync(new() { Path = Path.Combine(screenshots, "models-mobile.png"), FullPage = true });
+        await card.GetByLabel("Available version").SelectOptionAsync(fortnite.Id);
+        // A selection is not an assignment until the owner submits the form.
+        await Assertions.Expect(card.Locator(".model-assignment")).ToContainTextAsync("Not assigned yet");
+        await card.GetByRole(AriaRole.Button, new() { Name = "Assign to customers" }).ClickAsync();
+        await Assertions.Expect(card.Locator(".model-assignment")).ToContainTextAsync("v1");
+        using var assignments = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(server.Root, "model-delivery", "assignments.json")));
+        Assert.Equal(fortnite.Id, assignments.RootElement.GetProperty("aim-engine/fortnite").GetString());
+        Assert.Equal(overwatch.Id, assignments.RootElement.GetProperty("aim-engine/overwatch").GetString());
+        await page.GetByText("Register an encrypted model", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(page.GetByLabel("Encrypted registration file contents")).ToBeVisibleAsync();
     }
 
     [Theory]

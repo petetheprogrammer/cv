@@ -3,9 +3,9 @@
 @functions {
     private static string Date(DateTimeOffset? date) => OwnerTime.Format(date);
 }
-<p><a href="/owner/keys">&larr; All license keys</a></p>
-<h1>Key ending @Model.Key.Hint</h1>
-<p><strong>@Model.Key.Product</strong> &middot; <span class="key-status" data-status="@Model.Key.Status(Model.Now)">@Model.Key.Status(Model.Now)</span></p>
+@{ ViewData["Title"] = "Key details"; }
+<p class="back-link"><a href="/owner/keys">&larr; All license keys</a></p>
+<header class="page-heading"><div><span class="eyebrow">License details</span><h1>Key ending @Model.Key.Hint</h1><p>@Model.Key.Product</p></div><span class="key-status" data-status="@Model.Key.Status(Model.Now)">@Model.Key.Status(Model.Now)</span></header>
 <section class="key-panel" aria-labelledby="saved-key-title">
     <h2 id="saved-key-title">License key</h2>
     @if (Model.Error != null) { <p role="alert">@Model.Error</p> }

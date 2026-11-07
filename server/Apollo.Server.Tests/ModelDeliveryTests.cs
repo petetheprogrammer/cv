@@ -18,7 +18,9 @@ public sealed class ModelDeliveryTests:IAsyncLifetime
     public Task InitializeAsync()=>server.InitializeAsync();
     public Task DisposeAsync()=>((IAsyncLifetime)server).DisposeAsync();
     private string Root=>Path.Combine(server.Root,"model-delivery");
-    private async Task<ModelBundle> Stage(Customer owner,string id="mlb-v1",string product="auto-swing",string target="default",string? displayName=null,string minimum="0.4.15")
+    private Task<ModelBundle> Stage(Customer owner,string id="mlb-v1",string product="auto-swing",string target="default",string? displayName=null,string minimum="0.4.15")
+        => StageModel(server,owner,id,product,target,displayName,minimum);
+    internal static async Task<ModelBundle> StageModel(TestServer server,Customer owner,string id="mlb-v1",string product="auto-swing",string target="default",string? displayName=null,string minimum="0.4.15")
     {
         var keyId=Guid.NewGuid().ToString("N");
         var manifest=JsonSerializer.SerializeToUtf8Bytes(new{schema="apollo.aim-model/1",model="ball.onnx",sha256=Package});
@@ -33,7 +35,7 @@ public sealed class ModelDeliveryTests:IAsyncLifetime
         var registration=new ModelKeyImport(keyId,product,hashes["ball.ennx"],[hashes["ball.json"]],Convert.ToBase64String(wrapped));
         Assert.Equal(HttpStatusCode.Redirect,(await TestServer.Form(owner.Browser,"/owner/models/import",new(){["registration"]=JsonSerializer.Serialize(new[]{registration},DeviceProof.Json)},"/owner/models")).StatusCode);
         var bundle=new ModelBundle(1,id,product,target,"v1",minimum,keyId,"ball.json","ball.ennx",files.Select(x=>new ModelFile(x.Key,hashes[x.Key],x.Value.Length)).ToArray(),new(),displayName);
-        var directory=Path.Combine(Root,"versions",id);Directory.CreateDirectory(directory);
+        var directory=Path.Combine(server.Root,"model-delivery","versions",id);Directory.CreateDirectory(directory);
         foreach(var file in files)await File.WriteAllBytesAsync(Path.Combine(directory,file.Key),file.Value);
         await File.WriteAllTextAsync(Path.Combine(directory,"bundle.json"),JsonSerializer.Serialize(bundle,DeviceProof.Json));
         return bundle;

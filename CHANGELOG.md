@@ -1,5 +1,13 @@
 # Changelog
 
+- Redesign the private Apollo Admin workspace with dedicated navigation, readable
+  customer/key tables, consistent forms, Eastern dates and responsive layouts.
+  Show the actual assigned model separately from staged version selection;
+  collapse registration, identifiers and destructive model actions. Keep customer
+  sign-in pages, licensing rules and owner authorization unchanged. Local browser
+  and backend validation are recorded in `docs/admin-workspace.md`; deployment is
+  separate from this UI change.
+
 - Add Fortnite to the live server-managed Aim Engine game catalog using the
   encrypted expanded v2 player model. Apollo 0.4.15 discovers it without an app
   update; existing script licensing and per-game settings apply. Model integrity,

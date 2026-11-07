@@ -1,38 +1,67 @@
 @model IReadOnlyList<Apollo.Server.Licensing.ProtectedModel>
-<h1>Encrypted models</h1>
-<p>Model access requires the matching script license and a valid run lease on the active PC. Keys are never displayed here.</p>
-<h2>Customer model assignments</h2>
-<p>Choose the approved version for each game. Assigned Aim Engine games appear in the customer's Game dropdown. Apollo reuses matching cached files or downloads the selected version, then removes its previous cached version after a successful load. Model changes do not interrupt a running script.</p>
 @{
-    var assignments=ViewData["ModelAssignments"] as Dictionary<string,string> ?? new();
-    var bundles=ViewData["ModelBundles"] as IReadOnlyList<Apollo.Server.Licensing.ModelBundle> ?? [];
+    ViewData["Title"] = "Models";
+    var assignments = ViewData["ModelAssignments"] as Dictionary<string,string> ?? new();
+    var bundles = ViewData["ModelBundles"] as IReadOnlyList<Apollo.Server.Licensing.ModelBundle> ?? [];
+    var groups = bundles.GroupBy(x => new { x.Product, x.Target }).ToArray();
 }
-@foreach(var group in bundles.GroupBy(x=>new{x.Product,x.Target})) {
-    <form method="post" action="/owner/models/select" class="report-card">
-        @Html.AntiForgeryToken()
-        <label>@group.Key.Product / @(group.First().DisplayName??group.Key.Target) <small>(@group.Key.Target)</small>
-            <select name="version">@foreach(var bundle in group){<option value="@bundle.Id" selected="@(assignments.GetValueOrDefault(bundle.Product+"/"+bundle.Target)==bundle.Id)">@bundle.Version</option>}</select>
-        </label><button>Assign to customers</button>
-    </form>
-}
-@if(bundles.Count==0){<p>No hosted model versions have been staged yet.</p>}
-@if(ViewData["UnavailableModelVersions"] is List<string> unavailable && unavailable.Count>0){
-    <p>These staged versions are unavailable. Inspect their files before assigning: @string.Join(", ",unavailable)</p>
-}
-<form method="post" action="/owner/models/import">
-    @Html.AntiForgeryToken()
-    <label>Encrypted registration file contents<textarea name="registration" rows="5" maxlength="90000" required></textarea></label>
-    <button>Register models</button>
-</form>
-<p>Use Apollo's owner packaging tool with the <a href="/account/model-import-key">server public import key</a> to prepare the encrypted registration. Keep your local key vault backed up privately.</p>
-@foreach (var item in Model) {
-    <article class="report-card">
-        <h2>@item.Product.DisplayName</h2>
-        <p>Registered @OwnerTime.Format(item.CreatedAt) &middot; @(item.RevokedAt is null ? "Available" : "Revoked")</p>
-        <details><summary>Model identity</summary><p>Key ID: <code>@item.Id.ToString("N")</code></p><p>Container SHA-256: <code>@item.ContainerSha256</code></p></details>
-        @if (item.RevokedAt is null) {
-            <form method="post" action="/owner/models/@item.Id/revoke">@Html.AntiForgeryToken()<button>Revoke future model loads</button></form>
-        }
+<header class="page-heading">
+    <div><span class="eyebrow">Model library</span><h1>Models</h1><p>Choose the model your customers use for each game. Apollo handles the download and cache automatically.</p></div>
+    <span class="heading-count"><strong>@groups.Length</strong> game profiles</span>
+</header>
+<div class="section-heading"><h2>Customer assignments</h2><p>Changes apply on the next model load.</p></div>
+<div class="model-grid">
+@foreach (var group in groups) {
+    var selectedId = assignments.GetValueOrDefault(group.Key.Product + "/" + group.Key.Target);
+    var assigned = group.FirstOrDefault(x => x.Id == selectedId);
+    var name = group.First().DisplayName ?? (group.Key.Target == "default" ? Apollo.Server.Licensing.PaidProducts.All.GetValueOrDefault(group.Key.Product, group.Key.Product) : group.Key.Target);
+    var selectId = "version-" + group.Key.Product + "-" + group.Key.Target;
+    <article class="model-card" data-model-target="@(group.Key.Product + "/" + group.Key.Target)">
+        <div class="model-card-top"><div><h3>@name</h3><p class="model-product">@Apollo.Server.Licensing.PaidProducts.All.GetValueOrDefault(group.Key.Product, group.Key.Product)</p></div><span class="model-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></span></div>
+        <div class="model-assignment"><span>Assigned to customers</span><strong>@(assigned?.Version ?? (selectedId is null ? "Not assigned yet" : "Assigned version unavailable"))</strong></div>
+        <form method="post" action="/owner/models/select">
+            @Html.AntiForgeryToken()
+            <label for="@selectId">Available version</label>
+            <select name="version" id="@selectId" required>
+                @if (assigned is null) { <option value="" selected disabled>Choose a version</option> }
+                @foreach (var bundle in group) { <option value="@bundle.Id" selected="@(selectedId == bundle.Id)">@bundle.Version</option> }
+            </select>
+            <button>Assign to customers</button>
+        </form>
+        <p class="model-footnote">@group.Count() hosted version(s) · Encrypted delivery</p>
     </article>
 }
-<p>Revoking a model prevents future loads. It does not erase an already loaded model from a customer's memory; script execution still follows its license and lease rules.</p>
+</div>
+@if (bundles.Count == 0) { <div class="key-empty"><h2>No hosted model versions yet</h2><p>Stage an encrypted model bundle, then assign its version here.</p></div> }
+@if (ViewData["UnavailableModelVersions"] is List<string> unavailable && unavailable.Count > 0) {
+    <p class="notice" role="status">These staged versions are unavailable. Inspect their files before assigning: @string.Join(", ", unavailable)</p>
+}
+<p class="key-list-note">Assigned Aim Engine games appear in the customer's Game dropdown. Apollo reuses matching cached files or downloads the assigned version, then removes its previous cache after a successful load. Running scripts are not interrupted.</p>
+<details class="admin-disclosure">
+    <summary>Register an encrypted model</summary>
+    <p>Prepare a registration with Apollo's owner packaging tool and the <a href="/account/model-import-key">server public import key</a>. Keep your local key vault backed up privately.</p>
+    <form method="post" action="/owner/models/import">
+        @Html.AntiForgeryToken()
+        <label>Encrypted registration file contents<textarea name="registration" rows="5" maxlength="90000" required placeholder="Paste the encrypted registration file here"></textarea></label>
+        <button>Register models</button>
+    </form>
+</details>
+<div class="section-heading"><h2>Model registry</h2><p>@Model.Count registered model(s)</p></div>
+@if (Model.Count == 0) { <p class="key-empty">No models registered yet.</p> }
+else {
+<div class="registry-list">
+@foreach (var item in Model) {
+    <article class="registry-row">
+        <div class="registry-header"><div><h3>@item.Product.DisplayName</h3><p>Registered @OwnerTime.Format(item.CreatedAt)</p></div><span class="status-badge @(item.RevokedAt is null ? "available" : "revoked")">@(item.RevokedAt is null ? "Available" : "Revoked")</span></div>
+        <details><summary>Model identity and access</summary>
+            <p>Key ID<code>@item.Id.ToString("N")</code></p><p>Container SHA-256<code>@item.ContainerSha256</code></p>
+            @if (item.RevokedAt is null) {
+                <p>Revoking prevents future model loads. Already loaded models remain in memory; script execution still follows its license and lease rules.</p>
+                <form method="post" action="/owner/models/@item.Id/revoke">@Html.AntiForgeryToken()<button class="button-danger">Revoke future model loads</button></form>
+            }
+        </details>
+    </article>
+}
+</div>
+}
+<p class="key-list-note">Every model load requires the matching script license and a valid run lease on the active PC. Decryption keys are never displayed here.</p>
