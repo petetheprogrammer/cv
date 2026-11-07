@@ -43,8 +43,10 @@ without JavaScript, filters, reporting and page overflow at 390 px.
 Local validation: Razor build passed with no warnings or errors. All 103 focused
 owner, browser, model, public-ingress and account-security tests passed with no
 skips on disposable PostgreSQL. Real Chromium screenshots were reviewed at
-1440 px and 390 px. This is focused development evidence, not full release
-verification; no GitHub Actions were used.
+1440 px and 390 px. After the final model-label and sign-out spacing polish, all
+four affected browser cases passed again, with refreshed screenshots. This is
+focused development evidence, not full release verification; no GitHub Actions
+were used. Local evidence is in `artifacts/admin-polish/` (ignored by Git).
 
 No schema migration, desktop update, account mutation or model reassignment is
 needed to deploy this UI. A tested backend deployment is still needed before
