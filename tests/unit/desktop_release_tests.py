@@ -198,6 +198,20 @@ class ArchiveBoundaries(unittest.TestCase):
         self.assertEqual(len(records),23)
         for version,hashes in records.values():self.assertTrue(version);self.assertTrue(hashes);self.assertTrue(all(len(h)==64 for h in hashes))
 
+    def test_warm_runtime_check_requires_exact_archive_and_all_pinned_wheels(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp);python=folder/'python.zip';wheel=folder/'fixture-1.0-py3-none-any.whl'
+            python.write_bytes(b'python');wheel.write_bytes(b'wheel')
+            pins={'fixture':('1.0',{runtime.digest(wheel)})}
+            with patch.object(runtime,'PYTHON_SHA',runtime.digest(python)),patch.object(runtime,'locks',return_value=pins):
+                self.assertEqual(runtime.verified_inputs(python,folder),[wheel])
+                wheel.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError,'Missing/ambiguous'):runtime.verified_inputs(python,folder)
+                wheel.unlink()
+                with self.assertRaisesRegex(ValueError,'Missing/ambiguous'):runtime.verified_inputs(python,folder)
+                python.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError,'CPython'):runtime.verified_inputs(python,folder)
+
 class ApprovalWorkflow(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)

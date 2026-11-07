@@ -1,5 +1,14 @@
 # Changelog
 
+- Increase the local Fast profile to up to 16 independent Python, CTest and
+  backend workers within the shared CPU/RAM budget. Let four isolated offscreen
+  fixtures overlap while native desktop tests retain their lock. Verify persistent
+  tool environments in parallel, preserve compatible installed caches, skip
+  redundant warm pip preparation, and cache embedded-module object compilation.
+  Clarify worker budgets and bundle timings. All integrity/release gates and
+  hosted worker limits remain; see `docs/local-ci.md` for measured component
+  results and full-run limitations.
+
 - Add a faster local verification scheduler: up to 16 compiler workers and eight
   backend processors, with independent stages overlapping inside shared CPU/RAM
   reservations. Preserve desktop/build resource exclusion, every release check,

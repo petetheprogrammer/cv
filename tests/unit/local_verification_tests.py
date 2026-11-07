@@ -103,7 +103,11 @@ class LocalVerificationTests(unittest.TestCase):
                 self.assertIn('licensing_tests.exe --contract', commands)
                 self.assertIn('Test-Backend.ps1', commands)
         release = local.selected_plan(ROOT, 'release')
-        self.assertEqual([s['name'] for s in release], [s['name'] for s in local.plan(ROOT)])
+        self.assertEqual(len(release), len(local.plan(ROOT)))
+        self.assertEqual([n['key'] for n in local.scheduler.graph(release)],
+                         [n['key'] for n in local.scheduler.graph(local.plan(ROOT))])
+        self.assertIn('-PreparedBootstrap -PackTool', release[0]['command'])
+        self.assertNotIn('./tools/prepare-updater.ps1', release[0]['command'])
         for kwargs in ({'scope':'python'}, {'python_tests':['local_verification_tests.py']}, {'ctest_regex':'licensing'}):
             with self.assertRaisesRegex(ValueError, 'cannot use'):
                 local.selected_plan(ROOT, mode='release', **kwargs)

@@ -2,13 +2,50 @@
 
 ## Development checks and release verification (no GitHub Actions job)
 
-November 6 concurrency update: local runs default to `-Performance Fast`.
-Compilation (including the embedded Python modules) can use 16 workers, the
-backend test process can see eight processors instead of two, and independent
-Python files retain their eight-worker maximum. On PROX's 24-core CPU, all active
+November 7 refinement: local runs default to `-Performance Fast`.
+Compilation (including embedded Python modules), backend builds/tests,
+independent Python files and CTest can each use **up to 16 workers**. On PROX's 24-core CPU, all active
 stages share 20 CPU reservations, with no more than three stages at once.
 These are scheduler/process-pool budgets, not Windows CPU affinity limits.
-Native CTest remains at two; hosted Actions settings are unchanged.
+Actual allocations can be smaller when other stages or applications need RAM.
+Hosted Actions settings and default standalone build/test arguments are unchanged.
+
+CTest keeps the real native desktop/focus tests serialized. Four fixtures
+(`cv_window`, `network_timing`, `dataset_studio`, `training_panel`) already used
+offscreen Qt and their own temporary settings/workers; they no longer wait on
+the native desktop lock. Their offscreen environment is explicit in the CTest
+schedule. Native display preparation and native migration/smoke coverage remain.
+
+The tools stage now says **Prepare cached tools and Qt**, not that everything
+is installed every time. Python environments were already kept at stable,
+dependency-keyed paths; their full-content checks now hash up to eight files in
+parallel (within the stage's allocation). Every file is still checked, including
+on warm hits. Pin/interpreter changes require a new environment; corrupt or
+incomplete environments fail. Verification-code performance changes no longer
+invalidate unchanged installation inputs. Explicit compatibility with the
+reviewed `6f00f6e` cache format reuses those existing paths after checking every
+installation pin, Python identity and file; venvs are never moved or copied.
+
+After that verification, bootstrap skips the redundant pip/index call and
+prepares the updater once. Bundle assembly checks that all locked runtime
+wheels and CPython bytes exist and match before deciding whether pip is needed.
+The warm path works without a package-index request. Missing/changed inputs go
+through the ordinary pinned preparation and final hash checks. Embedded-module
+object compilation now uses the same verified compiler cache, with stable
+relative compiler input names. Cython generation, linking, distribution checks,
+runtime imports and all tests still run fresh; no old executable or test pass
+is substituted. Bundle logs separate runtime preparation from module compilation.
+
+Cache policy/source pins can legitimately invalidate Qt/archive/compiler cache
+namespaces once after preparation-script changes. These are dependency or object
+caches, not an installed application reused as release evidence. The first run
+with a new cache namespace is not a representative warm-cache benchmark.
+For PROX's November 7 refinement, the already verified Qt/runtime archive
+inventories and strict compiler-object cache were moved into their new namespaces
+after reviewing the preparation-only changes and unchanged dependency inputs.
+No venv was relocated or dependency reinstalled. Local migration evidence is in
+`artifacts/concurrency/reviewed-cache-migration.json`. The fresh full run still
+verifies those contents and executes every check.
 
 The reviewed stage graph overlaps C++ compilation with Python/operational checks,
 then headless bundle assembly with the backend suite. Tests that share desktop
@@ -32,12 +69,32 @@ is released. Their completion cannot turn the failed run into a pass. Dependent
 work, cache saves and release approval are not started.
 
 Use `-Performance Serial` to retain the previous stage order, eight-compiler /
-eight-Python / two-backend maxima for a comparison. Fast is an implementation
+eight-Python / two-backend / two-CTest maxima for a comparison. Fast is an implementation
 change, not a claim of a measured release-time reduction. Measure complete runs
 on equivalent warm caches before quoting a speedup; focused fixtures prove
 overlap, exclusion, cancellation and admission, not full-release throughput.
 
-Focused local validation on November 6: 46 tests and 10 subtests passed in
+The original November 6 full run `261107043156-bc1b51` passed 22/22 stages for
+`6f00f6e`: 2,121 Python tests (five optional skips), 96 CTests and 304 backend
+tests. Its wall time was 12m23s. A concurrent Defender/integrity investigation
+means it is not a clean performance comparison.
+
+November 7 focused validation: 82 tests / 34 subtests covered scheduling,
+worker argument propagation, cache integrity/reuse, real cache hits and build
+boundaries. The first focused invocation lacked the Qt compiler in this worktree;
+after attaching the already installed kit, the four compiler tests passed.
+The subsequent worker-forwarding checks passed (22 tests / four subtests).
+The already built 96 CTests passed at 16 workers in 68.86s, before removing the
+unnecessary offscreen lock. The four real offscreen fixtures then passed
+concurrently in 20.99s, versus roughly 51s combined. A real object compile/link/run
+check reused its cached object across two distinct build directories.
+Controlled warm test-environment inventory checks took 5.32s with one hash worker
+and 3.34s with eight, with identical full inventories. Earlier colder checks took
+132s across all three environments; do not attribute that entire difference to
+parallelism, since Windows file/antivirus caches were warm afterward.
+These component checks are not a fresh full release pass or publication approval.
+
+Earlier focused local validation on November 6: 46 tests and 10 subtests passed in
 23.46 seconds, covering real Windows subprocess overlap/export isolation,
 compiler worker argument binding, cancellation, service-wrapper cleanup, memory
 pressure/recovery, resource exclusion, all plan scopes, existing runner boundaries

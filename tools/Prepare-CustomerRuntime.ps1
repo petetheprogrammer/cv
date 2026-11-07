@@ -11,9 +11,12 @@ if(!(Test-Path -LiteralPath $zip)){
 }
 if((Get-FileHash -LiteralPath $zip).Hash -cne '4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3'){throw 'CPython archive checksum mismatch.'}
 # Use pip on the build PC only. No pip, venv paths or post-install downloads in Apollo.
+& $Python -I "$repo/tools/assemble-customer-runtime.py" --archive $zip --wheels "$Cache/wheels" --check
+if ($LASTEXITCODE) {
 & $Python -I -m pip --isolated download --disable-pip-version-check --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --no-deps `
     --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 --dest "$Cache/wheels" -r "$repo/tools/requirements-customer-runtime.lock"
 if($LASTEXITCODE){throw 'Pinned runtime wheel download failed.'}
+}
 & $Python -I "$repo/tools/assemble-customer-runtime.py" --archive $zip --wheels "$Cache/wheels" --destination $destinationPath
 if($LASTEXITCODE){throw 'Portable runtime assembly failed.'}
 @'

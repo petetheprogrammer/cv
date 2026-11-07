@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('embedded_installer', ROOT/'tools/install-protected-python.py')
@@ -13,6 +14,19 @@ build = installer.build
 
 
 class EmbeddedDistributionTests(unittest.TestCase):
+    def test_only_object_compilation_uses_cache_and_keeps_stable_relative_paths(self):
+        with patch.object(build.subprocess, 'run') as run:
+            build.compile_object(Path('gcc.exe'), Path('headers'), Path('unique-build'),
+                                 {'CMAKE_CXX_COMPILER_LAUNCHER':'verified-cache.exe'})
+            args,kwargs=run.call_args
+            self.assertEqual(args[0][:2], ['verified-cache.exe','gcc.exe'])
+            self.assertEqual(args[0][-4:], ['-Iheaders','module.c','-o','module.o'])
+            self.assertEqual(kwargs['cwd'],Path('unique-build'))
+            self.assertTrue(kwargs['check'])
+        with patch.object(build.subprocess,'run') as run:
+            build.compile_object(Path('gcc.exe'), Path('headers'), Path('fresh'), {})
+            self.assertEqual(run.call_args.args[0][0],'gcc.exe')
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

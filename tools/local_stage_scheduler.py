@@ -39,7 +39,7 @@ NAMES = {
 # Dependencies absent from a focused development plan are omitted. Never infer
 # independence for an unknown new workflow stage: its mapping requires review.
 RULES = {
-    'tools': ([], ['tools'], 'light'),
+    'tools': ([], ['tools'], 'tools'),
     'display': (['tools'], ['desktop'], 'light'),
     'compiler': (['tools'], ['compiler-cache'], 'light'),
     'cpp': (['compiler'], ['cpp-tree'], 'compile'),
@@ -66,8 +66,9 @@ RULES = {
 }
 # (maximum workers, base MiB, MiB per worker). These are conservative admission
 # estimates, recorded with actual free memory; they are not measured RSS limits.
-RESOURCES = {'compile': (16, 768, 384), 'python': (8, 512, 256),
-             'backend': (8, 1024, 256), 'ctest': (2, 512, 256), 'light': (2, 512, 128)}
+RESOURCES = {'compile': (16, 768, 384), 'python': (16, 512, 512),
+             'backend': (16, 1024, 256), 'ctest': (16, 512, 384),
+             'tools': (8, 512, 128), 'light': (2, 512, 128)}
 
 
 def memory_snapshot():
@@ -84,7 +85,10 @@ def memory_snapshot():
 
 def graph(stages):
     aliases = {name: key for key, name in NAMES.items()}
-    aliases.update({'Selected Python regression tests': 'python',
+    aliases.update({'Prepare cached tools and Qt (install only on cache miss)': 'tools',
+                    'Run complete CTest suite (up to 16 independent tests)': 'ctest',
+                    'Selected CTest regression tests (up to 16 independent tests)': 'ctest',
+                    'Selected Python regression tests': 'python',
                     'Selected CTest regression tests (up to 2 at a time)': 'ctest'})
     keys = [aliases.get(s['name']) for s in stages]
     if None in keys or len(set(keys)) != len(keys):
@@ -111,11 +115,11 @@ def graph(stages):
 def allocation(kind, policy, used_cpu, used_memory, free_memory):
     maximum, base, per_worker = RESOURCES[kind]
     if policy['profile'] == 'serial':
-        maximum = min(maximum, 2 if kind == 'backend' else 8)
+        maximum = min(maximum, 2 if kind in ('backend', 'ctest', 'tools') else 8)
     memory = min(policy['memoryBudgetMiB'] - used_memory, free_memory - policy['reserveMiB'])
     workers = min(maximum, policy['cpuBudget'] - used_cpu, int((memory - base) // per_worker))
-    # Existing CTest and .NET build commands retain their two-worker arguments.
-    if workers < (1 if kind in ('compile', 'python') else 2):
+    # Small operational/.NET build commands still reserve two processors.
+    if workers < (1 if kind in ('compile', 'python', 'ctest', 'tools') else 2):
         return None
     return dict(workers=workers, memoryMiB=base + per_worker * workers)
 

@@ -9,14 +9,23 @@ foreach(test IN LISTS apollo_tests)
     "OMP_NUM_THREADS=1" "MKL_NUM_THREADS=1" "OPENBLAS_NUM_THREADS=1")
 endforeach()
 
+# These fixtures already use Qt's offscreen plugin and unique temporary
+# settings/worker directories. They never compete for Windows focus or layout.
+# Keep their platform explicit so they can overlap the native-desktop group.
+foreach(test IN ITEMS cv_window network_timing dataset_studio training_panel)
+  if(TEST "${test}")
+    set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  endif()
+endforeach()
+
 # Qt window/focus/layout tests share the desktop. Serialize that group, while
-# independent protocol, file, worker and Python tests can use the other slot.
+# independent protocol, file, worker and Python tests can use the other slots.
 # Keep the desktop_layout fixture in CMakeLists: its restart still requires a
 # successful smoke test, even when CTest chooses a different execution order.
 foreach(test IN ITEMS
     app_startup_updates account_dialog model_library resource_library
-    swing_controls fishing_controls network_timing cv_window dataset_studio
-    training_panel titan_slot_window workspace_layout workspace_layout_native
+    swing_controls fishing_controls
+    titan_slot_window workspace_layout workspace_layout_native
     desktop_smoke layout_restart internal_tools_boundary)
   if(TEST "${test}")
     set_property(TEST "${test}" APPEND PROPERTY RESOURCE_LOCK desktop_display)

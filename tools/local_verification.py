@@ -234,17 +234,20 @@ def selected_plan(root, mode='development', scope='all', python_tests=None, ctes
                        + ''.join(' --kind ' + k for k in kinds)
                        + "\nif ($LASTEXITCODE) { throw 'Local test environment preparation failed.' }")
             if 'bootstrap' in kinds:
-                command += '\n$env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"\n./tools/bootstrap.ps1'
+                command += '\n$env:PATH = "$PWD/.tools/bootstrap/Scripts;$env:PATH"\n./tools/bootstrap.ps1 -PreparedBootstrap'
             if mode == 'release':
-                command += '\n./tools/prepare-updater.ps1 -PackTool'
+                command += ' -PackTool'
             step['command'] = command
+            step['name'] = 'Prepare cached tools and Qt (install only on cache miss)'
         elif step['name'] == 'Python regression suite':
             step['command'] = step['command'].rstrip() + ' --jobs 8' + ''.join(' --test ' + ps_quote(n) for n in python_tests or [])
             if python_tests:
                 step['name'] = 'Selected Python regression tests'
-        elif ctest_regex and step['name'].startswith('Run complete CTest'):
-            step['command'] = step['command'].rstrip() + ' -CTestRegex ' + ps_quote(ctest_regex)
-            step['name'] = 'Selected CTest regression tests (up to 2 at a time)'
+        elif step['name'].startswith('Run complete CTest'):
+            step['name'] = 'Run complete CTest suite (up to 16 independent tests)'
+            if ctest_regex:
+                step['command'] = step['command'].rstrip() + ' -CTestRegex ' + ps_quote(ctest_regex)
+                step['name'] = 'Selected CTest regression tests (up to 16 independent tests)'
     scheduler.graph(stages)  # New stages need explicit concurrency/coverage review.
     return stages
 
@@ -347,7 +350,8 @@ pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#19212d;padding:16px
 <progress value="{completed}" max="{len(state['steps']) or 1}"></progress>
 <p>{esc(coverage)}</p><p>{esc(resource_text)}</p><p>{esc(state.get('message',''))}</p><p>Updated {esc(state['updatedAt'])}. This page refreshes while tests run.
 Closing it does not stop verification. No GitHub Actions job or artifact upload.</p>
-<table><thead><tr><th>Status</th><th>Stage</th><th>Workers</th><th>Seconds</th></tr></thead><tbody>{rows}</tbody></table>
+<p>Worker budgets apply to parallel builds, tests and cache checks. Operational stages reserve CPU capacity but may execute sequential commands.</p>
+<table><thead><tr><th>Status</th><th>Stage</th><th>Worker budget</th><th>Seconds</th></tr></thead><tbody>{rows}</tbody></table>
 <h2>Current output</h2><pre>{esc(state.get('output',''))}</pre>
 <p>Logs and tested files: <code>{esc(state['directory'])}</code></p>
 <p>Checks run on Windows. Linux compatibility and physical gameplay are separate.
@@ -429,9 +433,17 @@ def execute_stages(stages, root, run_dir, env, state, home, performance):
             stage_env['APOLLO_BUILD_JOBS'] = workers
         elif allocation['kind'] == 'backend':
             stage_env['DOTNET_PROCESSOR_COUNT'] = workers
+            if 'Test-Backend.ps1' in stage['command']:
+                require(stage['command'].count('-MaxBuildJobs 2') == 1, 'Review the backend build-worker argument.')
+                stage['command'] = stage['command'].replace('-MaxBuildJobs 2', '-MaxBuildJobs ' + workers)
         elif allocation['kind'] == 'python':
             require(stage['command'].count('--jobs 8') == 1, 'Review the Python worker argument.')
             stage['command'] = stage['command'].replace('--jobs 8', '--jobs ' + workers)
+        elif allocation['kind'] == 'ctest':
+            require(stage['command'].count('-MaxTestJobs 2') == 1, 'Review the CTest worker argument.')
+            stage['command'] = stage['command'].replace('-MaxTestJobs 2', '-MaxTestJobs ' + workers)
+        elif allocation['kind'] == 'tools':
+            stage_env['APOLLO_CACHE_HASH_WORKERS'] = workers
         # Native math libraries must not start a second all-core pool in each
         # Python worker. These are functional checks, not GPU/throughput tests.
         stage_env.update(OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='1',

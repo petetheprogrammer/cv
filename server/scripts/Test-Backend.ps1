@@ -3,7 +3,7 @@ param([string]$PostgresRoot = "$env:LOCALAPPDATA\ApolloServer\PostgreSQL\17.11\p
       [string]$Dotnet = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe",
       [string]$Results = '',
       [string]$Filter = '',
-      [ValidateRange(1,2)][int]$MaxBuildJobs = 2)
+      [ValidateRange(1,16)][int]$MaxBuildJobs = 2)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent

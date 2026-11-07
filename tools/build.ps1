@@ -5,7 +5,7 @@ param(
     [string]$RuntimeCache='',
     [ValidateSet('All','Build','Test','Bundle')][string]$Stage = 'All',
     [ValidateRange(1,16)][int]$MaxBuildJobs = 2,
-    [ValidateRange(1,2)][int]$MaxTestJobs = 2,
+    [ValidateRange(1,16)][int]$MaxTestJobs = 2,
     [string]$CTestRegex = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -49,8 +49,12 @@ try {
         cmake --install build --prefix dist/Apollo
         if ($LASTEXITCODE -ne 0) { throw 'Local installation failed.' }
         $builder=if($ProtectedPythonBuilder){$ProtectedPythonBuilder}else{"$repoRoot/.tools/protected-build/Scripts/python.exe"}
+        $componentTime = [Diagnostics.Stopwatch]::StartNew()
         & ./tools/Prepare-CustomerRuntime.ps1 -Destination "$bundlePath/python-runtime" -Python $builder -Cache $RuntimeCache
+        Write-Output ('Bundle runtime assembly: {0:N1}s' -f $componentTime.Elapsed.TotalSeconds)
+        $componentTime.Restart()
         & ./tools/Finalize-CustomerPython.ps1 -BundleRoot $bundlePath -MaxBuildJobs $MaxBuildJobs -BuilderPython $builder
+        Write-Output ('Bundle embedded modules and checks: {0:N1}s' -f $componentTime.Elapsed.TotalSeconds)
         $updateConfig = Get-Content -LiteralPath "$bundlePath/update-config.json" -Raw | ConvertFrom-Json
         if ($updateConfig.channel -ceq 'beta') {
             & ./tools/Install-BetaNativePackages.ps1 -BundleRoot $bundlePath

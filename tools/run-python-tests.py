@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 # server. Keep these outside the independent-file pool.
 SERIAL_FILES = {'cpp_ci_tests.py', 'python_test_runner_tests.py', 'control_room_tests.py',
                 'local_stage_scheduler_tests.py'}
-MAX_JOBS = 8
+MAX_JOBS = 16
 
 def select_tests(root, names):
     available = {p.name: p for p in sorted((root / 'tests/unit').glob('*_tests.py'))}

@@ -33,6 +33,16 @@ def inputs():
 def digest(path):
     with path.open('rb') as stream: return hashlib.file_digest(stream, 'sha256').hexdigest()
 
+def compile_object(compiler, include, private, environment):
+    launcher = environment.get('CMAKE_CXX_COMPILER_LAUNCHER')
+    prefix = [launcher] if launcher else []
+    # Stable relative source/output names let the verified compiler cache reuse
+    # unchanged Cython output across isolated run directories. No sloppiness,
+    # linked executable reuse or cached test evidence is enabled.
+    subprocess.run([*prefix, str(compiler), '-c', '-O2', '-fwrapv', '-fno-strict-aliasing',
+        '-DCYTHON_NO_PYINIT_EXPORT', '-I'+str(include), 'module.c', '-o', 'module.o'],
+        check=True, cwd=private, env=environment)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
@@ -48,6 +58,8 @@ def main():
     if output.exists(): raise SystemExit('Use a new protected-module output directory.')
     compiler = args.compiler.resolve(strict=True)
     environment = dict(os.environ, PATH=str(compiler.parent)+os.pathsep+os.environ.get('PATH',''))
+    print('Embedded compilation: ' + ('verified compiler cache enabled' if environment.get('CMAKE_CXX_COMPILER_LAUNCHER')
+                                     else 'direct compiler') + f', up to {args.jobs} workers', flush=True)
     generated = output / '_private-build'
     generated.mkdir(parents=True)
     include = Path(sys.base_prefix) / 'include'
@@ -60,12 +72,10 @@ def main():
         copied = private / source.name.replace('-', '_')
         shutil.copyfile(source, copied)
         c = private / 'module.c'
-        destination = private / 'module.o'
         subprocess.run([sys.executable, '-m', 'cython', '-3', '--no-docstrings', '--module-name', module,
             '-X', 'annotation_typing=False', '-X', 'binding=True', '-X', 'embedsignature=False',
             '-o', str(c), copied.name], check=True, cwd=private)
-        subprocess.run([str(compiler), '-c', '-O2', '-fwrapv', '-fno-strict-aliasing',
-            '-DCYTHON_NO_PYINIT_EXPORT', '-I'+str(include), str(c), '-o', str(destination)], check=True, cwd=private, env=environment)
+        compile_object(compiler, include, private, environment)
         print('Compiled ' + relative, flush=True)
         return {'source':source.relative_to(ROOT).as_posix(), 'sourceSha256':digest(source),
                 'file':relative, 'module':module}

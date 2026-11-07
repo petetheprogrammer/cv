@@ -48,13 +48,18 @@ def extract(archive, destination, wheel=False):
             with z.open(item) as source,target.open('xb') as output:
                 while block:=source.read(1024*1024):output.write(block)
 
-def assemble(archive,wheels,destination):
-    if destination.exists() or digest(archive)!=PYTHON_SHA:raise ValueError('Existing destination or invalid CPython archive')
+def verified_inputs(archive,wheels):
+    if digest(archive)!=PYTHON_SHA:raise ValueError('Invalid CPython archive')
     expected=locks(ROOT/'tools/requirements-customer-runtime.lock');selected=[]
     for name,(version,hashes) in expected.items():
         matches=[p for p in wheels.glob('*.whl') if p.name.split('-')[:2]==[name,version] and digest(p) in hashes]
         if len(matches)!=1:raise ValueError('Missing/ambiguous pinned wheel: '+name)
         selected.append(matches[0])
+    return selected
+
+def assemble(archive,wheels,destination):
+    if destination.exists():raise ValueError('Existing destination')
+    selected=verified_inputs(archive,wheels)
     destination.mkdir(parents=True);extract(archive,destination)
     library=destination/'Lib/site-packages';library.mkdir(parents=True)
     for wheel in selected:extract(wheel,library,True)
@@ -68,5 +73,15 @@ def assemble(archive,wheels,destination):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    for name in ('archive','wheels','destination'):p.add_argument('--'+name,type=Path,required=True)
-    a=p.parse_args();assemble(a.archive,a.wheels,a.destination)
+    for name in ('archive','wheels'):p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--destination',type=Path)
+    p.add_argument('--check',action='store_true')
+    a=p.parse_args()
+    if a.check:
+        try:
+            selected=verified_inputs(a.archive,a.wheels)
+            print(f'All {len(selected)} pinned runtime wheels verified locally; no package-index request needed.')
+        except (ValueError,OSError) as error:
+            p.exit(1, str(error)+'\n')
+    elif a.destination:assemble(a.archive,a.wheels,a.destination)
+    else:p.error('--destination is required unless --check is selected')

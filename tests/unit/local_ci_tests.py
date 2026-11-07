@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import yaml
@@ -74,6 +75,23 @@ class RunnerRoutingTests(unittest.TestCase):
 
 
 class LocalCacheTests(unittest.TestCase):
+    def test_parallel_inventory_reads_every_file_propagates_errors_and_bounds_workers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            for i in range(16):(root/str(i)).write_bytes(str(i).encode())
+            expected=cache.inventory(root,workers=1)
+            barrier=threading.Barrier(16)
+            real_digest=cache.digest
+            def digest(path):
+                barrier.wait(timeout=10)
+                return real_digest(path)
+            with patch.object(cache,'digest',side_effect=digest):
+                self.assertEqual(cache.inventory(root,workers=16),expected)
+            with patch.object(cache,'digest',side_effect=OSError('cannot read')):
+                with self.assertRaisesRegex(OSError,'cannot read'):cache.inventory(root,workers=8)
+            for invalid in (0,17):
+                with self.assertRaises(ValueError):cache.inventory(root,workers=invalid)
+
     def test_roundtrip_source_change_corruption_and_nonempty_restore(self):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary); source = base / 'checkout'; saved = base / 'cache'
@@ -119,6 +137,43 @@ class LocalCacheTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == 'nt', 'Windows runner preflight')
 class LocalRunnerGuardTests(unittest.TestCase):
+    def test_verified_bootstrap_skips_pip_and_prepares_updater_once(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);(root/'tools').mkdir()
+            shutil.copy2(ROOT/'tools/bootstrap.ps1',root/'tools/bootstrap.ps1')
+            for name in ('.tools/bootstrap/Scripts/python.exe',
+                         '.deps/Qt/6.11.3/mingw_64/lib/cmake/Qt6/Qt6Config.cmake',
+                         '.deps/Qt/6.11.3/mingw_64/lib/cmake/Qt6NetworkAuth/Qt6NetworkAuthConfig.cmake',
+                         '.deps/Qt/Tools/mingw1310_64/bin/g++.exe'):
+                path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'inert')
+            (root/'tools/prepare-updater.ps1').write_text('param([switch]$PackTool)\n"PACK=$PackTool" | Add-Content "$PSScriptRoot/calls"\n')
+            script=root/'run.ps1'
+            script.write_text('function cmake {}\nfunction ninja {}\n& "$PSScriptRoot/tools/bootstrap.ps1" -PreparedBootstrap -PackTool\n')
+            result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(script)],capture_output=True,text=True,timeout=20)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertEqual((root/'tools/calls').read_text().strip(),'PACK=True')
+            (root/'.tools/bootstrap/Scripts/python.exe').unlink()
+            result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(script)],capture_output=True,text=True,timeout=20)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('Verified bootstrap environment is missing',result.stderr)
+
+    def test_sixteen_ctest_jobs_reach_ctest_and_seventeen_are_rejected(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary); (root/'tools').mkdir()
+            shutil.copy2(ROOT/'tools/build.ps1',root/'tools/build.ps1')
+            harness=root/'probe.ps1'
+            harness.write_text('''param([int]$Jobs)
+$ErrorActionPreference='Stop'
+function ctest { Write-Output ('CTEST: '+($args -join ' ')); $global:LASTEXITCODE=0 }
+& "$PSScriptRoot/tools/build.ps1" -Stage Test -MaxTestJobs $Jobs
+''')
+            for jobs, succeeds in [(2,True),(16,True),(17,False)]:
+                result=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(harness),'-Jobs',str(jobs)],capture_output=True,text=True,timeout=30)
+                self.assertEqual(result.returncode==0,succeeds,result.stdout+result.stderr)
+                if succeeds: self.assertIn('--parallel '+str(jobs),result.stdout)
+
     def test_wrong_windows_sid_rejected_even_with_matching_username(self):
         import shutil
         with tempfile.TemporaryDirectory() as temporary:

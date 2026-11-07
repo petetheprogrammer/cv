@@ -150,7 +150,8 @@ settings = pathlib.Path(os.environ['YOLO_CONFIG_DIR'])
 assert settings.name == name
 assert not (settings / 'sentinel').exists(), 'tests share writable settings'
 (settings / 'sentinel').write_text(name)
-if name == 'independent':
+if name == 'cv_window':
+    assert os.environ['QT_QPA_PLATFORM'] == 'offscreen'
     wait(root / 'first-entered')
     (root / 'other-running').touch()
 else:
@@ -167,13 +168,13 @@ else:
             (root / 'CMakeLists.txt').write_text(f'''cmake_minimum_required(VERSION 3.24)
 project(Scheduling NONE)
 enable_testing()
-foreach(name desktop_smoke workspace_layout_native independent)
+foreach(name desktop_smoke workspace_layout_native cv_window)
   add_test(NAME ${{name}} COMMAND "{Path(sys.executable).as_posix()}" "{(root / 'probe.py').as_posix()}" ${{name}})
 endforeach()
 include("{(ROOT / 'cmake/TestScheduling.cmake').as_posix()}")
 ''')
             for command in ([cmake, '-S', str(root), '-B', str(root / 'build'), '-G', 'Ninja'],
-                            [ctest, '--test-dir', str(root / 'build'), '--parallel', '2', '--output-on-failure']):
+                            [ctest, '--test-dir', str(root / 'build'), '--parallel', '16', '--output-on-failure']):
                 result = subprocess.run(command, capture_output=True, text=True, timeout=30, env=env)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

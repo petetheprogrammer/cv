@@ -1,5 +1,6 @@
 """Local dependency copies and compiler cache; never cache test or release outputs."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import hashlib
 import json
@@ -43,9 +44,12 @@ def key(root, pins):
     return hashed.hexdigest()
 
 
-def inventory(root):
+def inventory(root, workers=None):
+    if workers is None:
+        workers = int(os.environ.get('APOLLO_CACHE_HASH_WORKERS', '8'))
+    require(isinstance(workers, int) and 1 <= workers <= 16, 'Invalid inventory worker count.')
     ordinary(root)
-    result = {}
+    files = []
     pending = [root]
     while pending:
         with os.scandir(pending.pop()) as entries:
@@ -61,8 +65,12 @@ def inventory(root):
                     pending.append(path)
                 else:
                     require(stat.S_ISREG(info.st_mode), 'Unexpected cache file type.')
-                    result[path.relative_to(root).as_posix()] = digest(path)
-    return result
+                    files.append(path)
+    # Enumerate and reject links before reading content. Hash every file, even
+    # on a warm hit; timestamps alone cannot establish cache integrity.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return {path.relative_to(root).as_posix(): value
+                for path, value in zip(files, pool.map(digest, files))}
 
 
 def transfer(action, root, cache, names=None):

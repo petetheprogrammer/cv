@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from local_ci_cache import ordinary, inventory, key, require, digest
 
@@ -30,9 +31,24 @@ def identity():
 
 
 def cache_key(root, kind, runtime):
-    pins = ['tools/Prepare-TestEnvironment.ps1', 'tools/local_test_environments.py',
-            'tools/local_ci_cache.py', *KINDS[kind][1]]
-    return hashlib.sha256((key(root, pins) + json.dumps(runtime, sort_keys=True) + kind).encode()).hexdigest()
+    # Installation inputs define the environment. Verifier performance changes
+    # must not reinstall identical tools. Bump the schema for policy changes.
+    pins = ['tools/Prepare-TestEnvironment.ps1', *KINDS[kind][1]]
+    return hashlib.sha256(('installed-v2:' + key(root, pins)
+                          + json.dumps(runtime, sort_keys=True) + kind).encode()).hexdigest()
+
+
+def legacy_key(root, kind, runtime):
+    # Explicit compatibility with 6f00f6e's installer/cache format. Keep the
+    # stable venv in place (entry points contain that path), verify all bytes,
+    # and recompute every installation pin and Python identity before reuse.
+    reviewed = {'tools/local_test_environments.py': 'c846d4829c6225569eb71ff39bf77ce7818592dc9e45f39b0d08cb8870ec777e',
+                'tools/local_ci_cache.py': '7a4c2e37ebc24f9048259c721949733a9f2ba2f6e1969c289c75389cf1124ca8'}
+    hashed = hashlib.sha256(b'apollo-local-cache-v1\0')
+    for pin in ['tools/Prepare-TestEnvironment.ps1', *reviewed, *KINDS[kind][1]]:
+        value = reviewed[pin] if pin in reviewed else digest(root / pin)
+        hashed.update(pin.encode() + b'\0' + bytes.fromhex(value))
+    return hashlib.sha256((hashed.hexdigest() + json.dumps(runtime, sort_keys=True) + kind).encode()).hexdigest()
 
 
 @contextmanager
@@ -72,7 +88,12 @@ def prepare(root, cache, kinds, runtime, build):
     environments = {}
     with lock(cache):
         for kind in kinds:
+            started = time.monotonic()
             saved = cache / cache_key(root, kind, runtime)
+            legacy = cache / legacy_key(root, kind, runtime)
+            ordinary(legacy)
+            if not saved.exists() and legacy.exists():
+                saved = legacy
             ordinary(saved)
             if saved.exists():
                 verify(saved)
@@ -88,6 +109,7 @@ def prepare(root, cache, kinds, runtime, build):
                 temporary.replace(saved / 'ready.json')
                 print('Prepared installed environment: ' + kind, flush=True)
             environments[kind] = saved / 'venv'
+            print(f'Environment {kind}: {time.monotonic() - started:.1f}s (installation or full integrity check)', flush=True)
     return environments
 
 

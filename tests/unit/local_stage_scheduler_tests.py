@@ -65,7 +65,8 @@ class SchedulerTests(unittest.TestCase):
             reports.append([dict(r) for r in records])
         scheduler.run(plan, execute, notify, cpus=24, memory=memory, interval=.005)
         self.assertIn(('cpp', 16), observed)
-        self.assertIn(('backend', 8), observed)
+        self.assertIn(('backend', 16), observed)
+        self.assertIn(('ctest', 16), observed)
         self.assertTrue(all(r['status'] == 'passed' for r in reports[-1]))
 
     def test_serial_profile_keeps_original_order_and_old_worker_limits(self):
@@ -73,7 +74,7 @@ class SchedulerTests(unittest.TestCase):
         observed = []
         def execute(i, chosen, *_):
             self.assertEqual(i, len(observed))
-            self.assertLessEqual(chosen['workers'], 2 if chosen['kind'] == 'backend' else 8)
+            self.assertLessEqual(chosen['workers'], 2 if chosen['kind'] in ('backend', 'ctest', 'tools') else 8)
             observed.append(i)
         scheduler.run(plan, execute, lambda *_: None, profile='serial', cpus=24, memory=memory, interval=.001)
         self.assertEqual(len(observed), len(plan))
@@ -129,6 +130,24 @@ class SchedulerTests(unittest.TestCase):
             scheduler.graph(stages('tools', 'tools'))
         for scope in ('python', 'desktop', 'backend', 'all'):
             scheduler.graph(local.selected_plan(ROOT, scope=scope))
+
+    def test_ctest_worker_allocation_reaches_the_real_command_and_tools_budget(self):
+        plan = stages('tools', 'ctest', 'backend')
+        plan[1]['command'] = './tools/build.ps1 -Stage Test -MaxTestJobs 2'
+        plan[2]['command'] = './server/scripts/Test-Backend.ps1 -MaxBuildJobs 2'
+        observed = []
+        def execute_step(number, step, root, run, env, *_):
+            observed.append((step['command'], env))
+            return {}
+        real_run = scheduler.run
+        state = dict(steps=[])
+        with patch.object(local, 'execute_step', side_effect=execute_step), patch.object(local, 'save_state'), \
+             patch.object(scheduler, 'run', side_effect=lambda *a, **kw: real_run(*a, **kw, cpus=24, memory=memory, interval=.001)):
+            local.execute_stages(plan, ROOT, ROOT, {}, state, ROOT, 'fast')
+        self.assertEqual(observed[0][1]['APOLLO_CACHE_HASH_WORKERS'], '8')
+        self.assertIn('-MaxTestJobs 16', observed[1][0])
+        self.assertEqual(observed[2][1]['DOTNET_PROCESSOR_COUNT'], '16')
+        self.assertIn('-MaxBuildJobs 16', observed[2][0])
 
     @unittest.skipUnless(os.name == 'nt', 'Windows subprocess execution')
     def test_real_parallel_processes_isolate_environment_and_keep_compiler_export(self):

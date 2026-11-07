@@ -27,7 +27,7 @@ class PythonRunnerTests(unittest.TestCase):
             self.assertEqual(seen, ['normal_tests.py', 'cpp_ci_tests.py'])
 
     def test_workers_overlap_with_a_hard_concurrency_bound_and_keep_failure(self):
-        for jobs in (2, 8):
+        for jobs in (2, 8, 16):
             with self.subTest(jobs=jobs), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 lock = threading.Lock()
@@ -54,7 +54,7 @@ class PythonRunnerTests(unittest.TestCase):
                 self.assertEqual(summary['jobs'], jobs)
                 with self.assertRaisesRegex(ValueError, 'fresh'):
                     runner.run_suite(root, root/'results', [], 1)
-                for invalid in (0, 9):
+                for invalid in (0, 17):
                     with self.assertRaises(ValueError): runner.run_suite(root, root/'unused', [], invalid)
 
     def test_real_subprocess_reports_missing_assertion_failure_and_isolated_settings(self):
