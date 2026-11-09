@@ -9,7 +9,10 @@
 - Send direct discovery to an entered console IP; bind broadcasts per LAN, retry
   once and report access/send errors. Routed PS5 networks still require a gateway.
 - All 12 regression suites and a real native-browser synthetic callback test pass.
-  Live account exchange and wired PS5 connectivity require separate acceptance.
+  Live PlayStation account verification and Apollo discovery of a wired PS5
+  through a Tailscale host route also pass; pairing and streaming remain pending.
+- Version 0.1.2 uses a 1200-byte playback media MTU for 1280-byte tunnel routes,
+  with an encrypted launch-profile budget check. Windows input-only MTU is unchanged.
 
 ### macOS Remote Play owner preview — November 9, 2026
 

@@ -6,8 +6,8 @@
 <key>CFBundleName</key><string>Apollo Remote Play</string>
 <key>CFBundleDisplayName</key><string>Apollo Remote Play</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.1</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.1.2</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSLocalNetworkUsageDescription</key><string>Apollo connects to your PS5 on your home network for Remote Play.</string>

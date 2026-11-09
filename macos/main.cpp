@@ -247,7 +247,7 @@ public:
 }
 
 int main(int argc,char** argv){
-    QApplication app(argc,argv);app.setOrganizationName("Apollo");app.setApplicationName("Apollo Remote Play");app.setApplicationVersion("0.1.1");
+    QApplication app(argc,argv);app.setOrganizationName("Apollo");app.setApplicationName("Apollo Remote Play");app.setApplicationVersion("0.1.2");
     app.setWindowIcon(QIcon(":/branding/apollo-icon.png"));
     app.setStyle("Fusion");app.setStyleSheet(
         "QWidget{background:#12121b;color:#e4dfee;font-family:'.AppleSystemUIFont';font-size:13px}"

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ApolloRemotePlay VERSION 0.1.1 LANGUAGES CXX OBJCXX)
+project(ApolloRemotePlay VERSION 0.1.2 LANGUAGES CXX OBJCXX)
 if(NOT APPLE)
   message(FATAL_ERROR "This standalone target is for macOS. Use the repository root for Windows.")
 endif()

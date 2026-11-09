@@ -73,6 +73,8 @@ configured. No Windows deployment, backend or owner preview is replaced.
 - Requests 1280×720, 60 fps, AVC/SDR at 10 Mbps and stereo 48 kHz Opus. FFmpeg
   software decoding uses two threads; only the latest decoded frame is retained.
   Audio queues are capped to avoid accumulating latency after scheduling stalls.
+  Version 0.1.2 requests a conservative 1200-byte media MTU to fit 1280-byte
+  tunnel routes. Automatic path-MTU probing is not implemented.
 - Media is authenticated before counters/queues change. Reassembly is bounded
   to three pending frames and a 40 ms deadline, with replay/duplicate handling
   and 16-bit frame/32-bit key-position rollover. Lost video requests a new key
@@ -119,9 +121,13 @@ The twelve existing CTest suites still pass. Discovery now binds to each LAN
 interface, tries the standard local discovery port range, retries once, reports
 send denial, and uses a direct request when an IP is entered. This does not
 make an unrouted PS5 network reachable; the wired gateway must provide a route.
-The wired Windows host received a real PS5 discovery response, while the Mac's
-direct route through Internet Connection Sharing did not. A host-only Tailscale
-route is being configured separately; this is not yet a successful Mac connection.
+The Mac received a real PS5 discovery response over a host-only Tailscale route
+through the wired Windows host, and Apollo's Find PS5 showed the console ready
+to pair. Live PlayStation account verification also passed. This confirms
+discovery and sign-in; pairing and streaming remain separate acceptance checks.
+For this routed setup, the gateway PC and Tailscale on both computers must stay
+running. Subnet routes require both admin approval and client route acceptance;
+enabling client acceptance also accepts future approved routes.
 
 ## Protocol provenance
 

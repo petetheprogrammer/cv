@@ -59,6 +59,8 @@ int main(int argc,char** argv){
     for(int i=0;i<json.size();++i)json[i]^=(*mask)[i];json.chop(1);auto object=QJsonDocument::fromJson(json).object();
     auto resolution=object["streamResolutions"].toArray()[0].toObject();
     check(resolution["maxFps"].toInt()==60&&resolution["resolution"].toObject()["width"].toInt()==1280,"Wrong playback resolution");
+    const auto mtu=object["network"].toObject()["mtu"].toInt();
+    check(mtu>=576&&mtu+28<=1280,"Playback packets exceed the routed IPv4/UDP tunnel budget");
     QByteArray audioHeader(14,'\0');audioHeader[0]=2;audioHeader[1]=16;qToBigEndian<quint32>(48000,audioHeader.data()+2);qToBigEndian<quint32>(480,audioHeader.data()+6);
     const auto videoHeader=stream::integer(1,1280)+stream::integer(2,720)+stream::bytes(3,"header");
     auto info=stream::decode(stream::integer(1,13)+stream::bytes(15,stream::bytes(1,videoHeader)+stream::bytes(2,audioHeader)));

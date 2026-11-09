@@ -77,11 +77,14 @@ std::optional<QByteArray> launchSpec(const SessionSecrets& secrets,QByteArrayVie
     // Protocol field names/values referenced from the pinned public client.
     // These legacy profile strings are protocol placeholders, not credentials.
     // The default input-only test discards low-bandwidth media. Playback asks
-    // for 720p60 AVC. Microphone transmission is never requested.
+    // for 720p60 AVC. A conservative 1200-byte media MTU also fits a
+    // 1280-byte tunnel route without requiring IP fragmentation. Input-only
+    // Windows sessions retain their original LAN MTU.
+    // Microphone transmission is never requested.
     const QJsonObject resolution{{"resolution",QJsonObject{{"width",playback?1280:640},{"height",playback?720:360}}},{"maxFps",playback?60:30},{"score",10}};
     QJsonObject root{
         {"sessionId","ApolloSession"},{"streamResolutions",QJsonArray{resolution}},{"slotId",1},
-        {"network",QJsonObject{{"bwKbpsSent",playback?10000:1000},{"bwLoss",0.001},{"mtu",1454},{"rtt",5},{"ports",QJsonArray{53,2053}}}},
+        {"network",QJsonObject{{"bwKbpsSent",playback?10000:1000},{"bwLoss",0.001},{"mtu",playback?1200:1454},{"rtt",5},{"ports",QJsonArray{53,2053}}}},
         {"appSpecification",QJsonObject{{"minFps",30},{"minBandwidth",0},{"extTitleId","ps3"},{"version",1},
             {"timeLimit",1},{"startTimeout",100},{"afkTimeout",100},{"afkTimeoutDisconnect",100}}},
         {"konan",QJsonObject{{"ps3AccessToken","accessToken"},{"ps3RefreshToken","refreshToken"}}},
