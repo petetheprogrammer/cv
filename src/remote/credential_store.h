@@ -4,7 +4,7 @@
 #include <QUuid>
 
 namespace apollo::remote {
-// Opaque pairing records, encrypted for the current Windows user with DPAPI.
+// Opaque pairing records: Windows DPAPI, or the macOS login Keychain.
 // Does not read/import Sony or Chiaki credentials, or create a PS5 pairing.
 class CredentialStore final {
 public:

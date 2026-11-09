@@ -14,7 +14,7 @@ int main() {
     check(!registrationDiscoveryReply("RES3",console,9302,console), "Wrong discovery port accepted");
     check(!registrationDiscoveryReply("RES",console,9295,console), "Truncated discovery accepted");
     check(!registrationDiscoveryReply(QByteArray("RES3")+QByteArray(253,'x'),console,9295,console), "Oversized discovery accepted");
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     PairingInput input{QHostAddress("10.0.0.42"), QByteArray::fromHex("0102030405060708"), "12345678"};
     const auto nonce = QByteArray::fromHex("000102030405060708090a0b0c0d0e0f");
     const auto message = encodeRegistration(input, nonce, QByteArray(480,'A'));

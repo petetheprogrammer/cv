@@ -23,7 +23,7 @@ struct RegistrationMessage {
 bool registrationDiscoveryReply(QByteArrayView bytes, const QHostAddress& sender,
     quint16 senderPort, const QHostAddress& requested);
 // Deterministic codec inputs permit synthetic known-answer tests. The live
-// client always obtains nonce and padding from the Windows system RNG.
+// client always obtains nonce and padding from the platform cryptographic RNG.
 std::optional<RegistrationMessage> encodeRegistration(const PairingInput& input,
     QByteArrayView nonce, QByteArray padding);
 std::optional<PairingCredentials> decodeRegistration(const PairingInput& input,

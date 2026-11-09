@@ -209,8 +209,8 @@ SessionIdResult acceptSessionId(QByteArray& stored, QByteArrayView payload) {
 }
 
 ControlProbeResult probeControl(const PairingCredentials& credentials,
-    const std::atomic_bool& cancel, const ControlProgress& progress, bool checkDatagram,bool checkStream,bool manual,const ControllerOutput& output) {
-    const bool applicationOutput=bool(output);
+    const std::atomic_bool& cancel, const ControlProgress& progress, bool checkDatagram,bool checkStream,bool manual,const ControllerOutput& output,const PlaybackHooks* playback) {
+    const bool applicationOutput=bool(output) || playback;
     manual=manual || applicationOutput;
     checkStream=checkStream || manual;
     checkDatagram=checkDatagram || checkStream;
@@ -219,7 +219,7 @@ ControlProbeResult probeControl(const PairingCredentials& credentials,
     const auto fail = [&](const QString& error) { result.accepted = false; result.error = error; return result; };
     std::optional<UsbController> usb;
     Receiver manualReceiver;
-    if(manual) {usb.emplace();if(!usb->open(result.error)) return result;manualReceiver.reset(Profile::None);}
+    if(manual) {if(!playback){usb.emplace();if(!usb->open(result.error)) return result;}manualReceiver.reset(Profile::None);}
 #ifdef _WIN32
     struct TimerResolution {bool active;explicit TimerResolution(bool enabled):active(enabled && timeBeginPeriod(1)==TIMERR_NOERROR){} ~TimerResolution(){if(active)timeEndPeriod(1);}} timerResolution(manual);
 #endif
@@ -261,13 +261,24 @@ ControlProbeResult probeControl(const PairingCredentials& credentials,
     int datagramCount=0;
     QElapsedTimer limit, acceptedAt; limit.start();
     while (applicationOutput || limit.elapsed() < (manual?125000:checkStream?35000:15000)) {
+        if(!haveId && limit.elapsed()>=15000) return fail("The PS5 did not send a valid session identifier in time.");
         if(limit.elapsed()-trafficWindow>=1000) {trafficWindow=limit.elapsed();windowPackets=windowMessages=0;}
         const bool stopping=cancel || (manual && !applicationOutput && limit.elapsed()>=120000);
         if(stopping && !stream) return fail("Connection canceled.");
         if(stopping && stream && !cancellationSent) {stream->cancel(limit.elapsed());cancellationSent=true;}
         core::ControllerState physical;
+        quint64 physicalAt=0;
+        if(playback && playback->controller && !cancellationSent) {
+            const auto reading=playback->controller();
+            const auto nowNs=static_cast<quint64>(limit.nsecsElapsed());
+            if(reading.ageNs<100'000'000 && core::validState(reading.state)) {
+                physical=reading.state;physicalAt=nowNs>reading.ageNs?nowNs-reading.ageNs:1;
+                physical.timestampNs=physicalAt;
+            }
+        }
         if(usb && !cancellationSent) {
             physical=usb->poll(static_cast<quint64>(limit.nsecsElapsed()));result.usbReports=usb->reportCount();
+            physicalAt=usb->receivedAt();
             if(!usb->error().isEmpty()) {
                 if(stream) {stream->cancel(limit.elapsed());cancellationSent=true;status(usb->error()+" Releasing inputs and disconnecting...");}
                 else return fail(usb->error());
@@ -295,7 +306,8 @@ ControlProbeResult probeControl(const PairingCredentials& credentials,
                         auto tag=qFromBigEndian<quint32>(tagBytes->constData());
                         if(!tag) tag=1;
                         localTag=tag;
-                        datagram.setReadBufferSize(512*1024);
+                        datagram.setReadBufferSize(playback?4*1024*1024:512*1024);
+                        if(playback) datagram.setSocketOption(QAbstractSocket::ReceiveBufferSizeSocketOption,4*1024*1024);
                         handshake.emplace(credentials.console,9296,tag);
                         status("PS5 accepted Apollo's control session. Checking the UDP controller-transport handshake; no inputs are sent...");
                     } else status("PS5 accepted Apollo's control session. Checking heartbeats; controller output remains off...");
@@ -322,7 +334,7 @@ ControlProbeResult probeControl(const PairingCredentials& credentials,
                     handshake->receive(packet.data(),packet.senderAddress(),packet.senderPort(),limit.elapsed());
                     if(checkStream && handshake->state()==DatagramHandshake::State::CookieExchanged) {
                         result.datagramCookieExchanged=true;
-                        stream.emplace(localTag,handshake->peer()->remoteTag,*secrets,QByteArrayView(sessionIdentifier).sliced(1),limit.elapsed(),manual);
+                        stream.emplace(localTag,handshake->peer()->remoteTag,*secrets,QByteArrayView(sessionIdentifier).sliced(1),limit.elapsed(),manual,playback);
                         status("UDP handshake passed. Authenticating the PS5 stream; controller inputs remain off...");
                     }
                 }
@@ -335,7 +347,7 @@ ControlProbeResult probeControl(const PairingCredentials& credentials,
             }
         }
         if(stream) {
-            if(usb && stream->manualReady()) {
+            if((usb || playback) && stream->manualReady()) {
                 const auto nowNs=static_cast<quint64>(limit.nsecsElapsed());
                 const auto send=[&](const core::ControllerState& state) {
                     if(!stream->controller(state,limit.elapsed())) return false;
@@ -345,8 +357,8 @@ ControlProbeResult probeControl(const PairingCredentials& credentials,
                         if(datagram.writeDatagram(packet,credentials.console,9296)!=packet.size()) return false;
                     return stream->state()!=StreamSession::State::Failed;
                 };
-                const auto age=usb->receivedAt() && nowNs>=usb->receivedAt()?nowNs-usb->receivedAt():std::numeric_limits<quint64>::max();
-                if(applicationOutput ? !output(physical,age,send) : !send(manualReceiver.tick(physical,nowNs,usb->receivedAt())))
+                const auto age=physicalAt && nowNs>=physicalAt?nowNs-physicalAt:std::numeric_limits<quint64>::max();
+                if(output ? !output(physical,age,send) : !send(manualReceiver.tick(physical,nowNs,physicalAt)))
                     return fail("Controller feedback could not be prepared or sent.");
                 result.manualControllerSession=true;
                 if(!applicationOutput && limit.elapsed()>=manualStatusAt) {
@@ -357,7 +369,7 @@ ControlProbeResult probeControl(const PairingCredentials& credentials,
             for(const auto& packet:stream->packets(limit.elapsed()))
                 if(datagram.writeDatagram(packet,credentials.console,9296)!=packet.size()) return fail("Could not send the streaming negotiation.");
             if(!result.streamKeysVerified && stream->keysVerified()) status("PS5 streaming keys verified. Waiting for the authenticated stream description...");
-            if(!result.streamInfoAccepted && stream->infoAccepted()) status("Authenticated PS5 stream accepted. Checking acknowledgments, then disconnecting; no controller inputs are sent...");
+            if(!result.streamInfoAccepted && stream->infoAccepted()) status(playback?"Connected to PS5 — release the controller once to enable input.":"Authenticated PS5 stream accepted. Checking acknowledgments, then disconnecting; no controller inputs are sent...");
             result.streamKeysVerified=stream->keysVerified();result.streamInfoAccepted=stream->infoAccepted();
             result.authenticatedDatagrams=stream->authenticatedPackets();result.authenticatedAcknowledgments=stream->authenticatedAcknowledgments();
             if(stream->state()==StreamSession::State::Failed) return fail(stream->error());

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+<key>CFBundleIdentifier</key><string>io.apollo.remoteplay.mac</string>
+<key>CFBundleName</key><string>Apollo Remote Play</string>
+<key>CFBundleDisplayName</key><string>Apollo Remote Play</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.1</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Apollo connects to your PS5 on your home network for Remote Play.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Apollo uses your connected game controller during Remote Play.</string>
+<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+</dict></plist>

@@ -7,7 +7,7 @@
 using namespace apollo::remote;
 void check(bool ok,const char* message){if(!ok){std::cerr<<message<<'\n';std::exit(1);}}
 int main(){
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     const auto empty=crypto::aesGmac(QByteArray(16,'\0'),QByteArray(12,'\0'),{});
     check(empty && empty->toHex()=="58e2fccefa7e3061367f1d57a4e7455a","NIST empty GCM/GMAC vector failed");
     // Independent AESGCM (OpenSSL through cryptography 50.0.2) full tags for

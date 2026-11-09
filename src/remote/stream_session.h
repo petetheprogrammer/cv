@@ -3,15 +3,16 @@
 #include "reliable_channel.h"
 #include "stream_messages.h"
 #include "feedback.h"
+#include "media_receiver.h"
 
 namespace apollo::remote {
-// Bounded, input-free authenticated stream acceptance test. Owns fresh keys
-// for one connection only. Media is intentionally discarded, never decoded.
+// Authenticated stream negotiation with fresh keys for each connection.
+// Default acceptance tests discard media; optional playback hooks receive it.
 class StreamSession final {
 public:
     enum class State { AwaitBang,AwaitInfo,Observing,Closing,Complete,Failed };
     StreamSession(quint32 localTag,quint32 remoteTag,const SessionSecrets& secrets,
-        QByteArrayView sessionId,qint64 nowMs,bool manual=false);
+        QByteArrayView sessionId,qint64 nowMs,bool manual=false,const PlaybackHooks* playback=nullptr);
     QList<QByteArray> packets(qint64 nowMs);
     void receive(QByteArrayView wire,qint64 nowMs);
     void cancel(qint64 nowMs);
@@ -33,6 +34,8 @@ private:
     qint64 lastAuthenticated_{-1};
     bool keysVerified_{},infoAccepted_{},canceled_{};
     bool manual_{};FeedbackEncoder feedback_;QList<QByteArray> feedbackPackets_;
+    std::optional<MediaReceiver> media_;
+    qint64 recoveryAt_{};
     void fail(const QString& error);
     void message(const StreamData& data,qint64 now);
     bool queue(QByteArrayView data,quint16 channel,qint64 now);

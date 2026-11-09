@@ -5,7 +5,7 @@
 using namespace apollo::remote;
 void check(bool ok,const char* message) {if(!ok){std::cerr<<message<<'\n';std::exit(1);}}
 int main() {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     auto first=StreamKeyExchange::create(),second=StreamKeyExchange::create();
     check(first && second,"Windows secp256k1 key generation failed");
     const QByteArray handshake(16,'h');

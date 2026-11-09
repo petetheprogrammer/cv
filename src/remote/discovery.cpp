@@ -6,8 +6,23 @@
 #include <QStringDecoder>
 #include <QNetworkInterface>
 #include <QSet>
+#include <QThread>
+#include <memory>
+#include <vector>
 
 namespace apollo::remote {
+namespace {
+bool bindDiscovery(QUdpSocket& socket,const QHostAddress& local){
+    for(quint16 port=9303;port<=9319;++port)
+        if(socket.bind(local,port,QAbstractSocket::DontShareAddress))return true;
+    return socket.bind(local,0,QAbstractSocket::DontShareAddress);
+}
+QString discoverySendError(const QUdpSocket& socket){
+    if(socket.error()==QAbstractSocket::SocketAccessError)
+        return "Local-network access was denied. On Mac, allow Apollo Remote Play in System Settings → Privacy & Security → Local Network, then retry.";
+    return "Could not send PS5 discovery on the local network. Check the network connection and retry.";
+}
+}
 bool privateConsoleAddress(const QHostAddress& address){
     if(address.protocol()!=QAbstractSocket::IPv4Protocol)return false;
     const auto n=address.toIPv4Address();
@@ -51,9 +66,9 @@ std::optional<DiscoveredConsole> discoverConsole(const QHostAddress& address,QSt
     error.clear();
     if(!privateConsoleAddress(address)||timeoutMs<1||timeoutMs>5000){error="Use the PS5's private LAN IPv4 address and a timeout up to five seconds.";return {};}
     QUdpSocket socket;
-    if(!socket.bind(QHostAddress(QHostAddress::AnyIPv4),0)){error="Could not open the local discovery socket.";return {};}
+    if(!bindDiscovery(socket,QHostAddress(QHostAddress::AnyIPv4))){error="Could not open the local discovery socket.";return {};}
     const auto request=discoveryRequest();
-    if(socket.writeDatagram(request,address,9302)!=request.size()){error="Could not send the PS5 discovery request.";return {};}
+    if(socket.writeDatagram(request,address,9302)!=request.size()){error=discoverySendError(socket);return {};}
     QElapsedTimer timer;timer.start();int rejected=0;
     while(timer.elapsed()<timeoutMs&&rejected<64){
         if(!socket.hasPendingDatagrams()&&!socket.waitForReadyRead(std::max(1,timeoutMs-static_cast<int>(timer.elapsed()))))break;
@@ -62,7 +77,7 @@ std::optional<DiscoveredConsole> discoverConsole(const QHostAddress& address,QSt
         if(auto console=parseDiscovery(response.data(),response.senderAddress(),response.senderPort(),address))return console;
         ++rejected;
     }
-    error="No valid PS5 discovery reply. Check the address, same-network connection and Remote Play setting.";return {};
+    error="That address did not reply as a PS5. Check its current IP in PS5 Settings → Network → Connection Status, and turn on System → Remote Play → Enable Remote Play.";return {};
 }
 bool discoveryLanPeer(const QHostAddress& peer,const QHostAddress& local,int prefix) {
     if(!privateConsoleAddress(peer)||!privateConsoleAddress(local)||prefix<8||prefix>30||peer==local||!peer.isInSubnet(local,prefix))return false;
@@ -80,24 +95,44 @@ QList<DiscoveredConsole> discoverConsoles(const std::atomic_bool& cancel,QString
         for(const auto& entry:iface.addressEntries())
             if(privateConsoleAddress(entry.ip())&&entry.prefixLength()>=8&&entry.prefixLength()<=30&&!entry.broadcast().isNull()&&lans.size()<16)lans.append(entry);
     }
-    QUdpSocket socket;
-    if(lans.isEmpty()||!socket.bind(QHostAddress(QHostAddress::AnyIPv4),0)){error="No available local network. Connect this PC to the PS5's network, or enter its address.";return found;}
-    const auto request=discoveryRequest();QSet<QString> sent;
-    for(const auto& lan:lans)if(!cancel&&!sent.contains(lan.broadcast().toString())) {
-        socket.writeDatagram(request,lan.broadcast(),9302);sent.insert(lan.broadcast().toString());
+    if(lans.isEmpty()){error="No available local network. Connect this computer to the PS5's network, or enter its address.";return found;}
+    struct SearchSocket {QNetworkAddressEntry lan;std::unique_ptr<QUdpSocket> socket;};
+    std::vector<SearchSocket> sockets;QSet<QString> interfaces;
+    for(const auto& lan:lans){
+        if(interfaces.contains(lan.ip().toString()))continue;interfaces.insert(lan.ip().toString());
+        auto socket=std::make_unique<QUdpSocket>();
+        if(bindDiscovery(*socket,lan.ip()))sockets.push_back({lan,std::move(socket)});
     }
-    QElapsedTimer timer;timer.start();int received=0;QSet<QString> seen;
+    if(sockets.empty()){error="Could not open a PS5 discovery socket on the local network.";return found;}
+    const auto request=discoveryRequest();int sent=0;QString sendError;
+    const auto send=[&]{for(auto& search:sockets){
+        if(cancel)break;
+        if(search.socket->writeDatagram(request,search.lan.broadcast(),9302)==request.size())++sent;
+        else sendError=discoverySendError(*search.socket);
+        // Bind to this LAN's address before using limited broadcast, so an
+        // active VPN cannot route this request onto its default interface.
+        if(search.socket->writeDatagram(request,QHostAddress::Broadcast,9302)==request.size())++sent;
+    }};
+    send();QElapsedTimer timer;timer.start();int received=0;QSet<QString> seen;bool retried=false;
     while(!cancel&&timer.elapsed()<timeoutMs&&received<256&&found.size()<32) {
-        if(!socket.hasPendingDatagrams()&&!socket.waitForReadyRead(std::clamp(timeoutMs-static_cast<int>(timer.elapsed()),1,100)))continue;
-        ++received;
-        if(socket.pendingDatagramSize()>4096){socket.receiveDatagram(0);continue;}
-        const auto reply=socket.receiveDatagram(4096);const auto peer=reply.senderAddress();
-        bool allowed=false;for(const auto& lan:lans)allowed|=discoveryLanPeer(peer,lan.ip(),lan.prefixLength());
-        if(!allowed||seen.contains(peer.toString()))continue;
-        if(auto console=parseDiscovery(reply.data(),peer,reply.senderPort(),peer)){found.append(*console);seen.insert(peer.toString());}
+        if(!retried&&timer.elapsed()>=750){retried=true;send();}
+        for(auto& search:sockets){
+            auto& socket=*search.socket;
+            if(!socket.hasPendingDatagrams())socket.waitForReadyRead(1);
+            while(socket.hasPendingDatagrams()&&received<256&&found.size()<32){
+                ++received;
+                if(socket.pendingDatagramSize()>4096){socket.receiveDatagram(0);continue;}
+                const auto reply=socket.receiveDatagram(4096);const auto peer=reply.senderAddress();
+                if(!discoveryLanPeer(peer,search.lan.ip(),search.lan.prefixLength())||seen.contains(peer.toString()))continue;
+                if(auto console=parseDiscovery(reply.data(),peer,reply.senderPort(),peer)){found.append(*console);seen.insert(peer.toString());}
+            }
+        }
+        if(!found.isEmpty())break;
+        QThread::msleep(8);
     }
     if(cancel)error="Search canceled.";
-    else if(found.isEmpty())error="No PS5 found. Wake it, enable Remote Play and check both devices use the same network. You can also enter the PS5 address.";
+    else if(!sent)error=sendError.isEmpty()?"Could not send PS5 discovery on the local network.":sendError;
+    else if(found.isEmpty())error="No PS5 replied. Check PS5 → System → Remote Play → Enable Remote Play. If it is already on, enter the PS5's IP above and click Find PS5 to check it directly.";
     return found;
 }
 }

@@ -2,6 +2,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QtEndian>
 #include <limits>
 
 namespace apollo::remote::stream {
@@ -71,16 +72,16 @@ std::optional<Message> decode(QByteArrayView input) {
     const auto* type=one(*f,1,0);if(!type || type->integer>32) return {};
     return Message{static_cast<quint32>(type->integer),std::move(*f)};
 }
-std::optional<QByteArray> launchSpec(const SessionSecrets& secrets,QByteArrayView handshakeKey) {
+std::optional<QByteArray> launchSpec(const SessionSecrets& secrets,QByteArrayView handshakeKey,bool playback) {
     if(handshakeKey.size()!=16) return {};
     // Protocol field names/values referenced from the pinned public client.
     // These legacy profile strings are protocol placeholders, not credentials.
-    // Low-bandwidth media is requested for negotiation, then discarded by this
-    // input-only test. Microphone transmission is never requested.
-    const QJsonObject resolution{{"resolution",QJsonObject{{"width",640},{"height",360}}},{"maxFps",30},{"score",10}};
+    // The default input-only test discards low-bandwidth media. Playback asks
+    // for 720p60 AVC. Microphone transmission is never requested.
+    const QJsonObject resolution{{"resolution",QJsonObject{{"width",playback?1280:640},{"height",playback?720:360}}},{"maxFps",playback?60:30},{"score",10}};
     QJsonObject root{
         {"sessionId","ApolloSession"},{"streamResolutions",QJsonArray{resolution}},{"slotId",1},
-        {"network",QJsonObject{{"bwKbpsSent",1000},{"bwLoss",0.001},{"mtu",1454},{"rtt",5},{"ports",QJsonArray{53,2053}}}},
+        {"network",QJsonObject{{"bwKbpsSent",playback?10000:1000},{"bwLoss",0.001},{"mtu",1454},{"rtt",5},{"ports",QJsonArray{53,2053}}}},
         {"appSpecification",QJsonObject{{"minFps",30},{"minBandwidth",0},{"extTitleId","ps3"},{"version",1},
             {"timeLimit",1},{"startTimeout",100},{"afkTimeout",100},{"afkTimeoutDisconnect",100}}},
         {"konan",QJsonObject{{"ps3AccessToken","accessToken"},{"ps3RefreshToken","refreshToken"}}},
@@ -126,6 +127,20 @@ bool validStreamInfo(const Message& message) {
             !header || header->bytes.isEmpty() || header->bytes.size()>2048) return false;
     }
     return profiles>0;
+}
+std::optional<MediaDescription> mediaDescription(const Message& message) {
+    if(!validStreamInfo(message)) return {};
+    const auto f=nested(message.fields,15);const auto* audio=one(*f,2,2);
+    MediaDescription result;
+    result.channels=quint8(audio->bytes[0]);
+    result.rate=qFromBigEndian<quint32>(audio->bytes.constData()+2);
+    result.samples=qFromBigEndian<quint32>(audio->bytes.constData()+6);
+    if(result.channels!=2 || result.rate!=48000 || result.samples<120 || result.samples>5760) return {};
+    for(const auto& field:*f) if(field.number==1) {
+        const auto profile=fields(field.bytes);
+        result.video.push_back({int(one(*profile,1,0)->integer),int(one(*profile,2,0)->integer),one(*profile,3,2)->bytes});
+    }
+    return result;
 }
 QByteArray heartbeat() {return integer(1,3);}
 QByteArray streamInfoAck() {return integer(1,14);}

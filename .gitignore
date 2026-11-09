@@ -1,6 +1,9 @@
 /.deps/
 /.tools/
 /build/
+/build-mac/
+/SNAPSHOT-INFO.txt
+/SNAPSHOT-SKIPPED.txt
 /dist/
 /artifacts/
 /Ultralytics/

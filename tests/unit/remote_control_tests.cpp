@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
         HttpResponseParser reject(HttpResponseParser::BodyMode::SessionHeadersOnly);
         check(reject.feed(QByteArray("HTTP/1.1 200 OK\r\n")+suffix) == ParseState::Rejected,"Header-only mode allowed a body");
     }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     QByteArray key(16,'\0'),nonce(16,'\0'),plain(37,'\0');
     for (int i=0;i<16;++i) key[i]=static_cast<char>(0xf0-i*7);
     for (int i=0;i<37;++i) plain[i]=static_cast<char>(i);

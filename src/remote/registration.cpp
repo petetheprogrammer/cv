@@ -149,7 +149,7 @@ std::optional<PairingCredentials> registerConsole(const PairingInput& input,
     if (!validInput(input)) { error = "Enter the console's private IPv4 address, account ID and eight-digit Pair Device code."; return {}; }
     if (cancel) { error = "Pairing canceled."; return {}; }
     const auto nonce = crypto::randomBytes(16), padding = crypto::randomBytes(480);
-    if (!nonce || !padding) { error = "Windows could not prepare pairing encryption."; return {}; }
+    if (!nonce || !padding) { error = "Could not prepare pairing encryption."; return {}; }
     const auto message = encodeRegistration(input, *nonce, *padding);
     if (!message) { error = "Could not prepare the PS5 pairing request."; return {}; }
     QElapsedTimer timer; timer.start();

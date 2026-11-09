@@ -22,7 +22,7 @@ std::optional<DiscoveredConsole> parseDiscovery(const QByteArray& datagram,
 // Deliberate, unicast, read-only probe. No scanning, wakeup, sign-in or keys.
 std::optional<DiscoveredConsole> discoverConsole(const QHostAddress& address,
     QString& error,int timeoutMs=1500);
-// One bounded broadcast on each active private IPv4 LAN. No port/subnet scan,
+// Bounded interface-bound broadcasts plus one retry on each private IPv4 LAN. No port/subnet scan,
 // wake packets or pairing material. Only replies from those LANs are accepted.
 bool discoveryLanPeer(const QHostAddress& peer,const QHostAddress& local,int prefix);
 QList<DiscoveredConsole> discoverConsoles(const std::atomic_bool& cancel,QString& error,int timeoutMs=1800);

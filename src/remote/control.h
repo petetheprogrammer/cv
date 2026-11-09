@@ -1,6 +1,7 @@
 #pragma once
 #include "registration.h"
 #include "core/controller_state.h"
+#include "playback.h"
 #include <QTcpSocket>
 #include <functional>
 #include <limits>
@@ -44,9 +45,9 @@ enum class SessionIdResult { First, Duplicate, Rejected };
 // Exact repeats are idempotent. A changed/invalid ID never replaces the first.
 SessionIdResult acceptSessionId(QByteArray& stored, QByteArrayView payload);
 
-// Original LAN-only control channel, used by the standalone connection test.
-// Call on a worker thread. No wakeups, microphone, media, inputs or login PIN
-// submission. The stream/UDP channel must succeed separately before output.
+// Original LAN-only control channel. Call on a worker thread. The default is
+// an input-free test; optional output/playback starts a cancellable session.
+// No wakeups, microphone or console login-passcode submission.
 struct ControlProbeResult {
     bool accepted{};
     bool datagramCookieExchanged{};
@@ -64,5 +65,5 @@ using ControllerSend = std::function<bool(const core::ControllerState&)>;
 using ControllerOutput = std::function<bool(const core::ControllerState&,quint64 ageNs,const ControllerSend& send)>;
 ControlProbeResult probeControl(const PairingCredentials& credentials,
     const std::atomic_bool& cancel, const ControlProgress& progress = {}, bool checkDatagram = false,bool checkStream = false,bool manual = false,
-    const ControllerOutput& output = {});
+    const ControllerOutput& output = {}, const PlaybackHooks* playback = nullptr);
 }

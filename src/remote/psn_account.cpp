@@ -36,10 +36,18 @@ std::optional<QJsonObject> request(QNetworkAccessManager& manager,const QUrl& ur
     QObject::connect(reply,&QNetworkReply::finished,&loop,&QEventLoop::quit);
     QObject::connect(&poll,&QTimer::timeout,&loop,[&]{if(cancel||elapsed.elapsed()>15000){reply->abort();loop.quit();}});
     poll.start(50);if(!reply->isFinished())loop.exec();poll.stop();bytes+=reply->readAll();
-    const bool ok=!cancel&&!bounded&&bytes.size()<=65536&&reply->error()==QNetworkReply::NoError&&reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()==200;
+    const auto networkError=reply->error();const auto status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const bool ok=!cancel&&!bounded&&bytes.size()<=65536&&networkError==QNetworkReply::NoError&&status==200;
     reply->deleteLater();
     auto document=ok?QJsonDocument::fromJson(bytes):QJsonDocument{};bytes.fill('\0');
-    if(!ok||!document.isObject()){error=cancel?"PlayStation sign-in canceled.":"PlayStation could not verify that sign-in. Start sign-in again and paste the new final address. Check your connection if it keeps failing.";return {};}
+    if(!ok||!document.isObject()){
+        if(cancel)error="PlayStation sign-in canceled.";
+        else if(networkError==QNetworkReply::SslHandshakeFailedError)error="Could not verify the secure PlayStation connection. Check the Mac's date/time and network, then retry.";
+        else if(status==400||status==401)error="That PlayStation sign-in expired or was rejected. Start sign-in again and complete it once.";
+        else if(networkError==QNetworkReply::HostNotFoundError||networkError==QNetworkReply::ConnectionRefusedError)error="This computer could not reach PlayStation's sign-in service. Check its internet connection and retry.";
+        else error="PlayStation could not verify that sign-in. Start sign-in again; check your connection if it keeps failing.";
+        return {};
+    }
     return document.object();
 }
 }

@@ -1,5 +1,26 @@
 # Third-party dependencies
 
+## macOS Remote Play local preview
+
+The separate `macos/` target dynamically links Homebrew Qt Base 6.12.0,
+OpenSSL 4.1.0, SDL 3.4.10, FFmpeg 8.1.2 and Opus 1.6.1. `macos/package.py`
+retains installed dependency licenses, Homebrew SBOMs and a version inventory
+inside the app's `Contents/Resources/licenses`. Homebrew FFmpeg includes GPL
+components; do not describe the installed aggregate as an LGPL-only build.
+Qt uses its applicable LGPL/GPL/commercial component terms; OpenSSL uses
+Apache-2.0, SDL uses zlib, and Opus retains its BSD-style/patent notices.
+These local binaries are not a commercially cleared or notarized release.
+Official source projects: https://code.qt.io/cgit/qt/qtbase.git/,
+https://github.com/openssl/openssl, https://github.com/libsdl-org/SDL,
+https://ffmpeg.org/, https://opus-codec.org/.
+
+The new media packet parsing extends Apollo's existing reference-informed
+protocol implementation using the same pinned chiaki-ng v1.10.0 source
+(`0c4a45df0cae2af2ba2daef84e881850b07038a3`, upstream
+`LicenseRef-AGPL-3.0-only-OpenSSL`). No Chiaki client/library is linked. See
+`docs/apollo-macos-remote-play.md` and `docs/apollo-native-remote-play.md` for
+the exact scope and outstanding distribution/provenance review.
+
 Customer Apollo Python extensions are generated with Cython 3.3.0 (Apache-2.0).
 The owner build tools are not bundled. The unchanged upstream license is retained
 at `third_party/cython/LICENSE.txt` and installed as `licenses/Cython.txt`.

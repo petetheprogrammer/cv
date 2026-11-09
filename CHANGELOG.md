@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Mac pairing fixes — November 9, 2026
+
+- Complete PlayStation sign-in automatically through a native ephemeral WebKit
+  window, retaining strict redirect/state checks and an external-browser fallback.
+- Send direct discovery to an entered console IP; bind broadcasts per LAN, retry
+  once and report access/send errors. Routed PS5 networks still require a gateway.
+- All 12 regression suites and a real native-browser synthetic callback test pass.
+  Live account exchange and wired PS5 connectivity require separate acceptance.
+
+### macOS Remote Play owner preview — November 9, 2026
+
+- Add a standalone Apple Silicon Apollo Remote Play app using Apollo's existing
+  native PS5 protocol, with OpenSSL/Keychain adapters, 720p60 H.264 video, stereo
+  Opus audio and SDL controller/keyboard input. Windows defaults are preserved.
+- Add bounded authenticated media reception, packet-loss key-frame recovery,
+  input neutralization on focus loss, and a self-contained local app packager.
+- All 12 local Mac CTest suites pass, including crypto/protocol regression,
+  actual media decode and focus-release checks. Live PS5 pairing/gameplay and
+  Windows CI remain pending. See `docs/apollo-macos-remote-play.md` for setup,
+  build steps and limitations; this is not a notarized/customer release.
+
 ### Release integration review - October 11, 2026
 
 - Load publication hashing/JSON commands from the executing PowerShell's inbox

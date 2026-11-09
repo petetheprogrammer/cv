@@ -4,13 +4,14 @@
 
 namespace apollo::remote {
 StreamSession::StreamSession(quint32 localTag,quint32 remoteTag,const SessionSecrets& secrets,
-    QByteArrayView sessionId,qint64 now,bool manual)
+    QByteArrayView sessionId,qint64 now,bool manual,const PlaybackHooks* playback)
     :channel_(localTag,remoteTag),started_(now),lastNow_(now),manual_(manual) {
     if(now<0 || now>std::numeric_limits<qint64>::max()-30000 || channel_.failed()) {fail("Invalid stream setup.");return;}
+    if(playback) media_.emplace(*playback);
     key_=StreamKeyExchange::create();const auto random=crypto::randomBytes(16);
     if(!key_ || !random) {fail("Could not create fresh streaming keys.");return;}
     handshakeKey_=*random;
-    const auto spec=stream::launchSpec(secrets,handshakeKey_);const auto sig=key_->signature(handshakeKey_);
+    const auto spec=stream::launchSpec(secrets,handshakeKey_,playback!=nullptr);const auto sig=key_->signature(handshakeKey_);
     if(!spec || !sig) {fail("Could not prepare the encrypted streaming profile.");return;}
     const auto request=stream::big(sessionId,*spec,key_->publicKey(),*sig);
     if(!request || !queue(*request,1,now)) fail("Could not prepare the stream negotiation.");
@@ -31,6 +32,13 @@ bool StreamSession::clock(qint64 now) {
 QList<QByteArray> StreamSession::packets(qint64 now) {
     if(!clock(now)) return {};
     if(state_==State::Observing) {
+        if(media_) {
+            media_->tick(now);
+            if(now>=recoveryAt_ && media_->takeRecoveryRequest()) {
+                if(!queue(stream::integer(1,25),2,now)) return {};
+                recoveryAt_=now+250;
+            }
+        }
         if(manual_ && lastAuthenticated_>=0 && now-lastAuthenticated_>=1500) {
             cancel(now);error_="The PS5 stopped acknowledging the connection. Apollo sent release reports and closed the session.";
         }
@@ -52,7 +60,11 @@ QList<QByteArray> StreamSession::packets(qint64 now) {
     auto feedback=std::move(feedbackPackets_);feedbackPackets_.clear();feedback+=out;return feedback;
 }
 void StreamSession::receive(QByteArrayView wire,qint64 now) {
-    if(!clock(now) || wire.isEmpty() || wire.size()>DatagramLimit || wire[0]!=0) return;
+    if(!clock(now) || wire.isEmpty() || wire.size()>DatagramLimit) return;
+    if(wire[0]!=0) {
+        if(media_ && state_==State::Observing && media_->receive(wire,now)) lastAuthenticated_=now;
+        return;
+    }
     // Media is excluded by the first-byte check. Keep only bounded control
     // frames that may have raced the BANG key establishment, without trusting
     // their counters or sequence numbers until verification is possible.
@@ -87,6 +99,7 @@ void StreamSession::message(const StreamData& data,qint64 now) {
         const auto outgoing=StreamCrypto::derive(handshakeKey_,*secret,2),incoming=StreamCrypto::derive(handshakeKey_,*secret,3);
         secret->fill('\0');handshakeKey_.fill('\0');handshakeKey_.clear();key_.reset();
         if(!outgoing || !incoming || !channel_.setCrypto(*outgoing,*incoming)) {fail("Could not initialize authenticated streaming.");return;}
+        if(media_) media_->setCrypto(*incoming);
         keysVerified_=true;state_=State::AwaitInfo;
         return;
     }
@@ -95,6 +108,12 @@ void StreamSession::message(const StreamData& data,qint64 now) {
             fail("The PS5 stream description was not authenticated or has an unsupported format.");return;
         }
         if(!queue(stream::streamInfoAck(),9,now) || !queue(stream::controllerConnection(true),1,now)) return;
+        if(media_) {
+            const auto description=stream::mediaDescription(*decoded);
+            if(!description) {fail("The PS5 returned an unsupported video/audio profile.");return;}
+            media_->configure(*description);
+            if(!queue(stream::integer(1,25),2,now)) return;
+        }
         infoAccepted_=true;state_=State::Observing;readyAt_=now;heartbeatAt_=now+1000;return;
     }
     // Bounded, recognized informational messages do not advance readiness.

@@ -14,12 +14,13 @@ QByteArray integer(quint32 field,quint64 value);
 QByteArray bytes(quint32 field,QByteArrayView value);
 struct Message { quint32 type{}; Fields fields; };
 std::optional<Message> decode(QByteArrayView bytes);
-std::optional<QByteArray> launchSpec(const SessionSecrets& secrets,QByteArrayView handshakeKey);
+std::optional<QByteArray> launchSpec(const SessionSecrets& secrets,QByteArrayView handshakeKey,bool playback=false);
 std::optional<QByteArray> big(QByteArrayView sessionId,QByteArrayView launch,
     QByteArrayView publicKey,QByteArrayView signature);
 struct Bang { QByteArray publicKey,signature; };
 std::optional<Bang> bang(const Message& message);
 bool validStreamInfo(const Message& message);
+std::optional<MediaDescription> mediaDescription(const Message& message);
 QByteArray heartbeat();
 QByteArray streamInfoAck();
 QByteArray controllerConnection(bool connected);

@@ -9,7 +9,7 @@ int main() {
     // RFC 4231 section 4.2, test case 1. No console/user material.
     check(crypto::hmacSha256(QByteArray(20, '\x0b'), "Hi There").toHex() ==
           "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7", "HMAC known-answer failure");
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     // NIST SP 800-38A F.3.13 / F.3.14, CFB128-AES128.
     const auto key = QByteArray::fromHex("2b7e151628aed2a6abf7158809cf4f3c");
     const auto iv = QByteArray::fromHex("000102030405060708090a0b0c0d0e0f");
