@@ -1,5 +1,12 @@
 # Apollo Beta delivery from PROX
 
+## Beta 0.4.16 desktop candidate
+
+The candidate updates the desktop workspace, script controls and browser sign-in
+return page. It uses the existing Beta feed and update signing key. Seven focused
+desktop checks passed on the theme preview. Customer availability is tracked by
+the signed public manifest.
+
 ## Current public release: Beta 0.4.15
 
 Published at `2026-11-06T19:44:37.6260464+00:00` from exact source `0f99a5d465a72f2aa60bdc5bcb68ed066a59de86` after full local

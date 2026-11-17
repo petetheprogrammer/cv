@@ -1,6 +1,6 @@
 # Changelog
 
-- Switch the desktop and sign-in return page to charcoal surfaces and cloud-white text. Sky blue highlights primary actions and selections, and amber-red marks stop and error states. Script tiles have individual icons. An orbital horizon fills the idle preview until capture supplies a frame.
+- Beta 0.4.16 switches the desktop and sign-in return page to charcoal surfaces and cloud-white text. Sky blue highlights primary actions and selections, and amber-red marks stop and error states. Script tiles have individual icons. An orbital horizon fills the idle preview until capture supplies a frame.
 
 - Increase the local Fast profile to up to 16 independent Python, CTest and
   backend workers within the shared CPU/RAM budget. Let four isolated offscreen
