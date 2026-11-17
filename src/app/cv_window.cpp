@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QPainter>
+#include <QPainterPath>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
@@ -96,6 +97,86 @@ private:
 };
 
 namespace {
+// Only the idle state paints artwork. A live frame uses QLabel's normal pixmap path.
+class CapturePreviewLabel final : public QLabel {
+public:
+    using QLabel::QLabel;
+
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        if (text().isEmpty()) {
+            QLabel::paintEvent(event);
+            return;
+        }
+        static const QPixmap horizon(":/branding/capture-horizon.jpg");
+        if (horizon.isNull() || width() < 230 || height() < 120) {
+            QLabel::paintEvent(event);
+            return;
+        }
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        QSize crop = size();
+        crop.scale(horizon.size(), Qt::KeepAspectRatio);
+        QRect source(QPoint(), crop);
+        source.moveCenter(horizon.rect().center());
+        painter.drawPixmap(rect(), horizon, source);
+
+        const int inset = qBound(16, width() / 18, 44);
+        const QRect caption = rect().adjusted(inset, 0, -inset, -inset);
+        QLinearGradient shade(0, height() * 0.55, 0, height());
+        shade.setColorAt(0, Qt::transparent);
+        shade.setColorAt(1, QColor(10, 14, 21, 212));
+        painter.fillRect(rect(), shade);
+        auto captionFont = font();
+        captionFont.setPixelSize(width() < 420 ? 14 : 18);
+        captionFont.setWeight(QFont::DemiBold);
+        painter.setFont(captionFont);
+        painter.setPen(QColor("#f9fafb"));
+        painter.drawText(caption, Qt::AlignBottom | Qt::AlignLeft | Qt::TextWordWrap, text());
+    }
+};
+
+QIcon scriptIcon(const QString& file) {
+    QPixmap tile(40, 40);
+    tile.setDevicePixelRatio(2);
+    tile.fill(Qt::transparent);
+    QPainter pen(&tile);
+    pen.setRenderHint(QPainter::Antialiasing);
+    pen.setPen(Qt::NoPen);
+    pen.setBrush(QColor("#deeaf1"));
+    pen.drawRoundedRect(QRectF(0, 0, 20, 20), 5, 5);
+    pen.setBrush(Qt::NoBrush);
+    pen.setPen(QPen(QColor("#25475b"), 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    if (file == "aim_engine.py") {
+        pen.drawEllipse(QPointF(10, 10), 5, 5);
+        pen.drawLine(10, 3, 10, 7);
+        pen.drawLine(10, 13, 10, 17);
+        pen.drawLine(3, 10, 7, 10);
+        pen.drawLine(13, 10, 17, 10);
+    } else if (file == "green_meter.py") {
+        const QRectF ball(4, 4, 12, 12);
+        pen.drawEllipse(ball);
+        pen.drawLine(4, 10, 16, 10);
+        pen.drawLine(10, 4, 10, 16);
+        pen.drawArc(QRectF(-2, 4, 10, 12), -65 * 16, 130 * 16);
+        pen.drawArc(QRectF(12, 4, 10, 12), 115 * 16, 130 * 16);
+    } else if (file == "minecraft_fishing.py") {
+        QPainterPath hook(QPointF(12, 5));
+        hook.lineTo(12, 12);
+        hook.cubicTo(12, 17, 5, 17, 5, 12);
+        hook.lineTo(5, 10);
+        hook.lineTo(7, 12);
+        pen.drawPath(hook);
+        pen.drawEllipse(QPointF(12, 4), 1.5, 1.5);
+    } else if (file == "mlb_auto_swing.py") {
+        pen.drawEllipse(QPointF(10, 10), 6, 6);
+        pen.drawArc(QRectF(-2, 4, 10, 12), -60 * 16, 120 * 16);
+        pen.drawArc(QRectF(12, 4, 10, 12), 120 * 16, 120 * 16);
+    }
+    pen.end();
+    return QIcon(tile);
+}
+
 QString scriptControlsTitle(const QString& path) {
     const auto file = cv::pythonSourceName(path).toLower();
     const QString name = file == "aim_engine.py" ? "Aim Engine" :
@@ -124,38 +205,41 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     QDir().mkpath(dataDirectory);
     settings_ = std::make_unique<QSettings>(QDir(dataDirectory).filePath("cv.ini"), QSettings::IniFormat);
     const QString panelStyle = R"(
-        QWidget { color: #19384d; font-family: 'Segoe UI'; font-size: 12px; }
+        QWidget { color: #20262f; font-family: 'Segoe UI'; font-size: 12px; }
         QLabel { background: transparent; border: none; }
         QWidget#cvPreviewViewport { background: #172b38; }
-        QWidget#cvVideoPanel { background: #f4f8fb; }
+        QWidget#cvVideoPanel { background: #20262e; }
+        QLabel#cvMetrics, QLabel#cvSwingOutputStatus { color: #e0e4ea; }
         QLabel#cvPreview { background: #172b38; border: none; color: #c3d6e2; }
-        QLabel#cvMetrics, QLabel#cvFeedback, QLabel#cvRuntime { color: #486476; font-size: 11px; }
-        QLineEdit, QComboBox, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #ffffff; border: 1px solid #bdd1de; border-radius: 5px; padding: 5px; }
-        QComboBox QAbstractItemView { background: #ffffff; selection-background-color: #e0f2fb; }
-        QPushButton { background: #ffffff; padding: 6px 9px; border: 1px solid #bdd1de; border-radius: 5px; }
-        QPushButton:hover { background: #e0f2fb; border-color: #7895a7; }
-        QPushButton[scriptCard="true"] { text-align: left; padding: 7px 8px; background: #ffffff; border: 1px solid #bdd1de; font-weight: 600; }
-        QPushButton[scriptCard="true"]:hover { background: #e0f2fb; border-color: #7895a7; }
-        QPushButton[scriptCard="true"]:checked { background: #e0f2fb; border-color: #16658a; color: #19384d; }
-        QPushButton:disabled { color: #486476; }
-        QPushButton#cvStart { background: #80cef4; color: #19384d; font-weight: 600; }
-        QPushButton#cvStop:enabled, QPushButton#cvStopCapture:enabled { color: #a33e24; background: #ffede5; border-color: #d78265; }
-        QPushButton#cvStart:disabled { background: #e5edf2; color: #486476; }
-        QGroupBox { border: 1px solid #bdd1de; border-radius: 3px; margin-top: 8px; padding-top: 8px; }
+        QLabel#cvFeedback, QLabel#cvRuntime { color: #535f6b; font-size: 11px; }
+        QLineEdit, QComboBox, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #ffffff; border: 1px solid #d9dde0; border-radius: 5px; padding: 5px; }
+        QComboBox QAbstractItemView { background: #ffffff; selection-background-color: #e4f2fa; }
+        QPushButton { background: #f0f1f0; padding: 6px 9px; border: 1px solid transparent; border-radius: 6px; }
+        QPushButton:hover { background: #e4f2fa; border-color: #87929c; }
+        QPushButton[scriptCard="true"] { text-align: left; padding: 7px 8px; background: #f0f1f0; border: 1px solid transparent; font-weight: 600; }
+        QPushButton[scriptCard="true"]:hover { background: #e4f2fa; border-color: #87929c; }
+        QPushButton[scriptCard="true"]:checked { background: #273540; border-color: #273540; color: #f9fafb; }
+        QPushButton:focus, QPushButton[scriptCard="true"]:focus { border-color: #18638c; }
+        QPushButton:disabled { color: #666d73; background: #eeefed; }
+        QPushButton#cvChooseScript { background: transparent; color: #535f6b; text-align: left; padding-left: 1px; }
+        QPushButton#cvStart, QPushButton#cvStartCapture:enabled { background: #80c8f2; color: #122a37; font-weight: 700; padding: 8px 9px; }
+        QPushButton#cvStop:enabled, QPushButton#cvStopCapture:enabled { color: #963e29; background: #fff1e9; border-color: #d79980; }
+        QPushButton#cvStart:disabled { background: #e8e9e8; color: #535f6b; }
+        QGroupBox { border: 1px solid #d9dde0; border-radius: 3px; margin-top: 8px; padding-top: 8px; }
         QGroupBox::title { subcontrol-origin: margin; left: 8px; }
-        QLabel[role="hint"] { color: #486476; font-size: 11px; }
-        QDialog, QTabWidget::pane { background: #f4f8fb; }
-        QTabWidget::pane { border: 1px solid #bdd1de; border-radius: 4px; }
-        QTabBar::tab { background: #f4f8fb; padding: 7px 12px; border: none; }
-        QTabBar::tab:selected { background: #ffffff; border-bottom: 2px solid #16658a; }
-        QSlider::groove:horizontal { height: 4px; background: #bdd1de; border-radius: 2px; }
-        QSlider::sub-page:horizontal { background: #16658a; border-radius: 2px; }
-        QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #16658a; border-radius: 8px; }
-        QToolButton { color: #16658a; border: none; padding: 5px 0; }
+        QLabel[role="hint"] { color: #535f6b; font-size: 11px; }
+        QDialog, QTabWidget::pane { background: #f5f4f1; }
+        QTabWidget::pane { border: 1px solid #d9dde0; border-radius: 4px; }
+        QTabBar::tab { background: #f5f4f1; padding: 7px 12px; border: none; }
+        QTabBar::tab:selected { background: #ffffff; border-bottom: 2px solid #18638c; }
+        QSlider::groove:horizontal { height: 4px; background: #d9dde0; border-radius: 2px; }
+        QSlider::sub-page:horizontal { background: #18638c; border-radius: 2px; }
+        QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #18638c; border-radius: 8px; }
+        QToolButton { color: #18638c; border: none; padding: 5px 0; }
     )";
     setStyleSheet(panelStyle);
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(10, 10, 10, 10); layout->setSpacing(8);
-    layout->addWidget(new QLabel("Choose a script"));
+
     const QList<QPair<QString,QString>> builtIns{
         {"Aim Engine","aim_engine.py"}, {"Auto Green","green_meter.py"}, {"Auto Fishing","minecraft_fishing.py"},
         {"Auto Swing","mlb_auto_swing.py"}};
@@ -163,6 +247,8 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     for(const auto& [title,file]:builtIns) {
         auto* button=new QPushButton(title); button->setObjectName("cvScript_"+QFileInfo(file).baseName());
         button->setProperty("scriptCard",true); button->setProperty("scriptFile",file);
+        button->setIcon(scriptIcon(file));
+        button->setIconSize(QSize(18, 18));
         button->setCheckable(true); button->setMinimumHeight(34);
         button->setToolTip(file=="mlb_auto_swing.py"?"Open your licensed MLB settings. Requires sign-in, a valid key and this PC's registration.":
             "Equip "+title+". Capture stays live; controller output stays off until you enable it.");
@@ -195,7 +281,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         message->setTextFormat(Qt::PlainText);contents->addWidget(message);
         auto* bar=new QProgressBar;bar->setObjectName("startupProgressBar");bar->setRange(0,0);
         bar->setTextVisible(false);bar->setFixedHeight(6);bar->setAccessibleName("Script startup in progress");
-        bar->setStyleSheet("QProgressBar { border: 0; border-radius: 3px; background: #e5edf2; } QProgressBar::chunk { background: #16658a; border-radius: 3px; }");
+        bar->setStyleSheet("QProgressBar { border: 0; border-radius: 3px; background: #e8e9e8; } QProgressBar::chunk { background: #18638c; border-radius: 3px; }");
         contents->addWidget(bar);
         auto* cancel=new QPushButton("Cancel startup");cancel->setObjectName("cancelStartup");cancel->setAutoDefault(false);
         connect(cancel,&QPushButton::clicked,stop_,&QPushButton::click);contents->addWidget(cancel,0,Qt::AlignLeft);
@@ -212,7 +298,6 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     const auto available=settingsDialog_->screen()->availableGeometry().size();
     settingsDialog_->resize(qMin(520,available.width()-60),qMin(680,available.height()-80));
     auto* dialogLayout=new QVBoxLayout(settingsDialog_); dialogLayout->setContentsMargins(18,16,18,16); dialogLayout->setSpacing(14);
-    auto* controlsEyebrow=new QLabel("APOLLO  /  SCRIPT CONTROLS");controlsEyebrow->setProperty("role","eyebrow");dialogLayout->addWidget(controlsEyebrow);
     addStartupProgress(dialogLayout,"settingsStartupProgress");
     auto* tabs=new QTabWidget; tabs->setObjectName("cvSettingsTabs"); dialogLayout->addWidget(tabs,1);
     auto* tuningContent=new QWidget; auto* tuningLayout=new QVBoxLayout(tuningContent); tuningLayout->setContentsMargins(16,18,16,16); tuningLayout->setSpacing(16);
@@ -275,7 +360,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     swingSettingsDialog_->setStyleSheet(scriptControlsStyle());
     auto* swingLayout=new QVBoxLayout(swingSettingsDialog_);
     swingLayout->setContentsMargins(18,18,18,16);swingLayout->setSpacing(14);
-    auto* swingHeading=new QLabel("APOLLO  /  MLB THE SHOW");swingHeading->setProperty("role","eyebrow");
+    auto* swingHeading=new QLabel("MLB THE SHOW");swingHeading->setProperty("role","eyebrow");
     swingLayout->addWidget(swingHeading);
     auto* swingTitle=new QLabel("Auto Swing");swingTitle->setProperty("role","heading");swingLayout->addWidget(swingTitle);
     auto* accessNote=new QLabel("Start MLB vision, check the live detection and your saved timing, then enable Auto Swing when ready.");
@@ -401,7 +486,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     previewViewport_=new QWidget; previewViewport_->setObjectName("cvPreviewViewport");
     previewViewport_->setMinimumSize(240,135); previewViewport_->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
     previewViewport_->installEventFilter(this); videoLayout->addWidget(previewViewport_,1);
-    preview_ = new QLabel("Choose a source and click Start capture.",previewViewport_); preview_->setObjectName("cvPreview"); preview_->setAlignment(Qt::AlignCenter);
+    preview_ = new CapturePreviewLabel("Choose a source and click Start capture.",previewViewport_); preview_->setObjectName("cvPreview"); preview_->setAlignment(Qt::AlignCenter);
     preview_->setMinimumSize(1,1); preview_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored); preview_->setWordWrap(true);
     auto* previewToolbar=new QHBoxLayout; previewToolbar->setContentsMargins(8,2,8,5);
     metrics_ = new QLabel; metrics_->setObjectName("cvMetrics"); metrics_->setWordWrap(true); previewToolbar->addWidget(metrics_,1);
@@ -1159,7 +1244,7 @@ void CvWindow::refreshStatus() {
         const bool failed = progress.state == VisionPreparation::Failed;
         if (message->property("failed").toBool() != failed) {
             message->setProperty("failed", failed);
-            message->setStyleSheet(failed ? QStringLiteral("color: #a33e24;") : QString{});
+            message->setStyleSheet(failed ? QStringLiteral("color: #963e29;") : QString{});
         }
         if(message->text()!=progressText)message->setText(progressText);
         auto* bar=panel->findChild<QProgressBar*>("startupProgressBar");bar->setVisible(waiting);
@@ -1293,7 +1378,7 @@ void CvWindow::updatePreview() {
     const auto bounds=previewViewport_->rect();
     const bool fill=previewMode_->currentData().toBool();
     const auto frameSize=previewImage_.isNull()?resolution_->currentData().toSize():previewImage_.size();
-    const auto fitted=fill?bounds.size():frameSize.scaled(bounds.size(),Qt::KeepAspectRatio);
+    const auto fitted=(fill || previewImage_.isNull()) ? bounds.size() : frameSize.scaled(bounds.size(),Qt::KeepAspectRatio);
     const QRect geometry(QPoint(bounds.x()+(bounds.width()-fitted.width())/2,
         bounds.y()+(bounds.height()-fitted.height())/2),fitted);
     if(preview_->geometry()!=geometry) preview_->setGeometry(geometry);

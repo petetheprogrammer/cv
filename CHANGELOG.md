@@ -1,6 +1,6 @@
 # Changelog
 
-- Refresh the Apollo desktop with a cloudy white workspace, sky blue actions and selections, and amber-red stop controls. The live video surround stays dark.
+- Restyle the desktop with charcoal navigation, warm cloud-white controls, sky-blue primary actions and amber-red stop and error states. Script tiles have individual icons. An orbital horizon fills the idle preview until capture supplies a frame.
 
 - Increase the local Fast profile to up to 16 independent Python, CTest and
   backend workers within the shared CPU/RAM budget. Let four isolated offscreen

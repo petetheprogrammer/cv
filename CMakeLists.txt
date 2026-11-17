@@ -143,7 +143,7 @@ target_sources(Apollo PRIVATE src/app/titan_script_start.cpp)
 qt_add_resources(Apollo app_branding
   PREFIX "/branding"
   BASE "assets/branding"
-  FILES assets/branding/apollo-icon.png)
+  FILES assets/branding/apollo-icon.png assets/branding/capture-horizon.jpg)
 qt_add_resources(Apollo script_control_icons
   PREFIX "/controls" BASE "assets/controls"
   FILES assets/controls/check.xpm assets/controls/up.xpm assets/controls/down.xpm)
@@ -478,6 +478,8 @@ if(BUILD_TESTING)
   add_executable(cv_window_tests tests/unit/cv_window_tests.cpp src/app/cv_window.cpp src/app/aim_controls.cpp src/app/fishing_controls.cpp src/app/swing_controls.cpp)
   target_link_libraries(cv_window_tests PRIVATE apollo_cv Qt6::Widgets)
   apollo_swing_calibration(cv_window_tests)
+  qt_add_resources(cv_window_tests preview_art PREFIX "/branding" BASE "assets/branding"
+    FILES assets/branding/capture-horizon.jpg)
   qt_add_resources(cv_window_tests script_control_icons
     PREFIX "/controls" BASE "assets/controls"
     FILES assets/controls/check.xpm assets/controls/up.xpm assets/controls/down.xpm)

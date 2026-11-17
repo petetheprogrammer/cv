@@ -21,3 +21,5 @@ The icon is bundled at build time and does not depend on the Downloads folder.
 To regenerate the PNG and ICO, run `artifacts/app-icon/prepare_icon.py` with
 a Python environment that has Pillow installed. It packages the existing master
 and does not regenerate or redesign the artwork.
+
+The desktop embeds `capture-horizon.jpg` as idle preview artwork. This generated orbital sunrise is drawn only when the preview label contains a status message. Live frames follow the existing pixmap rendering path.

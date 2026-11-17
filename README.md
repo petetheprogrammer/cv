@@ -178,4 +178,4 @@ See [architecture](docs/architecture.md), [script startup](docs/script-startup.m
 
 The user-authorized protocol investigation uses separately installed Wireshark and USBPcap. See [USB capture and offline analysis](docs/titan-usb-capture.md). Capture artifacts stay local; Apollo itself does not capture USB traffic.
 
-The Apollo desktop uses sky blue for primary actions and selections, cloudy white for panels, and amber-red for stop controls. The live video sits on a dark surround.
+Apollo pairs charcoal navigation with cloud-white panels, sky-blue primary actions and amber-red stop controls. The idle preview shows an orbital sunrise. Starting capture replaces it with the live image.
