@@ -1,13 +1,32 @@
 # Apollo Beta delivery from PROX
 
-## Beta 0.4.16 desktop candidate
+## Current public release — Beta 0.4.16
 
-The candidate updates the desktop workspace, script controls and browser sign-in
-return page. It uses the existing Beta feed and update signing key. Seven focused
-desktop checks passed on the theme preview. Customer availability is tracked by
-the signed public manifest.
+Published November 17, 2026 at 23:28 UTC from commit
+`fd78cb4063ff432b2603669d477b738e8a657682`. This release brings the dark
+theme to the desktop, script controls and browser sign-in return page.
 
-## Current public release: Beta 0.4.15
+Local release run `261117230101-9ff94e` passed all 22 stages, with 2,129
+Python passes and five optional skips, 96 CTests and 304 backend passes.
+The installer and full update package were prepared from the retained tested
+archive. The host reconstructed both files and verified their SHA-256 hashes.
+
+The existing Beta feed serves signed sequence **17**. The manifest SHA-256 is
+`d6c26807abd33cf9d2cf4baa75249fd47b29111ea9ff6db4dea7ef75b71b2521`.
+It expires December 1, 2026 at 23:24:23 UTC.
+
+| Public file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Beta Setup | 2,135,722,991 | `079d053343e605109c669e899a4b3bbae36dbb29de5e5ba0ab0ea990214453e2` |
+| 0.4.16 full package | 2,128,037,871 | `34ef4ead76ee23ae6d1c62e74a8b3f965a07f2ed0cb26576808ee9e8ba8e0369` |
+
+The host passed 57 HTTP checks and retained 0.4.15 for recovery. PROX
+independently verified the public manifest signature, download lengths and
+first and last 64 KiB of both downloads. A live customer upgrade remains
+unverified. Publication receipts are in
+`%LOCALAPPDATA%/ApolloProject/HostAccess/Release0416`.
+
+## Previous public release: Beta 0.4.15
 
 Published at `2026-11-06T19:44:37.6260464+00:00` from exact source `0f99a5d465a72f2aa60bdc5bcb68ed066a59de86` after full local
 release run `261106183413-715737`: 2,113 Python passes (5 optional skips), 96 CTests
