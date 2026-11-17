@@ -54,7 +54,7 @@ struct ConnectionDialog::Impl {
     Impl(ConnectionDialog& owner,bool selected,remote::Configuration config,QString path):dialog(owner),directory(std::move(path)),remoteSelected(selected),initialConfiguration(config) {
         if(directory.isEmpty())directory=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/ApolloNativeRemotePlay/pairings";
         dialog.setWindowTitle(selected?"PS5 Remote Play setup":"Titan Two setup");dialog.setObjectName("connectionSetup");dialog.resize(670,selected?740:300);dialog.setMinimumWidth(600);
-        dialog.setStyleSheet("QWidget#remoteSetupContent { background: #2b2d32; } QGroupBox { border: 1px solid #42454e; border-radius: 4px; margin-top: 8px; padding-top: 9px; } QGroupBox::title { subcontrol-origin: margin; left: 8px; }");
+        dialog.setStyleSheet("QWidget#remoteSetupContent { background: #f4f8fb; } QGroupBox { border: 1px solid #bdd1de; border-radius: 4px; margin-top: 8px; padding-top: 9px; } QGroupBox::title { subcontrol-origin: margin; left: 8px; }");
         auto* root=new QVBoxLayout(&dialog);
         note(selected?"Set up PS5 Remote Play":"Set up Titan Two",root)->setProperty("role","heading");
         titan=new QWidget;auto* titanLayout=new QVBoxLayout(titan);titanLayout->setContentsMargins(0,4,0,4);

@@ -34,6 +34,7 @@
 #include "titan/swing_feedback.h"
 #include "titan/receiver_identity.h"
 #include <QApplication>
+#include <QStyleHints>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QDateTime>
@@ -77,6 +78,7 @@ int main(int argc,char** argv) {
     app.setOrganizationName(apollo::branding::organization);
     app.setApplicationVersion(APOLLO_VERSION);
     app.setWindowIcon(QIcon(":/branding/apollo-icon.png"));
+    app.styleHints()->setColorScheme(Qt::ColorScheme::Light);
     app.setStyle("Fusion");
     QCommandLineParser parser;
     parser.addHelpOption(); parser.addVersionOption();

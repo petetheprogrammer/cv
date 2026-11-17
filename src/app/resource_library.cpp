@@ -153,11 +153,11 @@ void ResourceGpcButton::mouseMoveEvent(QMouseEvent* event) {
     {
         QPainter painter(&thumbnail);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QColor("#83b6ff"));
-        painter.setBrush(QColor("#24344a"));
+        painter.setPen(QColor("#16658a"));
+        painter.setBrush(QColor("#e0f2fb"));
         painter.drawRoundedRect(thumbnail.rect().adjusted(1, 1, -1, -1), 8, 8);
         painter.setFont(font());
-        painter.setPen(QColor("#edf4ff"));
+        painter.setPen(QColor("#19384d"));
         painter.drawText(thumbnail.rect().adjusted(14, 7, -14, -7), Qt::AlignVCenter | Qt::AlignLeft,
             resource_.title + "\nGPC · Titan Two");
     }
@@ -233,11 +233,11 @@ std::vector<BuiltinResource> builtinResources(const QString& contentRoot) {
 ResourceLibrary::ResourceLibrary(QWidget* parent, const QString& contentRoot) : QWidget(parent) {
     setObjectName("resourceLibrary");
     setStyleSheet(R"(
-        QWidget#resourceLibraryBody { background: #1d2430; }
-        QFrame[role='resourceCard'][selected='true'] { border: 1px solid #6aa5ff; }
-        QLabel[role='resourceBadge'] { background: #2c415e; color: #b9d7ff; border-radius: 10px; font-weight: 700; font-size: 15px; }
-        QLabel[role='resourceStatus'] { color: #8ba6c9; font-size: 12px; }
-        QFrame[selected='true'] QLabel[role='resourceStatus'] { color: #9bc5ff; }
+        QWidget#resourceLibraryBody { background: #ffffff; }
+        QFrame[role='resourceCard'][selected='true'] { border: 1px solid #16658a; }
+        QLabel[role='resourceBadge'] { background: #e0f2fb; color: #16658a; border-radius: 10px; font-weight: 700; font-size: 15px; }
+        QLabel[role='resourceStatus'] { color: #486476; font-size: 12px; }
+        QFrame[selected='true'] QLabel[role='resourceStatus'] { color: #16658a; }
     )");
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(20, 18, 20, 18);

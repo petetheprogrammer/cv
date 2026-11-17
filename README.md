@@ -177,3 +177,5 @@ hosting and clean customer installer acceptance remain pending.
 See [architecture](docs/architecture.md), [script startup](docs/script-startup.md), [changelog](CHANGELOG.md), [marketplace design](docs/marketplace-and-updates.md), [ROADMAP.md](ROADMAP.md), and [SECURITY.md](SECURITY.md). This repository contains no Helios code, assets, schemas, or runtime dependencies.
 
 The user-authorized protocol investigation uses separately installed Wireshark and USBPcap. See [USB capture and offline analysis](docs/titan-usb-capture.md). Capture artifacts stay local; Apollo itself does not capture USB traffic.
+
+The Apollo desktop uses sky blue for primary actions and selections, cloudy white for panels, and amber-red for stop controls. The live video sits on a dark surround.

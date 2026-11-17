@@ -2,7 +2,7 @@
 static const char *down[] = {
 "9 5 2 1",
 "  c None",
-". c #BFC9DE",
+". c #486476",
 "..     ..",
 " ..   .. ",
 "  .. ..  ",
