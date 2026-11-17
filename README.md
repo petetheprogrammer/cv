@@ -178,4 +178,4 @@ See [architecture](docs/architecture.md), [script startup](docs/script-startup.m
 
 The user-authorized protocol investigation uses separately installed Wireshark and USBPcap. See [USB capture and offline analysis](docs/titan-usb-capture.md). Capture artifacts stay local; Apollo itself does not capture USB traffic.
 
-Apollo pairs charcoal navigation with soft pearl-gray panels and slightly lighter input fields, sky-blue primary actions and amber-red stop controls. The idle preview shows an orbital sunrise. Starting capture replaces it with the live image.
+Apollo uses charcoal panels and cloud-white text across the workspace and script controls. Sky blue marks primary actions and selections. Amber-red marks stop controls and errors. The idle preview shows an orbital sunrise. Starting capture replaces it with the live image.

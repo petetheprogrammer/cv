@@ -143,10 +143,10 @@ QIcon scriptIcon(const QString& file) {
     QPainter pen(&tile);
     pen.setRenderHint(QPainter::Antialiasing);
     pen.setPen(Qt::NoPen);
-    pen.setBrush(QColor("#deeaf1"));
+    pen.setBrush(QColor("#243947"));
     pen.drawRoundedRect(QRectF(0, 0, 20, 20), 5, 5);
     pen.setBrush(Qt::NoBrush);
-    pen.setPen(QPen(QColor("#25475b"), 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    pen.setPen(QPen(QColor("#a8d9f5"), 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     if (file == "aim_engine.py") {
         pen.drawEllipse(QPointF(10, 10), 5, 5);
         pen.drawLine(10, 3, 10, 7);
@@ -205,37 +205,37 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     QDir().mkpath(dataDirectory);
     settings_ = std::make_unique<QSettings>(QDir(dataDirectory).filePath("cv.ini"), QSettings::IniFormat);
     const QString panelStyle = R"(
-        QWidget { color: #20262f; font-family: 'Segoe UI'; font-size: 12px; }
+        QWidget { color: #edf1f4; font-family: 'Segoe UI'; font-size: 12px; }
         QLabel { background: transparent; border: none; }
         QWidget#cvPreviewViewport { background: #172b38; }
-        QWidget#cvVideoPanel { background: #20262e; }
+        QWidget#cvVideoPanel { background: #11161b; }
         QLabel#cvMetrics, QLabel#cvSwingOutputStatus { color: #e0e4ea; }
         QLabel#cvPreview { background: #172b38; border: none; color: #c3d6e2; }
-        QLabel#cvFeedback, QLabel#cvRuntime { color: #495663; font-size: 11px; }
-        QLineEdit, QComboBox, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #e9ebe7; border: 1px solid #bbc3c2; border-radius: 5px; padding: 5px; }
-        QComboBox QAbstractItemView { background: #e9ebe7; selection-background-color: #d5e6ee; }
-        QPushButton { background: #cbd1d0; padding: 6px 9px; border: 1px solid transparent; border-radius: 6px; }
-        QPushButton:hover { background: #d5e6ee; border-color: #87929c; }
-        QPushButton[scriptCard="true"] { text-align: left; padding: 7px 8px; background: #cbd1d0; border: 1px solid transparent; font-weight: 600; }
-        QPushButton[scriptCard="true"]:hover { background: #d5e6ee; border-color: #87929c; }
-        QPushButton[scriptCard="true"]:checked { background: #273540; border-color: #273540; color: #f9fafb; }
-        QPushButton:focus, QPushButton[scriptCard="true"]:focus { border-color: #18638c; }
-        QPushButton:disabled { color: #666d73; background: #d5d8d6; }
-        QPushButton#cvChooseScript { background: transparent; color: #495663; text-align: left; padding-left: 1px; }
+        QLabel#cvFeedback, QLabel#cvRuntime { color: #b2bec9; font-size: 11px; }
+        QLineEdit, QComboBox, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #161c22; border: 1px solid #3a454f; border-radius: 5px; padding: 5px; }
+        QComboBox QAbstractItemView { background: #161c22; selection-background-color: #223b4c; }
+        QPushButton { background: #303943; padding: 6px 9px; border: 1px solid transparent; border-radius: 6px; }
+        QPushButton:hover { background: #223b4c; border-color: #596875; }
+        QPushButton[scriptCard="true"] { text-align: left; padding: 7px 8px; background: #303943; border: 1px solid transparent; font-weight: 600; }
+        QPushButton[scriptCard="true"]:hover { background: #223b4c; border-color: #596875; }
+        QPushButton[scriptCard="true"]:checked { background: #2b465a; border-color: #73a9c9; color: #f9fafb; }
+        QPushButton:focus, QPushButton[scriptCard="true"]:focus { border-color: #81c9f3; }
+        QPushButton:disabled { color: #8896a2; background: #252b32; }
+        QPushButton#cvChooseScript { background: transparent; color: #b2bec9; text-align: left; padding-left: 1px; }
         QPushButton#cvStart, QPushButton#cvStartCapture:enabled { background: #80c8f2; color: #122a37; font-weight: 700; padding: 8px 9px; }
-        QPushButton#cvStop:enabled, QPushButton#cvStopCapture:enabled { color: #963e29; background: #fff1e9; border-color: #d79980; }
-        QPushButton#cvStart:disabled { background: #d5d8d6; color: #495663; }
-        QGroupBox { border: 1px solid #bbc3c2; border-radius: 3px; margin-top: 8px; padding-top: 8px; }
+        QPushButton#cvStop:enabled, QPushButton#cvStopCapture:enabled { color: #ffb299; background: #412b28; border-color: #955b4b; }
+        QPushButton#cvStart:disabled { background: #252b32; color: #8b98a4; }
+        QGroupBox { border: 1px solid #3a454f; border-radius: 3px; margin-top: 8px; padding-top: 8px; }
         QGroupBox::title { subcontrol-origin: margin; left: 8px; }
-        QLabel[role="hint"] { color: #495663; font-size: 11px; }
-        QDialog, QTabWidget::pane { background: #d3d6d4; }
-        QTabWidget::pane { border: 1px solid #bbc3c2; border-radius: 4px; }
-        QTabBar::tab { background: #d3d6d4; padding: 7px 12px; border: none; }
-        QTabBar::tab:selected { background: #dfe1dd; border-bottom: 2px solid #18638c; }
-        QSlider::groove:horizontal { height: 4px; background: #bbc3c2; border-radius: 2px; }
-        QSlider::sub-page:horizontal { background: #18638c; border-radius: 2px; }
-        QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #18638c; border-radius: 8px; }
-        QToolButton { color: #18638c; border: none; padding: 5px 0; }
+        QLabel[role="hint"] { color: #b2bec9; font-size: 11px; }
+        QDialog, QTabWidget::pane { background: #191e24; }
+        QTabWidget::pane { border: 1px solid #3a454f; border-radius: 4px; }
+        QTabBar::tab { background: #191e24; padding: 7px 12px; border: none; }
+        QTabBar::tab:selected { background: #20262d; border-bottom: 2px solid #81c9f3; }
+        QSlider::groove:horizontal { height: 4px; background: #3a454f; border-radius: 2px; }
+        QSlider::sub-page:horizontal { background: #81c9f3; border-radius: 2px; }
+        QSlider::handle:horizontal { width: 16px; margin: -6px 0; background: #81c9f3; border-radius: 8px; }
+        QToolButton { color: #81c9f3; border: none; padding: 5px 0; }
     )";
     setStyleSheet(panelStyle);
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(10, 10, 10, 10); layout->setSpacing(8);
@@ -281,7 +281,7 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         message->setTextFormat(Qt::PlainText);contents->addWidget(message);
         auto* bar=new QProgressBar;bar->setObjectName("startupProgressBar");bar->setRange(0,0);
         bar->setTextVisible(false);bar->setFixedHeight(6);bar->setAccessibleName("Script startup in progress");
-        bar->setStyleSheet("QProgressBar { border: 0; border-radius: 3px; background: #d5d8d6; } QProgressBar::chunk { background: #18638c; border-radius: 3px; }");
+        bar->setStyleSheet("QProgressBar { border: 0; border-radius: 3px; background: #252b32; } QProgressBar::chunk { background: #81c9f3; border-radius: 3px; }");
         contents->addWidget(bar);
         auto* cancel=new QPushButton("Cancel startup");cancel->setObjectName("cancelStartup");cancel->setAutoDefault(false);
         connect(cancel,&QPushButton::clicked,stop_,&QPushButton::click);contents->addWidget(cancel,0,Qt::AlignLeft);
@@ -1244,7 +1244,7 @@ void CvWindow::refreshStatus() {
         const bool failed = progress.state == VisionPreparation::Failed;
         if (message->property("failed").toBool() != failed) {
             message->setProperty("failed", failed);
-            message->setStyleSheet(failed ? QStringLiteral("color: #963e29;") : QString{});
+            message->setStyleSheet(failed ? QStringLiteral("color: #ffb299;") : QString{});
         }
         if(message->text()!=progressText)message->setText(progressText);
         auto* bar=panel->findChild<QProgressBar*>("startupProgressBar");bar->setVisible(waiting);

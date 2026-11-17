@@ -2,7 +2,7 @@
 static const char *up[] = {
 "9 5 2 1",
 "  c None",
-". c #486476",
+". c #CBD8E2",
 "    .    ",
 "   ...   ",
 "  .. ..  ",

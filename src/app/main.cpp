@@ -34,6 +34,7 @@
 #include "titan/swing_feedback.h"
 #include "titan/receiver_identity.h"
 #include <QApplication>
+#include <QPalette>
 #include <QStyleHints>
 #include <QCommandLineParser>
 #include <QDir>
@@ -78,8 +79,25 @@ int main(int argc,char** argv) {
     app.setOrganizationName(apollo::branding::organization);
     app.setApplicationVersion(APOLLO_VERSION);
     app.setWindowIcon(QIcon(":/branding/apollo-icon.png"));
-    app.styleHints()->setColorScheme(Qt::ColorScheme::Light);
+    app.styleHints()->setColorScheme(Qt::ColorScheme::Dark);
     app.setStyle("Fusion");
+    // Dialogs opened before the workspace (including the updater) also use Apollo's colors.
+    auto palette = app.palette();
+    palette.setColor(QPalette::Window, QColor("#191e24"));
+    palette.setColor(QPalette::Base, QColor("#161c22"));
+    palette.setColor(QPalette::AlternateBase, QColor("#252c34"));
+    palette.setColor(QPalette::Button, QColor("#303943"));
+    palette.setColor(QPalette::ToolTipBase, QColor("#223b4c"));
+    for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText}) {
+        palette.setColor(role, QColor("#edf1f4"));
+        palette.setColor(QPalette::Disabled, role, QColor("#8b98a4"));
+    }
+    palette.setColor(QPalette::PlaceholderText, QColor("#a4b2be"));
+    palette.setColor(QPalette::Highlight, QColor("#31566e"));
+    palette.setColor(QPalette::HighlightedText, QColor("#edf1f4"));
+    palette.setColor(QPalette::Link, QColor("#81c9f3"));
+    palette.setColor(QPalette::LinkVisited, QColor("#b8b1ec"));
+    app.setPalette(palette);
     QCommandLineParser parser;
     parser.addHelpOption(); parser.addVersionOption();
     parser.addOption({"smoke-test","Verify clean disconnected desktop without generated data.","directory"});
