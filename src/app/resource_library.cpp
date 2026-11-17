@@ -154,7 +154,7 @@ void ResourceGpcButton::mouseMoveEvent(QMouseEvent* event) {
         QPainter painter(&thumbnail);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QColor("#18638c"));
-        painter.setBrush(QColor("#e4f2fa"));
+        painter.setBrush(QColor("#d5e6ee"));
         painter.drawRoundedRect(thumbnail.rect().adjusted(1, 1, -1, -1), 8, 8);
         painter.setFont(font());
         painter.setPen(QColor("#20262f"));
@@ -233,10 +233,10 @@ std::vector<BuiltinResource> builtinResources(const QString& contentRoot) {
 ResourceLibrary::ResourceLibrary(QWidget* parent, const QString& contentRoot) : QWidget(parent) {
     setObjectName("resourceLibrary");
     setStyleSheet(R"(
-        QWidget#resourceLibraryBody { background: #ffffff; }
+        QWidget#resourceLibraryBody { background: #dfe1dd; }
         QFrame[role='resourceCard'][selected='true'] { border: 1px solid #18638c; }
-        QLabel[role='resourceBadge'] { background: #e4f2fa; color: #18638c; border-radius: 10px; font-weight: 700; font-size: 15px; }
-        QLabel[role='resourceStatus'] { color: #535f6b; font-size: 12px; }
+        QLabel[role='resourceBadge'] { background: #d5e6ee; color: #18638c; border-radius: 10px; font-weight: 700; font-size: 15px; }
+        QLabel[role='resourceStatus'] { color: #495663; font-size: 12px; }
         QFrame[selected='true'] QLabel[role='resourceStatus'] { color: #18638c; }
     )");
     auto* layout = new QVBoxLayout(this);

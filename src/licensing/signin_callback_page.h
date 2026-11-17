@@ -20,11 +20,11 @@ inline QString signInCallbackPage() {
 <meta name="referrer" content="no-referrer">
 <style>
   * { box-sizing: border-box; }
-  html { color-scheme: light; background: #f5f4f1; }
+  html { color-scheme: light; background: #d3d6d4; }
   body {
     margin: 0; min-height: 100vh; min-height: 100svh;
     display: grid; place-items: center; padding: 48px 24px;
-    background: radial-gradient(ellipse at 50% 10%, #d7effc 0, transparent 58%);
+    background: radial-gradient(ellipse at 50% 10%, #cbdfe9 0, transparent 58%);
     color: #20262f; font: 16px/1.6 "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
@@ -32,11 +32,11 @@ inline QString signInCallbackPage() {
   .brand { display: flex; align-items: center; gap: 12px; margin: 0 0 24px 4px; }
   .brand-icon { display: block; border-radius: 10px; }
   .wordmark { font-size: 15px; font-weight: 700; letter-spacing: .24em; }
-  .brand-note { margin-left: auto; color: #535f6b; font-size: 13px; }
+  .brand-note { margin-left: auto; color: #495663; font-size: 13px; }
   .card {
     position: relative; overflow: hidden; padding: 40px;
-    background: linear-gradient(145deg, #ffffff, #f8fcff 65%);
-    border: 1px solid #d9dde0; border-radius: 24px;
+    background: linear-gradient(145deg, #e5e7e3, #dfe3e2 65%);
+    border: 1px solid #bbc3c2; border-radius: 24px;
     box-shadow: 0 24px 80px #17384d18;
   }
   .card::before {
@@ -46,25 +46,25 @@ inline QString signInCallbackPage() {
   .handoff { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
   .tile {
     display: grid; place-items: center; width: 56px; height: 56px;
-    border: 1px solid #d9dde0; border-radius: 15px; color: #535f6b; background: #eef6fa;
+    border: 1px solid #bbc3c2; border-radius: 15px; color: #495663; background: #d5dfe1;
   }
-  .tile-app { border-color: #659bbb; color: #18638c; background: #e4f2fa; }
+  .tile-app { border-color: #659bbb; color: #18638c; background: #d5e6ee; }
   .arrow { color: #963e29; }
   .eyebrow { color: #18638c; font-size: 11px; font-weight: 600; letter-spacing: .13em; }
   h1 { margin: 10px 0 12px; font-size: 36px; line-height: 1.15; letter-spacing: -.035em; font-weight: 650; }
-  .intro { margin: 0; color: #535f6b; }
+  .intro { margin: 0; color: #495663; }
   .next-step {
     display: flex; align-items: flex-start; gap: 14px; margin: 28px 0 24px;
-    padding: 20px; background: #eef6fa; border: 1px solid #d9dde0; border-radius: 14px;
+    padding: 20px; background: #d5dfe1; border: 1px solid #bbc3c2; border-radius: 14px;
   }
   .next-step svg { flex: 0 0 20px; margin-top: 3px; color: #18638c; }
   h2 { margin: 0 0 5px; font-size: 16px; line-height: 1.5; font-weight: 600; }
-  .next-step p { margin: 0; font-size: 14px; color: #535f6b; }
+  .next-step p { margin: 0; font-size: 14px; color: #495663; }
   .next-step strong { color: #20262f; font-weight: 600; }
-  .close-note { margin: 0; color: #535f6b; font-size: 14px; text-align: center; }
-  .help { margin-top: 28px; padding-top: 22px; border-top: 1px solid #d9dde0; }
+  .close-note { margin: 0; color: #495663; font-size: 14px; text-align: center; }
+  .help { margin-top: 28px; padding-top: 22px; border-top: 1px solid #bbc3c2; }
   .help h2 { font-size: 14px; }
-  .help p { margin: 0; color: #535f6b; font-size: 13px; }
+  .help p { margin: 0; color: #495663; font-size: 13px; }
   @media (max-width: 480px) {
     body { padding: 28px 16px; }
     .brand { margin-left: 0; }
