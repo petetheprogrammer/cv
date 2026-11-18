@@ -49,6 +49,33 @@ def pixels(gap=20, x=300, y=180, shape=(540, 960, 3)):
 
 
 class DetectionTests(unittest.TestCase):
+    def test_tracks_a_moving_capless_meter_across_an_interrupted_pair_of_rails(self):
+        first = outlined_bar_pixels(58)
+        moving = outlined_bar_pixels(39, x=304, y=184)
+        for x in (304, 337):
+            moving[250:290, x-3:x+4] = 38
+        detector = meter.MeterDetector(target="bar_top", diagnostics=True)
+        self.assertIsNotNone(detector.detect(first))
+        actual = detector.detect(moving)
+        self.assertEqual(detector.last_debug["search"], "local_pixel_fit")
+        self.assertAlmostEqual(actual.entry_y, 188, delta=1)
+        self.assertEqual((actual.tip_y, actual.bar_bottom_y), (227, 334))
+
+        for damage in ("head", "fill", "second fill", "blank"):
+            with self.subTest(damage=damage):
+                frame = moving.copy()
+                if damage == "head":
+                    frame[182:201, 300:342] = 38
+                elif damage == "fill":
+                    frame[227:345, 311:331] = 38
+                elif damage == "second fill":
+                    frame[222:345, 340:359] = moving[222:345, 311:330]
+                else:
+                    frame.fill(38)
+                detector.detect(first)
+                self.assertIsNone(detector.detect(frame))
+                self.assertIsNone(detector.previous)
+
     def test_gray_court_meters_acquire_and_track_across_full_screen_width(self):
         for name, top, tip, bottom, width in (
                 ("gray-seam", 17, 92, 162, 33), ("light-gray-court", 21, 22, 167, 34)):

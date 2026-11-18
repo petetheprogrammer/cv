@@ -2,6 +2,8 @@
 
 - Aim Engine startup displays percentage progress for capture, model delivery, controller preparation and local model loading.
 
+- Improved Auto Green's outlined-bar tracking when court lines break up a deep shot's meter. Recovery checks the current white fill, notch, head and rails and works with an invisible green window.
+
 - Fixed two Auto Green outline dropouts in local testing. A tiny green cap can now sit over a wide or slightly offset ribbon, and an acquired meter can move above the initial court search area. Both paths require current visible meter pixels.
 
 - Published Beta 0.4.16 with charcoal surfaces and cloud-white text across the desktop and sign-in return page. Sky blue highlights primary actions and selections, and amber-red marks stop and error states. Script tiles have individual icons. An orbital horizon fills the idle preview until capture supplies a frame. The public Beta feed serves signed sequence 17.

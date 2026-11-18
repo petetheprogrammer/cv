@@ -1,5 +1,21 @@
 # Green meter vision script
 
+## Outlined-bar tracking on deep shots
+
+Outlined bar can follow the white fill when the green window is invisible.
+When a court marking interrupts both side contours of an acquired meter,
+the detector looks near its last position for one moving white fill with a
+V-shaped base. It checks the head and both side rails in the new frame and
+requires the measured tip and notch to agree with the bright fill. A missing
+head, missing fill or competing fills prevent this recovery. The diagnostic
+search value for a successful recovery is `local_pixel_fit`.
+
+On three recorded solo-practice shots, replaying the same frames from 420
+through 670 ms produced 31 outlined observations across 40 frames, up from
+24 with the 0.4.16 detector. These counts describe that capture setup and
+jump shot. A release percentage needs separate in-game tuning. Shot distance,
+animation and capture latency can change the result.
+
 ## Visible green-zone experiment (November 3, 2026; local only)
 
 The staged Auto Green controls add **Meter style → Visible green zone** and a

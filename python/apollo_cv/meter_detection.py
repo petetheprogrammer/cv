@@ -564,6 +564,49 @@ class MeterDetector:
                 break
         return observations, len(rails) + (len(right_rails) if right_rails is not None else 0), pairs
 
+    @staticmethod
+    def _refit_tracked_bar(frame, previous, bounds, search_top):
+        """Locate the moving white notch, then independently refit both rails and the head."""
+        from apollo_cv.meter_model import measure_meter
+        x0, y0, x1, y1 = bounds
+        hsv = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+        bright = cv2.inRange(hsv, (0, 0, 220), WHITE_HIGH)
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(bright, connectivity=8)
+        width = previous.width
+        seeds = []
+        for label, (x, y, w, h, area) in enumerate(stats[1:], 1):
+            if (not max(5, width * 0.25) <= w <= width * 0.85 or h < 8 or area < w * h * 0.55
+                    or x == 0 or y == 0 or x + w == bright.shape[1] or y + h == bright.shape[0]):
+                continue
+            component = labels[y:y+h, x:x+w] == label
+            bottoms = h - 1 - np.argmax(component[::-1], axis=0)
+            mid = w // 2
+            notch = int(np.median(bottoms[mid-1:mid+2]))
+            left = float(np.quantile(bottoms[:mid], 0.8))
+            right = float(np.quantile(bottoms[mid+1:], 0.8))
+            if min(left, right) - notch < 2 or abs(left - right) > max(3, w * 0.25):
+                continue
+            cx, bottom = x0 + x + w / 2, y0 + y + notch
+            dx, dy = round(cx - previous.center_x), round(bottom - previous.bar_bottom_y)
+            if abs(dx) <= width and abs(dy) <= width:
+                seeds.append((dx, dy, y0 + y, bottom))
+                if len(seeds) > 1:
+                    return None
+        if len(seeds) != 1:
+            return None
+        dx, dy, tip, bottom = seeds[0]
+        x, y = previous.x + dx, previous.y + dy
+        measured = measure_meter(frame, (x, y, x + width, y + previous.height))
+        if measured is None or measured["entry_y"] < search_top:
+            return None
+        span = measured["bar_bottom_y"] - measured["entry_y"]
+        previous_span = previous.bar_bottom_y - previous.entry_y
+        if (abs(span - previous_span) > width * 0.35 or not 0.8 <= measured["width"] / width <= 1.2
+                or abs(measured["tip_y"] - tip) > 3 or abs(measured["bar_bottom_y"] - bottom) > 3):
+            return None
+        measured.pop("fit_score")
+        return Observation(**measured, target_kind="bar_top")
+
     def _detect_bar(self, frame):
         if self.model is not None:
             return self._detect_model_bar(frame)
@@ -577,10 +620,15 @@ class MeterDetector:
             x0, y0 = max(0, previous.x - pad), max(search_top, previous.y - previous.width)
             x1 = min(frame.shape[1], previous.x + previous.width + pad)
             y1 = min(frame.shape[0], previous.y + int(previous.height) + previous.width)
+            search = "local"
             if x1 > x0 and y1 > y0:
                 observations, rail_count, pair_count = self._bar_observations(
                     frame[y0:y1, x0:x1], source_frame=frame, origin=(x0, y0))
-            search = "local"
+                if not observations:
+                    found = self._refit_tracked_bar(frame, previous, (x0, y0, x1, y1), search_top)
+                    if found is not None:
+                        observations = [found]
+                        search = "local_pixel_fit"
         if not observations:
             observations, rail_count, pair_count = self._global_bar_observations(frame)
             search = "global"
