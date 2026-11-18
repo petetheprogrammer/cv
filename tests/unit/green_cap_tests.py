@@ -17,6 +17,57 @@ def draw_meter(frame, x=600, y=300, gap=100, notch=True):
 
 
 class GreenCapTests(unittest.TestCase):
+    def test_moving_meter_keeps_its_full_ribbon_as_it_changes_apparent_width(self):
+        detector = MeterDetector(target='green_cap')
+        for index, width in enumerate((31, 35, 37, 41, 49, 50, 37, 35) * 3):
+            frame = np.full((720, 1280, 3), 180, np.uint8)
+            center, top = 607 + index * 2, 300 - index
+            frame[top:top + 2, center - 1:center + 2] = (22, 255, 22)
+            # Some views have a tiny, off-center cap above a much wider fill.
+            middle = center + index % 5
+            left = middle - width // 2
+            right = left + width - 1
+            points = [[left, top + 100], [right, top + 100], [right, top + 158],
+                      [middle, top + 145], [left, top + 158]]
+            cv2.fillPoly(frame, [np.array(points, np.int32)], (240, 240, 240))
+            result = detector.detect(frame)
+            self.assertIsNotNone(result, f'frame {index}, width {width}')
+            self.assertEqual(result.tip_y, top + 100)
+            self.assertAlmostEqual(result.bar_bottom_y, top + 145, delta=1)
+
+    def test_follow_across_discovery_boundary_requires_a_unique_current_meter(self):
+        detector = MeterDetector(target='green_cap')
+        background = np.full((720, 1280, 3), 180, np.uint8)
+        for index in range(24):
+            y = 250 - index * 2
+            frame = draw_meter(background.copy(), x=600 + index, y=y)
+            result = detector.detect(frame)
+            self.assertIsNotNone(result, f'frame {index}, cap row {y}')
+            self.assertEqual(result.entry_y, y)
+            self.assertEqual(result.tip_y, y + 100)
+        competing = draw_meter(frame.copy(), x=300, y=350)
+        self.assertIsNone(detector.detect(competing))
+        self.assertIsNone(detector.detect(frame))  # No first acquisition in the HUD.
+        self.assertIsNotNone(detector.detect(draw_meter(background.copy(), y=245)))
+        jumped = draw_meter(background.copy(), x=900, y=230)
+        self.assertIsNone(detector.detect(jumped))
+        self.assertIsNone(detector.detect(background))
+
+    def test_upper_tracking_rejects_missing_pixels_and_noisy_discovery(self):
+        background = np.full((720, 1280, 3), 180, np.uint8)
+        for failure in ('no cap', 'no notch', 'noisy court'):
+            detector = MeterDetector(target='green_cap')
+            self.assertIsNotNone(detector.detect(draw_meter(background.copy(), y=245)))
+            frame = draw_meter(background.copy(), y=236, notch=failure != 'no notch')
+            if failure == 'no cap':
+                frame[234:245, 595:625] = 180
+            elif failure == 'noisy court':
+                for x in range(10, 1210, 20):
+                    for y in (550, 575, 600):
+                        frame[y:y + 3, x:x + 4] = (22, 255, 22)
+            self.assertIsNone(detector.detect(frame), failure)
+            self.assertIsNone(detector.previous)
+
     def test_transparent_gray_court_cannot_move_the_measured_white_tip(self):
         detector=MeterDetector(target='green_cap')
         for gray in (120,175,205):

@@ -707,6 +707,22 @@ No neural model or Gtuner Python worker is required. CPU mode uses the existing
 Apollo NumPy/OpenCV environment; the optional CUDA path adds CuPy and the pinned
 CUDA runtime dependencies described above.
 
+## Green-cap tracking during a moving shot
+
+In green-cap mode, initial acquisition searches the lower two thirds of the
+capture. When an acquired meter moves across the upper boundary, Apollo also
+checks a small area around its previous position. Every measurement still
+requires a current green cap and white notched ribbon. Losing either clears
+tracking. A competing meter in the court search also cancels tracking.
+
+The fill search covers the accepted ribbon width of 8–50 source pixels even
+when the cap is tiny or slightly off center. In two synthetic 24-frame motion
+sequences, the 0.4.16 detector measured the correct endpoints on 3 frames as
+ribbon width changed and 6 frames as the meter crossed the search boundary.
+The revised detector measured the correct endpoints on all 24 frames of each.
+These fixtures measure visual tracking. In-game release accuracy needs a
+practice comparison with the same jump shot and release settings.
+
 ## Temporary diagnostics for an intermittent release
 
 Diagnostics are disabled by default and never add anything to the video

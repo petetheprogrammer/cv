@@ -742,13 +742,20 @@ class MeterDetector:
         """
         search_top = frame.shape[0] // 3
         caps = self._green_cap_candidates(frame, search_top)
+        if caps is None:
+            caps = []  # A noisy discovery frame cannot establish a unique meter.
+        elif self.previous is not None:
+            caps.extend(self._tracked_caps_above_boundary(frame, search_top))
         observations = []
         for x, y, width, height, _ in caps[:64] if len(caps) <= 64 else []:
             if not 2 <= width <= 35 or not 1 <= height <= 16:
                 continue
             # Green-window size can shrink independently of the ribbon. Its
             # width locates the center but never sizes the white fill or span.
-            center=x+width/2;pad=max(18,width)
+            # A 50 px fill can be 15 px off center, plus a background pixel
+            # on both sides to distinguish a whole component from a clipped one.
+            center = x + width / 2
+            pad = 42
             x0, x1 = max(0, int(center-pad)), min(frame.shape[1], int(center+pad)+1)
             y0, y1 = y+height, min(frame.shape[0], y+350)
             if y1 <= y0 or x1 <= x0:
@@ -799,6 +806,29 @@ class MeterDetector:
                 'associated_candidates': int(best is not None), 'backend': 'cpu'}
         return best
 
+    def _tracked_caps_above_boundary(self, frame, boundary):
+        previous = self.previous
+        step_y = max(16, previous.width)
+        if previous.y - step_y >= boundary:
+            return []
+        step_x = max(24, previous.width * 2)
+        # Include padding to measure the whole cap even as it straddles the
+        # discovery boundary. The previous frame supplies only the search area.
+        cx = previous.center_x
+        x0 = max(0, math.floor(cx - step_x) - 35)
+        x1 = min(frame.shape[1], math.ceil(cx + step_x) + 36)
+        y0 = max(0, previous.y - step_y - 16)
+        y1 = min(frame.shape[0], min(previous.y + step_y, boundary) + 17)
+        if x0 >= x1 or y0 >= y1:
+            return []
+        tracked = []
+        for cap in self._green_components(frame[y0:y1, x0:x1], x0, y0, minimum_width=2):
+            x, y, w, h, _ = cap
+            if (y < boundary and abs(y - previous.y) <= step_y and abs(x + w / 2 - cx) <= step_x
+                    and x0 < x and x + w < x1 and y0 < y and y + h < y1):
+                tracked.append(cap)
+        return tracked
+
     @classmethod
     def _green_cap_candidates(cls, frame, search_top):
         # Pool with OR, not resizing: every source pixel parity survives,
@@ -813,13 +843,13 @@ class MeterDetector:
         _,_,stats,_=cv2.connectedComponentsWithStats(pooled,connectivity=8)
         stats=stats[1:]
         seeds=stats[(stats[:,2]<=19)&(stats[:,3]<=9)]
-        if len(seeds)>128:return []  # Bound work on noisy frames; never guess.
+        if len(seeds)>128:return None  # Bound work on noisy frames; never guess.
         caps=[];seen=set()
         for x,y,width,height,_ in seeds:
             x0=max(0,int(x)*2-36);x1=min(frame.shape[1],int(x+width)*2+36)
-            y0=max(search_top,search_top+int(y)*2-4)
+            y0=max(0,search_top-16) if y<=2 else search_top+int(y)*2-4
             y1=min(frame.shape[0],search_top+int(y+height)*2+4)
             for cap in cls._green_components(frame[y0:y1,x0:x1],x0,y0,minimum_width=2):
-                if cap[:4] not in seen and 2<=cap[2]<=35 and 1<=cap[3]<=16:
+                if cap[1]>=search_top and cap[:4] not in seen and 2<=cap[2]<=35 and 1<=cap[3]<=16:
                     caps.append(cap);seen.add(cap[:4])
         return caps
