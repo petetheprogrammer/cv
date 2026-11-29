@@ -6,6 +6,7 @@ namespace apollo::app {
 struct VisionPreparation {
     enum State { Ready, Pending, Failed } state{Ready};
     QString detail;
+    int startupPercent{40}; // Capture is ready when script preparation starts.
 };
 
 // One explicit start may connect an already paired console once. It never pairs,

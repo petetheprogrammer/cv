@@ -910,7 +910,7 @@ int main(int argc,char** argv) {
             models.prepare(product,target,APOLLO_VERSION,[&](const QString& p,const QString& target,apollo::licensing::ModelDelivery::Done done){account.requestModelAssignment(p,target,std::move(done));});
             if(product=="aim-engine")cvWindow.aimControls().setGameModelStatus(models.error().isEmpty()?models.detail():models.error());
             if(!models.error().isEmpty())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,models.error()};
-            if(!models.ready())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,models.detail()};
+            if(!models.ready())return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,models.detail(),40 + 30 * models.bundlePercent() / 100};
             QJsonObject calibrations;
             for(const auto& camera:{"retro","strike-zone-2"})for(const auto& transport:{"titan","remote-play"})for(int button=1;button<=3;++button){
                 const auto context=QString(camera)+"-"+transport+"-"+QString::number(button);const auto file=models.calibration(context);
@@ -919,14 +919,18 @@ int main(int argc,char** argv) {
             if(!cvWindow.installManagedModel(product,models.manifest(),calibrations))return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"The approved model or calibration is incompatible. Stop vision and retry."};
         }
 #endif
+        apollo::app::VisionPreparation connection;
         if(nativeBridge.remoteSelected()){
             if(!nativeBridge.selectRemoteScript(path))return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Failed,"This script currently requires Titan Two."};
             const auto status=nativeBridge.status();
-            return remoteVisionStart.prepare(!nativeBridge.remoteConfiguration().pairingId.isNull(),status.hasControllerData,
+            connection=remoteVisionStart.prepare(!nativeBridge.remoteConfiguration().pairingId.isNull(),status.hasControllerData,
                 status.receiverActive,connectionError.isEmpty()&&status.state==apollo::titan::State::Fault?status.detail:connectionError,
                 static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000),connect);
+        }else{
+            connection=scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
         }
-        return scriptStart.prepare(path,static_cast<qint64>(nativeBridge.monotonicNs()/1'000'000));
+        connection.startupPercent=70;
+        return connection;
     };
     cvWindow.onCancelVisionStart=[&]{
 #ifdef APOLLO_MANAGED_MODELS

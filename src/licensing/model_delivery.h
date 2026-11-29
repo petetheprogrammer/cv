@@ -26,6 +26,7 @@ public:
     bool ready() const{return ready_;}
     bool busy() const{return busy_;}
     QString detail() const{return detail_;}
+    int bundlePercent() const;
     QString error() const{return error_;}
     QString manifest() const;
     QString calibration(const QString& context) const;

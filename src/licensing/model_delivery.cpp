@@ -88,6 +88,17 @@ void ModelDelivery::prepare(const QString& product,const QString& target,const Q
         nextFile_=0;next();
     });
 }
+int ModelDelivery::bundlePercent() const {
+    const auto files = bundle_["files"].toArray();
+    qint64 total = 0, available = 0;
+    for (int i = 0; i < files.size(); ++i) {
+        const auto size = files[i].toObject()["bytes"].toInteger();
+        total += size;
+        if (i < nextFile_) available += size;
+        else if (i == nextFile_ && reply_) available += received_;
+    }
+    return total ? int(100 * available / total) : 0;
+}
 void ModelDelivery::next(){
     const auto files=bundle_["files"].toArray();
     while(nextFile_<files.size()){

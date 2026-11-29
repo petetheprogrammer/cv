@@ -915,6 +915,7 @@ void CvWindow::showScriptSettings(bool selectDefaultTab) {
 }
 
 void CvWindow::cancelVisionStart() {
+    aimReadyUntilMs_=0;
     visionStartTimer_.stop();
     const bool wasPreparing=preparingVision_;
     requestedVisionScript_.clear();
@@ -941,6 +942,7 @@ void CvWindow::requestVisionStart(const QString& path) {
     if(onBeginVisionStart)onBeginVisionStart();
     resumeVisionAfterCapture_=false;resumeVisionAfterScript_=false;
     aimControls_->disarm();fishingControls_->disarm();swingControls_->disarm();feedbackEnabled_->setChecked(false);
+    startupPercent_=0;
     requestedVisionScript_=target;visionRequestedAt_=cv::WorkerHost::monotonicMs();
     visionStartTimer_.start();advanceVisionRequest();
 }
@@ -965,6 +967,7 @@ void CvWindow::advanceVisionRequest() {
         selectScript(target,true);
         requestedVisionScript_=target;visionRequestedAt_=started;visionStartTimer_.start();
     }
+    startupPercent_=20;
     if(!pendingScript_.isEmpty() || host_.status().visionPending){visionPreparationDetail_="Equipping the selected script...";refreshStatus();return;}
     const auto state=host_.state();
     if(state==cv::WorkerState::Fault){
@@ -1000,6 +1003,7 @@ void CvWindow::advanceVisionStart() {
     if(!reason.isEmpty()) {cancelVisionStart();localError_=reason;refreshStatus();return;}
     const auto result=prepareVisionStart?prepareVisionStart(script_->text()):VisionPreparation{};
     visionPreparationDetail_=result.detail;
+    startupPercent_=result.startupPercent;
     if(result.state==VisionPreparation::Pending) {refreshStatus();return;}
     visionStartTimer_.stop(); preparingVision_=false; visionPreparationDetail_.clear();
     if(result.state==VisionPreparation::Failed) {if(onCancelVisionStart)onCancelVisionStart();failVisionStart(result.detail);return;}
@@ -1016,6 +1020,7 @@ void CvWindow::startVision(bool prepared) {
         preparingVision_=true;
         const auto result=prepareVisionStart(script_->text());
         if(result.state==VisionPreparation::Pending) {
+            startupPercent_=result.startupPercent;
             visionPreparationDetail_=result.detail; visionStartTimer_.start(); refreshStatus(); return;
         }
         preparingVision_=false;
@@ -1238,16 +1243,34 @@ void CvWindow::refreshStatus() {
     const bool waiting=progress.state==VisionPreparation::Pending;
     const auto progressText=progress.detail+(waiting?QString("\nPlease wait - Apollo is preparing your script. No action is needed."):QString{});
     const bool swingStarting=isSwingScript()||QFileInfo(requestedVisionScript_).completeBaseName()=="mlb_auto_swing";
+    const bool aimStarting = requestedVisionScript_.isEmpty() ? isAimScript()
+        : cv::pythonSourceName(requestedVisionScript_).compare("aim_engine.py", Qt::CaseInsensitive)==0;
+    int percent = startupPercent_;
+    if (!startingVision) {
+        if (status.visionPending) percent = 80;
+        else if (status.visionRunning) percent = waiting ? 95 : 100;
+        else percent = 0;
+    }
+    const auto nowMs = cv::WorkerHost::monotonicMs();
+    if (aimStarting && waiting) aimReadyUntilMs_ = nowMs + 1000;
+    else if (!aimStarting || progress.state==VisionPreparation::Failed || !status.visionRunning || closing_)
+        aimReadyUntilMs_ = 0;
+    const bool showAimReady = !waiting && nowMs < aimReadyUntilMs_;
+    const auto panelText = showAimReady ? QStringLiteral("Aim Engine ready.") : progressText;
     for(auto* panel:startupPanels_) {
-        panel->setVisible(progress.state!=VisionPreparation::Ready && (panel->objectName()!="swingStartupProgress"||swingStarting));
+        panel->setVisible((showAimReady || progress.state!=VisionPreparation::Ready) && (panel->objectName()!="swingStartupProgress"||swingStarting));
         auto* message=panel->findChild<QLabel*>("startupProgressMessage");
         const bool failed = progress.state == VisionPreparation::Failed;
         if (message->property("failed").toBool() != failed) {
             message->setProperty("failed", failed);
             message->setStyleSheet(failed ? QStringLiteral("color: #ffb299;") : QString{});
         }
-        if(message->text()!=progressText)message->setText(progressText);
-        auto* bar=panel->findChild<QProgressBar*>("startupProgressBar");bar->setVisible(waiting);
+        if(message->text()!=panelText)message->setText(panelText);
+        auto* bar=panel->findChild<QProgressBar*>("startupProgressBar");bar->setVisible(waiting || showAimReady);
+        bar->setRange(0, aimStarting ? 100 : 0);
+        if (aimStarting) bar->setValue(percent);
+        bar->setTextVisible(aimStarting);
+        bar->setFixedHeight(aimStarting ? qMax(20, bar->fontMetrics().height()+4) : 6);
         bar->setAccessibleDescription(progress.detail);
         auto* cancel=panel->findChild<QPushButton*>("cancelStartup");cancel->setVisible(waiting&&stop_->isEnabled());
     }

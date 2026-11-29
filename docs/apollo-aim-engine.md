@@ -1,5 +1,7 @@
 # Apollo aim engine
 
+Start vision shows a percentage in the main panel and script controls. Access starts at 0%, capture setup at 20%, and model preparation at 40%. The model transfer advances toward 70% using bytes already cached or received. Controller setup starts at 70%, local model initialization at 80%, and waiting for final output readiness at 95%. Apollo briefly shows 100% when vision is running and output preparation succeeds. The percentage measures startup stages. GPU initialization can stay at 80% until the worker acknowledges it.
+
 ## Current status
 
 Candidate 0.4.15 managed customer builds use a **Game** dropdown instead of a

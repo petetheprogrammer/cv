@@ -156,6 +156,8 @@ private:
     qint64 visionRequestedAt_{};
     bool requestedCapture_{};
     QString visionPreparationDetail_;
+    int startupPercent_{};
+    qint64 aimReadyUntilMs_{};
     std::optional<cv::WorkerConfig> captureRestartConfig_;
     bool resumeVisionAfterCapture_{};
     std::function<cv::CaptureDevices()> sourceDiscovery_;

@@ -290,7 +290,7 @@ int main(int argc,char** argv) {
     script.write("# Test fixture; never imported.\n"); script.close();
     {
         QTemporaryDir startupDirectory;
-        QFile selected(startupDirectory.filePath("frame_diagnostic.py"));
+        QFile selected(startupDirectory.filePath("aim_engine.py"));
         check(selected.open(QIODevice::WriteOnly),"Create one-click startup script");selected.write("# inert IPC fixture\n");selected.close();
         QFile other(startupDirectory.filePath("other.py"));
         check(other.open(QIODevice::WriteOnly),"Create alternative startup script");other.write("# inert IPC fixture\n");other.close();
@@ -315,26 +315,27 @@ int main(int argc,char** argv) {
         window.authorizeVisionStart=[&](const QString& path){check(path==selected.fileName(),"Authorize the selected startup script");return apollo::app::VisionPreparation{access,"Checking test license..."};};
         window.prepareVisionStart=[&](const QString& path){
             ++receiverCalls;check(path==selected.fileName()&&host.status().fresh,"Receiver preparation follows the correct script and fresh capture");
-            return apollo::app::VisionPreparation{receiver,"Preparing test slot 1..."};
+            return apollo::app::VisionPreparation{receiver,"Preparing test slot 1...",70};
         };
         start->click();
         check(!start->isEnabled()&&stop->isEnabled()&&!captures&&!receiverCalls,"Pending authorization offers Stop without opening capture or touching Titan");
-        check(!progress->isHidden()&&!progressBar->isHidden()&&progressBar->minimum()==0&&progressBar->maximum()==0&&
+        check(!progress->isHidden()&&!progressBar->isHidden()&&progressBar->text()=="0%"&&
             progressMessage->text().contains("Checking test license")&&progressMessage->text().contains("No action is needed"),
-            "Pending access shows an indeterminate loading bar and a wait instruction");
+            "Aim access starts at zero with a wait instruction");
         access=apollo::app::VisionPreparation::Ready;
         check(waitFor([&]{return receiverCalls>0;}),"One click starts capture and reaches receiver preparation after the asynchronous lease");
         check(captures==1&&!host.status().visionRunning&&!host.status().visionPending,"Vision waits for the receiver without opening capture twice");
-        check(progressMessage->text().contains("Preparing test slot 1"),"Loading message advances with receiver preparation");
+        check(progressMessage->text().contains("Preparing test slot 1")&&progressBar->text()=="70%","Aim progress advances with receiver preparation");
         receiver=apollo::app::VisionPreparation::Ready;
         check(waitFor([&]{return host.status().visionRunning&&!host.status().visionPending;}),"The same click loads vision after receiver confirmation");
         check(host.configuration().scriptPath==selected.fileName()&&!window.titanFeedbackEnabled(),"The intended script runs with automatic output off");
+        check(waitFor([&]{return !progress->isHidden()&&progressBar->text()=="100%";}),"Ready Aim Engine shows completion");
         check(waitFor([&]{return progress->isHidden();}),"Completed startup removes the loading indicator");
         auto outputReadiness=apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Waiting for Titan controller input..."};
         window.outputPreparation=[&]{return outputReadiness;};
         check(waitFor([&]{return !progress->isHidden()&&progressMessage->text().contains("Waiting for Titan controller input");}),
             "Controller readiness remains visible after the model has loaded");
-        check(!progressBar->isHidden()&&!cancelStartup->isHidden()&&!window.titanFeedbackEnabled(),
+        check(!progressBar->isHidden()&&progressBar->text()=="95%"&&!cancelStartup->isHidden()&&!window.titanFeedbackEnabled(),
             "Waiting for controller input offers cancellation without enabling output");
         outputReadiness={apollo::app::VisionPreparation::Failed,"Controller disconnected. Reconnect Titan and try again."};
         check(waitFor([&]{return progressMessage->text().contains("Reconnect Titan")&&progressBar->isHidden();}),
@@ -345,7 +346,7 @@ int main(int argc,char** argv) {
         check(waitFor([&]{return progress->isHidden();}),"Recovered controller readiness clears the message");
         stop->click();check(waitFor([&]{return !host.status().visionPending&&host.status().fresh;}),"Stopping active vision retains live capture");
         start->click();check(host.status().visionPending&&stop->isEnabled(),"Stop remains available during model loading");
-        check(!progress->isHidden()&&progressMessage->text().contains("Loading the vision model"),"Model loading has its own progress stage");
+        check(!progress->isHidden()&&progressBar->text()=="80%"&&progressMessage->text().contains("Loading the vision model"),"Aim model initialization has its own progress stage");
         cancelStartup->click();check(waitFor([&]{return host.state()==WorkerState::Stopped&&progress->isHidden();}),"Cancel startup stops a pending model load and clears progress");
         check(!host.status().visionRunning&&!host.status().visionPending,"A late model acknowledgement cannot revive cancelled vision");
         access=apollo::app::VisionPreparation::Pending;start->click();stop->click();access=apollo::app::VisionPreparation::Ready;
