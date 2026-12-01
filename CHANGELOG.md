@@ -1,5 +1,7 @@
 # Changelog
 
+- Published Beta 0.4.17 on the public Beta feed as signed sequence 18.
+
 - Aim Engine startup displays percentage progress for capture, model delivery, controller preparation and local model loading.
 
 - Improved Auto Green's outlined-bar tracking when court lines break up a deep shot's meter. Recovery checks the current white fill, notch, head and rails and works with an invisible green window.

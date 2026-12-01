@@ -1,13 +1,35 @@
 # Apollo Beta delivery from PROX
 
-## Beta 0.4.17 desktop candidate
+## Current public release (Beta 0.4.17)
 
-Aim Engine shows startup percentage during capture, model preparation and
-controller setup. Auto Green recovers more reliably when court markings
-interrupt the outlined meter or the visible green window is small. The
-candidate uses the existing Beta feed and signing authority.
+Published December 1, 2026 at 2:12 PM EST from commit
+`4f86f0499b27dc8f98a303757c3bd9f1156f54c7`. Aim Engine shows startup
+percentage during capture, model preparation and controller setup. Auto
+Green can recover when court markings interrupt the outlined meter and
+better tracks small green windows.
 
-## Current public release — Beta 0.4.16
+Local release run `261201185657-06a667` passed all 22 stages. It recorded
+2,137 Python passes with five optional skips, 96 CTests and 304 backend
+passes. The updater test exercised an isolated Windows update and restart.
+The published package matches the retained tested desktop archive.
+
+The Beta feed serves signed sequence **18**. The manifest SHA-256 is
+`5491a5b14e3f0993ed0cecf8498a800552c926fa0653d0a561d180424181602b`.
+It expires December 15, 2026 at 2:07 PM EST.
+
+| Public file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Beta Setup | 2,135,752,994 | `50d64c67d867079b9e57f416112c821c1a41e43b2e91d537554df35f085bd0ef` |
+| 0.4.17 full package | 2,128,067,874 | `9493890b566b9e2d0777f232a8cf1dc41c721afddb12b40ca710e425509b51b4` |
+
+The host verified both complete files by SHA-256 and passed 57 HTTP
+checks across rehearsal, local origin and public HTTPS. PROX independently
+verified the public manifest signature, file lengths, and first and last
+64 KiB of both downloads. Public verification used range requests.
+Customer upgrade acceptance is pending. Beta 0.4.16 is retained for
+recovery. Receipts are in `%LOCALAPPDATA%/ApolloProject/HostAccess/Release0417`.
+
+## Previous public release (Beta 0.4.16)
 
 Published November 17, 2026 at 23:28 UTC from commit
 `fd78cb4063ff432b2603669d477b738e8a657682`. This release brings the dark
