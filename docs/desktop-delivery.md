@@ -1,5 +1,12 @@
 # Apollo Beta delivery from PROX
 
+## Beta 0.4.17 desktop candidate
+
+Aim Engine shows startup percentage during capture, model preparation and
+controller setup. Auto Green recovers more reliably when court markings
+interrupt the outlined meter or the visible green window is small. The
+candidate uses the existing Beta feed and signing authority.
+
 ## Current public release — Beta 0.4.16
 
 Published November 17, 2026 at 23:28 UTC from commit
