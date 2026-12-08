@@ -1029,6 +1029,7 @@ int main(int argc,char** argv) {
         if (roblox.running() && robloxTitanSlot && robloxTitanSlot != activeSlot)
             roblox.disarm("Titan slot changed. Press Start to resume.");
         if (roblox.running()) {
+            roblox.observeOutput(s.input, s.output, robloxButton);
             const auto now = nativeBridge.monotonicNs();
             const int interval = roblox.intervalMs();
             if (robloxRemote) {
@@ -1132,6 +1133,8 @@ int main(int argc,char** argv) {
             }
             if(!s.input.neutral()) observedNonNeutral=true;
         } else window.clearControllerState((s.receiverActive?QStringLiteral("Waiting for verified controller data"):QStringLiteral("Connect to monitor your controller"))+cvNotice);
+        if (s.hasControllerData && devicePresent)
+            window.setControllerOutput(s.output, robloxRemote ? "Sent via PS5 Remote Play" : "Titan Two device monitor");
         const auto source=nativeBridge.remoteSelected()?QString("USB DualSense → PS5 Remote Play"):QStringLiteral("Titan Two direct Windows HID");
         const auto transport=nativeBridge.remoteSelected()?QString("Apollo native Remote Play; PC receiver. Output shown is requested input, not a PS5 acknowledgement."):QStringLiteral("exclusive PROG HID interface; captured monitor protocol");
         const auto feedback=nativeBridge.feedbackStatus();

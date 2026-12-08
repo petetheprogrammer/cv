@@ -111,6 +111,11 @@ Assisted Pitching output before you start. You can leave capture off. Open
 Roblox on the console, set **Time between presses** to 100–5,000 ms
 (250 ms by default), and choose **Start**. Apollo remembers the interval.
 
+Open **Controller** to see live **Output buttons** alongside physical presses.
+The clicker counts taps observed in the Titan Two device monitor or in
+controller reports sent through Remote Play. The count resets each time you
+choose **Start**. Remote Play reports the state sent to the PS5.
+
 Choose **Stop** or close the panel to stop pressing the button. The presses
 reach the connected console, including its menus, so stop the clicker before
 leaving Roblox. If the controller disconnects or you change the controller

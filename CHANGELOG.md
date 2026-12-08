@@ -1,5 +1,8 @@
 # Changelog
 
+- Show generated button presses in the Controller panel and count observed
+  Auto X Clicker taps.
+
 ## Beta 0.4.18
 
 - Published on the public Beta feed as signed sequence 19.

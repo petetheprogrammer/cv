@@ -43,6 +43,13 @@ RobloxPanel::RobloxPanel(QSettings& settings, QWidget* parent)
     status_->setProperty("role", "status");
     layout->addWidget(status_);
 
+    outputStatus_ = new QLabel;
+    outputStatus_->setObjectName("robloxObservedOutput");
+    outputStatus_->setWordWrap(true);
+    outputStatus_->setProperty("role", "hint");
+    outputStatus_->hide();
+    layout->addWidget(outputStatus_);
+
     auto* actions = new QHBoxLayout;
     start_ = new QPushButton("Start");
     start_->setObjectName("robloxStart");
@@ -59,6 +66,10 @@ RobloxPanel::RobloxPanel(QSettings& settings, QWidget* parent)
         if (!isVisible() || !blockedReason_.isEmpty()) return;
         stopReason_.clear();
         running_ = true;
+        observedTaps_ = 0;
+        outputPressed_ = false;
+        outputStatus_->setText("Waiting for controller output reports.");
+        outputStatus_->show();
         refresh();
     });
     QObject::connect(stop_, &QPushButton::clicked, this, [this] { disarm(); });
@@ -66,6 +77,18 @@ RobloxPanel::RobloxPanel(QSettings& settings, QWidget* parent)
 }
 
 int RobloxPanel::intervalMs() const { return interval_->value(); }
+
+void RobloxPanel::observeOutput(const core::ControllerState& input, const core::ControllerState& output, core::Button button) {
+    if (!running_) return;
+    if (!output.connected) {
+        outputStatus_->setText(QString("Output reports unavailable. Taps observed: %1").arg(observedTaps_));
+        return;
+    }
+    const bool pressed = output.pressed(button);
+    if (pressed && !outputPressed_ && input.connected && !input.pressed(button)) ++observedTaps_;
+    outputPressed_ = pressed;
+    outputStatus_->setText(QString("Taps observed: %1").arg(observedTaps_));
+}
 
 void RobloxPanel::setAvailability(const QString& button, const QString& blockedReason) {
     if (button_->text() == button && blockedReason_ == blockedReason) return;
@@ -93,6 +116,6 @@ void RobloxPanel::refresh() {
     stop_->setEnabled(running_);
     if (!blockedReason_.isEmpty()) status_->setText(blockedReason_);
     else if (!stopReason_.isEmpty()) status_->setText(stopReason_);
-    else status_->setText(running_ ? "Repeating X." : "Ready. Open Roblox, then click Start.");
+    else status_->setText(running_ ? "Clicker active." : "Ready. Open Roblox, then click Start.");
 }
 }

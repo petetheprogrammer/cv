@@ -51,6 +51,15 @@ QLabel* label(const QString& text, const char* role, QWidget* parent = nullptr) 
     return result;
 }
 
+QString pressedControllerButtons(const core::ControllerState& state) {
+    static const auto names = titanControlLabels().mid(0, 16);
+    QStringList pressed;
+    for (int i = 0; i < names.size(); ++i) {
+        if (state.pressed(static_cast<core::Button>(i))) pressed << names[i];
+    }
+    return pressed.isEmpty() ? QStringLiteral("None pressed") : pressed.join("   ");
+}
+
 QFrame* card(const char* name) {
     auto* frame = new QFrame;
     frame->setObjectName(name);
@@ -401,8 +410,14 @@ MainWindow::MainWindow(QString directory) {
     buttons_->setObjectName("controllerButtons");
     buttons_->setWordWrap(true);
     inputLayout->addWidget(buttons_);
+    outputButtons_ = label({}, "caption");
+    outputButtons_->setObjectName("controllerOutputButtons");
+    outputButtons_->setTextFormat(Qt::PlainText);
+    outputButtons_->setWordWrap(true);
+    setControllerOutput({});
+    inputLayout->addWidget(outputButtons_);
     layout->addWidget(inputCard, 1);
-    inputCard->setMaximumHeight(252);
+    inputCard->setMaximumHeight(280);
     layout->addStretch();
 
     footer_ = label("Waiting for a hardware connection", "caption");
@@ -617,11 +632,21 @@ void MainWindow::setControllerState(const core::ControllerState& state, const QS
     refreshInputDisplay();
 }
 
+void MainWindow::setControllerOutput(const core::ControllerState& state, const QString& source) {
+    const auto buttons = state.connected && core::validState(state) ? pressedControllerButtons(state) : QString(unavailable);
+    auto text = QStringLiteral("Output buttons  ") + buttons;
+    if (!source.isEmpty()) text += QStringLiteral("  ·  ") + source;
+    if (outputButtons_->text() == text) return;
+    outputButtons_->setText(text);
+    outputButtons_->setAccessibleName(text);
+}
+
 void MainWindow::clearControllerState(const QString& reason) {
     controllerState_ = {};
     controllerDataAvailable_ = false;
     inputSource_ = reason;
     refreshInputDisplay();
+    setControllerOutput({});
 }
 
 void MainWindow::refreshInputDisplay() {
@@ -642,10 +667,7 @@ void MainWindow::refreshInputDisplay() {
         return;
     }
     inputStatus_->setText("Live hardware input");
-    const auto names = titanControlLabels().mid(0,16);
-    QStringList pressed;
-    for(int i = 0; i < names.size(); ++i) if(controllerState_.pressed(static_cast<core::Button>(i))) pressed << names[i];
-    buttons_->setText("Buttons  " + (pressed.isEmpty() ? "None pressed" : pressed.join("   ")));
+    buttons_->setText("Buttons  " + pressedControllerButtons(controllerState_));
     if(buttons_->accessibleName()!=buttons_->text()) buttons_->setAccessibleName(buttons_->text());
     footer_->setText(inputSource_.isEmpty() ? "Receiving controller reports from Titan Two" : inputSource_);
 }

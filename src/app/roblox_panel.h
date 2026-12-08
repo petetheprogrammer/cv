@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/controller_state.h"
 #include <QDialog>
 #include <functional>
 
@@ -16,6 +17,7 @@ public:
     bool running() const { return running_; }
     int intervalMs() const;
     void setAvailability(const QString& button, const QString& blockedReason);
+    void observeOutput(const core::ControllerState& input, const core::ControllerState& output, core::Button button);
     void disarm(const QString& reason = {});
     std::function<void()> onStopped;
 
@@ -25,10 +27,13 @@ protected:
 private:
     void refresh();
     bool running_{};
+    bool outputPressed_{};
+    std::uint64_t observedTaps_{};
     QString blockedReason_;
     QString stopReason_;
     QLabel* button_{};
     QLabel* status_{};
+    QLabel* outputStatus_{};
     QSpinBox* interval_{};
     QPushButton* start_{};
     QPushButton* stop_{};

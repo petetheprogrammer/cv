@@ -41,6 +41,7 @@ public:
     void setBridgeStatus(const QString& title, const QString& detail, bool connected, bool canConnect);
     void setDeviceIdentity(const QString& identity);
     void setControllerState(const core::ControllerState& state, const QString& source = {});
+    void setControllerOutput(const core::ControllerState& state, const QString& source = {});
     void clearControllerState(const QString& reason = {});
     void setDiagnostics(const QString& detail);
     void appendEvent(const QString& event, const QString& message);
@@ -85,6 +86,7 @@ private:
     QTableWidget* pluginTable_{};
     QPlainTextEdit *diagnostics_{}, *logPanel_{};
     QLabel *connectionStatus_{}, *connectionDetail_{}, *deviceIdentity_{}, *inputStatus_{}, *buttons_{}, *footer_{};
+    QLabel* outputButtons_{};
     QPushButton* connectButton_{};
     QPushButton *ps5Button_{}, *xboxButton_{}, *titanButton_{}, *remoteButton_{}, *setupConnection_{};
     QLabel *connectionHeading_{}, *connectionHelp_{};
