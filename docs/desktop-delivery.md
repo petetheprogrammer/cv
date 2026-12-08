@@ -1,6 +1,29 @@
 # Apollo Beta delivery from PROX
 
-## Current public release (Beta 0.4.18)
+## Current public release (Beta 0.4.19)
+
+Published December 8, 2026 at 12:44 AM EST from commit
+`86ca82e66c1cf85d6fe3ab454443ef83953790e2`. The **Controller** panel shows live output buttons, and the **Roblox** Auto X Clicker counts observed taps.
+
+The owner approved a one-time release with application tests skipped.
+The Windows release build completed, and the package matched the exact
+build archive. Unchanged customer runtime files and native descriptors came
+from Beta 0.4.18. The host preserved the earlier publication for rollback.
+
+The Beta feed serves signed sequence **20**. The manifest SHA-256 is
+`ebcefed32a1d6467d0593fc2deefa377d40718a6d5bb64bcc066d860fc042c8e`. It expires
+December 22, 2026 at 12:39 AM EST.
+
+| Public file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Beta Setup | 2,135,763,953 | `77fe16ab6ef44b002574812e0b94c4c923438f1cc87f835583ca126b9e587945` |
+| 0.4.19 full package | 2,128,078,833 | `62ec2bbf80613576b886639ef5f73ff7df09bfc42ed2e716b0eeb76f25c15feb` |
+
+The host verified the full artifact hashes. PROX independently verified
+the public manifest signature, both download sizes and exact bytes from both
+ends of each file. Customer upgrade behavior has not been verified.
+
+## Previous public release (Beta 0.4.18)
 
 Published December 8, 2026 at 12:17 AM EST from commit
 `4a74c96e2c3656b033c0176cd38917f6a761be0c`. The **Roblox** panel replaces the Auto Fishing tile

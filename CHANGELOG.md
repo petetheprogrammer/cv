@@ -2,6 +2,8 @@
 
 ## Beta 0.4.19
 
+- Published on the public Beta feed as signed sequence 20.
+
 - Show generated button presses in the Controller panel and count observed
   Auto X Clicker taps. Application tests were skipped.
 
