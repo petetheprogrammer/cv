@@ -1,7 +1,9 @@
 # Changelog
 
+## Beta 0.4.19
+
 - Show generated button presses in the Controller panel and count observed
-  Auto X Clicker taps.
+  Auto X Clicker taps. Application tests were skipped.
 
 ## Beta 0.4.18
 
