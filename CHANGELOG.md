@@ -2,6 +2,8 @@
 
 ## Beta 0.4.18
 
+- Published on the public Beta feed as signed sequence 19.
+
 - Replace the Auto Fishing tile with Roblox Auto X Clicker. It repeats Xbox X
   through Titan Two or PS5 Cross through Titan Two or PS5 Remote Play. Minecraft
   fishing remains available as a legacy custom script. Tests were skipped.

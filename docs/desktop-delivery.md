@@ -1,6 +1,30 @@
 # Apollo Beta delivery from PROX
 
-## Current public release (Beta 0.4.17)
+## Current public release (Beta 0.4.18)
+
+Published December 8, 2026 at 12:17 AM EST from commit
+`4a74c96e2c3656b033c0176cd38917f6a761be0c`. The **Roblox** panel replaces the Auto Fishing tile
+and repeats Xbox X or PlayStation Cross through Apollo's controller connection.
+
+The owner approved a one-time release with application tests skipped.
+The Windows release build completed, and the package matched the exact
+build archive. Unchanged customer runtime files and native descriptors came
+from Beta 0.4.17. The host preserved the earlier publication for rollback.
+
+The Beta feed serves signed sequence **19**. The manifest SHA-256 is
+`9562e92f1ec6d6512ba81eaf4b8bec3265f611068ca1ebf56f0cd8baac5417c5`. It expires
+December 22, 2026 at 12:02 AM EST.
+
+| Public file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Beta Setup | 2,135,762,992 | `318a2a20c4f35a58601dbd94b27e172556bc989f76750065165611acbc6a8e5a` |
+| 0.4.18 full package | 2,128,077,872 | `6f6a68987dc52578e9031927247e427ef1801bf781983397badcb1e0da95f373` |
+
+The host verified the full artifact hashes. PROX independently verified
+the public manifest signature, both download sizes and exact bytes from both
+ends of each file. Customer upgrade behavior has not been verified.
+
+## Previous public release (Beta 0.4.17)
 
 Published December 1, 2026 at 2:12 PM EST from commit
 `4f86f0499b27dc8f98a303757c3bd9f1156f54c7`. Aim Engine shows startup
