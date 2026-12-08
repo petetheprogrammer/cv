@@ -1,13 +1,20 @@
 # Minecraft auto-fishing
 
+Minecraft auto-fishing is a legacy custom-script workflow. The **Roblox** tile
+in **Scripts** opens the independent
+[Auto X Clicker](workspace-and-resources.md#roblox-auto-x-clicker).
+
 Apollo uses a CUDA ONNX detector to find the bobber, tracks the downward
 displacement of its bounding box, and uses a separate Titan Two receiver to
 send short **L2** presses, the user's PS5 cast/reel binding.
 
 ## Start and stop
 
-1. Select the Titan slot containing **Apollo Fishing** (currently slot **2** on this setup).
-2. Choose `scripts/cv/minecraft_fishing.py`, then **Start capture**.
+1. Select a Titan slot running **Apollo Universal v1.00** or the earlier
+   **Apollo Fishing v1.00** receiver.
+2. Choose the existing `scripts/cv/minecraft_fishing.py` file through
+   **Scripts → Custom script...**, then choose **Start capture**. If Apollo
+   already has fishing selected, you can start capture directly.
 3. In script settings, choose `minecraft-bobber-v2/minecraft-bobber.json`, then
    **Start vision**. The earlier two-class model remains supported.
 4. Equip a rod, face open water and enable **Auto-fishing**. If no bobber is
@@ -18,11 +25,11 @@ send short **L2** presses, the user's PS5 cast/reel binding.
    automation. Stopping vision/capture, switching slots or losing the connection
    disarms it. Reconnecting does not turn it back on.
 
-If Auto-fishing is unavailable even though the selected slot lists Fishing, check **Connection
-details → Active script**. Titan can keep running the previous script after its
-active slot is overwritten. Double-click that slot to reload Fishing; the current
-installer also performs this activation after a verified active-slot replacement.
-The runtime should report **Apollo Fishing v1.00** before enabling fishing.
+If Auto-fishing is unavailable, check **Connection details → Active script**.
+Titan can keep running the previous script after its active slot is overwritten.
+Double-click the slot to reload its receiver. The installer also activates the
+receiver after a verified active-slot replacement. The runtime should report
+**Apollo Universal v1.00** or **Apollo Fishing v1.00** before enabling fishing.
 
 Defaults: confidence **40%**, bite drop **12 pixels at 1080p**, recast delay
 **1,000 ms**. All change live. Bite drop scales with capture height (12 at
@@ -163,8 +170,8 @@ Fixed **28 bytes**, multibyte fields big-endian:
 | 26 | uint16 | Sum of bytes 0–25 |
 
 Native routing requires the fishing profile, explicit enabled toggle, matching
-revision, a frame captured after enabling, direct USB, and active receiver
-`Apollo Fishing v1.00`, author `Apollo`, in the currently active slot. The bridge checks receiver
+revision, a frame captured after enabling, direct USB, and a supported receiver
+authored by `Apollo` in the currently active slot. The bridge checks receiver
 identity again immediately before writing. Source age must be under 75 ms and
 is deducted from the lease. Old-generation frames cannot arm a new toggle.
 

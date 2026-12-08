@@ -27,6 +27,8 @@ public:
     titan::AimHold aimHold(unsigned b)const{return remoteSelected_?remote_.aimHold(b):titan_.aimHold(b);}
     double receivedHz()const{return remoteSelected_?0:titan_.receivedHz();}
     void clearFeedback(){if(remoteSelected_)remote_.cancel();else titan_.clearFeedback();}
+    bool tapRemoteCross(){return remoteSelected_&&remote_.tapCross();}
+    void cancelRemoteCross(){if(remoteSelected_)remote_.cancelCross();}
     void suspendSwingFeedback(){if(remoteSelected_)remote_.suspendSwing();else titan_.clearFeedback();}
     titan::NativeFeedbackStatus feedbackStatus()const{return remoteSelected_?remote_.feedbackStatus():titan_.feedbackStatus();}
     std::optional<titan::ActiveScriptMetadata> activeScript()const{

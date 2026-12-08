@@ -7,8 +7,15 @@ void ScriptOutput::setProfile(Profile profile) {
 }
 void ScriptOutput::cancel() {
     if(pending_) {++feedback_.dropped;pending_.reset();}
+    cancelCross();
     receiver_.cancel();
 }
+bool ScriptOutput::tapCross(std::uint64_t now) {
+    if(now<crossUntilNs_ || !input_.snapshot(now).connected)return false;
+    crossUntilNs_=now+45'000'000;
+    return true;
+}
+void ScriptOutput::cancelCross() {crossUntilNs_=0;}
 void ScriptOutput::suspendSwing() {
     if(pending_) {++feedback_.dropped;pending_.reset();}
     receiver_.suspendSwing();
@@ -53,6 +60,9 @@ core::ControllerState ScriptOutput::tick(std::uint64_t now) {
         } else {++feedback_.dropped;receiver_.cancel();}
         pending_.reset();
     }
-    return receiver_.tick(physical_,now,received_);
+    auto output=receiver_.tick(physical_,now,received_);
+    if(!output.connected || physical_.pressed(core::Button::South) || now>=crossUntilNs_)cancelCross();
+    if(crossUntilNs_)output.buttons|=1u<<static_cast<unsigned>(core::Button::South);
+    return output;
 }
 }

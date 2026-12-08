@@ -11,6 +11,8 @@ class ScriptOutput final {
 public:
     void setProfile(Profile profile);
     void cancel();
+    bool tapCross(std::uint64_t nowNs);
+    void cancelCross();
     void suspendSwing();
     void disconnected();
     void physical(core::ControllerState input,std::uint64_t receivedNs,std::uint64_t nowNs);
@@ -27,6 +29,7 @@ private:
     Profile profile_{Profile::None};
     core::ControllerState physical_;
     std::uint64_t received_{},lastNow_{};
+    std::uint64_t crossUntilNs_{};
     titan::ControllerInputTracker input_;titan::AimHoldTracker holds_;
     titan::NativeFeedbackStatus feedback_;std::optional<Pending> pending_;
     bool matches(const Pending& p,std::uint64_t now) const;

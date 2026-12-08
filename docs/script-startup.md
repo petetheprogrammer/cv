@@ -10,7 +10,7 @@ enable unfinished commercial execution or bypass the licensed MLB menu.
 
 ## User workflow
 
-1. Choose a capture source and Aim Engine, Auto Green, Auto Fishing or Auto Swing.
+1. Choose a capture source and Aim Engine, Auto Green or Auto Swing.
 2. Press **Start vision** (or **Start MLB vision** in Auto Swing). Apollo checks
    the selected product's access, waits for an in-flight lease/engine check,
    equips that script and starts capture if needed. A fresh frame is required
@@ -83,7 +83,6 @@ a physical startup-latency improvement or change the current public release.
 | --- | --- | --- |
 | Aim Engine | Apollo Universal | 1.00 |
 | Auto Green | Apollo Universal | 1.00 |
-| Auto Fishing | Apollo Universal | 1.00 |
 | Auto Swing / Assisted Pitching | Apollo Universal | 1.00 |
 
 If the title/version and Apollo author already match, Apollo selects slot 1 without rewriting
@@ -92,6 +91,11 @@ Pairing uses the canonical bundled Python path, or the resolved runtime plus
 manifest entry for embedded customer modules (November 1 correction); an unrelated custom script with
 the same filename cannot trigger an automatic receiver installation. Custom
 Python without a known pairing starts without this Titan setup step.
+
+Open the Roblox controller panel directly from **Scripts**. See
+[Roblox Auto X Clicker](workspace-and-resources.md#roblox-auto-x-clicker).
+For legacy Minecraft fishing, follow the
+[custom-script setup](apollo-fishing.md#start-and-stop).
 
 ## Installation, failure and cancellation
 

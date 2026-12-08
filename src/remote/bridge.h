@@ -12,6 +12,8 @@ public:
     void disconnect();
     void setProfile(Profile profile);
     void cancel();
+    bool tapCross();
+    void cancelCross();
     void suspendSwing();
     [[nodiscard]] titan::Status status()const;
     [[nodiscard]] titan::NativeControllerInput controllerInput()const;

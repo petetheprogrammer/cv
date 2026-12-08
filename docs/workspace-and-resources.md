@@ -86,32 +86,53 @@ desktop application before updating the normal `dist/Apollo` installation.
 
 ## Choose a vision script
 
-Click **Aim Engine**, **Auto Green**, **Auto Fishing**, or **Auto Swing** in Scripts. Your saved
-model and tuning settings are retained. Choose **Custom script…** for your own
-Apollo Python script; dropping a `.py` file also works.
+Click **Aim Engine**, **Auto Green**, or **Auto Swing** in **Scripts**. Your saved
+model and tuning settings are retained. Choose **Custom script...** or drop a
+`.py` file to use your own Apollo Python script. See
+[Minecraft auto-fishing](apollo-fishing.md) for the legacy fishing setup.
 
 Switching scripts unloads the previous vision script and disarms controller
 output while leaving capture running. Click **Start vision** to run the new
 script, then enable its controller action in **Script settings** when ready.
 Changing the Python script does not program or activate a Titan memory slot.
 
+## Roblox Auto X Clicker
+
+Select **Roblox** in **Scripts** to open **Auto X Clicker**. Choose the console
+and controller route under **Connection**.
+
+- **Titan Two** requires an active **Apollo Universal v1.00** receiver. Select
+  **PS5** for Cross or **Xbox** for X.
+- **PS5 Remote Play** sends Cross through a connected PS5 session with a
+  DualSense attached to Apollo's PC by USB.
+
+The clicker needs live input from the connected controller. Stop vision and any
+Assisted Pitching output before you start. You can leave capture off. Open
+Roblox on the console, set **Time between presses** to 100–5,000 ms
+(250 ms by default), and choose **Start**. Apollo remembers the interval.
+
+Choose **Stop** or close the panel to stop pressing the button. The presses
+reach the connected console, including its menus, so stop the clicker before
+leaving Roblox. If the controller disconnects or you change the controller
+route or active Titan slot, choose **Start** again to resume.
+
 ## Script controls appearance
 
-Auto Swing, Aim Engine, Auto Green and Auto Fishing share a dark theme with
-violet accents. Section cards group related options, status messages have a
-colored border, and enabled output checkboxes use a green highlight. Disabled
-controls remain visibly muted. Smaller windows scroll their contents while
-keeping the start/stop and Done buttons available.
+Auto Swing, Aim Engine, Auto Green and legacy Minecraft fishing share a dark
+theme with violet accents. Section cards group related options, status messages
+have a colored border, and enabled output checkboxes use a green highlight.
+Disabled controls remain visibly muted. Smaller windows scroll their contents
+while keeping the start/stop and Done buttons available.
 
 The theme lives in `src/app/script_controls_style.h`; small checkbox and arrow
 images are embedded from `assets/controls/`. This presentation change preserves
 saved settings, calibration and control behavior and requires no migration.
-Local validation covers the `cv_window`, `swing_controls` and `fishing_controls`
-CTest suites. Set `APOLLO_MENU_SCREENSHOT` to a PNG path in an existing directory
-when running `cv_window` on Windows to render isolated previews of all four
-panels, Swing's four pages and compact dialog sizes. Preview scripts are inert;
-these renders do not exercise actual capture or controller output. The October
-9, 2026 previews were visually inspected; no GitHub CI was requested.
+The October 9, 2026 validation covered the `cv_window`, `swing_controls` and
+`fishing_controls` CTest suites. Set `APOLLO_MENU_SCREENSHOT` to a PNG path in an
+existing directory when running `cv_window` on Windows to render isolated
+previews of the vision panels, Swing's four pages and compact dialog sizes. The
+October 9 review inspected the previews with capture and controller output
+idle.
 
 ## Preview sizing
 
@@ -122,9 +143,9 @@ capture resolution, detection input and controller calculations unchanged.
 
 ## Resources
 
-The **Resources** navigation button opens the library inside Apollo. The first
-catalog contains the four scripts bundled with the application; it requires
-no account or server and does not claim to be an online marketplace.
+The **Resources** navigation button opens the local catalog for Aim Engine,
+Auto Green, and Auto Swing. You can browse these resources without an account
+or a server connection. Open the Roblox panel from **Scripts**.
 
 - **Use script** equips the corresponding Python script.
 - **Program slot N** programs the Titan's currently active slot. The number
@@ -153,7 +174,7 @@ receivers remain available in the library. Reinstalling the same reported
 script/version is refused because a changed result cannot be verified by title.
 
 There are no script-specific slot suggestions for the Resources program button:
-it uses the active slot shown on the button. All four profiles recognize their
+it uses the active slot shown on the button. The vision profiles recognize their
 matching receiver in any active slot,
 while checking its exact title, version and author. Only one receiver occupies
 a slot at a time. Replacing the active receiver through Resources reloads that slot after verification.

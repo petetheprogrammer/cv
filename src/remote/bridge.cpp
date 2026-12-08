@@ -58,6 +58,12 @@ void Bridge::disconnect() {
 }
 void Bridge::setProfile(Profile profile) {std::lock_guard lock(impl_->mutex);impl_->profile=profile;impl_->output.setProfile(profile);}
 void Bridge::cancel() {std::lock_guard lock(impl_->mutex);impl_->output.cancel();}
+bool Bridge::tapCross() {
+    std::lock_guard lock(impl_->mutex);
+    const auto now=nowNs();
+    return impl_->fresh(now) && impl_->output.tapCross(now);
+}
+void Bridge::cancelCross() {std::lock_guard lock(impl_->mutex);impl_->output.cancelCross();}
 void Bridge::suspendSwing() {std::lock_guard lock(impl_->mutex);impl_->output.suspendSwing();}
 titan::Status Bridge::status() const {
     std::lock_guard lock(impl_->mutex);auto current=impl_->current;

@@ -1,6 +1,7 @@
 #include "cv_window.h"
 #include "aim_controls.h"
 #include "fishing_controls.h"
+#include "roblox_panel.h"
 #include "swing_controls.h"
 #include "value_controls.h"
 #include "script_controls_style.h"
@@ -25,7 +26,6 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QPainter>
-#include <QPainterPath>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
@@ -160,14 +160,10 @@ QIcon scriptIcon(const QString& file) {
         pen.drawLine(10, 4, 10, 16);
         pen.drawArc(QRectF(-2, 4, 10, 12), -65 * 16, 130 * 16);
         pen.drawArc(QRectF(12, 4, 10, 12), 115 * 16, 130 * 16);
-    } else if (file == "minecraft_fishing.py") {
-        QPainterPath hook(QPointF(12, 5));
-        hook.lineTo(12, 12);
-        hook.cubicTo(12, 17, 5, 17, 5, 12);
-        hook.lineTo(5, 10);
-        hook.lineTo(7, 12);
-        pen.drawPath(hook);
-        pen.drawEllipse(QPointF(12, 4), 1.5, 1.5);
+    } else if (file == "roblox") {
+        pen.drawEllipse(QPointF(10, 10), 6, 6);
+        pen.drawLine(8, 8, 12, 12);
+        pen.drawLine(8, 12, 12, 8);
     } else if (file == "mlb_auto_swing.py") {
         pen.drawEllipse(QPointF(10, 10), 6, 6);
         pen.drawArc(QRectF(-2, 4, 10, 12), -60 * 16, 120 * 16);
@@ -240,20 +236,36 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
     setStyleSheet(panelStyle);
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(10, 10, 10, 10); layout->setSpacing(8);
 
+    robloxPanel_ = new RobloxPanel(*settings_, this);
     const QList<QPair<QString,QString>> builtIns{
-        {"Aim Engine","aim_engine.py"}, {"Auto Green","green_meter.py"}, {"Auto Fishing","minecraft_fishing.py"},
+        {"Aim Engine","aim_engine.py"}, {"Auto Green","green_meter.py"}, {"Roblox","roblox"},
         {"Auto Swing","mlb_auto_swing.py"}};
     auto* scriptGrid = new QGridLayout; scriptGrid->setSpacing(6);
-    for(const auto& [title,file]:builtIns) {
-        auto* button=new QPushButton(title); button->setObjectName("cvScript_"+QFileInfo(file).baseName());
-        button->setProperty("scriptCard",true); button->setProperty("scriptFile",file);
+    for(int index=0; index<builtIns.size(); ++index) {
+        const auto& [title,file]=builtIns.at(index);
+        auto* button=new QPushButton(title);
+        button->setProperty("scriptCard",true);
         button->setIcon(scriptIcon(file));
         button->setIconSize(QSize(18, 18));
-        button->setCheckable(true); button->setMinimumHeight(34);
+        button->setMinimumHeight(34);
+        scriptGrid->addWidget(button, index / 2, index % 2);
+        if (file == "roblox") {
+            button->setObjectName("cvRobloxAction");
+            button->setToolTip("Open the Roblox Auto X Clicker.");
+            connect(button, &QPushButton::clicked, robloxPanel_, [this] {
+                if (robloxPanel_->isMinimized()) robloxPanel_->showNormal();
+                else robloxPanel_->show();
+                robloxPanel_->raise();
+                robloxPanel_->activateWindow();
+            });
+            continue;
+        }
+        button->setObjectName("cvScript_"+QFileInfo(file).baseName());
+        button->setProperty("scriptFile",file);
+        button->setCheckable(true);
         button->setToolTip(file=="mlb_auto_swing.py"?"Open your licensed MLB settings. Requires sign-in, a valid key and this PC's registration.":
             "Equip "+title+". Capture stays live; controller output stays off until you enable it.");
-        const int index = builtInScripts_.size();
-        builtInScripts_.append(button); scriptGrid->addWidget(button, index / 2, index % 2);
+        builtInScripts_.append(button);
         connect(button,&QPushButton::clicked,this,[this,file] {
             // This catalog action identifies a paid product, not an editable
             // filename. Opening its menu does not equip or start Python.
@@ -935,6 +947,7 @@ void CvWindow::requestVisionStart(const QString& path) {
        (preparingVision_ && target==QFileInfo(script_->text()).absoluteFilePath()))return;
     if(target==QFileInfo(script_->text()).absoluteFilePath() && host_.status().visionRunning)return;
     if(!cv::pythonModuleFile(target)){failVisionStart("The selected script is missing. Choose a script or repair Apollo.");return;}
+    if (robloxPanel_->running()) robloxPanel_->disarm("Vision startup stopped the clicker.");
     // Product switching may synchronously revoke/stop the previous execution.
     // Finish that operation before creating the new explicit startup intent.
     if(selectVisionProduct)selectVisionProduct(target);
@@ -1461,8 +1474,15 @@ void CvWindow::stopForAuthorizationLoss() {
     host_.stop();localError_="Paid script access ended. Sign in or renew access, then press Start vision.";
     refreshStatus();
 }
-void CvWindow::stopForClose(){clearPitchingPreview();stopCaptureAndVision(true);}
-void CvWindow::stopForPitching(){stopCaptureAndVision(false);}
+void CvWindow::stopForClose(){
+    robloxPanel_->hide();
+    clearPitchingPreview();
+    stopCaptureAndVision(true);
+}
+void CvWindow::stopForPitching(){
+    robloxPanel_->disarm();
+    stopCaptureAndVision(false);
+}
 void CvWindow::stopCaptureAndVision(bool closeMenus) {
     swingMenuRequested_=false;if(closeMenus)lockSwingMenu();
     cancelVisionStart();

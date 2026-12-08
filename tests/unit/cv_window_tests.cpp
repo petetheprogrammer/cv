@@ -288,6 +288,9 @@ int main(int argc,char** argv) {
     QTemporaryDir directory; check(directory.isValid(),"UI fixture workspace exists");
     QFile script(directory.filePath("green_meter.py")); check(script.open(QIODevice::WriteOnly),"UI test script placeholder can be created");
     script.write("# Test fixture; never imported.\n"); script.close();
+    QFile fishingScript(directory.filePath("minecraft_fishing.py"));
+    check(fishingScript.open(QIODevice::WriteOnly),"Legacy fishing script placeholder can be created");
+    fishingScript.write("# Test fixture; never imported.\n"); fishingScript.close();
     {
         QTemporaryDir startupDirectory;
         QFile selected(startupDirectory.filePath("aim_engine.py"));
@@ -561,8 +564,8 @@ int main(int argc,char** argv) {
         window.prepareVisionStart=[](const QString&){return apollo::app::VisionPreparation{apollo::app::VisionPreparation::Pending,"Preparing"};};
         window.onCancelVisionStart=[&]{++cancellations;};
         visionStart->click();
-        window.findChild<QPushButton*>("cvScript_minecraft_fishing")->click();
-        check(cancellations==2 && !host.status().visionRunning && visionStart->isEnabled(),
+        window.selectScript(fishingScript.fileName());
+        check(cancellations==2 && window.isFishingScript() && !host.status().visionRunning && visionStart->isEnabled(),
             "Choosing another script cancels pending receiver preparation without starting it");
         window.selectScript(script.fileName());visionStart->click();
         captureStop->click();
@@ -579,10 +582,17 @@ int main(int argc,char** argv) {
         window.selectScript(script.fileName());
         auto* aim=window.findChild<QPushButton*>("cvScript_aim_engine");
         auto* green=window.findChild<QPushButton*>("cvScript_green_meter");
-        auto* fishing=window.findChild<QPushButton*>("cvScript_minecraft_fishing");
+        auto* roblox=window.findChild<QPushButton*>("cvRobloxAction");
         auto* swing=window.findChild<QPushButton*>("cvScript_mlb_auto_swing");
-        check(aim && green && fishing && swing,"All four built-in scripts have direct equip buttons");
+        check(aim && green && swing && roblox && !roblox->isCheckable(),"Scripts offers three script actions and a Roblox panel action");
+        check(!window.findChild<QPushButton*>("cvScript_minecraft_fishing"),"Legacy fishing is available through custom script selection");
         auto& host=window.workerHost();
+        roblox->click();
+        auto* robloxPanel=window.findChild<QDialog*>("cvRobloxPanel");
+        check(robloxPanel && robloxPanel->isVisible() && !robloxPanel->isModal(),"Roblox opens its own modeless panel");
+        check(host.state()==WorkerState::Stopped && window.selectedScriptPath()==script.fileName(),
+            "Opening Roblox does not start capture or change the selected script");
+        robloxPanel->close();
         check(host.start(fixture(directory.path())),"Live script switching fixture starts");
         check(waitFor([&]{return host.status().fresh && host.status().visionRunning;}),"Existing script is running before switching");
         const auto pid=host.status().processId;
@@ -598,11 +608,11 @@ int main(int argc,char** argv) {
             "Equipping preserves capture and leaves the new script and Titan output off");
         check(QFileInfo(window.selectedScriptPath()).isFile(),"Built-in selection resolves an existing installed or source script");
         window.findChild<QPushButton*>("cvStart")->click();
-        fishing->click(); green->click();
+        window.selectScript(fishingScript.fileName()); green->click();
         check(waitFor([&]{return QFileInfo(window.selectedScriptPath()).fileName()=="green_meter.py" &&
             !host.status().visionPending && !host.status().visionRunning && host.status().fresh;}),
-            "Fast clicks during a pending start equip the latest requested script after unloading");
-        check(host.status().processId==pid && !window.titanFeedbackEnabled() && green->isChecked() && !fishing->isChecked(),
+            "Rapid selections during a pending start equip the latest requested script after unloading");
+        check(host.status().processId==pid && !window.titanFeedbackEnabled() && green->isChecked() && !aim->isChecked(),
             "Rapid script changes never restart capture or rearm controller output");
         window.stopForClose(); check(waitFor([&]{return host.state()==WorkerState::Stopped;}),"Script switching fixture stops cleanly");
     }

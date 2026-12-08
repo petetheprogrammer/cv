@@ -2,6 +2,7 @@
 #include "cv_window.h"
 #include "aim_controls.h"
 #include "fishing_controls.h"
+#include "roblox_panel.h"
 #include "swing_controls.h"
 #include "pinpoint_controls.h"
 #ifdef APOLLO_INTERNAL_TOOLS
@@ -25,6 +26,7 @@
 #include "titan/bridge.h"
 #include "titan/native_bridge.h"
 #include "output/bridge.h"
+#include "output/titan_face_tap.h"
 #include "connection_dialog.h"
 #include "titan/slot_refresh.h"
 #include "titan/startup_connection.h"
@@ -152,6 +154,16 @@ int main(int argc,char** argv) {
     apollo::titan::FishingFeedbackRouter fishingRouter;
     apollo::titan::SwingFeedbackRouter swingRouter;
     apollo::app::CvWindow cvWindow(dataDirectory,&window);
+    auto& roblox = cvWindow.robloxPanel();
+    apollo::output::TitanFaceTap titanFaceTap;
+    std::optional<apollo::titan::ActiveScriptMetadata> robloxTitanSlot;
+    std::uint64_t lastRemoteTapNs{};
+    roblox.onStopped = [&] {
+        titanFaceTap.stop(nativeBridge);
+        nativeBridge.cancelRemoteCross();
+        robloxTitanSlot.reset();
+        lastRemoteTapNs = 0;
+    };
     cvWindow.setRemotePlay(nativeBridge.remoteSelected());
     // Migrate the existing Titan label choice when connection.json predates
     // console selection. An old Remote Play profile always means PS5.
@@ -495,6 +507,7 @@ int main(int argc,char** argv) {
     };
     slotsWindow.onActivateSlot=[&](int slot) {
         if(nativeBridge.remoteSelected() || deviceMaintenance || slotsWindow.busy()) return false;
+        roblox.disarm("Titan slot changed. Press Start to resume.");
         pinpoint.disarm("Pitching stopped while switching Titan slots.");
         cvWindow.aimControls().disarm();
         cvWindow.fishingControls().disarm();
@@ -724,6 +737,7 @@ int main(int argc,char** argv) {
     };
     bool pitchingSetupConnection{};
     auto disconnect=[&]{
+        roblox.disarm();
         if(!pitchingSetupConnection && !(deviceMaintenance&&pinpoint.preparingTitan()))pinpoint.disarm("Pitching stopped. Controller disconnected.");
         startupConnection.cancel();
         remoteStartupPending=false;
@@ -987,7 +1001,8 @@ int main(int argc,char** argv) {
             (void)nativeBridge.requestSlots();
         const auto activeSlot=nativeBridge.activeScript();
         if(!deviceMaintenance)slotsWindow.setActiveSlot(activeSlot?activeSlot->slot:0);
-        slotsWindow.setNativeSlotStatus(nativeBridge.slotStatus());
+        const auto slotStatus = nativeBridge.slotStatus();
+        slotsWindow.setNativeSlotStatus(slotStatus);
         cvWindow.setControllerInput(readControllerInput());
         bool aimLicensed=true,meterLicensed=true;
         QString paidReason;
@@ -999,6 +1014,38 @@ int main(int argc,char** argv) {
         cvWindow.setTitanFeedbackAvailable(meterLicensed && !deviceMaintenance && s.hasControllerData && devicePresent && meterReceiverActive(),
             !meterLicensed&&!paidReason.isEmpty()?paidReason:nativeBridge.remoteSelected()?QString("Connect the USB DualSense and press Start vision to prepare Auto Green."):QString("Press Start vision to connect Titan and prepare Auto Green in slot 1."));
         const auto aimState=cvWindow.workerHost().status();
+        const bool robloxRemote = nativeBridge.remoteSelected();
+        QString robloxBlock;
+        if (preparingUpdate || deviceMaintenance || slotsWindow.busy() || slotStatus.activationPending)
+            robloxBlock = "Wait for Apollo to finish the current operation.";
+        else if (pinpoint.ownsOutput() || cvWindow.preparingVision() || aimState.visionRunning || aimState.visionPending)
+            robloxBlock = "Stop vision or Assisted Pitching to use the clicker.";
+        else if (!s.hasControllerData || !devicePresent)
+            robloxBlock = robloxRemote ? "Connect a USB DualSense through PS5 Remote Play." : "Connect a controller through Titan Two.";
+        else if (!robloxRemote && (!activeSlot || !apollo::titan::isApolloUniversal(*activeSlot)))
+            robloxBlock = "Activate Apollo Universal v1.00 in Titan Slots.";
+        const auto robloxButton = xboxConsole ? apollo::core::Button::West : apollo::core::Button::South;
+        roblox.setAvailability(xboxConsole ? "Xbox X" : "PlayStation Cross (×)", robloxBlock);
+        if (roblox.running() && robloxTitanSlot && robloxTitanSlot != activeSlot)
+            roblox.disarm("Titan slot changed. Press Start to resume.");
+        if (roblox.running()) {
+            const auto now = nativeBridge.monotonicNs();
+            const int interval = roblox.intervalMs();
+            if (robloxRemote) {
+                if (s.input.pressed(robloxButton)) {
+                    nativeBridge.cancelRemoteCross();
+                } else if (!lastRemoteTapNs || now - lastRemoteTapNs >= std::uint64_t(interval) * 1'000'000) {
+                    if (nativeBridge.tapRemoteCross()) lastRemoteTapNs = now;
+                    else roblox.disarm("Controller input paused. Press Start to retry.");
+                }
+            } else if (activeSlot) {
+                robloxTitanSlot = activeSlot;
+                if (s.input.pressed(robloxButton) || s.input.pressed(apollo::core::Button::East))
+                    titanFaceTap.stop(nativeBridge);
+                else if (!titanFaceTap.advance(nativeBridge, *activeSlot, robloxButton, interval, now))
+                    roblox.disarm("Controller output stopped. Check Titan and press Start to retry.");
+            }
+        }
         const auto swingScript=swingReceiver();
 #ifndef APOLLO_DEVELOPMENT
         const auto executionError=account.swingExecutionError();
@@ -1169,5 +1216,7 @@ int main(int argc,char** argv) {
 #endif
     cvWindow.prepareVisionStart={}; cvWindow.authorizeVisionStart={}; cvWindow.selectVisionProduct={}; cvWindow.onCancelVisionStart={}; cvWindow.onBeginVisionStart={}; cvWindow.outputPreparation={};
     cvWindow.setPitchingControls(nullptr,{});pinpoint.leavePractice();pinpoint.cancelSetup={};pinpoint.prepareTitan={};pinpoint.returnOutput={};
-    disconnect(); return result;
+    disconnect();
+    roblox.onStopped = {};
+    return result;
 }

@@ -169,6 +169,8 @@ int main(int argc, char** argv) {
     }
     apollo::app::ResourceLibrary library(nullptr, root);
     check(library.findChild<QLabel*>("resourceCatalogOrigin")->text().contains("INCLUDED"), "catalog honestly labeled");
+    check(!library.findChild<QPushButton*>("resource_fishing_use") && !library.findChild<QPushButton*>("resource_fishing_install"),
+          "legacy fishing receiver has no public catalog card");
     QString selected, installed;
     library.onUseScript = [&](const QString& path) { selected = path; library.setSelectedScript(path); };
     int installedSlot{};QString replacedTitle;
@@ -178,26 +180,26 @@ int main(int argc, char** argv) {
     aim->click();
     check(selected == resources[0].pythonPath() && aim->text() == "Equipped" && !aim->isEnabled(),
           "one click equips exact Python path");
-    auto* program=library.findChild<QPushButton*>("resource_fishing_install");
-    check(!program->isEnabled(),"unknown active slot cannot offer programming");
+    auto* program=library.findChild<QPushButton*>("resource_green-meter_install");
+    check(program && !program->isEnabled(),"unknown active slot cannot offer programming");
     program->click();check(installed.isEmpty(),"unknown active target starts no operation");
     library.setActiveTitanSlot(3,"Apollo Green Meter v1.00");
     check(program->isEnabled()&&program->text()=="Program slot 3"&&program->toolTip().contains("Replaces Apollo Green Meter v1.00"),"button names active destination and replacement");
     program->click();
-    check(dynamic_cast<apollo::app::ResourceGpcButton*>(library.findChild<QPushButton*>("resource_fishing_install")) != nullptr,
+    check(dynamic_cast<apollo::app::ResourceGpcButton*>(program) != nullptr,
         "resource card uses the tested drag button implementation");
-    check(installed==resources[2].controllerReference()&&installedSlot==3&&replacedTitle=="Apollo Green Meter v1.00"&&library.lastStatus().contains("Preparing"),
+    check(installed==resources[1].controllerReference()&&installedSlot==3&&replacedTitle=="Apollo Green Meter v1.00"&&library.lastStatus().contains("Preparing"),
           "click passes displayed active slot and existing title without claiming completion");
     library.setActiveTitanSlot(2,"Apollo Aim Engine v1.03");program->click();
     check(program->text()=="Program slot 2"&&installedSlot==2&&replacedTitle=="Apollo Aim Engine v1.03","active slot changes update both label and captured click target");
     library.setActiveTitanSlot(0,{});check(!program->isEnabled(),"lost active identity disables programming");
     library.setActiveTitanSlot(3,"Apollo Green Meter v1.00");
     library.setScriptSelectionAvailable(false, "Stop vision first.");
-    auto* fishing = library.findChild<QPushButton*>("resource_fishing_use");
-    check(!fishing->isEnabled() && fishing->toolTip() == "Stop vision first.", "selection availability enforced");
+    auto* meter = library.findChild<QPushButton*>("resource_green-meter_use");
+    check(meter && !meter->isEnabled() && meter->toolTip() == "Stop vision first.", "selection availability enforced");
     library.setTitanInstallAvailable(false, "Connect Titan first.");
-    check(!library.findChild<QPushButton*>("resource_fishing_install")->isEnabled(), "install availability enforced");
-    check(!library.findChild<QPushButton*>("resource_fishing_download") && !library.findChild<QPushButton*>("resource_fishing_open"), "source download and folder actions are absent");
+    check(!program->isEnabled(), "install availability enforced");
+    check(!library.findChild<QPushButton*>("resource_green-meter_download") && !library.findChild<QPushButton*>("resource_green-meter_open"), "source download and folder actions are absent");
 
     library.setStyleSheet(library.styleSheet() + " QPushButton { min-width: 110px; padding: 8px 16px; }");
     library.resize(380, 900);library.show();app.processEvents();

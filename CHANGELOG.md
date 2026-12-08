@@ -1,5 +1,9 @@
 # Changelog
 
+- Replace the Auto Fishing tile with Roblox Auto X Clicker. It repeats Xbox X
+  through Titan Two or PS5 Cross through Titan Two or PS5 Remote Play. Minecraft
+  fishing remains available as a legacy custom script. Tests were skipped.
+
 - Published Beta 0.4.17 on the public Beta feed as signed sequence 18.
 
 - Aim Engine startup displays percentage progress for capture, model delivery, controller preparation and local model loading.

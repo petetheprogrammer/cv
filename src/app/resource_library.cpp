@@ -260,6 +260,8 @@ ResourceLibrary::ResourceLibrary(QWidget* parent, const QString& contentRoot) : 
     rows->setContentsMargins(0, 0, 8, 0);
     rows->setSpacing(12);
     for (auto resource : builtinResources(contentRoot)) {
+        // Keep the receiver mapping for existing custom scripts.
+        if (resource.id == "fishing") continue;
         const auto index = cards_.size();
         Card card;
         card.resource = std::move(resource);

@@ -26,6 +26,7 @@ class QTabWidget;
 namespace apollo::app {
 class AimControls;
 class FishingControls;
+class RobloxPanel;
 class SwingControls;
 class CvPreviewDecoder;
 class CvWindow final : public QWidget {
@@ -37,6 +38,7 @@ public:
     cv::WorkerHost& workerHost() { return host_; }
     AimControls& aimControls() { return *aimControls_; }
     FishingControls& fishingControls() { return *fishingControls_; }
+    RobloxPanel& robloxPanel() { return *robloxPanel_; }
     SwingControls& swingControls() { return *swingControls_; }
     bool isAimScript() const;
     bool isFishingScript() const;
@@ -178,6 +180,7 @@ private:
     QPushButton *settingsStart_{}, *settingsStop_{};
     QDialog* settingsDialog_{};
     QDialog* swingSettingsDialog_{};
+    RobloxPanel* robloxPanel_{};
     QTabWidget* swingModeTabs_{};
     std::function<void(bool)> onPitchingMode_;
     bool requestPitchingTab_{};
