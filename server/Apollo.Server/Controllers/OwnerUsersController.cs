@@ -14,6 +14,7 @@ namespace Apollo.Server.Controllers;
 public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock, PublicHosting hosting) : Controller
 {
     private const int PageSize = 50;
+    private const int DevicesPerAccount = 50;
     [HttpGet("/owner/sign-in-checks")]
     public async Task<IActionResult> SignInChecks([FromServices] NativeSignInChecks checks)
     {
@@ -49,16 +50,50 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
             LastSwingReport = db.SwingActivities.Where(x => x.AccountId == account.Id).Max(x => (DateTimeOffset?)x.UpdatedAt)
         };
 
-    private IQueryable<OwnerUserDevice> Devices(Guid accountId, DateTimeOffset now) =>
-        db.DeviceRegistrations.AsNoTracking().Where(x => x.AccountId == accountId)
-        .OrderByDescending(x => x.LastSeenAt).ThenBy(x => x.Id).Take(50)
-        .Select(x => new OwnerUserDevice(x.Id, x.DisplayName, x.KeyThumbprint, x.Protection, x.LastSeenAt, x.RevokedAt,
-            db.DeviceAssignments.Any(a => a.AccountId == accountId && a.DeviceRegistrationId == x.Id),
-            x.ApolloVersion ?? db.DiagnosticReports.Where(r => r.AccountId == accountId && r.DeviceId == x.Id && r.DeleteAfter > now)
-                .OrderByDescending(r => r.ReceivedAt).ThenByDescending(r => r.Id).Select(r => r.ApolloVersion).FirstOrDefault(),
-            x.VersionReportedAt ?? db.DiagnosticReports.Where(r => r.AccountId == accountId && r.DeviceId == x.Id && r.DeleteAfter > now)
-                .OrderByDescending(r => r.ReceivedAt).ThenByDescending(r => r.Id).Select(r => (DateTimeOffset?)r.ReceivedAt).FirstOrDefault(),
-            db.SwingActivities.Where(a => a.AccountId == accountId && a.DeviceId == x.Id).Sum(a => (long?)a.Total) ?? 0));
+    private IOrderedQueryable<DiagnosticReport> RetainedReports(DateTimeOffset now) =>
+        db.DiagnosticReports.Where(report => report.DeleteAfter > now)
+            .OrderByDescending(report => report.ReceivedAt).ThenByDescending(report => report.Id);
+
+    private IQueryable<OwnerUserDevice> Devices(Guid accountId, DateTimeOffset now)
+    {
+        var reports = RetainedReports(now).Where(r => r.AccountId == accountId);
+        return db.DeviceRegistrations.AsNoTracking().Where(x => x.AccountId == accountId)
+            .OrderByDescending(x => x.LastSeenAt).ThenBy(x => x.Id).Take(DevicesPerAccount)
+            .Select(x => new OwnerUserDevice(x.Id, x.DisplayName, x.KeyThumbprint, x.Protection, x.LastSeenAt, x.RevokedAt,
+                db.DeviceAssignments.Any(a => a.AccountId == accountId && a.DeviceRegistrationId == x.Id),
+                x.ApolloVersion ?? reports.Where(r => r.DeviceId == x.Id).Select(r => r.ApolloVersion).FirstOrDefault(),
+                x.VersionReportedAt ?? reports.Where(r => r.DeviceId == x.Id).Select(r => (DateTimeOffset?)r.ReceivedAt).FirstOrDefault(),
+                db.SwingActivities.Where(a => a.AccountId == accountId && a.DeviceId == x.Id).Sum(a => (long?)a.Total) ?? 0));
+    }
+
+    private async Task LoadDeviceSummaries(IReadOnlyList<OwnerUserRow> users, DateTimeOffset now)
+    {
+        if (users.Count == 0) return;
+        var accountIds = users.Select(user => user.Id).ToArray();
+        var reports = RetainedReports(now);
+        // Rank within each account in PostgreSQL. Only fetch fields displayed
+        // in the directory, leaving assignment and activity details to Details.
+        var byAccount = await db.DeviceRegistrations.AsNoTracking()
+            .Where(device => accountIds.Contains(device.AccountId))
+            .GroupBy(device => device.AccountId)
+            .Select(group => new
+            {
+                AccountId = group.Key,
+                Devices = group.OrderByDescending(device => device.LastSeenAt).ThenBy(device => device.Id)
+                    .Take(DevicesPerAccount)
+                    .Select(device => new OwnerDeviceSummary(device.DisplayName, device.RevokedAt,
+                        device.ApolloVersion ?? reports
+                            .Where(r => r.AccountId == device.AccountId && r.DeviceId == device.Id)
+                            .Select(r => r.ApolloVersion).FirstOrDefault(),
+                        device.VersionReportedAt ?? reports
+                            .Where(r => r.AccountId == device.AccountId && r.DeviceId == device.Id)
+                            .Select(r => (DateTimeOffset?)r.ReceivedAt).FirstOrDefault()))
+                    .ToList()
+            })
+            .ToDictionaryAsync(group => group.AccountId, group => group.Devices);
+        foreach (var user in users)
+            if (byAccount.TryGetValue(user.Id, out var devices)) user.Devices = devices;
+    }
 
     private async Task Audit(Guid owner, string action, string subject)
     {
@@ -76,9 +111,13 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
         apolloVersion = apolloVersion?.Trim() ?? "";
         var now = clock.GetUtcNow();
         var query = Rows(now);
-        if (apolloVersion.Length > 0) query = query.Where(a => db.DeviceRegistrations.Any(d => d.AccountId == a.Id &&
-            (d.ApolloVersion ?? db.DiagnosticReports.Where(r => r.AccountId == a.Id && r.DeviceId == d.Id && r.DeleteAfter > now)
-                .OrderByDescending(r => r.ReceivedAt).ThenByDescending(r => r.Id).Select(r => r.ApolloVersion).FirstOrDefault()) == apolloVersion));
+        if (apolloVersion.Length > 0)
+        {
+            var reports = RetainedReports(now);
+            query = query.Where(a => db.DeviceRegistrations.Any(d => d.AccountId == a.Id &&
+                (d.ApolloVersion ?? reports.Where(r => r.AccountId == a.Id && r.DeviceId == d.Id)
+                    .Select(r => r.ApolloVersion).FirstOrDefault()) == apolloVersion));
+        }
         if (q.Length > 0)
         {
             var normalized = q.ToUpperInvariant();
@@ -88,7 +127,7 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
         var total = await query.CountAsync();
         var users = await query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip((page - 1) * PageSize).Take(PageSize).ToListAsync();
-        foreach (var user in users) user.Devices = await Devices(user.Id, now).ToListAsync();
+        await LoadDeviceSummaries(users, now);
         await Audit(owner, "users.list", page.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return View(new OwnerUserList(q, page, PageSize, total, users, apolloVersion));
     }
@@ -100,10 +139,14 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
         var now = clock.GetUtcNow();
         var user = await Rows(now).SingleOrDefaultAsync(x => x.Id == id);
         if (user == null) return NotFound();
-        var profile = await db.Accounts.Where(x => x.Id == id)
-            .Select(x => new { x.DiagnosticsAcceptedAt, x.DiagnosticsPolicyVersion }).SingleAsync();
-        var lockedUntil = await db.Users.Where(x => x.Id == id && x.LockoutEnabled)
-            .Select(x => x.LockoutEnd).SingleOrDefaultAsync();
+        var profile = await db.Accounts.Where(x => x.Id == id).Select(account => new
+        {
+            account.DiagnosticsAcceptedAt, account.DiagnosticsPolicyVersion,
+            LockedUntil = db.Users.Where(x => x.Id == account.Id && x.LockoutEnabled)
+                .Select(x => x.LockoutEnd).SingleOrDefault(),
+            Discord = db.DiscordLinks.Where(x => x.AccountId == account.Id && x.DisconnectRequestedAt == null)
+                .Select(x => x.DiscordUserId).SingleOrDefault()
+        }).SingleAsync();
         var licenses = await db.Entitlements.AsNoTracking().Where(x => x.AccountId == id)
             .OrderByDescending(x => x.StartsAt).ThenBy(x => x.Id).Take(50)
             .Select(x => new OwnerUserLicense { Product = x.Product.DisplayName, ProductEnabled = x.Product.IsActive,
@@ -112,11 +155,10 @@ public sealed class OwnerUsersController(ApolloDbContext db, TimeProvider clock,
         var tickets = await db.SupportTickets.AsNoTracking().Where(x => x.AccountId == id)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Take(50)
             .Select(x => new OwnerUserTicket(x.Id, x.Subject, x.CreatedAt)).ToListAsync();
-        var discord = await db.DiscordLinks.Where(x => x.AccountId == id && x.DisconnectRequestedAt == null)
-            .Select(x => x.DiscordUserId).SingleOrDefaultAsync();
         await Audit(owner, "users.read", id.ToString());
         return View(new OwnerUserDetails(user,
             profile.DiagnosticsAcceptedAt != null && profile.DiagnosticsPolicyVersion == ProfilePolicy.Version,
-            profile.DiagnosticsAcceptedAt, lockedUntil > now ? lockedUntil : null, now, licenses, devices, tickets, discord));
+            profile.DiagnosticsAcceptedAt, profile.LockedUntil > now ? profile.LockedUntil : null, now,
+            licenses, devices, tickets, profile.Discord));
     }
 }

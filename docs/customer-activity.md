@@ -9,6 +9,22 @@ not online presence or proof of the software currently running. Diagnostic
 uploads from old builds also refresh the version, and retained pre-migration
 diagnostics are a fallback. Revoked registrations are explicitly labeled.
 
+### Directory query cost
+
+The directory fetches device summaries for the accounts on the current page
+in one query. Each account keeps its 50 most recently seen devices, ordered
+by last seen and then device ID. The page includes accounts with no devices.
+Only the details page loads per-device assignment and activity data. The
+version filter still checks all registrations, including those outside the
+50 displayed. There is no database migration or change to report retention.
+
+The local PostgreSQL regression fixture counted 54 database commands for a
+page of 50 accounts before batching and five afterward. A single matching
+account also used five. These counts include the owner check and audit insert.
+The details fixture used seven commands, with profile, lockout and linked
+account information read together. These are command counts on generated
+data. Production response time depends on data volume and server load.
+
 ## What one trigger means
 
 The customer desktop counts a unique APSW scheduled action only after

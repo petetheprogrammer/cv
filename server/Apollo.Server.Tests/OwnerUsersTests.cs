@@ -3,10 +3,12 @@ using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Apollo.Server.Controllers;
 using Apollo.Server.Data;
+using Apollo.Server.Models;
 using Apollo.Server.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -97,6 +99,83 @@ public sealed class OwnerUsersTests : IAsyncLifetime
             var audits = await db.AdminAuditEvents.Where(x => x.Action == "users.list").ToListAsync(); Assert.Equal(6, audits.Count);
             Assert.All(audits, x => { Assert.Equal("{}", x.DataJson); Assert.DoesNotContain("DIRECTORY", x.SubjectId); });
         });
+    }
+
+    [Fact] public async Task Page_device_summaries_are_bounded_per_account_with_constant_database_calls()
+    {
+        using var owner = await New(true);
+        var now = DateTimeOffset.FromUnixTimeSeconds(server.Clock.Now.ToUnixTimeSeconds());
+        var accounts = Enumerable.Range(0, 50).Select(i => new Account
+        {
+            Subject = $"batch-{i}", Email = $"batch-{i:D2}@example.test", CreatedAt = now
+        }).ToArray();
+        await server.WithDb(async db =>
+        {
+            db.Accounts.AddRange(accounts);
+            for (var i = 0; i < 2; ++i)
+            {
+                for (var j = 0; j < 52; ++j)
+                {
+                    var device = new DeviceRegistration
+                    {
+                        AccountId = accounts[i].Id, DisplayName = $"PC-{i}-{j:D2}",
+                        KeyThumbprint = $"test-{i}-{j}", PublicKeySpki = [1],
+                        LastSeenAt = now.AddMinutes(-j), RevokedAt = j == 1 ? now : null,
+                        ApolloVersion = j == 1 ? "direct" : null, VersionReportedAt = j == 1 ? now : null
+                    };
+                    db.DeviceRegistrations.Add(device);
+                    if (j > 1) continue;
+                    foreach (var expired in new[] { false, true })
+                    {
+                        db.DiagnosticReports.Add(new DiagnosticReport
+                        {
+                            AccountId = accounts[i].Id, DeviceId = device.Id, CollectedAt = now.AddHours(-2),
+                            ReceivedAt = expired ? now : now.AddHours(-1), DeleteAfter = expired ? now : now.AddDays(1),
+                            ApolloVersion = expired ? "expired" : $"fallback-{i}", ObservedIp = "127.0.0.1", ProfileJson = "{}"
+                        });
+                    }
+                }
+            }
+            await db.SaveChangesAsync();
+        });
+
+        var calls = 0;
+        var options = new DbContextOptionsBuilder<ApolloDbContext>().UseNpgsql(server.Connection)
+            .UseOpenIddict().LogTo(_ => ++calls, [RelationalEventId.CommandExecuted]).Options;
+        await using var context = new ApolloDbContext(options);
+        var http = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, owner.AccountId.ToString())], "fixture")) };
+        var controller = new OwnerUsersController(context, server.Clock, server.Services.GetRequiredService<PublicHosting>())
+            { ControllerContext = new ControllerContext { HttpContext = http } };
+        async Task<OwnerUserList> List(string query) =>
+            Assert.IsType<OwnerUserList>(Assert.IsType<ViewResult>(await controller.Index(query)).Model);
+
+        Assert.Single((await List("batch-00@")).Users);
+        var singleCalls = calls;
+        calls = 0;
+        var page = await List("batch-");
+        Assert.Equal(50, page.Users.Count);
+        for (var i = 0; i < 2; ++i)
+        {
+            var devices = page.Users.Single(user => user.Id == accounts[i].Id).Devices;
+            Assert.Equal(Enumerable.Range(0, 50).Select(j => $"PC-{i}-{j:D2}"), devices.Select(d => d.Name));
+            Assert.Equal($"fallback-{i}", devices[0].ApolloVersion);
+            Assert.Equal(now.AddHours(-1), devices[0].VersionReportedAt);
+            Assert.NotNull(devices[1].RevokedAt);
+            Assert.Equal("direct", devices[1].ApolloVersion);
+            Assert.Equal(now, devices[1].VersionReportedAt);
+        }
+        Assert.Equal(48, page.Users.Count(user => user.Devices.Count == 0));
+        // Owner check, count, page, device summaries and the audit insert.
+        Assert.Equal(5, singleCalls);
+        Assert.Equal(singleCalls, calls);
+        calls = 0;
+        var detail = Assert.IsType<OwnerUserDetails>(Assert.IsType<ViewResult>(await controller.Details(accounts[0].Id)).Model);
+        Assert.Equal(7, calls);
+        Assert.Null(detail.LockedUntil);
+        Assert.Null(detail.DiscordUserId);
+        Assert.Equal(page.Users.Single(u => u.Id == accounts[0].Id).Devices.Select(d => (d.Name, d.ApolloVersion)),
+            detail.Devices.Select(d => (d.Name, d.ApolloVersion)));
     }
 
     [Fact] public async Task Html_is_encoded_and_disabled_or_legacy_accounts_remain_visible()

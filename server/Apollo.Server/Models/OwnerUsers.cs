@@ -18,8 +18,11 @@ public sealed class OwnerUserRow
     public int RegisteredPcs { get; init; }
     public long SwingTriggers { get; init; }
     public DateTimeOffset? LastSwingReport { get; init; }
-    public IReadOnlyList<OwnerUserDevice> Devices { get; set; } = [];
+    public IReadOnlyList<OwnerDeviceSummary> Devices { get; set; } = [];
 }
+
+public sealed record OwnerDeviceSummary(string Name, DateTimeOffset? RevokedAt,
+    string? ApolloVersion, DateTimeOffset? VersionReportedAt);
 
 public sealed record OwnerUserList(string Search, int Page, int PageSize, int Total, IReadOnlyList<OwnerUserRow> Users, string ApolloVersion = "")
 {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Batch the owner directory's PC summaries per page and combine profile
+  reads on account details. The 50-account PostgreSQL fixture now uses five
+  database commands instead of 54, with the same display limits and filters.
+
 - Skip redundant controller repaints and format connection diagnostics only
   for the visible tab and selected transport. Report timestamps keep advancing.
 
