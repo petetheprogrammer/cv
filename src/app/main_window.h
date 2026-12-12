@@ -6,6 +6,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 
 class QMenu;
 class QLabel;
@@ -43,6 +44,7 @@ public:
     void setControllerState(const core::ControllerState& state, const QString& source = {});
     void setControllerOutput(const core::ControllerState& state, const QString& source = {});
     void clearControllerState(const QString& reason = {});
+    bool diagnosticsVisible() const;
     void setDiagnostics(const QString& detail);
     void appendEvent(const QString& event, const QString& message);
 
@@ -94,6 +96,9 @@ private:
     std::array<QLabel*, 6> axes_{};
     core::ControllerState controllerState_{};
     QString inputSource_;
+    std::optional<std::uint32_t> outputMask_;
+    QString outputSource_;
+    QString lastDiagnostics_;
     bool sessionActive_{}, canConnect_{}, bridgeConnected_{}, controllerDataAvailable_{}, layoutRestored_{};
     int acceptedPlugins_{};
     bool remotePlay_{};

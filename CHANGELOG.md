@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Skip redundant controller repaints and format connection diagnostics only
+  for the visible tab and selected transport. Report timestamps keep advancing.
+
 - Reduced Live view traffic by sending the original JPEG with its frame
   metadata when supported. Older workers and desktops retain base64 support.
   Desktop previews now refresh on decode completion and skip hidden capture

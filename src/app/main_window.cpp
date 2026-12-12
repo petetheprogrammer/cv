@@ -161,6 +161,7 @@ public:
         setAccessibleName("Live stick and trigger monitor");
     }
     void setState(const core::ControllerState& state, bool available) {
+        if (available_ == available && state_.sticks == state.sticks && state_.triggers == state.triggers) return;
         state_ = state; available_ = available; update();
     }
 protected:
@@ -575,7 +576,9 @@ QMenu* MainWindow::createPopupMenu() {
 
 void MainWindow::setSessionActive(bool active) {
     sessionActive_ = active;
-    connectButton_->setText(active ? "Disconnect" : remotePlay_ ? "Connect PS5" : "Connect Titan");
+    const auto text = active ? QStringLiteral("Disconnect") :
+        remotePlay_ ? QStringLiteral("Connect PS5") : QStringLiteral("Connect Titan");
+    if (connectButton_->text() != text) connectButton_->setText(text);
     connectButton_->setEnabled(active || canConnect_);
 }
 void MainWindow::setRemotePlay(bool remote) {
@@ -603,6 +606,7 @@ void MainWindow::applyTransportVisibility() {
     for(const auto* name:{"openTitanSlots","xboxTitanSetup"})if(auto* action=findChild<QAction*>(name)){action->setVisible(!remotePlay_);action->setEnabled(!remotePlay_);}
 }
 void MainWindow::setBridgeStatus(const QString& title, const QString& detail, bool connected, bool canConnect) {
+    const bool changed = connected != bridgeConnected_;
     bridgeConnected_ = connected;
     canConnect_ = canConnect;
     connectionStatus_->setText(title);
@@ -613,8 +617,9 @@ void MainWindow::setBridgeStatus(const QString& title, const QString& detail, bo
     }
     connectionDetail_->setText(detail);
     connectButton_->setEnabled(sessionActive_ || canConnect_);
-    if(!connected) clearControllerState();
-    else if(!controllerDataAvailable_) footer_->setText(remotePlay_?"PS5 connected. Waiting for controller state.":"Titan connected. Waiting for controller state.");
+    // Do not overwrite a specific waiting reason on every disconnected tick.
+    const bool lostData = !connected && (controllerDataAvailable_ || outputMask_ || !outputSource_.isEmpty());
+    if (lostData || (changed && !controllerDataAvailable_)) clearControllerState();
 }
 
 void MainWindow::setDeviceIdentity(const QString& identity) {
@@ -626,31 +631,40 @@ void MainWindow::setControllerState(const core::ControllerState& state, const QS
         clearControllerState();
         return;
     }
+    // Sequence and time still advance when every visible control is steady.
+    const bool unchanged = controllerDataAvailable_ && inputSource_ == source &&
+        controllerState_.buttons == state.buttons && controllerState_.sticks == state.sticks &&
+        controllerState_.triggers == state.triggers;
     controllerState_ = state;
+    if (unchanged) return;
     controllerDataAvailable_ = true;
     inputSource_ = source;
     refreshInputDisplay();
 }
 
 void MainWindow::setControllerOutput(const core::ControllerState& state, const QString& source) {
-    const auto buttons = state.connected && core::validState(state) ? pressedControllerButtons(state) : QString(unavailable);
+    const auto mask = state.connected && core::validState(state) ? std::optional{state.buttons} : std::nullopt;
+    if (mask == outputMask_ && source == outputSource_ && !outputButtons_->text().isEmpty()) return;
+    outputMask_ = mask;
+    outputSource_ = source;
+    const auto buttons = mask ? pressedControllerButtons(state) : QString(unavailable);
     auto text = QStringLiteral("Output buttons  ") + buttons;
     if (!source.isEmpty()) text += QStringLiteral("  ·  ") + source;
-    if (outputButtons_->text() == text) return;
     outputButtons_->setText(text);
     outputButtons_->setAccessibleName(text);
 }
 
 void MainWindow::clearControllerState(const QString& reason) {
+    setControllerOutput({});
+    if (!controllerDataAvailable_ && !reason.isEmpty() && inputSource_ == reason) return;
     controllerState_ = {};
     controllerDataAvailable_ = false;
     inputSource_ = reason;
     refreshInputDisplay();
-    setControllerOutput({});
 }
 
 void MainWindow::refreshInputDisplay() {
-    const QStringList axisNames = {"Left stick X", "Left stick Y", "Right stick X", "Right stick Y", "Left trigger", "Right trigger"};
+    static const QStringList axisNames = {"Left stick X", "Left stick Y", "Right stick X", "Right stick Y", "Left trigger", "Right trigger"};
     for(std::size_t i = 0; i < axes_.size(); ++i) {
         const float value = i < 4 ? controllerState_.sticks[i] : controllerState_.triggers[i - 4];
         axes_[i]->setText(controllerDataAvailable_ ? QString::number(value, 'f', 2) : QString(unavailable));
@@ -662,8 +676,9 @@ void MainWindow::refreshInputDisplay() {
         inputStatus_->setText("No live data");
         buttons_->setText("Buttons  " + QString(unavailable));
         if(buttons_->accessibleName()!=buttons_->text()) buttons_->setAccessibleName(buttons_->text());
-        footer_->setText(!inputSource_.isEmpty() ? inputSource_ : bridgeConnected_
-            ? "Titan connected. Waiting for controller state." : "Waiting for a hardware connection");
+        footer_->setText(!inputSource_.isEmpty() ? inputSource_ :
+            !bridgeConnected_ ? "Waiting for a hardware connection" :
+            remotePlay_ ? "PS5 connected. Waiting for controller state." : "Titan connected. Waiting for controller state.");
         return;
     }
     inputStatus_->setText("Live hardware input");
@@ -672,8 +687,14 @@ void MainWindow::refreshInputDisplay() {
     footer_->setText(inputSource_.isEmpty() ? "Receiving controller reports from Titan Two" : inputSource_);
 }
 
+bool MainWindow::diagnosticsVisible() const {
+    return diagnostics_->isVisible();
+}
+
 void MainWindow::setDiagnostics(const QString& detail) {
-    if(diagnostics_->toPlainText() != detail) diagnostics_->setPlainText(detail);
+    if (lastDiagnostics_ == detail) return;
+    lastDiagnostics_ = detail;
+    diagnostics_->setPlainText(detail);
 }
 
 void MainWindow::showDetails(int tab) {

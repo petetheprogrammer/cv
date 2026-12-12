@@ -6,6 +6,8 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QMenu>
+#include <QPlainTextEdit>
+#include <QTabWidget>
 #include <QLabel>
 #include <QPushButton>
 #include <QSettings>
@@ -43,6 +45,77 @@ void install(MainWindow& window) {
     window.installPanels(cv, slotsPanel);
     window.show();
     events();
+}
+
+void controllerRefresh(const QString& directory) {
+    MainWindow window(directory);
+    install(window);
+    auto* preview = window.findChild<QWidget*>("controllerPreview");
+    auto* buttons = window.findChild<QLabel*>("controllerButtons");
+    auto* output = window.findChild<QLabel*>("controllerOutputButtons");
+    auto* axis = window.findChild<QLabel*>("axis0");
+    auto* footer = window.findChild<QLabel*>("workspaceFooter");
+    auto* diagnostics = window.findChild<QPlainTextEdit*>("bridgeDiagnostics");
+    check(preview && buttons && output && axis && footer && diagnostics, "Monitor readouts are present");
+    check(!window.diagnosticsVisible(), "Connection report starts hidden behind the event log");
+    window.panel("detailsDock")->findChild<QTabWidget*>()->setCurrentWidget(diagnostics);
+    events();
+    check(window.diagnosticsVisible(), "Selecting Connection requests diagnostics");
+    window.setDiagnostics("Current connection");
+    const auto revision = diagnostics->document()->revision();
+    window.setDiagnostics("Current connection");
+    check(diagnostics->document()->revision() == revision, "Unchanged diagnostics keep the same document");
+    window.panel("detailsDock")->hide();
+    check(!window.diagnosticsVisible(), "Hiding Output suspends the report");
+    window.setBridgeStatus("Connected", {}, true, true);
+    window.setBridgeStatus("Disconnected", {}, false, true);
+    check(!footer->text().contains("Titan connected"), "Disconnect clears waiting-for-input status");
+    window.setBridgeStatus("Connected", {}, true, true);
+    apollo::core::ControllerState state{};
+    state.connected = true;
+    window.setControllerState(state, "Device");
+    window.setControllerOutput(state, "Output A");
+    events();
+    struct PaintCounter final : QObject {
+        int paints{};
+        bool eventFilter(QObject*, QEvent* event) override {
+            if (event->type() == QEvent::Paint) ++paints;
+            return false;
+        }
+    } counter;
+    preview->installEventFilter(&counter);
+    for (int i=1; i<=10; ++i) {
+        state.sequence=i;
+        state.timestampNs=i*100;
+        window.setControllerState(state, "Device");
+        window.setControllerOutput(state, "Output A");
+        events();
+    }
+    check(counter.paints==0 && window.displayedControllerState().sequence==10 &&
+          window.displayedControllerState().timestampNs==1000,
+          "Identical reports advance timestamps without repainting the analog monitor");
+    state.sticks[0]=0.5f;
+    window.setControllerState(state, "Device");
+    events();
+    check(counter.paints>0 && axis->text()=="0.50" && axis->accessibleName().contains("0.50"),
+          "An analog change repaints the preview and updates the accessible readout");
+    state.buttons=1;
+    window.setControllerState(state, "New source");
+    window.setControllerOutput(state, "Output B");
+    check(buttons->text().contains("Cross / A") && output->text().contains("Cross / A") &&
+          output->accessibleName()==output->text() && footer->text()=="New source",
+          "Button and source changes reach both monitor readouts");
+    window.setControllerOutput(state, "Output C");
+    check(output->text().contains("Output C"), "Output source changes even when buttons are unchanged");
+    state.triggers[0]=2;
+    window.setControllerState(state);
+    check(!window.controllerDataAvailable() && !output->text().contains("Cross / A") &&
+          !buttons->text().contains("Cross / A") && !axis->text().contains("0.50"),
+          "An invalid input immediately clears both displays");
+    window.setBridgeStatus("Disconnected", {}, false, true);
+    window.clearControllerState("Waiting for input");
+    window.setBridgeStatus("Disconnected", {}, false, true);
+    check(footer->text()=="Waiting for input", "Repeated disconnects preserve the waiting reason");
 }
 
 void defaultsAndMovement(const QString& directory) {
@@ -508,6 +581,7 @@ int main(int argc, char** argv) {
         window.panel("titanSlotsDock")->hide();window.setRemotePlay(true);window.setRemotePlay(false);
         check(window.panel("titanSlotsDock")->isHidden(),"Switching preserves deliberately hidden Titan slots");window.close();
     }
+    controllerRefresh(temporary.path() + "/controller");
     defaultsAndMovement(temporary.path() + "/defaults");
     datasetPanel(temporary.path()+"/dataset-panel");
     withheldPanels(temporary.path()+"/withheld-panels");

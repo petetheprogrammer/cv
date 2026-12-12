@@ -22,6 +22,20 @@ and hardware diagnostic reports are unchanged. This display cleanup is staged
 locally with the workspace changes. The Release build and staged desktop smoke
 passed; no physical connection was started for this display-only change.
 
+### Controller refresh
+
+The monitor keeps each report's sequence and timestamp, including when the
+displayed controls are unchanged. The analog diagram redraws on availability,
+stick or trigger changes. Button and source labels update independently.
+Disconnects and invalid input clear both displays. The Connection report
+is formatted on the next refresh while its tab is visible, using only
+the selected transport. The default Event log tab needs no report formatting.
+
+No saved layout or controller settings change. The local offscreen
+`workspace_layout` fixture checks repeated neutral reports, analog changes,
+button sources, invalid data, disconnects and tab visibility. It uses
+synthetic reports without connecting a controller.
+
 ## Internal tools withheld for now
 
 Dataset Studio (including annotation, training, model history and pitch batches)

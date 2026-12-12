@@ -1135,13 +1135,21 @@ int main(int argc,char** argv) {
         } else window.clearControllerState((s.receiverActive?QStringLiteral("Waiting for verified controller data"):QStringLiteral("Connect to monitor your controller"))+cvNotice);
         if (s.hasControllerData && devicePresent)
             window.setControllerOutput(s.output, robloxRemote ? "Sent via PS5 Remote Play" : "Titan Two device monitor");
-        const auto source=nativeBridge.remoteSelected()?QString("USB DualSense → PS5 Remote Play"):QStringLiteral("Titan Two direct Windows HID");
-        const auto transport=nativeBridge.remoteSelected()?QString("Apollo native Remote Play; PC receiver. Output shown is requested input, not a PS5 acknowledgement."):QStringLiteral("exclusive PROG HID interface; captured monitor protocol");
+        // The Connection tab is usually hidden. Keep the live controller
+        // and transport work above independent of its formatted report.
+        if (!window.diagnosticsVisible()) return;
         const auto feedback=nativeBridge.feedbackStatus();
-        const auto script=nativeBridge.activeScript();
-        const auto scriptName=script?QString(nativeBridge.remoteSelected()?"%1 v%2.%3 (PC receiver %4)":"%1 v%2.%3 (slot %4)").arg(QString::fromStdString(script->title))
+        const auto& script=activeSlot;
+        const auto scriptName=script?QString(robloxRemote?"%1 v%2.%3 (PC receiver %4)":"%1 v%2.%3 (slot %4)").arg(QString::fromStdString(script->title))
             .arg(static_cast<unsigned>(script->majorVersion)).arg(static_cast<unsigned>(script->minorVersion),2,10,QChar('0'))
             .arg(static_cast<unsigned>(script->slot)):QStringLiteral("Unknown");
+        if (robloxRemote) {
+            window.setDiagnostics(QString("Source: USB DualSense\nOutput: PS5 Remote Play\nFresh physical input: %1\nPC receiver: %2\nReceiver packets consumed: %3; dropped: %4\n%5\n\nRequested output is computed locally. The PS5 does not acknowledge individual button execution here. Check timing in practice.")
+                .arg(s.hasControllerData?"yes":"no").arg(scriptName).arg(feedback.sent).arg(feedback.dropped).arg(s.detail));
+            return;
+        }
+        const auto source=QStringLiteral("Titan Two direct Windows HID");
+        const auto transport=QStringLiteral("exclusive PROG HID interface; captured monitor protocol");
         const auto stickMonitor=QString("\nPhysical right stick: %1, %2%\nTitan right-stick output: %3")
             .arg(s.input.sticks[2]*100,0,'f',2).arg(s.input.sticks[3]*100,0,'f',2)
             .arg(s.output.connected?QString("%1, %2% (device monitor)").arg(s.output.sticks[2]*100,0,'f',2).arg(s.output.sticks[3]*100,0,'f',2):QString("unavailable"));
@@ -1154,8 +1162,6 @@ int main(int argc,char** argv) {
             .arg(feedback.sent).arg(feedback.dropped).arg(scriptName,s.detail)+stickMonitor+squareMonitor+
             QString("\nUSB deadline drops: %1; writes completed after wait: %2")
                 .arg(feedback.deadlineDrops).arg(feedback.completedAfterWait));
-        if(nativeBridge.remoteSelected())window.setDiagnostics(QString("Source: USB DualSense\nOutput: PS5 Remote Play\nFresh physical input: %1\nPC receiver: %2\nReceiver packets consumed: %3; dropped: %4\n%5\n\nRequested output is computed locally. The PS5 does not acknowledge individual button execution here. Check timing in practice.")
-            .arg(s.hasControllerData?"yes":"no").arg(scriptName).arg(feedback.sent).arg(feedback.dropped).arg(s.detail));
     });
     refresh.start();
     QTimer enumeration; enumeration.setInterval(3000);
