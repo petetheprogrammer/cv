@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Beta 0.4.20
 
 - Start the pitch recorder on demand, wake idle worker threads on new work
   or shutdown and release preview buffers promptly. Recorded clips retain
