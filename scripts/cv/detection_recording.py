@@ -42,7 +42,7 @@ class DetectionRecording:
                     if not okay:raise RuntimeError('Could not encode calibration frame')
                     if total+jpeg.nbytes>4*1024**3:break
                     name=f"frame-{row['sequence']:08d}.jpg"
-                    (self.path/name).write_bytes(jpeg.tobytes());total+=jpeg.nbytes
+                    (self.path/name).write_bytes(memoryview(jpeg));total+=jpeg.nbytes
                     row['frame_file']=name;log.write(json.dumps(row)+'\n');log.flush()
         except Exception as error:
             print(f'Ball-detection recording stopped: {error}')

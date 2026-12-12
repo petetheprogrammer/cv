@@ -21,6 +21,7 @@ class QScrollArea;
 class QSettings;
 class QSpinBox;
 class QDialog;
+class QDockWidget;
 class QTabWidget;
 
 namespace apollo::app {
@@ -91,6 +92,7 @@ public:
     // These remain child widgets for standalone use; the workspace docks them
     // separately without creating another worker or changing its lifecycle.
     QWidget* videoPanel() const { return videoPanel_; }
+    void followPreviewDock(QDockWidget* dock);
     QWidget* capturePanel() const { return capturePanel_; }
     // Closing the dock or the app stops vision; changing tabs or hiding a
     // covered panel leaves its capture worker running.

@@ -374,15 +374,26 @@ JPEG decoding runs on a dedicated desktop thread with one replaceable pending
 JPEG and one replaceable decoded image. The decoder posts one notification
 when its output slot becomes occupied. The UI takes the newest image and
 discards expired results. Hiding Live view suspends desktop decoding for
-the normal capture worker. Reopening it requests the most recent fresh
-preview without restarting capture. Stop, faults and restart invalidate
-in-flight decodes.
+the normal capture worker. When the worker supports preview control,
+hiding Live view or switching to another dock tab also pauses JPEG encoding
+and image transfer. Capture, script callbacks, recording and feedback continue.
+Internal builds keep worker previews available for Dataset Studio.
+Reopening Live view resumes display without restarting capture. Stop,
+faults and restart invalidate in-flight decodes.
 Controller feedback callbacks run before scheduling this display work.
+
+The offscreen `cv_preview_roundtrip` test feeds synthetic 1080p frames into
+the Python worker and checks the colors, preview sequence, continuing feedback
+and dock tab changes in Qt. It exercises communication and display without
+opening a physical camera.
 
 The worker takes one contiguous, read-only copy from the capture driver.
 An unmodified preview that returns the exact input frame can share that
 copy with the encoder. The worker still detaches plugin-owned previews,
 including read-only views, to allow buffer reuse on the next callback.
+The bundled scripts skip drawing on frames without a display request. The
+opt-in Auto Swing recorder drops a frame before building its diagnostic row
+or copying pixels when the queue is full. Its drop count still advances.
 
 The preview scheduler uses a monotonic nanosecond deadline, preserving cadence
 through normal 59.94/60 Hz capture jitter and discarding missed deadlines after
@@ -595,6 +606,12 @@ limits apply to both paths. No other event uses this envelope.
 Older workers ignore the capability. An updated worker launched by an older
 desktop continues to use JSON and base64. No script, setting or start command
 changes are required.
+
+An APJ1 worker that advertises `previewControl: true` in `ready` accepts
+`{"version":1,"command":"preview","enabled":false}` to pause display work.
+Changing `enabled` to true resumes it. The desktop coalesces pending visibility
+changes behind existing writes. The command does not change script or settings
+revisions. Unrequested frames set `Context.preview_requested` to false.
 
 | `event` | Additional fields |
 | --- | --- |

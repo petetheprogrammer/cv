@@ -15,6 +15,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDialog>
+#include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
@@ -657,6 +658,11 @@ bool CvWindow::eventFilter(QObject* object, QEvent* event) {
         }
     }
     return QWidget::eventFilter(object, event);
+}
+
+void CvWindow::followPreviewDock(QDockWidget* dock) {
+    host_.setPreviewEnabled(dock->isVisible());
+    connect(dock, &QDockWidget::visibilityChanged, &host_, &cv::WorkerHost::setPreviewEnabled);
 }
 
 void CvWindow::submitPreview(const cv::FrameResult& frame) {

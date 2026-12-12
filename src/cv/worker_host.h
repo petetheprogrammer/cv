@@ -95,6 +95,9 @@ public:
     // Revisioned update without a worker/session restart. status() separates
     // the requested revision from the latest acknowledged revision.
     bool updateSettings(const QJsonObject& settings);
+    // Display demand survives worker restarts. Older workers keep their
+    // original cadence and never receive an unsupported command.
+    void setPreviewEnabled(bool enabled);
     bool setPitchCapture(const QJsonObject& settings);
     // Empty path stops vision while keeping the existing capture device open.
     bool setVision(const QString& scriptPath, const QJsonObject& settings = {}, ExecutionKind kind = ExecutionKind::CustomPython);
@@ -132,6 +135,7 @@ private:
     void clearLatest();
     void killWorker();
     void flushControllerInput();
+    void flushPreviewControl();
     QProcess process_;
     QTimer deadline_;
     QTimer freshness_;
@@ -150,6 +154,9 @@ private:
     bool reading_{};
     bool readScheduled_{};
     bool pendingFrame_{};
+    bool previewEnabled_{true};
+    bool sentPreviewEnabled_{true};
+    bool supportsPreviewControl_{};
     std::optional<ControllerInput> pendingController_;
     std::optional<ControllerInput> sentController_;
     quint64 controllerGeneration_{};

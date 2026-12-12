@@ -257,6 +257,19 @@ class AimTests(unittest.TestCase):
         for outputs in sequences[1:]:
             np.testing.assert_allclose(outputs, sequences[0])
 
+    def test_skipping_the_overlay_keeps_the_same_feedback(self):
+        frame = np.zeros((240, 320, 3), np.uint8)
+        frame.setflags(write=False)
+        detector = SimpleNamespace(labels=[], detect=lambda *_: [])
+        results = []
+        for visible in (True, False):
+            with patch.multiple(aim, _detector=detector, _tracker=aim.Tracker(), _session=1, _sequence=0,
+                                _settings=aim.Settings()), patch.object(aim.time, "perf_counter_ns", return_value=1_000_000_000):
+                results.append(aim.process(frame, SimpleNamespace(captured_ns=999_000_000, preview_requested=visible)))
+        self.assertIsNotNone(results[0].preview)
+        self.assertIsNone(results[1].preview)
+        self.assertEqual(results[0].feedback, results[1].feedback)
+
     def test_zero_strength_and_old_frames_send_neutral_with_visible_detection(self):
         frame = np.zeros((600, 1000, 3), np.uint8)
         detector = SimpleNamespace(labels=["enemy"], detect=lambda *_: [aim.Detection((510, 200, 610, 400), .9, 0)])

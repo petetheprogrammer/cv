@@ -36,6 +36,11 @@ class SwingDiagnostics:
         if now-self.started > 180_000_000_000:
             self.stop.set()
             return
+        # Avoid constructing the telemetry row and copying a full frame
+        # when the background recorder is already at capacity.
+        if self.queue.full():
+            self.dropped += 1
+            return
         row = {'sequence':context.sequence, 'captured_ns':context.captured_ns,
                'width':frame.shape[1], 'height':frame.shape[0],
                'processed_ns':now, 'age_ms':(now-context.captured_ns)/1e6,
@@ -70,7 +75,7 @@ class SwingDiagnostics:
                         if not okay: raise RuntimeError('Diagnostic image encoding failed')
                         if total+jpg.nbytes <= 4*1024**3:
                             name=f"frame-{row['sequence']:08d}.jpg"
-                            (self.path/name).write_bytes(jpg.tobytes())
+                            (self.path/name).write_bytes(memoryview(jpg))
                             total += jpg.nbytes
                             row['frame_file']=name
                         else:

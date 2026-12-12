@@ -99,7 +99,9 @@ int fakeWorker() {
         && limits.JobMemoryLimit == 4ULL * 1024 * 1024 * 1024;
 #endif
     if (!jobBound) return 22;
-    emitBytes(packet({{"version", 1}, {"event", "ready"}, {"pythonVersion", "3.13.7"}, {"opencvVersion", "test fixture"}}));
+    QJsonObject ready{{"version", 1}, {"event", "ready"}, {"pythonVersion", "3.13.7"}, {"opencvVersion", "test fixture"}};
+    if (scenario == "display_control") ready["previewControl"] = true;
+    emitBytes(packet(ready));
     if(scenario.startsWith("model_")) {
         emitBytes(packet({{"version",1},{"event","model_key_request"},{"requestId",1},{"keyId",QString(32,'1')},
             {"product",scenario=="model_invalid"?"all-scripts":"auto-swing"},{"containerSha256",QString(64,'2')},{"manifestSha256",QString(64,'3')}}));
@@ -203,6 +205,14 @@ int fakeWorker() {
     QJsonObject currentController;
     while (std::getline(std::cin, input)) {
         const auto stop = QJsonDocument::fromJson(QByteArray::fromStdString(input)).object();
+        if (stop.value("command").toString()=="preview") {
+            if (scenario!="display_control" || stop.size()!=3 || stop.value("version").toInt()!=1 ||
+                !stop.value("enabled").isBool()) return 26;
+            auto updated=sample(++nextFrameSequence);
+            updated["feedbackHex"]=stop.value("enabled").toBool() ? "01" : "00";
+            emitBytes(packet(updated));
+            continue;
+        }
         if (stop.value("command").toString()=="controller") {
             const auto sequence=stop.value("sequence").toInteger();
             if (stop.size()!=8 || stop.value("version").toInt()!=1 || sequence<=controllerSequence ||
@@ -353,6 +363,27 @@ int main(int argc, char** argv) {
         check(host.state() == WorkerState::Stopped && !host.status().fresh && !host.latest().sequence, "Default state has no generated live input");
         auto missing = fixture(directory.path(), "normal"); missing.pythonExecutable = directory.filePath("missing.exe");
         check(!host.start(missing) && host.state() == WorkerState::Fault, "Missing interpreter is actionable and does not start a worker");
+    }
+    {
+        WorkerHost host;
+        host.setPreviewEnabled(false);
+        check(host.start(fixture(directory.path(),"display_control")), "Hidden preview fixture starts");
+        check(waitFor([&] { return host.latest().feedback==QByteArray::fromHex("00"); }),
+              "A supporting worker receives the initial hidden state after ready");
+        const auto pid=host.status().processId;
+        host.setPreviewEnabled(false);
+        host.setPreviewEnabled(true);
+        check(waitFor([&] { return host.latest().feedback==QByteArray::fromHex("01"); }) &&
+              host.latest().sequence==3 && host.status().processId==pid,
+              "Showing the dock sends a single update on the same worker");
+        stopAndCheck(host);
+        host.setPreviewEnabled(false);
+        check(host.start(fixture(directory.path(),"normal")) && waitFor([&] { return host.status().fresh; }),
+              "A legacy worker can start hidden after a supporting worker");
+        host.setPreviewEnabled(true);
+        check(host.updateSettings({}) && waitFor([&] { return host.status().settingsAppliedRevision==1; }),
+              "No preview command is sent to a legacy worker");
+        stopAndCheck(host);
     }
     for(const auto* scenario:{"gui_pause","hang"}) {
         WorkerHost host;check(host.start(fixture(directory.path(),scenario)),"GUI-pause fixture starts");

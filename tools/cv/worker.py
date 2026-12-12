@@ -508,7 +508,8 @@ class ModelKeyExchange:
             else: key[:]=b'\0'*len(key)  # Discard a late reply after cancellation.
 
 
-def command_loop(stream, stopped, errors, settings_updates, controller_updates, vision_updates=None, pitch_recorder=None, model_keys=None):
+def command_loop(stream, stopped, errors, settings_updates, controller_updates, vision_updates=None,
+                 pitch_recorder=None, model_keys=None, preview_hidden=None):
     last_vision_revision = 0
     last_revision = 0
     last_controller_sequence = last_press_generation = last_controller_ns = 0
@@ -520,6 +521,16 @@ def command_loop(stream, stopped, errors, settings_updates, controller_updates, 
                 return
             if command.get('command')=='model_key' and model_keys is not None:
                 model_keys.reply(command)
+                continue
+            if command.get("command") == "preview" and preview_hidden is not None:
+                if (set(command) != {"version", "command", "enabled"}
+                        or type(command["version"]) is not int or command["version"] != 1
+                        or type(command["enabled"]) is not bool):
+                    raise ValueError("Invalid preview command")
+                if command["enabled"]:
+                    preview_hidden.clear()
+                else:
+                    preview_hidden.set()
                 continue
             if command.get("command") == "pitch_capture" and pitch_recorder is not None:
                 if command.get('version') != 1 or not isinstance(command.get('settings'), dict):
@@ -644,8 +655,13 @@ def execute(start, writer, command_stream, stopped, api_path=None):
     from apollo_cv.model_crypto import set_key_provider
     model_keys = ModelKeyExchange(writer, stopped)
     set_key_provider(model_keys.request)
+    binary_previews = getattr(writer, "binary_previews", False)
+    preview_hidden = threading.Event()
     reader = threading.Thread(target=command_loop,
-                              args=(command_stream, stopped, errors, settings_updates, controller_updates, vision_updates, pitch_recorder, model_keys), daemon=True,
+                              args=(command_stream, stopped, errors, settings_updates, controller_updates,
+                                    vision_updates, pitch_recorder, model_keys),
+                              kwargs={"preview_hidden": preview_hidden} if binary_previews else {},
+                              daemon=True,
                               name="ApolloCommands")
     reader.start()
     capture = None
@@ -663,18 +679,20 @@ def execute(start, writer, command_stream, stopped, api_path=None):
         if not capture.isOpened():
             raise RuntimeError("Could not open the selected DirectShow video device")
         pixel_format = configure_capture(capture, start, cv2)
-        writer.send({"version": 1, "event": "ready", "pythonVersion": sys.version.split()[0],
-                     "opencvVersion": cv2.__version__, "deviceIndex": start["deviceIndex"],
-                     "width": int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)),
-                     "height": int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-                     "fps": capture.get(cv2.CAP_PROP_FPS), "backend": capture.getBackendName(),
-                     "scriptPath": start["scriptPath"], "pixelFormat": pixel_format})
+        ready = {"version": 1, "event": "ready", "pythonVersion": sys.version.split()[0],
+                 "opencvVersion": cv2.__version__, "deviceIndex": start["deviceIndex"],
+                 "width": int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)),
+                 "height": int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+                 "fps": capture.get(cv2.CAP_PROP_FPS), "backend": capture.getBackendName(),
+                 "scriptPath": start["scriptPath"], "pixelFormat": pixel_format}
+        if binary_previews:
+            ready["previewControl"] = True
+        writer.send(ready)
         capture_thread = threading.Thread(target=capture_loop,
                                           args=(capture, pending, stopped, errors, np, pitch_recorder),
                                           daemon=True, name="ApolloCapture")
         capture_thread.start()
         preview_cadence = PreviewCadence(min(start["fps"], PREVIEW_FPS))
-        binary_previews = getattr(writer, "binary_previews", False)
         preview_encoder = PreviewEncoder(cv2, stopped, errors, binary_previews=binary_previews)
         while not stopped.is_set() and not writer.failed.is_set():
             # Frame arrival wakes processing directly; a short bounded timeout
@@ -732,7 +750,7 @@ def execute(start, writer, command_stream, stopped, api_path=None):
             if controller_update is not None:
                 controller_command = controller_update
             controller = controller_snapshot(controller_command, ControllerState, time.perf_counter_ns())
-            preview_requested = preview_cadence.ready(time.monotonic_ns())
+            preview_requested = not preview_hidden.is_set() and preview_cadence.ready(time.monotonic_ns())
             started_ns = time.perf_counter_ns()
             try:
                 result = (validate_result(script.process(frame, Context(sequence, captured, settings, captured_ns, controller, preview_requested)),
@@ -758,6 +776,9 @@ def execute(start, writer, command_stream, stopped, api_path=None):
             if completed - captured >= MAX_FRAME_AGE_MS:
                 continue
             preview, preview_sequence, preview_captured = preview_encoder.take(vision_revision)
+            if preview_hidden.is_set():
+                preview, preview_sequence, preview_captured = "", 0, 0
+                preview_requested = False
             preview_key = "previewJpeg" if binary_previews and preview else "previewJpegBase64"
             writer.send({"version": 1, "event": "frame", "sequence": sequence,
                          "visionRevision": vision_revision,

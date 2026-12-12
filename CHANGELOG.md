@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pause JPEG encoding and transfer while Live view is hidden or behind another
+  tab. Capture, recording and feedback keep running. Bundled scripts skip
+  unrequested overlays and recorders avoid redundant frame copies.
+
 - Batch the owner directory's PC summaries per page and combine profile
   reads on account details. The 50-account PostgreSQL fixture now uses five
   database commands instead of 54, with the same display limits and filters.

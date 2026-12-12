@@ -174,7 +174,10 @@ WorkerHost::WorkerHost(QObject* parent) : QObject(parent) {
         status_.processId = process_.processId();
     });
     connect(&process_, &QProcess::readyReadStandardOutput, this, &WorkerHost::readOutput);
-    connect(&process_, &QProcess::bytesWritten, this, [this](qint64) { flushControllerInput(); });
+    connect(&process_, &QProcess::bytesWritten, this, [this](qint64) {
+        flushControllerInput();
+        flushPreviewControl();
+    });
     connect(&process_, &QProcess::readyReadStandardError, this, [this] {
         // Drain bounded chunks and retain only the final 8 KiB of diagnostics.
         process_.setReadChannel(QProcess::StandardError);
@@ -346,6 +349,24 @@ bool WorkerHost::updateSettings(const QJsonObject& settings) {
     status_.settingsRequestedRevision=revision; status_.settingsError.clear(); config_.settings=settings;
     if (onStatusChanged) onStatusChanged();
     return true;
+}
+
+void WorkerHost::setPreviewEnabled(bool enabled) {
+    previewEnabled_ = enabled;
+    flushPreviewControl();
+}
+
+void WorkerHost::flushPreviewControl() {
+    // Coalesce changes behind pending controller and settings writes.
+    if (!supportsPreviewControl_ || previewEnabled_ == sentPreviewEnabled_ ||
+        state() != WorkerState::Running || process_.state() != QProcess::Running ||
+        process_.bytesToWrite() != 0) return;
+    const QJsonObject command{{"version", 1}, {"command", "preview"}, {"enabled", previewEnabled_}};
+    const auto bytes = QJsonDocument(command).toJson(QJsonDocument::Compact) + '\n';
+    if (process_.write(bytes) != bytes.size()) {
+        fail("Could not update the Python preview mode."); return;
+    }
+    sentPreviewEnabled_ = previewEnabled_;
 }
 
 bool WorkerHost::updateControllerInput(const ControllerInput& input) {
@@ -570,8 +591,11 @@ bool WorkerHost::acceptMessage(QByteArray message) {
             fail("Apollo CV requires Python 3.11 or newer within Python 3."); return false;
         }
         status_.visionRunning=!config_.scriptPath.isEmpty();
+        supportsPreviewControl_ = object.value("previewControl").toBool();
+        sentPreviewEnabled_ = true;
         deadline_.stop(); lastFreshnessCheckMs_ = liveSinceMs_ = monotonicMs(); freshness_.start();
         setState(WorkerState::Running, "Capture is open. Waiting for the first vision result...");
+        flushPreviewControl();
         return true;
     }
     if (event != "frame" || state() != WorkerState::Running) { fail("Python emitted an unexpected event."); return false; }

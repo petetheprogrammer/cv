@@ -319,6 +319,9 @@ int main(int argc,char** argv) {
     // No widgets, background jobs or settings access for withheld Dataset Studio. Old
     // dock-layout entries and command-line arguments cannot resurrect them.
     window.installPanels(&cvWindow,&slotsWindow,cvWindow.videoPanel(),cvWindow.capturePanel(),nullptr,&networkTiming,&resources);
+    // In internal builds Dataset Studio can still consume preview JPEGs
+    // while the Live view dock is hidden or covered by another tab.
+    cvWindow.followPreviewDock(window.panel("videoDisplayDock"));
 #endif
     window.panel("networkTimingDock")->onClosed=[&]{networkTiming.stop();};
     window.onPythonScriptSelected = [&](const QString& path) {

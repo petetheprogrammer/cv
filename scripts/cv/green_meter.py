@@ -414,7 +414,7 @@ class BoundedTrace:
             if okay and encoded.nbytes <= 2 * 1024 * 1024:
                 filename = f"frame-{context.sequence:08d}.jpg"
                 with (self.image_directory / filename).open("xb") as output:
-                    output.write(encoded.tobytes())
+                    output.write(memoryview(encoded))
                 record["image"] = filename
                 self.images += 1
                 self.last_image_ns = now
@@ -532,8 +532,13 @@ def process(frame, context):
         _planner.update(None, timestamp_ms, context.sequence)
         last_decision = Decision(cycle=_planner.cycle, reason="waiting for physical Square")
     # Keep source detail; the worker applies the shared 1080p display bound.
-    preview = frame.copy()
-    _draw_detection(preview, observation)
+    preview = None
+    if getattr(context, "preview_requested", True):
+        if observation is None:
+            preview = frame
+        else:
+            preview = frame.copy()
+            _draw_detection(preview, observation)
     decision = Decision() if _initial_heartbeat else last_decision
     _initial_heartbeat = False
     feedback = encode_feedback(decision, _session_id, context.sequence)

@@ -177,12 +177,87 @@ WorkerConfig fixture(const QString& directory) {
 }
 }
 
+int previewRoundTrip(const QString& root) {
+    QTemporaryDir directory;
+    check(directory.isValid(), "Round-trip workspace exists");
+    QMainWindow workspace;
+    CvWindow window(directory.path(), &workspace, [] { return CaptureDevices{}; });
+    workspace.setCentralWidget(&window);
+    auto* dock = new QDockWidget("Live view", &workspace);
+    dock->setWidget(window.videoPanel());
+    workspace.addDockWidget(Qt::RightDockWidgetArea, dock);
+    window.followPreviewDock(dock);
+    auto* preview = dock->findChild<QLabel*>("cvPreview");
+    workspace.resize(1100, 800);
+    workspace.show();
+    WorkerConfig config;
+    config.pythonExecutable = root + "/.deps/ApolloPython/Scripts/python.exe";
+    config.workerPath = config.scriptPath = root + "/tests/integration/cv_preview_worker.py";
+    config.apiPath = root + "/python";
+    config.deviceIndex = 0;
+    // Synthetic capture runs around 25 Hz. Request 60 so ordinary delivery
+    // jitter is well below the display interval margin.
+    config.fps = 60;
+    auto& host = window.workerHost();
+    bool sawPreviewRequest{};
+    window.onFrame = [&](const FrameResult& frame) {
+        if (frame.feedback=="shown") sawPreviewRequest = true;
+    };
+    check(host.start(config), "Launch the real Python worker using the offline capture adapter");
+    const auto displayed = [&] {
+        const auto frame = host.latest();
+        // The newest feedback can be from a non-display frame. Check the
+        // preview request and image independently across that handoff.
+        return sawPreviewRequest && !frame.previewJpeg.isEmpty() &&
+               frame.previewSequence>0 && frame.previewSequence<frame.sequence && !preview->pixmap().isNull();
+    };
+    if (!waitFor(displayed, 12000)) {
+        std::cerr << host.status().detail.toStdString() << '\n' << host.status().standardError.toStdString() << '\n';
+        check(false, "Python JPEG, source sequence and feedback reach Qt");
+    }
+    const auto pid = host.status().processId;
+    const auto first = host.latest().sequence;
+    const auto image = preview->pixmap().toImage();
+    const auto pixel = image.pixelColor(image.width()/2, image.height()/2);
+    check(qAbs(pixel.red()-220)<5 && qAbs(pixel.green()-75)<5 && qAbs(pixel.blue()-18)<5,
+          "Decoded test image retains the original colors");
+    dock->hide();
+    check(waitFor([&] {
+        const auto frame = host.latest();
+        return frame.sequence>first+8 && frame.feedback=="hidden" && frame.previewJpeg.isEmpty();
+    }, 5000), "Hiding the dock suspends image delivery while fresh feedback advances");
+    sawPreviewRequest = false;
+    dock->show();
+    check(waitFor(displayed, 5000) && host.status().processId==pid,
+          "Reopening the dock resumes image delivery on the same worker");
+    auto* resources = new QDockWidget("Resources", &workspace);
+    resources->setWidget(new QWidget);
+    workspace.addDockWidget(Qt::RightDockWidgetArea, resources);
+    workspace.tabifyDockWidget(dock, resources);
+    resources->show();
+    resources->raise();
+    check(waitFor([&] {
+        const auto frame = host.latest();
+        return frame.feedback=="hidden" && frame.previewJpeg.isEmpty();
+    }, 5000), "Covering Live view with the Resources tab pauses JPEG work");
+    sawPreviewRequest = false;
+    dock->raise();
+    check(waitFor(displayed, 5000) && host.status().processId==pid,
+          "Switching back to Live view restores display without restarting capture");
+    window.stopForClose();
+    check(waitFor([&] { return host.state()==WorkerState::Stopped; }, 3500) && !host.latest().sequence,
+          "The worker closes without leaving a frame available");
+    return 0;
+}
+
 int main(int argc,char** argv) {
     if (argc>1 && QString::fromLocal8Bit(argv[1])=="-I") {
         QCoreApplication application(argc,argv); return fakeWorker();
     }
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication application(argc,argv);
+    if (argc==3 && QString::fromLocal8Bit(argv[1])=="--preview-roundtrip")
+        return previewRoundTrip(QString::fromLocal8Bit(argv[2]));
     {
         QTemporaryDir directory;QSettings saved(directory.filePath("cv.ini"),QSettings::IniFormat);
         saved.setValue("aim/strength",37);saved.setValue("aim/teamFilter","red_blue");

@@ -1055,6 +1055,19 @@ class FullBarProcessTests(unittest.TestCase):
                 self.assertEqual(result.feedback[5], 3)
                 self.assertEqual(decisions[-1].gap_px, last_gap)
 
+    def test_skipping_preview_still_processes_and_clean_preview_reuses_capture(self):
+        frame = outlined_bar_pixels(40)
+        frame.setflags(write=False)
+        held = held_context(1, 1020)
+        with patch.object(meter, "_draw_detection") as draw:
+            result = meter.process(frame, Context(1, 1020, {}, held.captured_ns, held.controller, False))
+            draw.assert_not_called()
+        self.assertIsNotNone(meter._detector.previous)
+        self.assertIsNone(result.preview)
+        self.assertTrue(result.feedback)
+        clean = meter.process(frame, Context(2, 1040, {}, 1_040_000_000))
+        self.assertIs(clean.preview, frame)
+
     def test_outline_follows_current_meter_and_clears_on_loss_or_release(self):
         for index, (x, y) in enumerate(((300, 220), (320, 215)), 1):
             frame = outlined_bar_pixels(40, x=x, y=y)

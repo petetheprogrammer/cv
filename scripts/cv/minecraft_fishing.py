@@ -346,26 +346,28 @@ def process(frame, context):
     now = time.perf_counter_ns()
     fresh = context.captured_ns > 0 and 0 <= now-context.captured_ns < 75_000_000
     flags, action = _fisher.step(detections, _detector.labels, w, h, context.captured_ns/1e6, _settings, fresh)
-    preview = frame.copy()
-    cv2.line(preview,(0,detection_height),(w-1,detection_height),(135,135,135),1)
-    cv2.putText(preview,'Detection area ends here',(20,detection_height-8),0,.45,(190,190,190),1)
-    for d in detections:
-        x1,y1,x2,y2 = map(round, d.box)
-        color = (40,180,255) if _detector.labels[d.label] == 'under_water' else (255,220,40)
-        cv2.rectangle(preview,(x1,y1),(x2,y2),color,2)
-        cv2.putText(preview,f'{_detector.labels[d.label]} {d.confidence:.2f}',(x1,max(18,y1-6)),0,.55,color,1)
-    if _fisher.motion.ready and _fisher.box is not None:
-        x1,_,x2,_ = map(round,_fisher.box)
-        baseline = round(_fisher.motion.baseline)
-        trigger = round(baseline+_settings.drop_px*h/1080)
-        observed = _fisher.motion.last_ms == context.captured_ns/1e6
-        cv2.line(preview,(x1-12,baseline),(x2+12,baseline),(255,200,40) if observed else (150,150,150),2)
-        cv2.line(preview,(x1-12,trigger),(x2+12,trigger),(40,200,255) if observed else (150,150,150),2)
-        readout = f'Drop {_fisher.motion.drop:.1f} / {_settings.drop_px*h/1080:.0f} px' if observed else 'Reacquiring bobber'
-        cv2.putText(preview,readout,
-                    (x2+18,max(20,baseline)),0,.5,(255,255,255),1)
-    cv2.putText(preview,_fisher.message,(20,36),0,.65,(255,255,255),2)
-    cv2.putText(preview,f'Reel attempts: {_fisher.attempts}',(20,64),0,.55,(220,220,220),1)
+    preview = None
+    if getattr(context, "preview_requested", True):
+        preview = frame.copy()
+        cv2.line(preview,(0,detection_height),(w-1,detection_height),(135,135,135),1)
+        cv2.putText(preview,'Detection area ends here',(20,detection_height-8),0,.45,(190,190,190),1)
+        for d in detections:
+            x1,y1,x2,y2 = map(round, d.box)
+            color = (40,180,255) if _detector.labels[d.label] == 'under_water' else (255,220,40)
+            cv2.rectangle(preview,(x1,y1),(x2,y2),color,2)
+            cv2.putText(preview,f'{_detector.labels[d.label]} {d.confidence:.2f}',(x1,max(18,y1-6)),0,.55,color,1)
+        if _fisher.motion.ready and _fisher.box is not None:
+            x1,_,x2,_ = map(round,_fisher.box)
+            baseline = round(_fisher.motion.baseline)
+            trigger = round(baseline+_settings.drop_px*h/1080)
+            observed = _fisher.motion.last_ms == context.captured_ns/1e6
+            cv2.line(preview,(x1-12,baseline),(x2+12,baseline),(255,200,40) if observed else (150,150,150),2)
+            cv2.line(preview,(x1-12,trigger),(x2+12,trigger),(40,200,255) if observed else (150,150,150),2)
+            readout = f'Drop {_fisher.motion.drop:.1f} / {_settings.drop_px*h/1080:.0f} px' if observed else 'Reacquiring bobber'
+            cv2.putText(preview,readout,
+                        (x2+18,max(20,baseline)),0,.5,(255,255,255),1)
+        cv2.putText(preview,_fisher.message,(20,36),0,.65,(255,255,255),2)
+        cv2.putText(preview,f'Reel attempts: {_fisher.attempts}',(20,64),0,.55,(220,220,220),1)
     status = (_fisher.message, _fisher.action)
     if status != _last_message:
         print(f'Fishing: {_fisher.message}; action {_fisher.action}')

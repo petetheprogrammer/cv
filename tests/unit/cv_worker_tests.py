@@ -726,6 +726,56 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(all(e['feedbackHex']==b'fresh'.hex() for e in feedback_during_encoding))
         self.assertEqual(len({e['sequence'] for e in feedback_during_encoding}),4)
 
+    def test_hidden_preview_skips_encoding_and_preserves_script_feedback(self):
+        stopped = threading.Event()
+        capture, writer, commands = FakeCapture(stopped), CollectWriter(stopped), QueuedCommands(stopped)
+        writer.binary_previews = True
+        requests = []
+
+        def visible(enabled):
+            commands.send(dict(version=1, command="preview", enabled=enabled))
+            self.assertTrue(commands.synchronize())
+
+        def process(frame, context):
+            requests.append(context.preview_requested)
+            return Result(preview=frame, feedback=b"ok")  # Even plugins ignoring the hint avoid JPEG work.
+
+        def send(event, frame=False):
+            if event["event"] == "ready":
+                self.assertTrue(event["previewControl"])
+                visible(False)
+                return
+            self.assertTrue(frame)
+            self.assertEqual(event["feedbackHex"], "6f6b")
+            if len(requests) <= 10:
+                self.assertEqual(event["previewSequence"], 0)
+                self.assertEqual(event["previewJpegBase64"], "")
+                self.assertFalse(requests[-1])
+                encoder.assert_not_called()
+                if len(requests) == 10:
+                    visible(True)
+            elif "previewJpeg" in event:
+                stopped.set()
+
+        with patch.object(cv2, "VideoCapture", return_value=capture) as opener, \
+             patch.object(worker, "load_script", return_value=SimpleNamespace(process=process)), \
+             patch.object(worker, "make_preview", wraps=worker.make_preview) as encoder, \
+             patch.object(writer, "send", side_effect=send):
+            worker.execute(self.start, writer, commands, stopped)
+        opener.assert_called_once()
+        self.assertTrue(requests[10])
+        self.assertLess(capture.sequence, capture.limit)
+        encoder.assert_called()
+
+    def test_preview_command_is_typed_and_bounded(self):
+        for changes in ({"enabled": 1}, {"version": True}, {"version": 2}, {"extra": False}):
+            event = {"version": 1, "command": "preview", "enabled": False, **changes}
+            stopped, hidden, errors = threading.Event(), threading.Event(), worker.Latest()
+            worker.command_loop(io.BytesIO((json.dumps(event) + "\n").encode()), stopped, errors,
+                                worker.Latest(), worker.Latest(), preview_hidden=hidden)
+            self.assertIn("Invalid preview command", errors.take())
+            self.assertFalse(hidden.is_set())
+
     def test_preview_encoder_owns_pixels_and_drops_superseded_pending_images(self):
         stopped, entered, release, finished= (threading.Event() for _ in range(4))
         errors=worker.Latest()

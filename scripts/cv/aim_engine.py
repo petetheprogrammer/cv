@@ -181,16 +181,18 @@ def process(frame, context):
     eligible = [d for d, team in zip(detections, evidence) if team.team in ("model", "enemy")]
     height, width = frame.shape[:2]
     selected, aim, correction = _tracker.step(eligible, width, height, context.captured_ns, _settings)
-    preview = frame.copy()
-    cv2.circle(preview, (width//2, height//2), round(_settings.radius), (100, 100, 100), 1)
-    for d, team in zip(detections, evidence):
-        color = (70, 220, 120) if d is selected else (255, 160, 70) if team.team == "ally" else (70, 70, 230) if team.team == "enemy" else (150, 150, 150)
-        status = "LOCK" if d is selected else "skip blue" if team.team == "ally" else "skip uncertain" if team.team == "unknown" else "enemy" if team.team == "enemy" else "candidate"
-        x1, y1, x2, y2 = (round(v) for v in d.box)
-        cv2.rectangle(preview, (x1, y1), (x2, y2), color, 2)
-        cv2.putText(preview, f"{status} {_detector.labels[d.label]} {d.confidence:.2f}", (x1, max(16, y1-5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
-    if aim:
-        cv2.drawMarker(preview, tuple(round(v) for v in aim), (70, 220, 120), cv2.MARKER_CROSS, 14, 2)
+    preview = None
+    if getattr(context, "preview_requested", True):
+        preview = frame.copy()
+        cv2.circle(preview, (width//2, height//2), round(_settings.radius), (100, 100, 100), 1)
+        for d, team in zip(detections, evidence):
+            color = (70, 220, 120) if d is selected else (255, 160, 70) if team.team == "ally" else (70, 70, 230) if team.team == "enemy" else (150, 150, 150)
+            status = "LOCK" if d is selected else "skip blue" if team.team == "ally" else "skip uncertain" if team.team == "unknown" else "enemy" if team.team == "enemy" else "candidate"
+            x1, y1, x2, y2 = (round(v) for v in d.box)
+            cv2.rectangle(preview, (x1, y1), (x2, y2), color, 2)
+            cv2.putText(preview, f"{status} {_detector.labels[d.label]} {d.confidence:.2f}", (x1, max(16, y1-5)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
+        if aim:
+            cv2.drawMarker(preview, tuple(round(v) for v in aim), (70, 220, 120), cv2.MARKER_CROSS, 14, 2)
     # Include filtering/drawing time in the freshness check. The native router
     # checks the capture timestamp again before forwarding anything to Titan.
     now = time.perf_counter_ns()

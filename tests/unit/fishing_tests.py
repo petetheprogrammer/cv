@@ -323,6 +323,20 @@ class FishingTests(unittest.TestCase):
                       {'fishing_drop_px':float('nan')},{'fishing_drop_px':0},{'fishing_drop_px':61}):
             with self.assertRaises(ValueError):Settings.read(value)
 
+    def test_skipping_preview_keeps_processing_and_feedback(self):
+        frame = np.zeros((240, 320, 3), dtype=np.uint8)
+        frame.setflags(write=False)
+        detector = SimpleNamespace(labels=['bobber'], detect=lambda *_: [])
+        results = []
+        for visible in (True, False):
+            with patch.multiple(fishing, _detector=detector, _fisher=Fisher(), _settings=Settings(),
+                                _session=1, _sequence=0, _last_message=''), \
+                 patch.object(fishing.time, 'perf_counter_ns', return_value=1_000_000_000):
+                results.append(fishing.process(frame, SimpleNamespace(captured_ns=990_000_000, preview_requested=visible)))
+        self.assertIsNotNone(results[0].preview)
+        self.assertIsNone(results[1].preview)
+        self.assertEqual(results[0].feedback, results[1].feedback)
+
     def test_detection_crop_keeps_full_frame_motion_coordinates(self):
         # Mark excluded pixels distinctly: the model must never receive them,
         # while the preview and bite scaling must retain the original geometry.
