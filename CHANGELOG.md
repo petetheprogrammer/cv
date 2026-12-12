@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Start the pitch recorder on demand, wake idle worker threads on new work
+  or shutdown and release preview buffers promptly. Recorded clips retain
+  the same JPEG contents, checksums and file format.
+
 - Pause JPEG encoding and transfer while Live view is hidden or behind another
   tab. Capture, recording and feedback keep running. Bundled scripts skip
   unrequested overlays and recorders avoid redundant frame copies.

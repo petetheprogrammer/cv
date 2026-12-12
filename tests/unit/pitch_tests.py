@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT/'python'), str(ROOT/'tools/annotation')]
 import cv2
 import numpy as np
-from apollo_cv.pitch_capture import PitchGate, PitchRecorder, ZoneSignal, atomic
+from apollo_cv.pitch_capture import PitchGate, PitchRecorder, RecorderService, ZoneSignal, atomic
 from project import atomic_json, read_json
 from pitch_data import pitches, select_track, gap_candidates, accept_recovery, export_batch, range_gaps, recovery_detection, discard_outside, trim_image_path
 import pitch_worker
@@ -630,6 +631,63 @@ class PitchTests(unittest.TestCase):
             self.assertEqual(read_json(folder/'labels.json')['frames'][0]['boxes'],[[30,30,34,34]])
             self.assertEqual((read_json(folder/'labels.json')['first'],read_json(folder/'labels.json')['last']),(1,2))
 
+    def test_inactive_recorder_never_starts_a_thread_or_holds_a_frame(self):
+        service = RecorderService()
+        service.command(dict(operation='stop'))
+        service.offer((1, 1_000_000_000, object()))
+        self.assertFalse(service.samples)
+        self.assertIsNone(service.thread)
+        service.close()
+        service.command(dict(operation='start'))
+        self.assertIsNone(service.thread)
+
+    def test_slow_recording_bounds_frames_and_keeps_session_changes_ordered(self):
+        entered, resume, processed, closed = (threading.Event() for _ in range(4))
+        events = []
+
+        class Recorder:
+            def __init__(self, config, frame):
+                self.session = config['session']
+
+            def feed(self, sequence, captured_ns, frame, dropped):
+                events.append((self.session, sequence, dropped))
+                if self.session == 'one':
+                    entered.set()
+                    resume.wait(3)
+                else:
+                    processed.set()
+
+            def close(self, reason='stopped'):
+                events.append((self.session, reason))
+                if self.session == 'two':
+                    closed.set()
+
+        service = RecorderService()
+        with patch('apollo_cv.pitch_capture.PitchRecorder', Recorder):
+            try:
+                service.command(dict(operation='start', session='one'))
+                service.offer((1, 1_000_000_000, object()))
+                self.assertTrue(entered.wait(2))
+                for sequence in range(2, 15):
+                    service.offer((sequence, 2_000_000_000, object()))
+                self.assertEqual(len(service.samples), 12)
+                self.assertEqual(service.dropped, 1)
+                service.command(dict(operation='stop'))
+                self.assertFalse(service.samples)
+                service.command(dict(operation='start', session='two'))
+                service.offer((15, 3_000_000_000, object()))
+                resume.set()
+                self.assertTrue(processed.wait(2))
+                service.command(dict(operation='stop'))
+                self.assertTrue(closed.wait(2))
+                self.assertFalse(service.requested)
+            finally:
+                resume.set()
+                service.close()
+        self.assertFalse(service.thread.is_alive())
+        self.assertEqual(events, [('one', 1, 0), ('one', 'stopped'),
+                                  ('two', 15, 1), ('two', 'stopped')])
+
     def test_recorder_keeps_preroll_and_capture_times(self):
         image=np.zeros((80,120,3),np.uint8)
         config=dict(project=str(self.root),session='one',split='train',zone=[0,0,1,1],flight=[0,0,1,1])
@@ -643,6 +701,11 @@ class PitchTests(unittest.TestCase):
         self.assertEqual(len(saved),1)
         self.assertEqual(saved[0][1]['state'],'ready')
         self.assertLess(saved[0][1]['frames'][0]['captured_ns'],1_600_000_000)
+        ok, expected = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 94])
+        self.assertTrue(ok)
+        for entry in saved[0][1]['frames']:
+            self.assertEqual((saved[0][0]/entry['image']).read_bytes(), expected.tobytes())
+            self.assertEqual(entry['sha256'], hashlib.sha256(expected).hexdigest())
         self.assertEqual(read_json(self.root/'capture-status.json')['state'],'stopped')
 
     def test_interrupted_journal_recovers_only_committed_lines(self):

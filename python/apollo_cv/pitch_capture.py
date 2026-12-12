@@ -4,7 +4,6 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import queue
 import shutil
 import threading
 import time
@@ -169,7 +168,9 @@ class PitchRecorder:
         ok, encoded = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 94])
         if not ok:
             raise RuntimeError('Could not encode a capture frame')
-        jpeg = encoded.tobytes()
+        # imencode returns a new owned array. Keep it through pre-roll and
+        # pass the same bytes to the file and digest operations.
+        jpeg = memoryview(encoded).cast('B').toreadonly()
         entry = dict(sequence=sequence, captured_ns=captured_ns, width=frame.shape[1], height=frame.shape[0], zone_score=round(score, 4))
         if action == 'start':
             ident = uuid.uuid4().hex
@@ -203,50 +204,74 @@ class PitchRecorder:
 class RecorderService:
     """A bounded side queue references owned immutable capture frames, no second camera."""
     def __init__(self):
-        self.samples = queue.Queue(maxsize=12)
-        self.commands = queue.Queue(maxsize=4)
-        self.done = threading.Event()
+        self.samples = deque(maxlen=12)
+        self.commands = deque(maxlen=4)
+        self.available = threading.Condition()
+        self.done = False
         self.requested = False
         self.dropped = 0
-        self.thread = threading.Thread(target=self.run, daemon=True, name='ApolloPitchRecorder')
-        self.thread.start()
+        self.thread = None
 
     def command(self, value):
         if value.get('operation') not in ('start', 'stop'):
             raise ValueError('Unknown pitch recording operation')
-        try:
-            self.commands.put_nowait(value)
-        except queue.Full as exc:
-            raise ValueError('Pitch recorder is busy; try the command again') from exc
-        self.requested = value['operation'] == 'start'
+        start = value['operation'] == 'start'
+        with self.available:
+            if self.done or (self.thread is None and not start):
+                return
+            if len(self.commands) == self.commands.maxlen:
+                raise ValueError('Pitch recorder is busy; try the command again')
+            if self.thread is None:
+                self.thread = threading.Thread(target=self.run, daemon=True, name='ApolloPitchRecorder')
+                self.thread.start()
+            # Draw the session boundary here so a slow disk cannot cause
+            # samples from an earlier session to enter a new recording.
+            self.samples.clear()
+            self.commands.append(value)
+            self.requested = start
+            self.available.notify()
 
     def offer(self, sample):
-        if self.requested:
-            try: self.samples.put_nowait(sample)
-            except queue.Full: self.dropped += 1
+        with self.available:
+            if not self.requested:
+                return
+            if len(self.samples) == self.samples.maxlen:
+                self.dropped += 1
+                return
+            self.samples.append(sample)
+            self.available.notify()
+
+    def _discard_failed_session(self):
+        with self.available:
+            if not self.commands:
+                self.requested = False
+                self.samples.clear()
 
     def run(self):
         recorder, config = None, None
         calibration_attempt = calibration_status = 0
-        while not self.done.is_set():
-            try:
-                command = self.commands.get_nowait()
-                if recorder: recorder.close()
-                elif config:
-                    atomic(Path(config['project'])/'capture-status.json', dict(state='stopped', updated=time.time()))
-                recorder = None
-                config = command if command['operation'] == 'start' else None
-                calibration_attempt = calibration_status = 0
-                while not self.samples.empty():
-                    try: self.samples.get_nowait()
-                    except queue.Empty: break
-            except queue.Empty: pass
-            except Exception:
-                recorder, config = None, None
-                self.requested = False
-            try: sequence, captured_ns, frame = self.samples.get(timeout=.05)
-            except queue.Empty: continue
-            if not config: continue
+        while True:
+            # Wait on one signal for commands, samples and shutdown. Never
+            # hold the capture lock during calibration, encoding or disk I/O.
+            with self.available:
+                self.available.wait_for(lambda: self.done or self.commands or self.samples)
+                if self.done:
+                    break
+                command = self.commands.popleft() if self.commands else None
+                if command is None:
+                    sequence, captured_ns, frame = self.samples.popleft()
+            if command is not None:
+                try:
+                    if recorder: recorder.close()
+                    elif config:
+                        atomic(Path(config['project'])/'capture-status.json', dict(state='stopped', updated=time.time()))
+                    recorder = None
+                    config = command if command['operation'] == 'start' else None
+                    calibration_attempt = calibration_status = 0
+                except Exception:
+                    recorder, config = None, None
+                    self._discard_failed_session()
+                continue
             try:
                 if recorder is None:
                     if captured_ns-calibration_attempt < 100_000_000: continue
@@ -263,11 +288,18 @@ class RecorderService:
                     except OSError: pass
                 try: atomic(Path(config['project'])/'capture-status.json', dict(state='error', message=str(exc), updated=time.time()))
                 except OSError: pass
-                self.requested = False
+                self._discard_failed_session()
                 recorder, config = None, None
+            finally:
+                del frame
         if recorder: recorder.close('capture_stopped')
 
     def close(self):
-        self.requested = False
-        self.done.set()
-        self.thread.join(timeout=1.5)
+        with self.available:
+            self.requested = False
+            self.done = True
+            self.commands.clear()
+            self.samples.clear()
+            self.available.notify()
+        if self.thread is not None:
+            self.thread.join(timeout=1.5)

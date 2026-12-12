@@ -13,6 +13,7 @@ import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import weakref
 
 import cv2
 import numpy as np
@@ -811,6 +812,38 @@ class WorkerTests(unittest.TestCase):
                 self.assertIsNone(errors.take())
             finally:
                 stopped.set();release.set();encoder.close()
+
+    def test_encoder_releases_the_last_capture_before_waiting_and_close_wakes_it(self):
+        stopped, errors, released = threading.Event(), worker.Latest(), threading.Event()
+        encoder = worker.PreviewEncoder(cv2, stopped, errors, binary_previews=True)
+        try:
+            capture = np.zeros((24, 32, 3), np.uint8)
+            capture.setflags(write=False)
+            reference = weakref.ref(capture, lambda _: released.set())
+            encoder.submit(capture, 1, worker.clock_ms(), 1, capture=capture)
+            del capture
+            self.assertIsNotNone(encoder.completed.take(timeout=2))
+            self.assertTrue(released.wait(1))
+            self.assertIsNone(reference())
+            self.assertTrue(encoder.thread.is_alive())
+        finally:
+            encoder.close()
+        self.assertFalse(encoder.thread.is_alive())
+        self.assertIsNone(errors.take())
+
+    def test_writer_drains_control_events_before_closing_while_idle(self):
+        with tempfile.TemporaryFile() as sink:
+            writer = worker.EventWriter(sink.fileno())
+            events = [{"version": 1, "event": name} for name in ("ready", "error", "stopped")]
+            try:
+                for event in events:
+                    writer.send(event)
+            finally:
+                writer.close()
+            self.assertFalse(writer.thread.is_alive())
+            self.assertFalse(writer.failed.is_set())
+            sink.seek(0)
+            self.assertEqual(sink.read(), b"".join(worker.encode_event(e) for e in events))
 
     def test_preview_error_stops_worker(self):
         stopped=threading.Event();errors=worker.Latest()

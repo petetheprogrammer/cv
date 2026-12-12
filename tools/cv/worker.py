@@ -240,7 +240,7 @@ class Latest:
             # Check and wait under the same lock as put so a frame published
             # between the check and sleep cannot lose its wakeup. The default
             # remains nonblocking for the event writer and error collector.
-            if timeout:
+            if timeout != 0:  # None waits for a publication or shutdown sentinel.
                 self._available.wait_for(lambda: self._value is not None, timeout)
             value, self._value = self._value, None
             return value
@@ -301,14 +301,17 @@ class EventWriter:
         try:
             while True:
                 self.wake.clear()
+                # Observe close before draining. A terminal control event
+                # posted during the drain must still be written on the next pass.
+                stopping = self.stopping.is_set()
                 try:
                     packet = self.control.get_nowait()
                 except queue.Empty:
                     packet = self.latest.take()
                 if packet is None:
-                    if self.stopping.is_set():
+                    if stopping:
                         return
-                    self.wake.wait(0.1)
+                    self.wake.wait()
                     continue
                 view = memoryview(packet)
                 while view:
@@ -316,6 +319,7 @@ class EventWriter:
                     if count <= 0:
                         raise OSError("Apollo closed the event pipe")
                     view = view[count:]
+                del view, packet
         except OSError:
             self.failed.set()
 
@@ -410,6 +414,8 @@ class PreviewEncoder:
     A plugin may reuse its own preview buffer. Only the exact read-only
     capture view, already detached from the driver, can be shared as-is.
     """
+    _STOP = object()
+
     def __init__(self, cv2, stopped, errors, *, binary_previews=False):
         self.pending, self.completed = Latest(), Latest()
         self.cv2, self.stopped, self.errors = cv2, stopped, errors
@@ -425,18 +431,21 @@ class PreviewEncoder:
     def _run(self):
         try:
             while not self.stopped.is_set():
-                value = self.pending.take(timeout=0.1)
-                if value is None or self.stopped.is_set():
-                    continue
-                image, sequence, captured_ms, revision = value
-                if clock_ms()-captured_ms >= MAX_FRAME_AGE_MS:
-                    continue
-                encoded = make_preview(image, self.cv2, self.binary_previews)
-                if not self.stopped.is_set() and clock_ms()-captured_ms < MAX_FRAME_AGE_MS:
-                    self.completed.put((encoded, sequence, captured_ms, revision))
+                value = self.pending.take(timeout=None)
+                if value is self._STOP or self.stopped.is_set():
+                    return
+                self._encode(*value)
+                del value  # Don't retain a full capture while Live view is hidden.
         except Exception as error:
             self.errors.put(str(error))
             self.stopped.set()
+
+    def _encode(self, image, sequence, captured_ms, revision):
+        if clock_ms()-captured_ms >= MAX_FRAME_AGE_MS:
+            return
+        encoded = make_preview(image, self.cv2, self.binary_previews)
+        if not self.stopped.is_set() and clock_ms()-captured_ms < MAX_FRAME_AGE_MS:
+            self.completed.put((encoded, sequence, captured_ms, revision))
 
     def take(self, revision):
         value = self.completed.take()
@@ -445,8 +454,10 @@ class PreviewEncoder:
         return "", 0, 0
 
     def close(self):
+        self.pending.put(self._STOP)
         self.thread.join(timeout=0.2)
-        self.pending.take()
+        if not self.thread.is_alive():
+            self.pending.take()
         self.completed.take()
 
 
@@ -601,7 +612,7 @@ def capture_loop(capture, pending, stopped, errors, np, pitch_recorder=None):
             # Detach from the backend before publishing to another thread.
             owned = np.array(frame, order="C", copy=True)
             owned.setflags(write=False)
-            if pitch_recorder is not None:
+            if pitch_recorder is not None and pitch_recorder.requested:
                 pitch_recorder.offer((sequence, captured_ns, owned))
             pending.put((sequence, captured, owned, captured_ns))
     except Exception as error:

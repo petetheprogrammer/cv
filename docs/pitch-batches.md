@@ -80,6 +80,15 @@ The next export skips archived pitch IDs, including pitches whose frames were de
 
 ## Implementation reference
 
+- The worker starts the pitch recorder thread on the first Start command.
+  It sleeps until a command, frame or shutdown arrives. Commands take priority
+  over frames, with room for four commands and twelve pending samples. A full
+  sample queue drops the incoming frame and increments the drop count. Changing
+  sessions clears older pending samples. Encoding and disk writes run outside
+  the queue lock. Pre-roll, file writes and SHA-256 use the same JPEG buffer.
+  The clip format and recording controls are unchanged. Synthetic tests in
+  `pitch_tests.py` cover idle shutdown, slow writes, session changes and saved
+  JPEG bytes and hashes.
 - `python/apollo_cv/pitch_capture.py`: bounded raw-frame queue, source timestamps, HUD matching, pitch gate, frame journal. Frames are taken before script overlays, without opening the capture card a second time.
 - `tools/annotation/pitch_worker.py`: separate SAM annotation, current-model gap recovery, and export processes. SAM and recovery use CUDA sequentially to avoid competing for GPU memory with live vision.
 - `tools/annotation/pitch_data.py`: temporal checks, review validation, duplicate checks and YOLO ball exports.

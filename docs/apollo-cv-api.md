@@ -395,6 +395,11 @@ The bundled scripts skip drawing on frames without a display request. The
 opt-in Auto Swing recorder drops a frame before building its diagnostic row
 or copying pixels when the queue is full. Its drop count still advances.
 
+The JPEG encoder releases the input pixels after each encode. The encoder
+and output writer block while idle and wake on new work or shutdown.
+The processing loop still checks Stop and pipe failure if the camera stalls.
+The worker tests cover capture lifetime, output draining and idle shutdown.
+
 The preview scheduler uses a monotonic nanosecond deadline, preserving cadence
 through normal 59.94/60 Hz capture jitter and discarding missed deadlines after
 a stall. It never queues old pictures to catch up. Preview identity follows the
