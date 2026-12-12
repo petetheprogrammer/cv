@@ -187,6 +187,7 @@ provided.
 | `Context.captured_ns` | Integer `time.perf_counter_ns()` at driver return, before frame validation or the ownership copy. On supported Windows Python versions it uses the system-wide QPC clock. Default `0` preserves older callers; zero means precise source timing is unavailable. |
 | `Context.settings` | The immutable settings snapshot applied before this frame: mappings become read-only mappings, arrays become tuples. Live updates replace the snapshot; retained older snapshots never change. |
 | `Context.controller` | Frozen `apollo_cv.ControllerState` containing physical Titan input for this frame. Defaults to disconnected/neutral for existing callers. It does not describe controller output after GPC processing. |
+| `Context.preview_requested` | True when the worker wants an image for display. When false, scripts can skip drawing and return feedback alone. The default is true. |
 | `Result.preview` | Optional NumPy BGR `uint8` image, at most 3840 by 2160. `None` sends no preview for that result. |
 | `Result.feedback` | `bytes` of length 0 through 255, or `None`. The worker validates the byte container and transports it to the desktop. Only separately enabled, validated APMG (meter) or APAI (aim) profile routes can submit feedback to the native bridge. Other profiles' bytes remain local; this is not a generic controller-write API. |
 
@@ -370,10 +371,18 @@ take additional time; preview throttling does not impose a script FPS limit.
 The desktop scales the image to its panel using physical display pixels, so
 Windows display scaling does not introduce a second low-resolution image.
 JPEG decoding runs on a dedicated desktop thread with one replaceable pending
-JPEG and one replaceable decoded image. The UI checks for completed images
-every 4 ms and discards expired results. Stop, faults and restart invalidate
-in-flight decodes; a completed old image cannot restore a stopped stream.
+JPEG and one replaceable decoded image. The decoder posts one notification
+when its output slot becomes occupied. The UI takes the newest image and
+discards expired results. Hiding Live view suspends desktop decoding for
+the normal capture worker. Reopening it requests the most recent fresh
+preview without restarting capture. Stop, faults and restart invalidate
+in-flight decodes.
 Controller feedback callbacks run before scheduling this display work.
+
+The worker takes one contiguous, read-only copy from the capture driver.
+An unmodified preview that returns the exact input frame can share that
+copy with the encoder. The worker still detaches plugin-owned previews,
+including read-only views, to allow buffer reuse on the next callback.
 
 The preview scheduler uses a monotonic nanosecond deadline, preserving cadence
 through normal 59.94/60 Hz capture jitter and discarding missed deadlines after
@@ -390,7 +399,7 @@ vision is running. Frame freshness checks operate independently of this label.
 ### Measuring processing cost
 
 The bundled `frame_diagnostic.py` returns an unannotated copy of the source
-frame. The worker applies the shared 1080p display bound with area resampling
+frame on display frames only. The worker applies the shared 1080p display bound with area resampling
 only for larger sources. It performs no brightness analysis or overlay drawing;
 timing remains in Apollo's metrics below the video. Every script still receives
 the full captured image.
@@ -403,6 +412,27 @@ script remains included in Processing. **Result age** begins when the driver ret
 Windows uptime clock; it cannot establish sub-millisecond hardware latency.
 A 60 fps source supplies a new frame about every 16.67 ms, regardless of whether
 a script takes 1 ms or 3 ms to process it.
+
+Run `.deps/ApolloPython/Scripts/python.exe tools/cv/benchmark_preview.py`
+to compare base64 and binary packet sizes and serialization times. It alternates
+both methods using the same precompressed synthetic JPEG, checks that the
+metadata and JPEG bytes match, and reports median and p95. The benchmark
+excludes camera reads, compression, pipe delivery, desktop processing and display.
+
+Local Windows comparison on December 12, 2026 with Python 3.12.10 and
+OpenCV 4.13.0, using 200 measured iterations after five warmups per method
+and image. Times include base64 conversion on the legacy path.
+
+| Synthetic 1080p image | Format | Packet bytes | Median ms | p95 ms |
+| --- | --- | ---: | ---: | ---: |
+| Interpolated noise | JSON + base64 | 856,474 | 2.607 | 2.969 |
+| Interpolated noise | APJ1 | 642,405 | 0.090 | 0.137 |
+| Full noise | JSON + base64 | 2,688,858 | 9.195 | 10.571 |
+| Full noise | APJ1 | 2,016,693 | 0.386 | 0.493 |
+
+The offline Python and Qt fixtures also exercise exact JPEG preservation,
+fragmented and malformed frames, stale timestamps, plugin buffer reuse,
+panel hide/show, stop and restart. Hardware latency remains unmeasured.
 
 For a bounded measurement of the actual worker stages, stop CV in Apollo, then
 run this from the checkout with the capture source's index and new output path:
@@ -426,8 +456,8 @@ publication (including validation and the owning copy, excluding the publication
 the frame. `processingMs` is the same callback measurement as Apollo's UI.
 `previewMs` covers synchronous preview encoding (zero with the asynchronous
 encoder); `previewEncodingMs` reports actual encoder time separately.
-`encodeEnqueueMs` covers JSON
-serialization and enqueueing. `workerMs` spans driver return through event
+`encodeEnqueueMs` covers event serialization and enqueueing. The profiler
+reports the preview transport in `previewTransport`. `workerMs` spans driver return through event
 enqueueing. These overlapping stages must not all be added together.
 
 Output uses the normal bounded event writer directed to a discard sink, so this
@@ -441,7 +471,7 @@ capture, with a 65-second process deadline for blocked startup or callbacks.
 | Limit | Value |
 | --- | --- |
 | Start/stop/settings/controller command | 64 KiB including newline |
-| IPC event JSON | 4 MiB + 64 KiB, excluding 4-byte length |
+| IPC event | 4 MiB + 64 KiB, excluding 4-byte length. Binary frame metadata is limited to 64 KiB. |
 | Settings/command tree | 4,096 values; depth 12; string 8,192 characters; key 512 characters |
 | Script entrypoint | Existing absolute `.py` path; entrypoint at most 1 MiB |
 | Capture request | Device index 0..31; width 16..3840; height 16..2160; FPS 1..240 |
@@ -551,8 +581,20 @@ Duplicate fields, unknown fields, unsupported versions, booleans where integers
 are required, non-finite numbers and oversized commands are rejected. There is
 no live change of script or capture source: those still require a new session.
 
-Stdout messages have a four-byte unsigned little-endian length followed by that
-many UTF-8 JSON bytes. Every event includes `version: 1`:
+Stdout messages have a four-byte unsigned little-endian payload length.
+By default the payload is UTF-8 JSON. Every event includes `version: 1`.
+
+The desktop sets `APOLLO_CV_PREVIEW_TRANSPORT=APJ1` for its worker process.
+With this capability, a frame carrying an image uses a single payload made
+of the four ASCII bytes `APJ1`, a four-byte unsigned little-endian metadata
+length, that many bytes of UTF-8 JSON and the original JPEG bytes. The metadata
+omits `previewJpegBase64` and requires `previewSequence` and `previewCapturedMs`
+for the image's own source frame. Image size, dimensions, age and sequence
+limits apply to both paths. No other event uses this envelope.
+
+Older workers ignore the capability. An updated worker launched by an older
+desktop continues to use JSON and base64. No script, setting or start command
+changes are required.
 
 | `event` | Additional fields |
 | --- | --- |

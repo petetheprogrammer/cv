@@ -7,4 +7,4 @@ from apollo_cv import Result
 
 
 def process(frame, context):
-    return Result(preview=frame.copy())
+    return Result(preview=frame.copy() if getattr(context, "preview_requested", True) else None)

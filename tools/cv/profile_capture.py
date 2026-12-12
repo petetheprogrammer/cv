@@ -139,6 +139,8 @@ def main():
 
     descriptor = os.open(os.devnull, os.O_WRONLY | getattr(os, "O_BINARY", 0))
     writer = ProfileWriter(descriptor)
+    if hasattr(writer, "binary_previews"):
+        writer.binary_previews = True
     start = {"version": 1, "command": "start", "deviceIndex": args.device,
              "scriptPath": str(args.script.resolve()),
              "settings": json.loads(args.settings.read_text(encoding="utf-8-sig")) if args.settings else {},
@@ -167,6 +169,7 @@ def main():
                 "p95": float(np.percentile(values, 95)), "max": float(values.max())}
 
     report = {"actualCapture": True, "hardwareLatencyMeasured": False,
+              "previewTransport": getattr(worker, "PREVIEW_TRANSPORT", "base64"),
               "desktopDeliveryMeasured": False, "warmupSeconds": 2,
               "source": metadata, "actualFrameSize": actual_size,
               "opencvThreads": cv2.getNumThreads(),

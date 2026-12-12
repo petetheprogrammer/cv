@@ -17,6 +17,11 @@ spec.loader.exec_module(diagnostic)
 
 
 class DiagnosticTests(unittest.TestCase):
+    def test_skips_copy_when_the_worker_does_not_request_a_preview(self):
+        result = diagnostic.process(None, Context(1, 1000, {}, preview_requested=False))
+        self.assertIsNone(result.preview)
+        self.assertIsNone(result.feedback)
+
     def test_full_capture_detail_is_preserved_without_overlays(self):
         rng = np.random.default_rng(1234)
         frame = rng.integers(0, 256, (1080, 1920, 3), dtype=np.uint8)

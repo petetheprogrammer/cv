@@ -126,7 +126,7 @@ public:
 private:
     struct ProcessJob;
     void readOutput();
-    bool acceptMessage(const QByteArray& message);
+    bool acceptMessage(QByteArray message);
     void fail(const QString& detail);
     void setState(WorkerState state, const QString& detail);
     void clearLatest();

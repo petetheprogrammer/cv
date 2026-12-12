@@ -556,16 +556,34 @@ class WorkerTests(unittest.TestCase):
         stopped, pending, errors = threading.Event(), worker.Latest(), worker.Latest()
         capture = FakeCapture(stopped, count=1)
         copy_started = []
-        ascontiguousarray = np.ascontiguousarray
+        array = np.array
 
-        def observe_copy(frame):
+        def observe_copy(frame, **kwargs):
             copy_started.append(time.perf_counter_ns())
-            return ascontiguousarray(frame)
+            return array(frame, **kwargs)
 
-        with patch.object(np, "ascontiguousarray", side_effect=observe_copy):
+        with patch.object(np, "array", side_effect=observe_copy):
             worker.capture_loop(capture, pending, stopped, errors, np)
         sample = pending.take()
         self.assertLessEqual(sample[3], copy_started[0])
+        self.assertIsNone(errors.take())
+
+    def test_padded_capture_is_detached_and_contiguous(self):
+        stopped, pending, errors = threading.Event(), worker.Latest(), worker.Latest()
+        capture = FakeCapture(stopped)
+        storage = np.full((24, 40, 3), 17, np.uint8)
+
+        def read():
+            stopped.set()
+            return True, storage[:, :32]
+
+        with patch.object(capture, "read", side_effect=read):
+            worker.capture_loop(capture, pending, stopped, errors, np)
+        frame = pending.take()[2]
+        storage.fill(0)
+        self.assertTrue(frame.flags.c_contiguous and frame.flags.owndata)
+        self.assertFalse(frame.flags.writeable)
+        self.assertTrue(np.all(frame == 17))
         self.assertIsNone(errors.take())
 
     @unittest.skipUnless(sys.platform == "win32", "Windows QPC contract")
@@ -712,7 +730,8 @@ class WorkerTests(unittest.TestCase):
         stopped, entered, release, finished= (threading.Event() for _ in range(4))
         errors=worker.Latest()
         seen=[]
-        def compress(image, cv):
+        def compress(image, cv, binary):
+            self.assertFalse(binary)
             entered.set()
             release.wait(1)
             seen.append(int(image[0,0,0]))
@@ -753,6 +772,32 @@ class WorkerTests(unittest.TestCase):
                 self.assertEqual(errors.take(),'bad preview')
             finally:
                 stopped.set();encoder.close()
+
+    def test_only_original_immutable_capture_is_shared_for_preview(self):
+        stopped, errors = threading.Event(), worker.Latest()
+        owner = np.zeros((24, 32, 3), np.uint8)
+        owner.setflags(write=False)
+        capture = owner.view()
+        plugin = np.zeros_like(owner)
+        plugin.setflags(write=False)
+        seen = queue.Queue()
+
+        def compress(image, cv, binary):
+            seen.put(image)
+            return "test"
+
+        with patch.object(worker, "make_preview", side_effect=compress):
+            encoder = worker.PreviewEncoder(cv2, stopped, errors)
+            try:
+                for image in (capture, plugin, capture[:, ::-1]):
+                    encoder.submit(image, 1, worker.clock_ms(), 0, capture=capture)
+                    delivered = seen.get(timeout=1)
+                    self.assertEqual(np.shares_memory(delivered, image), image is capture)
+                    np.testing.assert_array_equal(delivered, image)
+            finally:
+                stopped.set()
+                encoder.close()
+        self.assertIsNone(errors.take())
 
     def test_precise_context_and_frame_event_keep_identical_source_timestamp(self):
         stopped = threading.Event()
@@ -850,6 +895,52 @@ class WorkerTests(unittest.TestCase):
             worker.encode_event({"data": "x" * worker.EVENT_LIMIT})
         with self.assertRaises(ValueError):
             worker.encode_event({"value": float("nan")})
+
+    def test_binary_preview_bytes_and_metadata_match_the_legacy_frame(self):
+        import base64
+        pixels = np.random.default_rng(42).integers(0, 256, (360, 640, 3), dtype=np.uint8)
+        legacy = worker.make_preview(pixels, cv2)
+        raw = worker.make_preview(pixels, cv2, True)
+        fields = dict(version=1, event="frame", sequence=45, capturedMs=600,
+                      capturedNs=9007199254740993, previewSequence=44,
+                      previewCapturedMs=583, feedbackHex="aabb")
+        event = dict(fields, previewJpeg=raw)
+        packet = worker.encode_event(event)
+        length, magic, header = struct.unpack_from("<I4sI", packet)
+        self.assertEqual((length, magic), (len(packet) - 4, b"APJ1"))
+        self.assertEqual(json.loads(packet[12:12+header]), fields)
+        self.assertEqual(packet[12+header:], base64.b64decode(legacy))
+        self.assertIs(event["previewJpeg"], raw)
+        self.assertLess(len(packet), len(worker.encode_event(dict(fields, previewJpegBase64=legacy))))
+        for bad in (dict(previewJpeg=b""), dict(previewJpeg=b"x" * (worker.PREVIEW_BYTE_LIMIT + 1)),
+                    dict(event="ready"), dict(previewJpegBase64=""), dict(extra="x" * 65536),
+                    dict(processingMs=float("nan"))):
+            with self.subTest(field=next(iter(bad))), self.assertRaises(ValueError):
+                worker.encode_event({**event, **bad})
+
+    def test_negotiated_capture_sends_binary_previews_and_json_feedback(self):
+        stopped = threading.Event()
+        capture, writer = FakeCapture(stopped), CollectWriter(stopped)
+        writer.binary_previews = True
+        packets = []
+
+        def send(event, *, frame=False):
+            packets.append(worker.encode_event(event))
+            if "previewJpeg" in event:
+                stopped.set()
+
+        with patch.object(cv2, "VideoCapture", return_value=capture), patch.object(writer, "send", side_effect=send):
+            worker.execute({**self.start, "scriptPath": ""}, writer, WaitingCommands(stopped), stopped)
+        self.assertEqual(json.loads(packets[0][4:])["event"], "ready")
+        self.assertEqual(json.loads(packets[1][4:])["previewJpegBase64"], "")
+        length, magic, size = struct.unpack_from("<I4sI", packets[-1])
+        self.assertEqual((length, magic), (len(packets[-1]) - 4, b"APJ1"))
+        fields = json.loads(packets[-1][12:12+size])
+        self.assertLess(fields["previewSequence"], fields["sequence"])
+        self.assertLessEqual(fields["previewCapturedMs"], fields["capturedMs"])
+        image = cv2.imdecode(np.frombuffer(packets[-1], np.uint8, offset=12+size), cv2.IMREAD_COLOR)
+        self.assertEqual(image.shape, (24, 32, 3))
+        self.assertTrue(capture.released)
 
     def test_stop_commands_and_parent_eof(self):
         for data in (b'{"version":1,"command":"stop"}\n', b""):

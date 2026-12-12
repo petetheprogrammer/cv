@@ -51,6 +51,34 @@ QJsonObject sample(quint64 sequence = 1, quint64 timestamp = WorkerHost::monoton
 }
 void emitBytes(const QByteArray& bytes) { std::cout.write(bytes.constData(), bytes.size()); std::cout.flush(); }
 
+void emitBinaryPreview(QJsonObject value, const QString& scenario) {
+    auto image = QByteArray::fromBase64(value.take("previewJpegBase64").toString().toLatin1());
+    value["sequence"] = 5;
+    value["previewSequence"] = 3;
+    value["previewCapturedMs"] = value["capturedMs"].toInteger() - 40;
+    if (scenario == "preview_binary_missing") value.remove("previewCapturedMs");
+    if (scenario == "preview_binary_future") value["previewSequence"] = 6;
+    if (scenario == "preview_binary_mixed") value["previewJpegBase64"] = "";
+    if (scenario == "preview_binary_control") value["event"] = "ready";
+    if (scenario == "preview_binary_empty") image.clear();
+    if (scenario == "preview_binary_corrupt") image = "not an image";
+    if (scenario == "preview_binary_large") image.resize(WorkerHost::maximumPreviewBytes + 1, 'x');
+    if (scenario == "preview_binary_header_limit") value["extra"] = QString(65536, 'x');
+    if (scenario == "preview_binary_expired") value["previewCapturedMs"] = value["capturedMs"].toInteger() - 300;
+    const auto metadata = QJsonDocument(value).toJson(QJsonDocument::Compact);
+    QByteArray payload("APJ1");
+    payload.resize(8);
+    qToLittleEndian<quint32>(scenario == "preview_binary_length" ? 0xffffffffU : metadata.size(), payload.data() + 4);
+    payload += metadata;
+    payload += image;
+    if (scenario == "preview_binary_short") payload.truncate(6);
+    QByteArray prefix(4, '\0');
+    qToLittleEndian<quint32>(payload.size(), prefix.data());
+    emitBytes(prefix + payload.left(5));
+    QThread::msleep(5);
+    emitBytes(payload.mid(5));
+}
+
 // Deliberately generated protocol traffic lives only in this test executable.
 // This branch never opens a camera, imports Python, or accesses Titan hardware.
 int fakeWorker() {
@@ -94,11 +122,12 @@ int fakeWorker() {
     if (scenario == "ns_null") value["capturedNs"] = QJsonValue(QJsonValue::Null);
     if (scenario == "ns_overflow") value["capturedNs"] = 1e30;
     if (scenario.startsWith("preview_")) {
-        const QSize dimensions = scenario == "preview_fullhd" ? QSize(1920,1080)
-            : scenario == "preview_too_wide" ? QSize(1921,64)
+        const bool fullHd = scenario == "preview_fullhd" || scenario == "preview_binary_fullhd";
+        const QSize dimensions = fullHd ? QSize(1920,1080)
+            : scenario.endsWith("_too_wide") ? QSize(1921,64)
             : scenario == "preview_too_tall" ? QSize(64,1081) : QSize(64,64);
         QImage image(dimensions, QImage::Format_RGB32); image.fill(Qt::black);
-        if (scenario == "preview_fullhd") {
+        if (fullHd) {
             QRandomGenerator random(123);
             for (int y=0;y<image.height();++y) {
                 auto* pixels = reinterpret_cast<QRgb*>(image.scanLine(y));
@@ -134,7 +163,10 @@ int fakeWorker() {
         if (scenario=="preview_async_missing") value.remove("previewCapturedMs");
         if (scenario=="preview_async_expired") value["previewCapturedMs"]=static_cast<qint64>(now-300);
     }
-    if (scenario == "invalid_length") {
+    if (scenario.startsWith("preview_binary")) {
+        if (qgetenv("APOLLO_CV_PREVIEW_TRANSPORT") != "APJ1") return 23;
+        emitBinaryPreview(value, scenario);
+    } else if (scenario == "invalid_length") {
         QByteArray invalid(4, '\0'); qToLittleEndian<quint32>(WorkerHost::maximumMessageBytes + 1, invalid.data()); emitBytes(invalid);
     } else if (scenario == "gui_pause") {
         for(int i=1;i<=38;++i){emitBytes(packet(sample(i)));QThread::msleep(50);}
@@ -336,7 +368,7 @@ int main(int argc, char** argv) {
         stopAndCheck(host);
     }
     for (const auto scenario : {"normal", "fragmented", "burst", "duplicate", "stale_then_fresh", "preview_burst", "preview_then_feedback", "preview_shared_timestamp", "preview_fullhd",
-                               "preview_async", "ns_valid", "ns_zero", "ns_stale_then_fresh", "ns_backward"}) {
+                               "preview_async", "preview_binary_fullhd", "ns_valid", "ns_zero", "ns_stale_then_fresh", "ns_backward"}) {
         WorkerHost host; quint64 lastCallback{};
         host.onFrame = [&](const FrameResult& frame) { lastCallback = frame.sequence; };
         check(host.start(fixture(directory.path(), scenario)), "Configured worker starts");
@@ -351,12 +383,12 @@ int main(int argc, char** argv) {
         if (QString(scenario) == "burst") check(waitFor([&] { return lastCallback == 10 && host.latest().sequence == 10; }), "Burst keeps the newest result");
         if (QString(scenario) == "duplicate" || QString(scenario) == "stale_then_fresh") check(host.status().acceptedFrames == 1 && host.status().droppedFrames == 1, "Duplicate and stale input do not refresh availability");
         if (QString(scenario).startsWith("preview_")) check(!host.latest().previewJpeg.isEmpty() && host.latest().previewCapturedMs > 0, "Bounded JPEG survives coalescing with newer feedback-only frames");
-        if (QString(scenario) == "preview_fullhd") {
+        if (QString(scenario).endsWith("_fullhd")) {
             check(host.latest().previewJpeg.size() > 512*1024, "1080p image spans multiple bounded IPC drains");
             check(QImage::fromData(host.latest().previewJpeg,"JPEG").size() == QSize(1920,1080), "1080p preview reaches the desktop at full resolution");
         }
         if (QString(scenario) == "preview_burst") check(host.latest().previewSequence == 1, "Coalesced preview retains its source sequence instead of the newest feedback sequence");
-        if (QString(scenario) == "preview_async") {
+        if (QString(scenario) == "preview_async" || QString(scenario) == "preview_binary_fullhd") {
             check(host.latest().sequence==5 && host.latest().previewSequence==3,"Asynchronous preview keeps its earlier source identity");
             check(host.latest().capturedMs-host.latest().previewCapturedMs==40,"Asynchronous preview keeps its actual age");
         }
@@ -370,9 +402,9 @@ int main(int argc, char** argv) {
         }
         stopAndCheck(host);
     }
-    {
+    for (const auto scenario : {"preview_async_expired", "preview_binary_expired"}) {
         WorkerHost host;
-        check(host.start(fixture(directory.path(),"preview_async_expired")),"Expired asynchronous preview fixture starts");
+        check(host.start(fixture(directory.path(),scenario)),"Expired asynchronous preview fixture starts");
         check(waitFor([&] {return host.status().fresh;}),"Fresh feedback survives an expired preview");
         check(host.latest().previewJpeg.isEmpty() && host.latest().previewSequence==0,"Expired preview never gains a new frame timestamp");
         stopAndCheck(host);
@@ -531,6 +563,9 @@ int main(int argc, char** argv) {
         host.stop(); check(waitFor([&] { return host.state()==WorkerState::Stopped; }), "Invalid acknowledgement worker stops cleanly");
     }
     for (const auto scenario : {"invalid_length", "future", "oversize_feedback", "oversize_preview", "preview_too_wide", "preview_too_tall", "preview_async_future", "preview_async_sequence", "preview_async_missing", "bad_hex", "bad_jpeg", "fractional_sequence", "bad_version", "crash", "stale",
+                               "preview_binary_length", "preview_binary_short", "preview_binary_empty", "preview_binary_large",
+                               "preview_binary_header_limit", "preview_binary_mixed", "preview_binary_missing", "preview_binary_control",
+                               "preview_binary_corrupt", "preview_binary_too_wide", "preview_binary_future",
                                "ns_future", "ns_negative", "ns_fractional", "ns_string", "ns_bool", "ns_null", "ns_overflow", "settings_unsolicited"}) {
         WorkerHost host; check(host.start(fixture(directory.path(), scenario)), "Fault fixture launches");
         check(waitFor([&] { return host.state() == WorkerState::Fault; }), "Malformed, stopped or stale worker is faulted");

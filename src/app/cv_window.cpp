@@ -52,7 +52,8 @@ namespace apollo::app {
 class CvPreviewDecoder final {
 public:
     struct Decoded { QImage image; quint64 capturedMs{}; };
-    CvPreviewDecoder() : thread_([this] { run(); }) {}
+    explicit CvPreviewDecoder(std::function<void()> notify)
+        : notify_(std::move(notify)), thread_([this] { run(); }) {}
     ~CvPreviewDecoder() {
         { const std::lock_guard lock(mutex_); stopping_=true; }
         wake_.notify_one(); thread_.join();
@@ -83,8 +84,13 @@ private:
                 image=QImage::fromData(input.jpeg,"JPEG");
             lock.lock();
             if (!stopping_ && generation==generation_ && !image.isNull() &&
-                cv::WorkerHost::monotonicMs()<input.capturedMs+cv::WorkerHost::maximumFrameAgeMs)
+                cv::WorkerHost::monotonicMs()<input.capturedMs+cv::WorkerHost::maximumFrameAgeMs) {
+                // One queued GUI wakeup is sufficient until take() drains
+                // the slot, even when several newer images replace it.
+                const bool wakeUi = !decoded_;
                 decoded_=Decoded{std::move(image),input.capturedMs};
+                if (wakeUi) notify_();
+            }
         }
     }
     std::mutex mutex_;
@@ -93,6 +99,7 @@ private:
     std::optional<Decoded> decoded_;
     quint64 generation_{};
     bool stopping_{};
+    const std::function<void()> notify_;
     std::thread thread_;
 };
 
@@ -599,7 +606,9 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
         const auto path = findResource("scripts/cv", "scripts/cv");
         if (!path.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(path));
     });
-    previewDecoder_=std::make_unique<CvPreviewDecoder>();
+    previewDecoder_=std::make_unique<CvPreviewDecoder>([this] {
+        QMetaObject::invokeMethod(this, &CvWindow::presentPreview, Qt::QueuedConnection);
+    });
     host_.onStatusChanged = [this] {
         if(preparingVision_ && host_.state()!=cv::WorkerState::Running)cancelVisionStart();
         if(host_.state()==cv::WorkerState::Fault) cancelCaptureRestart();
@@ -616,22 +625,10 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
             resumeVisionAfterCapture_=false;
             startVision();
         }
-        if (!frame.previewJpeg.isEmpty() && frame.previewSequence != previewRequestedSequence_) {
-            previewRequestedSequence_=frame.previewSequence;
-            previewDecoder_->submit(frame.previewJpeg,frame.previewCapturedMs);
-        }
+        submitPreview(frame);
     };
     visionStartTimer_.setInterval(100);
     connect(&visionStartTimer_, &QTimer::timeout, this, &CvWindow::advanceVisionStart);
-    previewTimer_.setTimerType(Qt::PreciseTimer); previewTimer_.setInterval(4);
-    connect(&previewTimer_,&QTimer::timeout,this,[this] {
-        auto decoded=previewDecoder_->take();
-        if (!decoded || closing_ || (!pitchingPreview_ && !host_.status().fresh) ||
-            cv::WorkerHost::monotonicMs()>=decoded->capturedMs+cv::WorkerHost::maximumFrameAgeMs) return;
-        previewImage_=std::move(decoded->image); previewCapturedMs_=decoded->capturedMs;
-        updatePreview();
-    });
-    previewTimer_.start();
     timer_.setInterval(100);
     connect(&timer_, &QTimer::timeout, this, [this] { pollDiscovery(); advanceCaptureRestart(); advanceScriptSwitch(); refreshStatus(); }); timer_.start();
     syncMeterBackend(); refreshStatus(); refreshSources();
@@ -639,12 +636,43 @@ CvWindow::CvWindow(QString dataDirectory, QWidget* parent, std::function<cv::Cap
 
 CvWindow::~CvWindow() {
     host_.onFrame = {}; host_.onStatusChanged = {};
-    previewTimer_.stop(); previewDecoder_.reset();
+    previewDecoder_.reset();
 }
 
 bool CvWindow::eventFilter(QObject* object, QEvent* event) {
-    if (object == previewViewport_ && event->type() == QEvent::Resize) updatePreview();
+    if (object == previewViewport_) {
+        if (event->type() == QEvent::Resize) updatePreview();
+        if (event->type() == QEvent::Hide && previewDecoder_ && !pitchingPreview_) {
+            previewDecoder_->reset();
+            previewRequestedSequence_ = 0;
+            if (!previewImage_.isNull()) {
+                previewImage_ = {};
+                previewCapturedMs_ = 0;
+                preview_->setText("No live preview.");
+            }
+        }
+        if (event->type() == QEvent::Show && previewDecoder_ && !closing_) {
+            if (!pitchingPreview_) submitPreview(host_.latest());
+            updatePreview();
+        }
+    }
     return QWidget::eventFilter(object, event);
+}
+
+void CvWindow::submitPreview(const cv::FrameResult& frame) {
+    if (frame.previewJpeg.isEmpty() || frame.previewSequence == previewRequestedSequence_ ||
+        !previewViewport_->isVisible()) return;
+    previewRequestedSequence_ = frame.previewSequence;
+    previewDecoder_->submit(frame.previewJpeg, frame.previewCapturedMs);
+}
+
+void CvWindow::presentPreview() {
+    auto decoded = previewDecoder_->take();
+    if (!decoded || closing_ || (!pitchingPreview_ && !host_.status().fresh) ||
+        cv::WorkerHost::monotonicMs() >= decoded->capturedMs + cv::WorkerHost::maximumFrameAgeMs) return;
+    previewImage_ = std::move(decoded->image);
+    previewCapturedMs_ = decoded->capturedMs;
+    updatePreview();
 }
 
 QString CvWindow::findResource(const QString& installed, const QString& source) const {
@@ -1315,8 +1343,12 @@ void CvWindow::refreshStatus() {
         previewImage_ = {}; previewCapturedMs_ = 0; preview_->clear(); preview_->setText("No live preview."); updatePreview();
     }
     runtime_->setText(status.pythonVersion.isEmpty() ? "Python 3.11+ | Apollo API" : QString("Python %1 | OpenCV %2 | Apollo API").arg(status.pythonVersion, status.opencvVersion));
-    const auto diagnostic = status.standardError;
-    if (diagnostics_->toPlainText() != diagnostic) diagnostics_->setPlainText(diagnostic);
+    // The widget keeps just 40 blocks, so its text can differ permanently
+    // from the worker's longer tail. Compare against the last input instead.
+    if (lastDiagnostics_ != status.standardError) {
+        lastDiagnostics_ = status.standardError;
+        diagnostics_->setPlainText(lastDiagnostics_);
+    }
 }
 
 bool CvWindow::isMeterScript() const {
@@ -1418,7 +1450,7 @@ void CvWindow::updatePreview() {
     const QRect geometry(QPoint(bounds.x()+(bounds.width()-fitted.width())/2,
         bounds.y()+(bounds.height()-fitted.height())/2),fitted);
     if(preview_->geometry()!=geometry) preview_->setGeometry(geometry);
-    if (previewImage_.isNull()) return;
+    if (previewImage_.isNull() || !previewViewport_->isVisible()) return;
     const auto ratio = preview_->devicePixelRatioF();
     const auto target=preview_->size()*ratio;
     if(target.isEmpty()) return;

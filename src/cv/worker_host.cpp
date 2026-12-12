@@ -179,16 +179,17 @@ WorkerHost::WorkerHost(QObject* parent) : QObject(parent) {
         // Drain bounded chunks and retain only the final 8 KiB of diagnostics.
         process_.setReadChannel(QProcess::StandardError);
         qsizetype consumed{};
-        while (process_.bytesAvailable()) {
+        while (process_.bytesAvailable() && consumed < 256 * 1024) {
             const auto chunk = process_.read(65536);
             consumed += chunk.size(); standardError_ += chunk.right(8192);
             if (standardError_.size() > 8192) standardError_ = standardError_.right(8192);
-            if (consumed >= 256 * 1024 && process_.bytesAvailable()) {
-                process_.setReadChannel(QProcess::StandardOutput);
-                fail("Python diagnostic output exceeded its drain limit. Reduce script logging."); return;
-            }
         }
+        const bool exceeded = process_.bytesAvailable() > 0;
         process_.setReadChannel(QProcess::StandardOutput);
+        // Decode the retained tail once per drain. Frame and UI status reads
+        // can then share it without re-decoding up to 8 KiB on every call.
+        status_.standardError = QString::fromUtf8(standardError_);
+        if (exceeded) fail("Python diagnostic output exceeded its drain limit. Reduce script logging.");
     });
     connect(&process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (status_.state == WorkerState::Stopping || status_.state == WorkerState::Fault) return;
@@ -272,6 +273,9 @@ bool WorkerHost::start(const WorkerConfig& config) {
     environment.remove("PYTHONHOME"); environment.remove("PYTHONPATH");
     environment.insert("PYTHONNOUSERSITE", "1");
     environment.insert("PYTHONUNBUFFERED", "1");
+    // Old workers ignore this and continue sending JSON/base64. Keep the
+    // version 1 start command unchanged for their strict field validation.
+    environment.insert("APOLLO_CV_PREVIEW_TRANSPORT", "APJ1");
     process_.setProcessEnvironment(environment);
     process_.setWorkingDirectory(embeddedWorker ? QFileInfo(pythonExecutableForModule(config_.workerPath,config_.pythonExecutable)).absolutePath() :
         QFileInfo(config_.scriptPath.isEmpty() ? config_.workerPath : config_.scriptPath).absolutePath());
@@ -422,7 +426,6 @@ WorkerStatus WorkerHost::status() const {
         result.fresh = nowNs && (nowNs < latest_.capturedNs || nowNs - latest_.capturedNs < maximumFrameAgeMs * 1000000ULL);
     }
     if (!result.fresh) result.resultHz = 0;
-    result.standardError = QString::fromUtf8(standardError_);
     return result;
 }
 
@@ -453,8 +456,8 @@ void WorkerHost::readOutput() {
             const auto length = qFromLittleEndian<quint32>(incoming_.constData());
             if (!length || length > maximumMessageBytes) { fail("Python emitted an invalid message length."); break; }
             if (incoming_.size() < static_cast<qsizetype>(length) + 4) break;
-            const auto message = incoming_.mid(4, length); incoming_.remove(0, length + 4);
-            if (!acceptMessage(message)) break;
+            auto message = incoming_.mid(4, length); incoming_.remove(0, length + 4);
+            if (!acceptMessage(std::move(message))) break;
         }
     }
     reading_ = false;
@@ -469,13 +472,32 @@ void WorkerHost::readOutput() {
     }
 }
 
-bool WorkerHost::acceptMessage(const QByteArray& message) {
+bool WorkerHost::acceptMessage(QByteArray message) {
+    // APJ1 is one length-prefixed frame, never a separate queued image.
+    // Keep the large body in its existing allocation and parse only metadata.
+    QByteArray jpeg;
+    if (message.startsWith("APJ1")) {
+        if (message.size() < 8) { fail("Python preview header is incomplete."); return false; }
+        const qsizetype metadataSize = qFromLittleEndian<quint32>(message.constData() + 4);
+        const auto jpegSize = message.size() - 8 - metadataSize;
+        if (!metadataSize || metadataSize > 65536 || jpegSize < 1 || jpegSize > maximumPreviewBytes) {
+            fail("Python emitted invalid binary preview lengths."); return false;
+        }
+        jpeg = std::move(message);
+        message = jpeg.mid(8, metadataSize);
+        jpeg.remove(0, 8 + metadataSize);
+    }
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(message, &error);
     if (error.error != QJsonParseError::NoError || !document.isObject()) { fail("Python emitted invalid JSON."); return false; }
     const auto object = document.object();
     if (!object.value("version").isDouble() || object.value("version").toDouble() != 1.0) { fail("Python protocol version is unsupported."); return false; }
     const auto event = object.value("event").toString();
+    const bool binaryPreview = !jpeg.isEmpty();
+    if (binaryPreview && (event != "frame" || object.contains("previewJpegBase64") ||
+                          !object.contains("previewSequence") || !object.contains("previewCapturedMs"))) {
+        fail("Python emitted invalid binary preview metadata."); return false;
+    }
     if (event == "error") { fail(object.value("message").toString("Python reported an error.").left(1000)); return false; }
     if (event == "stopped") {
         if (state() != WorkerState::Stopping) { fail("Python stopped without an Apollo stop request."); return false; }
@@ -562,7 +584,7 @@ bool WorkerHost::acceptMessage(const QByteArray& message) {
         !object.value("processingMs").isDouble() || !std::isfinite(object.value("processingMs").toDouble()) ||
         object.value("processingMs").toDouble() < 0 || object.value("processingMs").toDouble() > 60000 ||
         !object.value("feedbackHex").isString() || !isHex(object.value("feedbackHex").toString()) ||
-        !object.value("previewJpegBase64").isString()) {
+        (!binaryPreview && !object.value("previewJpegBase64").isString())) {
         fail("Python emitted an invalid frame result."); return false;
     }
     const auto now = monotonicMs();
@@ -596,30 +618,34 @@ bool WorkerHost::acceptMessage(const QByteArray& message) {
     if (result.sequence <= lastSequence_ || now >= result.capturedMs + maximumFrameAgeMs || oldPreciseCapture) {
         ++status_.droppedFrames; return true;
     }
-    const auto encoded = object.value("previewJpegBase64").toString().toLatin1();
+    const auto encoded = binaryPreview ? QByteArray{} : object.value("previewJpegBase64").toString().toLatin1();
+    const bool hasPreview = binaryPreview || !encoded.isEmpty();
     quint64 previewSequence=result.sequence, previewCaptured=result.capturedMs;
     if (object.contains("previewSequence") || object.contains("previewCapturedMs")) {
         if (!integer(object.value("previewSequence"),previewSequence) ||
             !integer(object.value("previewCapturedMs"),previewCaptured) ||
             previewSequence>result.sequence || previewCaptured>result.capturedMs ||
-            (!encoded.isEmpty() && (!previewSequence || !previewCaptured)) ||
-            (encoded.isEmpty() && (previewSequence || previewCaptured))) {
+            (hasPreview && (!previewSequence || !previewCaptured)) ||
+            (!hasPreview && (previewSequence || previewCaptured))) {
             fail("Python emitted invalid preview timestamps."); return false;
         }
     }
     if (encoded.size() > ((maximumPreviewBytes + 2) / 3) * 4) { fail("Python preview exceeded its size limit."); return false; }
     if (!encoded.isEmpty()) {
-        const auto decoded = QByteArray::fromBase64Encoding(encoded, QByteArray::AbortOnBase64DecodingErrors);
+        auto decoded = QByteArray::fromBase64Encoding(encoded, QByteArray::AbortOnBase64DecodingErrors);
         if (!decoded) { fail("Python preview is not valid base64."); return false; }
         if (decoded.decoded.size() > maximumPreviewBytes) { fail("Python preview exceeded its size limit."); return false; }
-        QBuffer buffer; buffer.setData(decoded.decoded); buffer.open(QIODevice::ReadOnly);
+        jpeg = std::move(decoded.decoded);
+    }
+    if (!jpeg.isEmpty()) {
+        QBuffer buffer(&jpeg); buffer.open(QIODevice::ReadOnly);
         QImageReader reader(&buffer, "JPEG");
         const auto size = reader.size();
         if (!reader.canRead() || size.width() <= 0 || size.height() <= 0 || size.width() > 1920 || size.height() > 1080) {
             fail("Python preview is not a bounded JPEG image."); return false;
         }
         if (now < previewCaptured + maximumFrameAgeMs && previewSequence >= latest_.previewSequence) {
-            result.previewJpeg = decoded.decoded;
+            result.previewJpeg = jpeg;
             result.previewCapturedMs = previewCaptured;
             result.previewSequence = previewSequence;
         }

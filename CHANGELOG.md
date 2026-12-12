@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Reduced Live view traffic by sending the original JPEG with its frame
+  metadata when supported. Older workers and desktops retain base64 support.
+  Desktop previews now refresh on decode completion and skip hidden capture
+  views. Unchanged script logs and read-only capture previews avoid extra work.
+  Offline tests and benchmark details are in [the CV reference](docs/apollo-cv-api.md).
+
 ## Beta 0.4.19
 
 - Published on the public Beta feed as signed sequence 20.

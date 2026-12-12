@@ -115,6 +115,8 @@ int fakeWorker() {
     if (start.value("command").toString()!="start") return 21;
     fixtureSize=QSize(start.value("width").toInt(1920),start.value("height").toInt(1080));
     auto currentSettings=start.value("settings").toObject();
+    for (int i=0; i<60; ++i) std::cerr << "Worker diagnostic " << i << '\n';
+    std::cerr.flush();
     emitBytes(packet({{"version",1},{"event","ready"},{"pythonVersion","3.12.10"},{"opencvVersion","UI test fixture"}})+
               packet(sample(1,currentSettings)));
     std::mutex outputMutex;
@@ -880,6 +882,11 @@ int main(int argc,char** argv) {
         check(host.start(fixture(directory.path())),"Hardware-free UI worker starts");
         check(waitFor([&] { return host.status().fresh && !preview->pixmap().isNull(); }),"Initial frame is displayed");
         check(feedbackBeforeFirstPreview,"Feedback callback runs before decoding and displaying the first preview");
+        auto* diagnostics=window.findChild<QPlainTextEdit*>("cvDiagnostics");
+        check(waitFor([&] { return diagnostics->toPlainText().contains("Worker diagnostic 59"); }) &&
+              diagnostics->document()->blockCount()<=40 && host.status().standardError.contains("Worker diagnostic 0"),
+              "The script log shows the bounded tail while worker status retains the full small log");
+        const auto diagnosticRevision=diagnostics->document()->revision();
         check(preview->pixmap().devicePixelRatio()==preview->devicePixelRatioF(),
               "Preview pixmap retains physical display pixels at Windows scaling");
         auto* previewMode=window.videoPanel()->findChild<QComboBox*>("cvPreviewMode");
@@ -915,6 +922,16 @@ int main(int argc,char** argv) {
               "The detached video panel resizes its preview using its own resize events");
         check(host.status().processId==pid && window.titanFeedbackEnabled(),
               "Moving the video panel preserves the running worker and enabled feedback");
+        const auto beforeHide=host.latest().sequence;
+        videoDock->hide();
+        check(waitFor([&] { return host.latest().sequence >= beforeHide+3; }) && preview->pixmap().isNull(),
+              "Hidden Live view stops presenting images while capture continues");
+        videoDock->show();
+        check(waitFor([&] { return !preview->pixmap().isNull(); }) &&
+              host.status().processId==pid && window.titanFeedbackEnabled(),
+              "Showing Live view resumes with a fresh image in the same session");
+        check(diagnostics->document()->revision()==diagnosticRevision,
+              "Status refreshes do not rewrite an unchanged, truncated script log");
         const auto initialSequence=host.latest().sequence;
         timing->setValue(-10); timing->setValue(-35);
         check(host.status().settingsRequestedRevision==0,"Timing changes are debounced instead of sending each intermediate value");

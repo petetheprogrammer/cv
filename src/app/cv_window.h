@@ -133,6 +133,8 @@ private:
     void cancelCaptureRestart();
     void stopCaptureAndVision(bool closeMenus);
     void refreshStatus();
+    void submitPreview(const cv::FrameResult& frame);
+    void presentPreview();
     void updatePreview();
     void advanceScriptSwitch();
     bool selectModelForScript(const QString& path, bool swing);
@@ -147,7 +149,6 @@ private:
     QString findPython() const;
     cv::WorkerHost host_;
     QTimer timer_;
-    QTimer previewTimer_;
     std::unique_ptr<CvPreviewDecoder> previewDecoder_;
     QTimer meterSettingsTimer_;
     QTimer aimSettingsTimer_;
@@ -194,6 +195,7 @@ private:
     QPushButton* swingOutputToggle_{};
     QComboBox* previewMode_{};
     QPlainTextEdit *scriptSettings_{}, *diagnostics_{};
+    QString lastDiagnostics_;
     QGroupBox* advanced_{};
     QScrollArea* advancedScroll_{};
     QComboBox *resolution_{}, *fps_{};

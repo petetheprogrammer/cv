@@ -23,6 +23,8 @@ from types import MappingProxyType
 
 COMMAND_LIMIT = 65536
 EVENT_LIMIT = 4 * 1024 * 1024 + 65536
+FRAME_METADATA_LIMIT = 65536
+PREVIEW_TRANSPORT = "APJ1"
 MAX_WIDTH = 3840
 MAX_HEIGHT = 2160
 PREVIEW_FPS = 60
@@ -201,6 +203,20 @@ def freeze(value):
 
 
 def encode_event(event):
+    # Only negotiated preview frames use a binary envelope. The length
+    # prefix and the replaceable, single-packet writer stay the same.
+    if "previewJpeg" in event:
+        metadata = event.copy()
+        jpeg = memoryview(metadata.pop("previewJpeg"))
+        if (metadata.get("event") != "frame" or "previewJpegBase64" in metadata
+                or not 1 <= jpeg.nbytes <= PREVIEW_BYTE_LIMIT):
+            raise ValueError("Invalid binary preview frame")
+        header = json.dumps(metadata, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        if len(header) > FRAME_METADATA_LIMIT:
+            raise ValueError("Binary preview metadata exceeds 64 KiB")
+        size = 8 + len(header) + jpeg.nbytes
+        prefix = struct.pack("<I4sI", size, PREVIEW_TRANSPORT.encode("ascii"), len(header))
+        return b"".join((prefix, header, jpeg))
     payload = json.dumps(event, allow_nan=False, separators=(",", ":")).encode("utf-8")
     if not 1 <= len(payload) <= EVENT_LIMIT:
         raise ValueError("Worker event exceeds 4 MiB + 64 KiB")
@@ -262,8 +278,9 @@ class PreviewCadence:
 class EventWriter:
     """A blocked desktop cannot grow an unbounded Python output queue."""
 
-    def __init__(self, descriptor):
+    def __init__(self, descriptor, *, binary_previews=False):
         self.descriptor = descriptor
+        self.binary_previews = binary_previews
         self.control = queue.Queue(maxsize=8)
         self.latest = Latest()
         self.wake = threading.Event()
@@ -372,7 +389,7 @@ def validate_result(result, np, result_type):
     return result
 
 
-def make_preview(frame, cv2):
+def make_preview(frame, cv2, binary=False):
     height, width = frame.shape[:2]
     scale = min(PREVIEW_WIDTH / width, PREVIEW_HEIGHT / height, 1.0)
     if scale < 1:
@@ -381,24 +398,29 @@ def make_preview(frame, cv2):
     okay, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, PREVIEW_JPEG_QUALITY])
     if not okay or len(encoded) > PREVIEW_BYTE_LIMIT:
         raise ValueError("Could not produce bounded preview JPEG")
-    return base64.b64encode(encoded).decode("ascii")
+    # imencode owns this buffer. Keep it alive until the writer builds the
+    # packet, without copying the JPEG through a Python string.
+    return memoryview(encoded) if binary else base64.b64encode(encoded).decode("ascii")
 
 
 class PreviewEncoder:
     """Bounded display work, independent of feedback/inference scheduling.
 
     Only the newest pending image and newest encoded preview are retained.
-    The image is detached because plugins may reuse their preview buffer on
-    the next process call. Preview timestamps always describe that image.
+    A plugin may reuse its own preview buffer. Only the exact read-only
+    capture view, already detached from the driver, can be shared as-is.
     """
-    def __init__(self, cv2, stopped, errors):
+    def __init__(self, cv2, stopped, errors, *, binary_previews=False):
         self.pending, self.completed = Latest(), Latest()
         self.cv2, self.stopped, self.errors = cv2, stopped, errors
+        self.binary_previews = binary_previews
         self.thread = threading.Thread(target=self._run, daemon=True, name="ApolloPreview")
         self.thread.start()
 
-    def submit(self, image, sequence, captured_ms, revision):
-        self.pending.put((image.copy(), sequence, captured_ms, revision))
+    def submit(self, image, sequence, captured_ms, revision, *, capture=None):
+        if image is not capture or image.flags.writeable:
+            image = image.copy()
+        self.pending.put((image, sequence, captured_ms, revision))
 
     def _run(self):
         try:
@@ -409,7 +431,7 @@ class PreviewEncoder:
                 image, sequence, captured_ms, revision = value
                 if clock_ms()-captured_ms >= MAX_FRAME_AGE_MS:
                     continue
-                encoded = make_preview(image, self.cv2)
+                encoded = make_preview(image, self.cv2, self.binary_previews)
                 if not self.stopped.is_set() and clock_ms()-captured_ms < MAX_FRAME_AGE_MS:
                     self.completed.put((encoded, sequence, captured_ms, revision))
         except Exception as error:
@@ -566,7 +588,7 @@ def capture_loop(capture, pending, stopped, errors, np, pitch_recorder=None):
             validate_frame(frame, np)
             sequence += 1
             # Detach from the backend before publishing to another thread.
-            owned = np.ascontiguousarray(frame).copy()
+            owned = np.array(frame, order="C", copy=True)
             owned.setflags(write=False)
             if pitch_recorder is not None:
                 pitch_recorder.offer((sequence, captured_ns, owned))
@@ -652,7 +674,8 @@ def execute(start, writer, command_stream, stopped, api_path=None):
                                           daemon=True, name="ApolloCapture")
         capture_thread.start()
         preview_cadence = PreviewCadence(min(start["fps"], PREVIEW_FPS))
-        preview_encoder = PreviewEncoder(cv2, stopped, errors)
+        binary_previews = getattr(writer, "binary_previews", False)
+        preview_encoder = PreviewEncoder(cv2, stopped, errors, binary_previews=binary_previews)
         while not stopped.is_set() and not writer.failed.is_set():
             # Frame arrival wakes processing directly; a short bounded timeout
             # still observes Stop or a broken output pipe if capture stalls.
@@ -735,18 +758,19 @@ def execute(start, writer, command_stream, stopped, api_path=None):
             if completed - captured >= MAX_FRAME_AGE_MS:
                 continue
             preview, preview_sequence, preview_captured = preview_encoder.take(vision_revision)
+            preview_key = "previewJpeg" if binary_previews and preview else "previewJpegBase64"
             writer.send({"version": 1, "event": "frame", "sequence": sequence,
                          "visionRevision": vision_revision,
                          "capturedMs": captured, "capturedNs": captured_ns, "completedMs": completed,
                          "processingMs": processing_ms, "width": width, "height": height,
                          "controller": controller_event(controller),
-                         "previewJpegBase64": preview, "previewSequence": preview_sequence,
+                         preview_key: preview, "previewSequence": preview_sequence,
                          "previewCapturedMs": preview_captured,
                          "feedbackHex": (result.feedback or b"").hex()}, frame=True)
             # Enqueue feedback first. Compression must never delay its release.
             if result.preview is not None and preview_requested:
                 if not stopped.is_set():
-                    preview_encoder.submit(result.preview, sequence, captured, vision_revision)
+                    preview_encoder.submit(result.preview, sequence, captured, vision_revision, capture=frame)
         error = errors.take()
         if error:
             raise RuntimeError(error)
@@ -780,7 +804,8 @@ def main():
             raise OSError("Could not isolate worker stdout")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
-    writer = EventWriter(descriptor)
+    binary_previews = os.environ.pop("APOLLO_CV_PREVIEW_TRANSPORT", "") == PREVIEW_TRANSPORT
+    writer = EventWriter(descriptor, binary_previews=binary_previews)
     stopped = threading.Event()
     exit_code = 0
     try:
