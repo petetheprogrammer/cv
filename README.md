@@ -1,8 +1,25 @@
 # Apollo
 
-An original Windows controller workspace. Apollo 0.4 brings direct Titan Two monitoring, computer vision and GPC2 imports into movable panels inside one window. The workspace opens with a large central video display, compact controls on either side, and a small controller monitor below the file browser.
+Apollo is a Windows desktop workspace for monitoring Titan Two controller input, previewing video, and running Python computer vision scripts. Dockable panels keep the controller monitor, capture controls, scripts, and live preview in one window.
 
-The default bridge reads real controller data **directly from the Titan Two PROG HID interface**. Gtuner, Python, Wireshark and USBPcap are unnecessary for input monitoring. On the attached Titan, direct monitoring received approximately **98 controller states per second**; this is a measured update rate, not an end-to-end latency claim. Optional Green Meter feedback can release a physically held Square through the matching GPC script; **auto-release starts disabled**. Unavailable or expired input displays as dashes. See [STATUS.md](STATUS.md) for verification and limitations.
+[Quick start](#quick-start) · [Build and test](#build-and-test) · [Architecture](docs/architecture.md) · [Verification status](STATUS.md)
+
+## Capabilities
+
+| Area | What Apollo provides |
+| --- | --- |
+| Controller monitoring | Read input directly from the Titan Two PROG port and display live controller state. |
+| Computer vision | Preview a video source and process frames in a dedicated Python worker. |
+| Titan memory slots | Inspect installed scripts and import supported GPC2 source into internal slots. |
+| Workspace | Arrange and resize panels. Apollo restores the layout on launch. |
+
+## Quick start
+
+1. Follow [Build and test](#build-and-test), then open `dist/Apollo/Apollo.exe`.
+2. For controller monitoring, connect the Titan Two **PROG** port to your PC and connect a controller to the Titan. Close other apps using the PROG port.
+3. For video processing, set up the [Python environment](#computer-vision). Open **Tools → Computer Vision**, select a capture source, and try the bundled `scripts/cv/frame_diagnostic.py` script.
+
+Use [Verification status](STATUS.md) for tested hardware and known limitations. See the [Python API reference](docs/apollo-cv-api.md) to write a script.
 
 ## Run
 
@@ -40,7 +57,7 @@ The [native GCV reference](docs/titan-two-gcv-usb-reference.md) records the veri
 
 ## Arrange the workspace
 
-The default arrangement follows the visible Helios layout requested by the user:
+The default layout places the live preview at the center and groups capture, scripts, and device controls around it.
 
 - **Files** in a narrow, full-height column at the far left.
 - **Scripts** above **Capture** in the next column, with compact buttons for the built-in scripts.

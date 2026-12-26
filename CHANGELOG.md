@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an Apollo overview and quick start to the README, with links to the
+  build instructions, architecture, and verified hardware status.
+
 ### Beta 0.4.5 release preparation - October 13, 2026
 
 - Prepare the shared Titan timing, simplified Auto Swing controls and security
