@@ -28,6 +28,13 @@ aqtinstall.log
 *.ennx
 *.dpapi
 
+# Generated test reports and diagnostics
+/test-results.xml
+/TestResults/
+*.trx
+*.dmp
+*.log.*
+
 # ASP.NET backend build outputs and local server state
 server/**/bin/
 server/**/obj/

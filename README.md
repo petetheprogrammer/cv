@@ -157,7 +157,7 @@ CI uses a verified C++ compiler cache and displays build, test and bundle progre
 
 After merging an identical tested PR, main verification can [reuse its passing suites](docs/backend-verification.md#reuse-passing-pr-verification-after-an-identical-merge), preserving the tested desktop bytes while publishing the backend for the exact main commit and checking fresh licensing contracts. Changed source or unavailable evidence triggers full verification. Host deployment still requires owner approval.
 
-Tests cover the retained core processing library, manifest validation, local bridge framing and expiry, adapter behavior, a desktop with no generated input, and window persistence across processes. Test fixtures do not establish hardware success. Desktop tests briefly display a window and write results and a screenshot under `build/smoke`; CTest results are in `build/test-results.xml`. Real-device evidence is recorded separately in [STATUS.md](STATUS.md).
+Tests cover the retained core processing library, manifest validation, local bridge framing and expiry, adapter behavior, a desktop with no generated input, and window persistence across processes. Test fixtures do not establish hardware success. Desktop tests briefly display a window and write results and a screenshot under `build/smoke`; CTest results are in `build/test-results.xml`. Git ignores generated test reports, crash dumps, and rotated logs. Real-device evidence is recorded separately in [STATUS.md](STATUS.md).
 
 With a Titan and controller connected and the optional local helper installed, the legacy **helper** lifecycle check is:
 

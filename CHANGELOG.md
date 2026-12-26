@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ignore generated test reports, crash dumps, and rotated logs in local checkouts.
+
 - Added an Apollo overview and quick start to the README, with links to the
   build instructions, architecture, and verified hardware status.
 
